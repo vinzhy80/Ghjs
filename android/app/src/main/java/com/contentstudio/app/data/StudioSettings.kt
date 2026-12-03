@@ -56,6 +56,9 @@ object StudioSettings {
     private val _confirmSensitive = MutableStateFlow(true)
     val confirmSensitive: StateFlow<Boolean> = _confirmSensitive.asStateFlow()
 
+    private val _runtimeUserStopped = MutableStateFlow(false)
+    val runtimeUserStopped: StateFlow<Boolean> = _runtimeUserStopped.asStateFlow()
+
     fun initialize(context: Context) {
         if (prefs != null) return
         val store = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -64,6 +67,7 @@ object StudioSettings {
         _researchMode.value = store.getString(KEY_RESEARCH, null) ?: RESEARCH_MODES.first()
         _autoMode.value = store.getString(KEY_AUTO, null) ?: AUTO_MODES.first()
         _confirmSensitive.value = store.getBoolean(KEY_CONFIRM, true)
+        _runtimeUserStopped.value = store.getBoolean(KEY_USER_STOPPED, false)
     }
 
     fun setThemeMode(mode: StudioThemeMode) {
@@ -93,6 +97,7 @@ object StudioSettings {
         prefs?.getBoolean(KEY_USER_STOPPED, false) ?: false
 
     fun setRuntimeUserStopped(stopped: Boolean) {
+        _runtimeUserStopped.value = stopped
         prefs?.edit()?.putBoolean(KEY_USER_STOPPED, stopped)?.apply()
     }
 

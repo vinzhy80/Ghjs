@@ -1164,9 +1164,12 @@ object LinuxRuntimeManager {
         }
     }
 
-    fun createSession(title: String = "Sesi Baru"): JSONObject {
+    fun createSession(title: String = "Sesi Baru", workspace: String = ""): JSONObject {
         return try {
-            val body = JSONObject().apply { put("title", title) }.toString()
+            val body = JSONObject().apply {
+                put("title", title)
+                if (workspace.isNotBlank()) put("workspace", workspace)
+            }.toString()
             val res = httpRequest("POST", "/sessions", body)
             val sid = res.optJSONObject("session")?.optString("id", "") ?: ""
             if (sid.isNotBlank()) {

@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -39,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.contentstudio.app.data.StudioSettings
 import com.contentstudio.app.runtime.ChatController
 import com.contentstudio.app.runtime.LinuxRuntimeManager
+import com.contentstudio.app.runtime.StudioForegroundService
 import com.contentstudio.app.runtime.StudioRepository
 import com.contentstudio.app.ui.screens.gallery.GalleryScreen
 import com.contentstudio.app.ui.screens.home.HomeScreen
@@ -61,6 +64,8 @@ fun AppShell(modifier: Modifier = Modifier) {
 
     val route = stack.lastOrNull() ?: StudioRoute.Home
     val isImeVisible = WindowInsets.isImeVisible
+    val colors = StudioPalette.current
+    val userStopped by StudioSettings.runtimeUserStopped.collectAsState()
 
     LaunchedEffect(Unit) {
         ChatController.ensureInitialized()
@@ -153,6 +158,43 @@ fun AppShell(modifier: Modifier = Modifier) {
             .background(StudioDesignSystem.BgCanvas)
             .imePadding()
     ) {
+        if (userStopped) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.surface)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Mesin Lokal Berhenti",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.textPrimary
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(colors.action)
+                        .clickable {
+                            StudioSettings.setRuntimeUserStopped(false)
+                            StudioForegroundService.start(context)
+                            Thread {
+                                LinuxRuntimeManager.ensureServerRunning(context)
+                            }.start()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "Nyalakan",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.onAction
+                    )
+                }
+            }
+        }
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -162,6 +204,7 @@ fun AppShell(modifier: Modifier = Modifier) {
                 is StudioRoute.Home -> HomeScreen(
                     onOpenSettings = { push(StudioRoute.Settings) },
                     onSendPrompt = { text ->
+                        ChatController.requestNewSessionOnNextSend()
                         ChatController.setDraftPrompt(text)
                         push(StudioRoute.Chat)
                     },

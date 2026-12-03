@@ -31,8 +31,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.Intent
 import com.contentstudio.app.data.StudioSettings
 import com.contentstudio.app.runtime.LinuxRuntimeManager
+import com.contentstudio.app.runtime.StudioForegroundService
 import com.contentstudio.app.ui.theme.StudioDangerButton
 import com.contentstudio.app.ui.theme.StudioPalette
 import com.contentstudio.app.ui.theme.StudioSecondaryButton
@@ -80,6 +82,7 @@ fun SettingsEngineSection(onOpenRuntime: () -> Unit) {
                 text = "RESTART",
                 onClick = {
                     StudioSettings.setRuntimeUserStopped(false)
+                    StudioForegroundService.start(context)
                     LinuxRuntimeManager.restartServer(context)
                     Toast.makeText(context, "Menyalakan ulang server lokal", Toast.LENGTH_SHORT).show()
                 },
@@ -90,6 +93,8 @@ fun SettingsEngineSection(onOpenRuntime: () -> Unit) {
                 onClick = {
                     StudioSettings.setRuntimeUserStopped(true)
                     LinuxRuntimeManager.shutdownServerCleanly()
+                    val stopIntent = Intent(context, StudioForegroundService::class.java).setAction(StudioForegroundService.ACTION_STOP)
+                    context.startService(stopIntent)
                     Toast.makeText(context, "Server lokal dihentikan", Toast.LENGTH_SHORT).show()
                 },
                 modifier = Modifier.weight(1f)

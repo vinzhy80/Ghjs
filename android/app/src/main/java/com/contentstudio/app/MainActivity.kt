@@ -37,6 +37,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         StudioSettings.initialize(this)
+        // Reset flag berhenti manual saat cold start agar mesin lokal aktif kembali.
+        StudioSettings.setRuntimeUserStopped(false)
         requestNotificationPermissionIfNeeded()
         startRuntimeService()
         LinuxRuntimeManager.startSetup(applicationContext)
@@ -60,6 +62,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Masuk kembali ke aplikasi: reset flag berhenti manual dan nyalakan ulang service.
+        if (StudioSettings.isRuntimeUserStopped()) {
+            StudioSettings.setRuntimeUserStopped(false)
+            startRuntimeService()
+        }
         val userStopped = StudioSettings.isRuntimeUserStopped()
         if (LinuxRuntimeManager.isReady.value && !userStopped) {
             Thread {

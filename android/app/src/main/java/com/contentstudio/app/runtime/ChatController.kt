@@ -120,6 +120,7 @@ object ChatController {
     val mediaConfig: StateFlow<StockMediaConfig?> = _mediaConfig.asStateFlow()
 
     private var lastFailedPrompt: String? = null
+    private var forceNewSessionOnNextSend: Boolean = false
     private var isInitialized = false
     private var activeConnection: java.net.HttpURLConnection? = null
 
@@ -327,10 +328,22 @@ object ChatController {
         }
     }
 
+    fun requestNewSessionOnNextSend() {
+        forceNewSessionOnNextSend = true
+    }
+
     fun startNewSession(workspace: String = "") {
+        // Buka sesi kosong baru segera agar UI tidak menempel ke sesi lama.
+        _messages.value = emptyList()
+        _activeSessionId.value = ""
+        clearError()
+        _liveStatus.value = ""
+        _thinkingStartTimeMs.value = null
+        _thinkingSteps.value = emptyList()
+        _thinkingEntries.value = emptyList()
         scope.launch {
             try {
-                val res = LinuxRuntimeManager.createSession("Sesi Baru")
+                val res = LinuxRuntimeManager.createSession("Sesi Baru", workspace)
                 if (res.optString("status") == "ok") {
                     val sid = res.optJSONObject("session")?.optString("id", "") ?: ""
                     if (sid.isNotBlank()) {
@@ -498,6 +511,11 @@ object ChatController {
 
         clearError()
         lastFailedPrompt = cleanPrompt
+        val createNewSession = forceNewSessionOnNextSend
+        if (createNewSession) {
+            forceNewSessionOnNextSend = false
+            _messages.value = emptyList()
+        }
         val currentAttachments = _pendingAttachments.value
         _pendingAttachments.value = emptyList()
         val activeMode = _chatMode.value
@@ -547,6 +565,13 @@ object ChatController {
                 return@launch
             }
 
+            if (createNewSession) {
+                val res = LinuxRuntimeManager.createSession("Sesi Baru", workspace)
+                val newId = res.optJSONObject("session")?.optString("id", "") ?: ""
+                if (newId.isNotBlank()) {
+                    _activeSessionId.value = newId
+                }
+            }
             val responseBuilder = StringBuilder()
             val sid = _activeSessionId.value
             var receivedActionPlan: ActionPlanCardData? = null
