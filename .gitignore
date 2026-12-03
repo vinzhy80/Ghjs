@@ -1,0 +1,43 @@
+# Secrets & Environments
+.env
+.env.*
+!.env.example
+
+# Caches & Temp files
+.cache/
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.tmp
+
+# Android build outputs & local Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/jniLibs/
+android/app/src/main/python/engine/
+android/app/src/main/assets/bundle/
+android/app/src/main/assets/bootstrap-*.zip
+android/local.properties
+*.apk
+*.aab
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Scratch test directories
+scratch/
+
+
+# Local build toolchain (JDK/Android SDK)
+.toolchain/
+
+# User config & keys
+config/providers.json
+
+# Generated workspaces, library & bundled core
+workspaces/
+library/
+android/app/src/main/assets/studio-core.zip
