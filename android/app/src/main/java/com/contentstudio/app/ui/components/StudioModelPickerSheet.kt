@@ -48,6 +48,7 @@ import com.contentstudio.app.runtime.ChatController
 import com.contentstudio.app.runtime.HubProviderInfo
 import com.contentstudio.app.runtime.HubSettingsSnapshot
 import com.contentstudio.app.runtime.LinuxRuntimeManager
+import com.contentstudio.app.runtime.StudioRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -79,6 +80,8 @@ fun StudioModelPickerSheet(
     var expandedProvider by remember { mutableStateOf("") }
     var localEffort by remember { mutableStateOf(ChatController.hubEffort.value) }
     var localFallback by remember { mutableStateOf(true) }
+    var statusBusyFor by remember { mutableStateOf("") }
+    var statusMessages by remember { mutableStateOf(mapOf<String, String>()) }
     val activeProvider = ChatController.hubProvider.value
     val activeModel = ChatController.hubModel.value
 
@@ -104,6 +107,52 @@ fun StudioModelPickerSheet(
     }
 
     LaunchedEffect(Unit) { reload() }
+
+    fun runTest(provider: HubProviderInfo) {
+        if (statusBusyFor.isNotBlank()) return
+        statusBusyFor = provider.id
+        statusMessages = statusMessages + (provider.id to "Menguji koneksi...")
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                try {
+                    StudioRepository.testProviderConnection(provider.id)
+                } catch (e: Exception) {
+                    JSONObject().put("status", "error").put("error", e.message ?: "Gagal menguji")
+                }
+            }
+            val authStatus = res.optString("auth_status", "")
+            val message = when {
+                res.optString("status") == "error" -> res.optString("error", "Gagal menguji koneksi")
+                authStatus == "connected" -> "Terhubung & terautentikasi"
+                authStatus == "not_logged_in" -> "Belum login"
+                authStatus == "unavailable" -> res.optString("detail", "CLI tidak tersedia")
+                res.optBoolean("ok", false) -> "Terhubung & terverifikasi"
+                else -> res.optString("error", res.optString("detail", "Gagal diverifikasi"))
+            }
+            statusMessages = statusMessages + (provider.id to message)
+            statusBusyFor = ""
+            reload()
+        }
+    }
+
+    fun runLogin(provider: HubProviderInfo) {
+        if (statusBusyFor.isNotBlank()) return
+        statusBusyFor = provider.id
+        statusMessages = statusMessages + (provider.id to "Memulai login CLI...")
+        scope.launch {
+            val res = withContext(Dispatchers.IO) { StudioRepository.loginProvider(provider.id) }
+            val ok = res.optBoolean("ok", false)
+            val url = res.optString("url", "")
+            val message = when {
+                ok && url.isNotBlank() -> "Buka tautan login: $url"
+                ok -> res.optString("instruction", "Login dimulai. Selesaikan di terminal.").take(160)
+                else -> res.optString("error", "Login gagal").take(160)
+            }
+            statusMessages = statusMessages + (provider.id to message)
+            statusBusyFor = ""
+            reload()
+        }
+    }
 
     fun persist(provider: String, model: String, effort: String, autoFallback: Boolean) {
         ChatController.setHubSelection(provider, model, effort)
@@ -314,7 +363,7 @@ fun StudioModelPickerSheet(
             }
 
             snapshot?.providers
-                ?.filter { it.id in VERIFIED_PROVIDERS && (it.id == "antigravity" || it.configured) }
+                ?.filter { it.id in VERIFIED_PROVIDERS }
                 ?.forEach { provider ->
                 ProviderCard(
                     provider = provider,
@@ -322,6 +371,8 @@ fun StudioModelPickerSheet(
                     activeModel = activeModel,
                     quota = snapshot?.quota?.get(provider.id),
                     expanded = expandedProvider == provider.id,
+                    statusMessage = statusMessages[provider.id].orEmpty(),
+                    busying = statusBusyFor == provider.id,
                     onToggleExpand = {
                         expandedProvider = if (expandedProvider == provider.id) "" else provider.id
                     },
@@ -329,6 +380,8 @@ fun StudioModelPickerSheet(
                         persist(provider.id, modelId, localEffort, localFallback)
                         onDismiss()
                     },
+                    onTest = { runTest(provider) },
+                    onLogin = { runLogin(provider) },
                     onOpenSettings = {
                         onDismiss()
                         onOpenSettings()
@@ -373,15 +426,21 @@ private fun ProviderCard(
     activeModel: String,
     quota: com.contentstudio.app.runtime.HubQuotaInfo?,
     expanded: Boolean,
+    statusMessage: String,
+    busying: Boolean,
     onToggleExpand: () -> Unit,
     onSelect: (String) -> Unit,
+    onTest: () -> Unit,
+    onLogin: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val isActive = activeProvider == provider.id
     val status = quota?.status ?: "ok"
-    val dotColor = when (status) {
-        "exhausted" -> PickerDanger
-        "warning" -> PickerWarn
+    val ready = provider.isReady
+    val dotColor = when {
+        !ready -> PickerDanger
+        status == "exhausted" -> PickerDanger
+        status == "warning" -> PickerWarn
         else -> PickerSafe
     }
     Column(
@@ -412,14 +471,12 @@ private fun ProviderCard(
                 color = PickerText,
                 modifier = Modifier.weight(1f)
             )
-            if (provider.kind == "cli") {
-                Text(
-                    text = "CLI",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 9.sp,
-                    color = PickerMuted
-                )
-            }
+            Text(
+                text = provider.statusLabel,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+                color = if (ready) PickerSafe else PickerWarn
+            )
             Icon(
                 imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                 contentDescription = if (expanded) "Tutup" else "Buka model",
@@ -440,30 +497,60 @@ private fun ProviderCard(
             }
         }
 
-        if (!provider.configured && provider.kind != "cli") {
-            Row(
+        if (!ready) {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
                     .background(PickerSurface)
-                    .clickable { onOpenSettings() }
                     .padding(horizontal = 9.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "API key belum diisi",
+                    text = provider.authDetail.ifBlank {
+                        if (provider.kind == "cli") "CLI belum login" else "API key belum diisi"
+                    },
                     fontSize = 10.sp,
                     color = PickerWarn
                 )
-                Text(
-                    text = "Buka Settings",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = PickerText
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StatusAction(
+                        label = if (busying) "MENGUJI..." else "TES KONEKSI",
+                        enabled = !busying,
+                        onClick = onTest
+                    )
+                    if (provider.kind == "cli") {
+                        StatusAction(
+                            label = if (busying) "MEMPROSES..." else "LOGIN",
+                            enabled = !busying,
+                            onClick = onLogin
+                        )
+                    } else {
+                        StatusAction(
+                            label = "ISI KEY",
+                            enabled = !busying,
+                            onClick = onOpenSettings
+                        )
+                    }
+                }
             }
+        } else {
+            StatusAction(
+                label = if (busying) "MENGUJI..." else "TES KONEKSI",
+                enabled = !busying,
+                onClick = onTest
+            )
+        }
+
+        if (statusMessage.isNotBlank()) {
+            Text(
+                text = statusMessage,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+                color = if (ready) PickerMuted else PickerWarn,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
 
         if (quota != null) {
@@ -492,7 +579,7 @@ private fun ProviderCard(
             )
         }
 
-        if (expanded) {
+        if (expanded && ready) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -547,6 +634,29 @@ private fun ProviderCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StatusAction(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(PickerActive)
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 9.dp, vertical = 5.dp)
+    ) {
+        Text(
+            text = label,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (enabled) PickerText else PickerMuted
+        )
     }
 }
 

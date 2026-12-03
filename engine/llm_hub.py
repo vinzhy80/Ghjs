@@ -49,6 +49,11 @@ MAX_LOOP = 8
 MAX_IMAGE_BYTES = 6 * 1024 * 1024
 RESIZE_TARGET_BYTES = 1_500_000
 
+# Batas tegas Mode Auto: maksimal kandidat & detik per kandidat agar tidak
+# pernah mencari model tanpa henti.
+AUTO_MAX_CANDIDATES = 4
+AUTO_PROBE_TIMEOUT_SECONDS = 20
+
 
 class HubError(Exception):
     def __init__(self, status: int, message: str, provider: str = "", retry_after: int = 0):
@@ -893,6 +898,9 @@ def _resolve_route(provider: str, model: Optional[str], effort: str,
         profile = tr.classify_task(user_prompt, attachments,
                                    {"active_project": workspace, "aspect_ratio": cfg.get("active_model")})
         route = tr.select_best_route(profile, pc.catalog(cfg), usage_summary)
+        if not route.get("provider"):
+            raise HubError(0, str(route.get("no_provider_reason") or
+                                "Belum ada provider AI aktif. Buka Pengaturan AI untuk mengisi API Key atau login CLI."), "auto")
         if route.get("provider"):
             _emit_think(
                 f"Mode Auto mendeteksi tugas {route.get('label')} -> memilih "
@@ -947,6 +955,25 @@ def _fallback_chain_for(route: Dict[str, Any], cfg: Dict[str, Any],
     return chain
 
 
+def _probe_candidate(provider: str, cfg: Dict[str, Any]) -> Tuple[bool, str]:
+    """
+    Cek ketersediaan kandidat secara nyata & terbatas (<= 20 detik) sebelum dipanggil:
+    - CLI  : binary ada & benar-benar terautentikasi
+    - direct: API key valid & model sudah terverifikasi live
+    """
+    try:
+        if provider in pc.CLI_PROVIDERS:
+            status = pc.cli_provider_status(provider)
+            if status.get("authenticated"):
+                return True, ""
+            return False, str(status.get("detail") or f"CLI {provider} belum login")
+        if not pc.is_configured(provider, cfg):
+            return False, f"{provider} belum punya API Key valid"
+        return True, ""
+    except Exception as exc:
+        return False, f"Gagal memeriksa {provider}: {str(exc)[:120]}"
+
+
 def _is_retryable(exc: Exception) -> bool:
     if isinstance(exc, HubError):
         return exc.status in (0, 402, 408, 409, 429, 500, 502, 503, 504) or exc.status >= 500
@@ -980,9 +1007,14 @@ def run_agent_turn(
     chain = _fallback_chain_for(route, cfg, profile)
     candidates = [{"provider": route.get("provider"), "model": route.get("model"),
                    "kind": route.get("kind", "direct")}] + chain
+    auto_mode = (provider or "auto").lower() == "auto"
+    if auto_mode:
+        # Batas percobaan tegas + probe nyata per kandidat (maks 20 detik).
+        candidates = candidates[:AUTO_MAX_CANDIDATES]
 
     switched_from = ""
     last_error = ""
+    failures: List[str] = []
     result: Optional[Dict[str, Any]] = None
     used: Dict[str, Any] = {}
 
@@ -991,10 +1023,15 @@ def run_agent_turn(
         mid = str(cand.get("model") or "")
         if not pid:
             continue
-        if pid not in pc.CLI_PROVIDERS and not pc.is_configured(pid, cfg):
+        ready, probe_error = _probe_candidate(pid, cfg)
+        if not ready:
+            failures.append(f"{pid}: {probe_error}")
+            last_error = f"{pid}: {probe_error}"
+            _emit_think(f"Lewati {pid} - {probe_error}")
             continue
         if ut.quota_status(pid).get("status") == "exhausted" and idx < len(candidates) - 1:
             last_error = f"{pid} kuota habis"
+            failures.append(f"{pid}: kuota habis")
             next_pid = str((candidates[idx + 1] or {}).get("provider") or "")
             switched_from = switched_from or pid
             _emit_think(f"Kuota {pid} habis, mengalihkan otomatis ke {next_pid}")
@@ -1012,6 +1049,7 @@ def run_agent_turn(
             break
         except Exception as exc:
             last_error = str(exc)[:200]
+            failures.append(f"{pid}/{mid or 'default'}: {last_error}")
             ut.record_usage(pid, mid, requests=1, error=True)
             if isinstance(exc, HubError) and exc.retry_after:
                 ut.mark_retry_after(pid, exc.retry_after)
@@ -1025,7 +1063,13 @@ def run_agent_turn(
             raise
 
     if result is None:
-        raise HubError(0, last_error or "Semua provider gagal", route.get("provider", ""))
+        detail = " | ".join(failures[:4]) if failures else (last_error or "Semua provider gagal")
+        raise HubError(
+            0,
+            "Tidak ada provider AI yang bisa menjawab. " + detail +
+            " - buka Pengaturan AI untuk melengkapi API Key atau login CLI.",
+            route.get("provider", ""),
+        )
 
     reply = str(result.get("content") or "").strip()
     tool_steps = result.get("tool_steps") or []

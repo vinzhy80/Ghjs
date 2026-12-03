@@ -282,12 +282,15 @@ fun ChatScreen(
         }
     }
 
+    // Prompt dari Beranda: sesi baru sudah disiapkan, lalu langsung auto-kirim.
+    // consumeDraftPrompt() mengosongkan nilai sehingga recomposition tidak mengirim ganda.
     LaunchedEffect(draftPrompt) {
-        if (draftPrompt.isNotBlank()) {
-            val consumed = ChatController.consumeDraftPrompt()
-            if (consumed.isNotBlank()) {
-                ChatController.updateDraft(consumed)
-            }
+        if (draftPrompt.isBlank()) return@LaunchedEffect
+        val consumed = ChatController.consumeDraftPrompt()
+        if (consumed.isBlank()) return@LaunchedEffect
+        ChatController.updateDraft("")
+        if (!ChatController.isStreaming.value) {
+            ChatController.sendMessage(consumed, activeWorkspace)
         }
     }
 
@@ -675,7 +678,8 @@ fun ChatScreen(
                                 errorText = lastError ?: "Terjadi kesalahan koneksi",
                                 onRetry = {
                                     ChatController.retryLastFailed(activeWorkspace)
-                                }
+                                },
+                                onOpenSettings = onOpenSettings
                             )
                         }
                     }
@@ -2633,38 +2637,54 @@ private fun InlineMediaPreviewDialog(
 @Composable
 private fun InlineErrorCard(
     errorText: String,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onOpenSettings: () -> Unit = {}
 ) {
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(StudioDangerBg)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Text(
             text = errorText,
             fontSize = 12.sp,
-            color = StudioDangerText,
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 10.dp)
+            color = StudioDangerText
         )
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .background(MatteElevated)
-                .clickable { onRetry() }
-                .padding(horizontal = 10.dp, vertical = 6.dp)
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = "Retry",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                color = TextPrimary
-            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(MatteElevated)
+                    .clickable { onRetry() }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = "Retry",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(MatteElevated)
+                    .clickable { onOpenSettings() }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = "Buka Pengaturan AI",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary
+                )
+            }
         }
     }
 }

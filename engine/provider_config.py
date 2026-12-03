@@ -25,14 +25,35 @@ if _ROOT_DIR not in sys.path:
     sys.path.append(_ROOT_DIR)
 
 import json
+import shutil
+import subprocess
+import time
 import urllib.request
 import urllib.error
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from engine.runtime import get_root_dir
 
 CONFIG_REL_PATH = os.path.join("config", "providers.json")
+
+# Batas tegas untuk kesehatan provider CLI (Antigravity, dll).
+CLI_STATUS_TIMEOUT_SECONDS = 20
+CLI_STATUS_TTL_SECONDS = 120
+
+CLI_BINARY_ENV = {
+    "antigravity": "ANTIGRAVITY_BIN",
+    "cline": "CLINE_BIN",
+}
+
+# Petunjuk kegagalan autentikasi dari CLI (OAuth/API key belum aktif).
+CLI_AUTH_ERROR_HINTS = (
+    "unauthorized", "not logged in", "not authenticated", "login required",
+    "please log in", "please login", "run login", "sign in", "api key",
+    "credentials", "401", "403", "auth",
+)
+
+_cli_status_cache: Dict[str, Tuple[float, Dict[str, Any]]] = {}
 
 DIRECT_PROVIDERS = ("gemini", "groq", "openrouter", "custom")
 CLI_PROVIDERS = ("antigravity",)
@@ -81,6 +102,158 @@ PROVIDER_META: Dict[str, Dict[str, Any]] = {
         "needs_account_id": False,
     },
 }
+
+def cli_binary_path(provider: str) -> str:
+    """Path binary CLI nyata (env override dulu, lalu PATH sistem)."""
+    provider = (provider or "").lower()
+    env_key = CLI_BINARY_ENV.get(provider)
+    if env_key:
+        override = os.environ.get(env_key, "").strip()
+        if override and os.path.exists(override):
+            return override
+    if provider not in CLI_BINARY_ENV:
+        return ""
+    return shutil.which(provider) or ""
+
+
+def _cli_run(binary: str, args: List[str], timeout: int) -> Tuple[int, str]:
+    """Jalankan CLI dengan timeout tegas; tidak pernah melempar exception ke pemanggil."""
+    try:
+        proc = subprocess.run(
+            [binary] + args,
+            capture_output=True,
+            text=True,
+            timeout=max(1, timeout),
+            env={**os.environ, "PYTHONUNBUFFERED": "1"},
+        )
+        output = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
+        return int(proc.returncode), output
+    except subprocess.TimeoutExpired:
+        return 124, f"CLI tidak merespons dalam {timeout} detik"
+    except FileNotFoundError:
+        return 127, "Binary CLI tidak ditemukan"
+    except Exception as exc:
+        return 1, str(exc)
+
+
+def cli_provider_status(provider: str, force: bool = False) -> Dict[str, Any]:
+    """
+    Status autentikasi NYATA provider CLI (bukan tebakan):
+    - connected     : binary ada & benar-benar merespons tanpa error auth
+    - not_logged_in : binary ada, tetapi OAuth/API key belum aktif
+    - unavailable   : binary tidak ada / tidak bisa dijalankan
+    Hasil di-cache singkat agar katalog tidak memicu probe berulang.
+    """
+    provider = (provider or "").lower()
+    now = time.time()
+    cached = _cli_status_cache.get(provider)
+    if not force and cached and (now - cached[0]) < CLI_STATUS_TTL_SECONDS:
+        return dict(cached[1])
+
+    binary = cli_binary_path(provider)
+    if not binary:
+        status = {
+            "provider": provider,
+            "auth_status": "unavailable",
+            "authenticated": False,
+            "binary": "",
+            "detail": f"Binary CLI {provider} tidak terpasang",
+            "checked_at": now,
+        }
+        _cli_status_cache[provider] = (now, status)
+        return dict(status)
+
+    code, version_out = _cli_run(binary, ["--version"], 8)
+    if code != 0:
+        status = {
+            "provider": provider,
+            "auth_status": "unavailable",
+            "authenticated": False,
+            "binary": binary,
+            "detail": (version_out or f"CLI keluar dengan kode {code}")[:180],
+            "checked_at": now,
+        }
+        _cli_status_cache[provider] = (now, status)
+        return dict(status)
+
+    # Probe autentikasi sungguhan dengan prompt sangat pendek (bounded).
+    probe_args = [binary, "--dangerously-skip-permissions", "-p", "ping"]
+    probe_code, probe_out = _cli_run(binary, probe_args[1:], CLI_STATUS_TIMEOUT_SECONDS)
+    lowered = (probe_out or "").lower()
+    has_output = bool((probe_out or "").strip())
+    auth_error = probe_code != 0 and any(hint in lowered for hint in CLI_AUTH_ERROR_HINTS)
+
+    if auth_error:
+        auth_status = "not_logged_in"
+        detail = "CLI belum login. Jalankan Login untuk autentikasi."
+    elif probe_code == 0 and has_output:
+        auth_status = "connected"
+        detail = "CLI merespons & terautentikasi"
+    elif probe_code == 124:
+        auth_status = "unavailable"
+        detail = (probe_out or "CLI timeout")[:180]
+    else:
+        auth_status = "not_logged_in" if probe_code != 0 else "connected"
+        detail = (probe_out or f"CLI keluar dengan kode {probe_code}")[:180]
+
+    status = {
+        "provider": provider,
+        "auth_status": auth_status,
+        "authenticated": auth_status == "connected",
+        "binary": binary,
+        "version": (version_out or "")[:120],
+        "detail": detail,
+        "checked_at": now,
+    }
+    _cli_status_cache[provider] = (now, status)
+    return dict(status)
+
+
+def provider_status(provider: str, force: bool = False) -> Dict[str, Any]:
+    """Status autentikasi nyata untuk provider CLI maupun BYOK (dipakai tombol Tes Koneksi)."""
+    provider = (provider or "").lower()
+    if provider in CLI_PROVIDERS:
+        return cli_provider_status(provider, force=force)
+    if provider not in PROVIDER_IDS:
+        return {"provider": provider, "auth_status": "unavailable",
+                "authenticated": False, "detail": "Provider tidak dikenali"}
+    cfg = load_config()
+    if not resolve_key(provider, cfg):
+        return {"provider": provider, "auth_status": "not_configured",
+                "authenticated": False, "detail": "API Key belum diisi"}
+    res = verify_and_fetch_models(provider)
+    if res.get("ok"):
+        return {"provider": provider, "auth_status": "connected", "authenticated": True,
+                "detail": f"{res.get('count', 0)} model terverifikasi live"}
+    return {"provider": provider, "auth_status": "not_configured", "authenticated": False,
+            "detail": str(res.get("error") or "Verifikasi API Key gagal")[:200]}
+
+
+def login_cli_provider(provider: str, timeout: int = 60) -> Dict[str, Any]:
+    """Mulai alur login CLI (OAuth) dan kembalikan instruksi/URL yang tercetak."""
+    provider = (provider or "").lower()
+    binary = cli_binary_path(provider)
+    if not binary:
+        return {"ok": False, "error": f"Binary CLI {provider} tidak terpasang"}
+    code, output = _cli_run(binary, ["login"], timeout)
+    lowered = (output or "").lower()
+    url = ""
+    for token in output.split():
+        if token.startswith("http://") or token.startswith("https://"):
+            url = token.strip().strip(".,)\n")
+            break
+    ok = code == 0 and not any(h in lowered for h in ("unknown command", "not supported", "error"))
+    # Setelah login, paksa probe ulang agar status nyata langsung diperbarui.
+    status = cli_provider_status(provider, force=True) if ok else None
+    return {
+        "ok": ok,
+        "provider": provider,
+        "url": url,
+        "instruction": (output or "")[-600:],
+        "status": status,
+        "error": "" if ok else (output or f"Login gagal (kode {code})")[-400:],
+    }
+
 
 def _caps(multimodal: bool = False, tools: bool = False, reasoning: bool = False,
           speed: str = "fast", coding: bool = False) -> Dict[str, Any]:
@@ -237,7 +410,8 @@ def is_configured(provider: str, config: Optional[Dict[str, Any]] = None) -> boo
     cfg = config or load_config()
     meta = PROVIDER_META.get(provider) or {}
     if meta.get("kind") == "cli":
-        return True
+        # Provider CLI hanya dianggap aktif jika CLI benar-benar terautentikasi.
+        return bool(cli_provider_status(provider).get("authenticated"))
     if not resolve_key(provider, cfg):
         return False
     if provider == "custom":
@@ -285,13 +459,23 @@ def list_providers(config: Optional[Dict[str, Any]] = None, include_keys: bool =
         if key and key != "cli":
             masked = (key[:3] + "..." + key[-3:]) if len(key) > 8 else "***"
         models = provider_models(pid, cfg)
+        configured = is_configured(pid, cfg)
+        auth_status = "connected" if configured else "not_configured"
+        auth_detail = "API key tersimpan & terverifikasi" if configured else "Belum ada API key valid"
+        if meta.get("kind") == "cli":
+            cli_state = cli_provider_status(pid)
+            auth_status = str(cli_state.get("auth_status") or "unavailable")
+            auth_detail = str(cli_state.get("detail") or "")
         entry: Dict[str, Any] = {
             "id": pid,
             "label": meta.get("label"),
             "kind": meta.get("kind"),
             "format": meta.get("format", "cli"),
             "base_url": resolve_base_url(pid, cfg),
-            "configured": is_configured(pid, cfg),
+            "configured": configured,
+            "auth_status": auth_status,
+            "auth_detail": auth_detail,
+            "login_available": meta.get("kind") == "cli",
             "has_key": bool(key),
             "key_masked": masked,
             "models": models,
@@ -430,9 +614,17 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
     cfg = load_config()
     key = api_key.strip() if api_key else resolve_key(provider, cfg)
 
-    if provider == "antigravity":
-        models = [dict(m) for m in PROVIDER_MODELS["antigravity"]]
-        return {"ok": True, "count": len(models), "models": models}
+    if provider in CLI_PROVIDERS:
+        status = cli_provider_status(provider, force=True)
+        if not status.get("authenticated"):
+            return {
+                "ok": False,
+                "auth_status": status.get("auth_status"),
+                "error": status.get("detail") or f"CLI {provider} belum siap",
+            }
+        models = [dict(m) for m in PROVIDER_MODELS[provider]]
+        return {"ok": True, "count": len(models), "models": models,
+                "auth_status": "connected"}
 
     if not key and provider != "custom":
         cfg.setdefault("verified_models", {})[provider] = []
@@ -588,6 +780,11 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
     p_test.add_argument("--key", default="")
     p_test.add_argument("--base-url", default=None)
     p_test.add_argument("--model-id", default=None)
+    p_cli_status = sub.add_parser("cli-status", help="Status autentikasi nyata CLI (JSON)")
+    p_cli_status.add_argument("--provider", required=True)
+    p_cli_status.add_argument("--force", action="store_true")
+    p_cli_login = sub.add_parser("cli-login", help="Mulai login CLI (OAuth) dan tampilkan URL")
+    p_cli_login.add_argument("--provider", required=True)
 
     args = parser.parse_args(argv if argv is not None else sys.argv[1:])
 
@@ -611,6 +808,14 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
         return 0
     if args.cmd == "test-provider":
         res = verify_and_fetch_models(args.provider, args.key, args.base_url, args.model_id)
+        print(json.dumps(res, ensure_ascii=False))
+        return 0 if res.get("ok") else 1
+    if args.cmd == "cli-status":
+        res = provider_status(args.provider, force=args.force)
+        print(json.dumps({"status": "ok", **res}, ensure_ascii=False))
+        return 0
+    if args.cmd == "cli-login":
+        res = login_cli_provider(args.provider)
         print(json.dumps(res, ensure_ascii=False))
         return 0 if res.get("ok") else 1
 

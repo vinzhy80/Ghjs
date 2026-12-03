@@ -217,7 +217,22 @@ data class HubProviderInfo(
     val configured: Boolean,
     val kind: String,
     val models: List<HubModelOption> = emptyList(),
-)
+    val authStatus: String = "",
+    val authDetail: String = "",
+) {
+    /** Label status autentikasi nyata untuk provider CLI maupun BYOK. */
+    val statusLabel: String
+        get() = when (authStatus.lowercase()) {
+            "connected" -> "Terhubung"
+            "not_logged_in" -> "Belum Login"
+            "unavailable" -> "Tidak Tersedia"
+            "not_configured" -> "Belum Ada Key"
+            else -> if (configured) "Terhubung" else "Belum Ada Key"
+        }
+
+    val isReady: Boolean
+        get() = authStatus.lowercase() == "connected" || (authStatus.isBlank() && configured)
+}
 
 data class HubQuotaInfo(
     val provider: String = "",
@@ -2042,6 +2057,8 @@ object LinuxRuntimeManager {
             configured = obj.optBoolean("configured", false),
             kind = obj.optString("kind", "direct"),
             models = models,
+            authStatus = obj.optString("auth_status", ""),
+            authDetail = obj.optString("auth_detail", ""),
         )
     }
 
@@ -2120,6 +2137,35 @@ object LinuxRuntimeManager {
             httpRequest("POST", "/api/settings/providers", payload.toString(), timeoutMs = 45000)
         } catch (e: Exception) {
             JSONObject().put("status", "error").put("error", e.message ?: "Gagal menyimpan")
+        }
+    }
+
+    /** Cek status autentikasi nyata satu provider (CLI/OAuth) secara live. */
+    suspend fun getProviderStatus(provider: String, force: Boolean = true): JSONObject =
+        withContext(Dispatchers.IO) {
+            try {
+                val suffix = if (force) "&force=1" else ""
+                httpRequest("GET", "/api/providers/status?provider=$provider$suffix", timeoutMs = 30000)
+            } catch (e: Exception) {
+                JSONObject()
+                    .put("status", "error")
+                    .put("provider", provider)
+                    .put("auth_status", "unavailable")
+                    .put("error", e.message ?: "Gagal memeriksa status provider")
+            }
+        }
+
+    /** Mulai alur login CLI/OAuth dan kembalikan instruksi/URL yang tercetak. */
+    suspend fun loginProvider(provider: String): JSONObject = withContext(Dispatchers.IO) {
+        try {
+            httpRequest(
+                "POST",
+                "/api/providers/login",
+                JSONObject().put("provider", provider).toString(),
+                timeoutMs = 90000,
+            )
+        } catch (e: Exception) {
+            JSONObject().put("ok", false).put("error", e.message ?: "Login CLI gagal")
         }
     }
 

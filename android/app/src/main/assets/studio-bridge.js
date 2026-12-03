@@ -3082,13 +3082,22 @@ async function handleHubChat(req, res, body, userMsg) {
     const finalReply = stripAnsi(stdoutText).trim();
     const errTail = cleanStderr(stderrAll).split('\n').slice(-4).join(' ').slice(0, 500);
 
-    if (code === 0 && finalReply) {
+    if (code === 0 && finalReply && /^\[ERR\]/i.test(finalReply)) {
+      // Kegagalan provider tidak boleh tampil sebagai jawaban sukses.
+      const cleanError = finalReply.replace(/^\[ERR\]\s*/i, '').trim();
+      session.messages.push({ role: 'assistant', content: cleanError, timestamp: Date.now() });
+      session.updated_at = Date.now();
+      saveSession(session);
+      emit({ type: 'error', text: cleanError, session_id: session.id, meta: metaSent });
+    } else if (code === 0 && finalReply) {
       session.messages.push({ role: 'assistant', content: finalReply, timestamp: Date.now(), meta: metaSent });
       session.updated_at = Date.now();
       saveSession(session);
       emit({ type: 'done', text: finalReply, session_id: session.id, meta: metaSent });
     } else {
-      const fallback = finalReply || errTail || `Agent Hub keluar dengan kode ${code}`;
+      const fallback = String(finalReply || errTail || `Agent Hub keluar dengan kode ${code}`)
+        .replace(/^\[ERR\]\s*/i, '')
+        .trim();
       session.messages.push({ role: 'assistant', content: fallback, timestamp: Date.now() });
       session.updated_at = Date.now();
       saveSession(session);
@@ -3801,6 +3810,7 @@ const server = http.createServer(async (req, res) => {
   res.on('error', () => {});
   const urlObj = new URL(req.url, `http://${HOST}:${PORT}`);
   const pathname = urlObj.pathname;
+  const query = Object.fromEntries(urlObj.searchParams.entries());
 
   if (req.method === 'GET' && pathname === '/health') {
     const st = readState();
@@ -4239,6 +4249,32 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, result);
     } catch (e) {
       return sendJson(res, 200, { ok: false, error: e.message || 'Gagal memverifikasi provider' });
+    }
+  }
+
+  if (req.method === 'GET' && pathname === '/api/providers/status') {
+    const provider = String(query.provider || 'antigravity').toLowerCase().trim();
+    const force = String(query.force || '') === '1';
+    const args = ['engine/provider_config.py', 'cli-status', '--provider', provider];
+    if (force) args.push('--force');
+    try {
+      const result = await runStudioPython(args, 30000);
+      return sendJson(res, 200, result);
+    } catch (e) {
+      return sendJson(res, 200, { status: 'error', provider, auth_status: 'unavailable', authenticated: false, error: e.message });
+    }
+  }
+
+  if (req.method === 'POST' && pathname === '/api/providers/login') {
+    let body;
+    try { body = await readJsonBody(req); } catch (_) { return sendJson(res, 400, { ok: false, error: 'JSON tidak valid' }); }
+    const provider = String(body.provider || 'antigravity').toLowerCase().trim();
+    try {
+      const result = await runStudioPython(
+        ['engine/provider_config.py', 'cli-login', '--provider', provider], 90000);
+      return sendJson(res, 200, result);
+    } catch (e) {
+      return sendJson(res, 200, { ok: false, provider, error: e.message || 'Login CLI gagal' });
     }
   }
 

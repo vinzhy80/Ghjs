@@ -24,6 +24,7 @@ data class ModelsState(
     val autoFallback: Boolean = true,
     val verified: List<VerifiedModel> = emptyList(),
     val configuredProviders: Set<String> = emptySet(),
+    val providers: List<HubProviderInfo> = emptyList(),
     val loading: Boolean = false,
     val error: String? = null,
 ) {
@@ -113,7 +114,7 @@ object StudioRepository {
         } else {
             val verified = mutableListOf<VerifiedModel>()
             snapshot.providers.forEach { provider ->
-                if (!provider.configured) return@forEach
+                if (!provider.isReady) return@forEach
                 if (provider.id !in ALLOWED_PROVIDERS) return@forEach
                 provider.models.forEach { m ->
                     verified.add(
@@ -132,6 +133,7 @@ object StudioRepository {
                 autoFallback = snapshot.autoFallback,
                 verified = verified.distinctBy { it.provider to it.id },
                 configuredProviders = snapshot.configured.filterValues { it }.keys,
+                providers = snapshot.providers.filter { it.id in ALLOWED_PROVIDERS || it.id == "antigravity" },
                 loading = false,
                 error = null,
             )
@@ -228,6 +230,20 @@ object StudioRepository {
             scope.launch { refreshModels() }
             res.body
         }
+
+    /** Tes koneksi nyata provider CLI/OAuth lalu segarkan katalog status. */
+    suspend fun testProviderConnection(provider: String): JSONObject = withContext(Dispatchers.IO) {
+        val res = LinuxRuntimeManager.getProviderStatus(provider, force = true)
+        scope.launch { refreshModels() }
+        res
+    }
+
+    /** Mulai login CLI/OAuth nyata untuk provider (mis. Antigravity). */
+    suspend fun loginProvider(provider: String): JSONObject = withContext(Dispatchers.IO) {
+        val res = LinuxRuntimeManager.loginProvider(provider)
+        scope.launch { refreshModels() }
+        res
+    }
 
     suspend fun testAndSaveProvider(
         provider: String,

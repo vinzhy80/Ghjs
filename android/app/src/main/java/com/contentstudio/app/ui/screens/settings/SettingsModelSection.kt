@@ -47,6 +47,8 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
     var apiKey by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
+    var testingProvider by remember { mutableStateOf("") }
+    var providerStatusText by remember { mutableStateOf(mapOf<String, String>()) }
 
     LaunchedEffect(Unit) {
         runCatching { StudioRepository.refreshModels() }
@@ -68,6 +70,48 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
                     )
                 }
             }
+        }
+    }
+
+    fun testConnection(id: String) {
+        if (testingProvider.isNotBlank()) return
+        testingProvider = id
+        providerStatusText = providerStatusText + (id to "Menguji koneksi...")
+        scope.launch {
+            val res = runCatching { StudioRepository.testProviderConnection(id) }.getOrNull()
+            val authStatus = res?.optString("auth_status", "").orEmpty()
+            val message = when {
+                res == null -> "Gagal menguji. Pastikan mesin lokal aktif."
+                authStatus == "connected" -> "Terhubung & terautentikasi"
+                authStatus == "not_logged_in" -> "Belum login"
+                authStatus == "unavailable" -> res.optString("detail", "Tidak tersedia")
+                authStatus == "not_configured" -> res.optString("detail", "API Key belum valid")
+                else -> res.optString("error", res.optString("detail", "Gagal diverifikasi"))
+            }
+            providerStatusText = providerStatusText + (id to message)
+            testingProvider = ""
+            runCatching { StudioRepository.refreshModels() }
+        }
+    }
+
+    fun loginCli(id: String) {
+        if (testingProvider.isNotBlank()) return
+        testingProvider = id
+        providerStatusText = providerStatusText + (id to "Memulai login CLI...")
+        scope.launch {
+            val res = runCatching { StudioRepository.loginProvider(id) }.getOrNull()
+            val ok = res?.optBoolean("ok", false) ?: false
+            val url = res?.optString("url", "").orEmpty()
+            val message = when {
+                ok && url.isNotBlank() -> "Buka tautan login: $url"
+                ok -> res?.optString("instruction", "Login dimulai. Selesaikan di terminal.")
+                    ?.take(160).orEmpty()
+                else -> res?.optString("error", "Login gagal")?.take(160).orEmpty()
+                    .ifBlank { "Login gagal" }
+            }
+            providerStatusText = providerStatusText + (id to message)
+            testingProvider = ""
+            runCatching { StudioRepository.refreshModels() }
         }
     }
 
@@ -114,31 +158,72 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
         }
 
         providers.forEach { id ->
-            val configured = models.configuredProviders.contains(id)
+            val info = models.providers.firstOrNull { it.id == id }
+            val configured = info?.isReady ?: models.configuredProviders.contains(id)
             val selected = provider == id || (!isAuto && autoMode.equals(id, ignoreCase = true))
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
                     .background(if (selected) colors.pill else colors.surface)
                     .border(1.dp, colors.border, RoundedCornerShape(10.dp))
-                    .clickable { selectProvider(id) }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
-                Text(
-                    text = id.replaceFirstChar { it.uppercase() },
-                    modifier = Modifier.weight(1f),
-                    fontFamily = FontFamily.SansSerif,
-                    fontSize = 13.sp,
-                    color = colors.textPrimary
-                )
-                Text(
-                    text = if (configured) "AKTIF" else "BELUM ADA KEY",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = if (configured) colors.successText else colors.textMuted
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = id.replaceFirstChar { it.uppercase() },
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { selectProvider(id) },
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 13.sp,
+                        color = colors.textPrimary
+                    )
+                    Text(
+                        text = info?.statusLabel ?: if (configured) "Terhubung" else "Belum Ada Key",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (configured) colors.successText else colors.textMuted
+                    )
+                }
+
+                val isCli = info?.kind == "cli"
+                Row(
+                    modifier = Modifier.padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SettingsTinyAction(
+                        label = if (testingProvider == id) "MENGUJI..." else "TES KONEKSI",
+                        enabled = testingProvider.isBlank(),
+                        onClick = { testConnection(id) }
+                    )
+                    if (isCli) {
+                        SettingsTinyAction(
+                            label = if (testingProvider == id) "MEMPROSES..." else "LOGIN",
+                            enabled = testingProvider.isBlank(),
+                            onClick = { loginCli(id) }
+                        )
+                    }
+                }
+
+                val detailText = providerStatusText[id].orEmpty()
+                if (detailText.isNotBlank()) {
+                    Text(
+                        text = detailText,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                } else if (!configured && info?.authDetail?.isNotBlank() == true) {
+                    Text(
+                        text = info?.authDetail.orEmpty(),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        color = colors.textMuted,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
             }
         }
 
@@ -175,6 +260,31 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
                 modifier = Modifier.weight(1f)
             )
         }
+    }
+}
+
+@Composable
+private fun SettingsTinyAction(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = StudioPalette.current
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(colors.pill)
+            .border(1.dp, colors.border, RoundedCornerShape(6.dp))
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 9.dp, vertical = 5.dp)
+    ) {
+        Text(
+            text = label,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (enabled) colors.textPrimary else colors.textMuted
+        )
     }
 }
 
