@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -576,9 +578,12 @@ fun ProjectBoardScreen(
             .fillMaxSize()
             .background(StudioBg)
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize()
-        ) {
+            Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding()
+            .imePadding()
+    ) {
         // TOP BAR
         StudioTopBar(
             title = workspaceName,
@@ -2215,6 +2220,7 @@ fun ProjectBoardScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(0.75f)
+                    .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 // Header
