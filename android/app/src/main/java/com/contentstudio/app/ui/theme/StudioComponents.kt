@@ -55,31 +55,31 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// ── Flat Matte Dark Color Palette (V3) ───────────────────────────────────────
-val StudioBg = StudioDesignSystem.BgCanvas
-val StudioSurface = StudioDesignSystem.BgSurface
-val StudioSurfaceElevated = StudioDesignSystem.BgElevated
-val StudioBorder = StudioDesignSystem.DividerSubtle
+// ── Token adaptif (mengikuti tema OS / override Pengaturan) ────────────────────
+val StudioBg get() = StudioDesignSystem.BgCanvas
+val StudioSurface get() = StudioDesignSystem.BgSurface
+val StudioSurfaceElevated get() = StudioDesignSystem.BgElevated
+val StudioBorder get() = StudioDesignSystem.DividerSubtle
 
-val StudioPrimary = Color(0xFFF2F4F8)
-val StudioPrimaryText = Color(0xFF0B0C0E)
+val StudioPrimary get() = StudioPalette.current.action
+val StudioPrimaryText get() = StudioPalette.current.onAction
 
-val StudioSecondary = StudioDesignSystem.BgElevated
-val StudioSecondaryText = Color(0xFFF2F4F8)
+val StudioSecondary get() = StudioDesignSystem.BgElevated
+val StudioSecondaryText get() = StudioDesignSystem.TextPrimary
 
-val StudioDangerBg = Color(0xFF2A1417)
-val StudioDangerText = StudioDesignSystem.AccentDanger
-val StudioDangerRed = Color(0xFFD96B6B)
+val StudioDangerBg get() = StudioPalette.current.dangerBg
+val StudioDangerText get() = StudioPalette.current.dangerText
+val StudioDangerRed get() = StudioPalette.current.dangerText
 
-val StudioAccent = Color(0xFF5E81AC)
-val StudioAccentLight = Color(0xFFE6E9EF)
-val StudioSage = Color(0xFF67C28C)
-val StudioBadgeGreenBg = Color(0xFF102619)
-val StudioBadgeGreenText = Color(0xFF4ADE80)
+val StudioAccent get() = StudioPalette.current.accent
+val StudioAccentLight get() = StudioPalette.current.textPrimary
+val StudioSage get() = StudioPalette.current.successText
+val StudioBadgeGreenBg get() = StudioPalette.current.successBg
+val StudioBadgeGreenText get() = StudioPalette.current.successText
 
-val TextPrimary = StudioDesignSystem.TextPrimary
-val TextSecondary = StudioDesignSystem.TextSecondary
-val TextMuted = StudioDesignSystem.TextMuted
+val TextPrimary get() = StudioDesignSystem.TextPrimary
+val TextSecondary get() = StudioDesignSystem.TextSecondary
+val TextMuted get() = StudioDesignSystem.TextMuted
 
 // ── Smooth Organic Animation Helpers ────────────────────────────────────────
 

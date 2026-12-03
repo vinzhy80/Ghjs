@@ -1,28 +1,29 @@
 package com.contentstudio.app.ui.theme
 
-import androidx.compose.ui.graphics.Color
+// Token lama tetap dipertahankan sebagai getter adaptif agar semua layar lama
+// otomatis mengikuti tema OS. Sumber warna ada di StudioPalette.
 
-val BgDark = StudioBg
-val SurfaceCard = StudioSurface
-val BorderSubtle = StudioBorder
+val BgDark get() = StudioBg
+val SurfaceCard get() = StudioSurface
+val BorderSubtle get() = StudioBorder
 
-val ActionSolidBg = StudioPrimary
-val ActionSolidText = StudioPrimaryText
-val CardHighlight = StudioSecondary
+val ActionSolidBg get() = StudioPrimary
+val ActionSolidText get() = StudioPrimaryText
+val CardHighlight get() = StudioSurfaceElevated
 
-val UserBubbleBg = StudioSurfaceElevated
-val UserBubbleBorder = StudioBorder
+val UserBubbleBg get() = StudioSurfaceElevated
+val UserBubbleBorder get() = StudioBorder
 
-val BadgeGreenBg = StudioBadgeGreenBg
-val BadgeGreenText = StudioBadgeGreenText
+val BadgeGreenBg get() = StudioBadgeGreenBg
+val BadgeGreenText get() = StudioBadgeGreenText
 
-val ErrorCardBg = StudioDangerBg
-val ErrorCardBorder = Color(0xFF4A1E24)
-val ErrorCardText = StudioDangerText
+val ErrorCardBg get() = StudioDangerBg
+val ErrorCardBorder get() = StudioPalette.current.dangerBorder
+val ErrorCardText get() = StudioDangerText
 
-val ProgressBarTrack = StudioSurfaceElevated
-val ProgressBarFill = StudioAccent
-val ProgressBarError = StudioDangerText
+val ProgressBarTrack get() = StudioSurfaceElevated
+val ProgressBarFill get() = StudioAccent
+val ProgressBarError get() = StudioDangerText
 
-val InputContainerBg = StudioSurfaceElevated
-val InputContainerBorder = StudioBorder
+val InputContainerBg get() = StudioSurfaceElevated
+val InputContainerBorder get() = StudioBorder

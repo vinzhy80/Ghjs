@@ -1,0 +1,148 @@
+package com.contentstudio.app.ui.screens.workspace
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.contentstudio.app.data.StudioSettings
+import com.contentstudio.app.runtime.GalleryFileItem
+import com.contentstudio.app.ui.theme.StudioPalette
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Tanggal ringkas dan aman untuk epoch detik maupun milidetik. */
+fun formatStudioDate(value: Long): String {
+    if (value <= 0L) return "Baru dibuat"
+    val millis = if (value < 100_000_000_000L) value * 1000L else value
+    return runCatching {
+        SimpleDateFormat("d MMM yyyy", Locale("id", "ID")).format(Date(millis))
+    }.getOrDefault("Baru dibuat")
+}
+
+fun studioStageLabel(stage: String): String = when (stage.lowercase(Locale.ROOT)) {
+    "script" -> "Naskah"
+    "voice" -> "Voiceover"
+    "asset" -> "Aset"
+    "render" -> "Render"
+    "publish" -> "Publish"
+    else -> stage.ifBlank { "Naskah" }
+}
+
+fun studioAssetKindLabel(type: String): String = when (type.lowercase(Locale.ROOT)) {
+    "video" -> "VIDEO"
+    "image" -> "GAMBAR"
+    "audio" -> "AUDIO"
+    else -> "FILE"
+}
+
+@Composable
+fun StudioInfoRow(label: String, value: String, modifier: Modifier = Modifier) {
+    val colors = StudioPalette.current
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text = label, fontSize = 12.sp, color = colors.textSecondary)
+        Text(
+            text = value,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+fun StudioSurfaceCard(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val colors = StudioPalette.current
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        content()
+    }
+}
+
+@Composable
+fun StudioSectionTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        modifier = modifier,
+        fontFamily = FontFamily.SansSerif,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = StudioPalette.current.textSecondary
+    )
+}
+
+/** Lembar detail aset: informasi file, bukan tombol mati. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StudioAssetSheet(
+    item: GalleryFileItem,
+    workspaceName: String = "",
+    onDismiss: () -> Unit,
+) {
+    val colors = StudioPalette.current
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = item.name,
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.textPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            StudioInfoRow("Jenis", studioAssetKindLabel(item.type))
+            StudioInfoRow("Ukuran", StudioSettings.formatBytes(item.size))
+            StudioInfoRow("Diperbarui", formatStudioDate(item.modifiedAt))
+            if (workspaceName.isNotBlank()) {
+                StudioInfoRow("Workspace", workspaceName)
+            }
+            if (item.path.isNotBlank()) {
+                StudioInfoRow("Lokasi", item.path)
+            }
+        }
+    }
+}

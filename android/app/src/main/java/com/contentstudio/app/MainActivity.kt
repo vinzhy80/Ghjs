@@ -7,21 +7,22 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.Modifier
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import com.contentstudio.app.data.StudioSettings
 import com.contentstudio.app.runtime.LinuxRuntimeManager
 import com.contentstudio.app.runtime.StudioForegroundService
-import com.contentstudio.app.ui.screens.AuthScreen
-import com.contentstudio.app.ui.screens.MainStudioScreen
+import com.contentstudio.app.ui.screens.AppShell
 import com.contentstudio.app.ui.screens.SetupScreen
-import com.contentstudio.app.ui.theme.BgDark
 import com.contentstudio.app.ui.theme.ContentStudioTheme
+import com.contentstudio.app.ui.theme.StudioDesignSystem
 
 class MainActivity : ComponentActivity() {
 
@@ -32,6 +33,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Edge-to-edge: status bar & navigation bar transparan adaptif tema OS.
+        enableEdgeToEdge()
+
+        StudioSettings.initialize(this)
         requestNotificationPermissionIfNeeded()
         startRuntimeService()
         LinuxRuntimeManager.startSetup(applicationContext)
@@ -39,18 +44,15 @@ class MainActivity : ComponentActivity() {
         setContent {
             ContentStudioTheme {
                 val isReady by LinuxRuntimeManager.isReady.collectAsState()
-                val isLoggedIn by LinuxRuntimeManager.isLoggedIn.collectAsState()
 
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(BgDark)
+                        .background(StudioDesignSystem.BgCanvas)
                 ) {
-                    when {
-                        !isReady -> SetupScreen()
-                        !isLoggedIn -> AuthScreen()
-                        else -> MainStudioScreen()
-                    }
+                    // Tidak ada gerbang login paksa: pengguna langsung masuk ke Beranda
+                    // setelah bootstrap siap dan dapat memasang API Key kapan saja.
+                    if (!isReady) SetupScreen() else AppShell()
                 }
             }
         }
@@ -58,7 +60,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (LinuxRuntimeManager.isReady.value) {
+        val userStopped = StudioSettings.isRuntimeUserStopped()
+        if (LinuxRuntimeManager.isReady.value && !userStopped) {
             Thread {
                 LinuxRuntimeManager.ensureServerRunning(applicationContext)
             }.start()
@@ -67,13 +70,10 @@ class MainActivity : ComponentActivity() {
 
     private fun startRuntimeService() {
         val intent = Intent(this, StudioForegroundService::class.java)
-        val lifecycleIntent = Intent(this, com.contentstudio.app.runtime.RuntimeLifecycleService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(intent)
-            startForegroundService(lifecycleIntent)
         } else {
             startService(intent)
-            startService(lifecycleIntent)
         }
     }
 

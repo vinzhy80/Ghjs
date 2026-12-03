@@ -1,0 +1,201 @@
+package com.contentstudio.app.ui.screens.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.contentstudio.app.data.StudioSettings
+import com.contentstudio.app.runtime.ChatController
+import com.contentstudio.app.runtime.StudioRepository
+import com.contentstudio.app.ui.theme.StudioPalette
+import com.contentstudio.app.ui.theme.StudioPrimaryButton
+import com.contentstudio.app.ui.theme.StudioSecondaryButton
+import kotlinx.coroutines.launch
+
+@Composable
+fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
+    val colors = StudioPalette.current
+    val scope = rememberCoroutineScope()
+
+    val models by StudioRepository.modelsState.collectAsState()
+    val autoMode by StudioSettings.autoMode.collectAsState()
+
+    var expanded by remember { mutableStateOf(true) }
+    var provider by remember { mutableStateOf("gemini") }
+    var apiKey by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        runCatching { StudioRepository.refreshModels() }
+    }
+
+    val isAuto = autoMode == "Auto"
+    val providers = remember { StudioRepository.ALLOWED_PROVIDERS.filter { it != "auto" }.sorted() }
+
+    fun selectProvider(id: String) {
+        provider = id
+        StudioSettings.setAutoMode(id.replaceFirstChar { it.uppercase() })
+        ChatController.setHubSelection(id, "smart-auto", models.effort)
+        if (models.configuredProviders.contains(id)) {
+            scope.launch {
+                runCatching {
+                    StudioRepository.setActiveModel(
+                        provider = id,
+                        model = models.verified.firstOrNull { it.provider == id }?.id.orEmpty(),
+                    )
+                }
+            }
+        }
+    }
+
+    fun saveKey() {
+        val key = apiKey.trim()
+        if (key.isEmpty()) {
+            status = "API Key masih kosong"
+            return
+        }
+        if (busy) return
+        busy = true
+        status = "Menguji API Key..."
+        scope.launch {
+            val result = runCatching { StudioRepository.testAndSaveProvider(provider, key) }.getOrNull()
+            busy = false
+            apiKey = ""
+            status = when {
+                result == null -> "Gagal menguji. Pastikan mesin lokal aktif."
+                result.optBoolean("ok") -> "Tersimpan & terverifikasi"
+                else -> result.optString("error").ifBlank { "API Key tidak valid" }
+            }
+            runCatching { StudioRepository.refreshModels() }
+        }
+    }
+
+    SettingsSectionCard(
+        title = "Model AI & API",
+        subtitle = if (models.configuredProviders.isEmpty()) {
+            "Belum ada API Key · mode $autoMode"
+        } else {
+            "${models.configuredProviders.size} provider · ${models.activeLabel}"
+        },
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ModeChip("Auto", isAuto, Modifier.weight(1f)) {
+                StudioSettings.setAutoMode("Auto")
+                ChatController.setHubSelection("auto", "smart-auto", models.effort)
+            }
+            ModeChip("Manual", !isAuto, Modifier.weight(1f)) {
+                selectProvider(provider)
+            }
+        }
+
+        providers.forEach { id ->
+            val configured = models.configuredProviders.contains(id)
+            val selected = provider == id || (!isAuto && autoMode.equals(id, ignoreCase = true))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (selected) colors.pill else colors.surface)
+                    .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                    .clickable { selectProvider(id) }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = id.replaceFirstChar { it.uppercase() },
+                    modifier = Modifier.weight(1f),
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 13.sp,
+                    color = colors.textPrimary
+                )
+                Text(
+                    text = if (configured) "AKTIF" else "BELUM ADA KEY",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (configured) colors.successText else colors.textMuted
+                )
+            }
+        }
+
+        SettingsField(
+            label = "API Key ${provider.replaceFirstChar { it.uppercase() }}",
+            value = apiKey,
+            onValueChange = {
+                apiKey = it
+                status = null
+            },
+            placeholder = if (busy) "Menguji..." else "Tempel API Key di sini",
+            isSecret = true,
+        )
+
+        if (status != null) {
+            Text(
+                text = status.orEmpty(),
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 11.sp,
+                color = if (status == "Tersimpan & terverifikasi") colors.successText else colors.textSecondary
+            )
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StudioPrimaryButton(
+                text = if (busy) "MENGUJI..." else "TES & SIMPAN",
+                onClick = { saveKey() },
+                enabled = !busy,
+                modifier = Modifier.weight(1f)
+            )
+            StudioSecondaryButton(
+                text = "MODEL LENGKAP",
+                onClick = onOpenAiKeys,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModeChip(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val colors = StudioPalette.current
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) colors.pill else colors.surface)
+            .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+            .clickable { onClick() }
+            .padding(vertical = 9.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) colors.textPrimary else colors.textMuted
+        )
+    }
+}

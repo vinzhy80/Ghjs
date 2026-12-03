@@ -31,16 +31,15 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".CrashActivity"
+            android:exported="false"
+            android:theme="@style/Theme.ContentStudio" />
+
         <service
             android:name=".runtime.StudioForegroundService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
-
-        <service
-            android:name=".runtime.RuntimeLifecycleService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync"
-            android:stopWithTask="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
