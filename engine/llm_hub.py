@@ -845,8 +845,31 @@ def _sync_working_memory(workspace: str, session_id: Optional[str]) -> None:
                                  and str(m.get("category") or "") in ("decision", "rejected", "style")]
             except Exception:
                 pass
+        # Suntikkan Panduan Workspace (3 blok) agar ikut jadi konteks aktif
+        guide_file = os.path.join(ws_dir, "guide.json")
+        if os.path.exists(guide_file):
+            try:
+                with open(guide_file, "r", encoding="utf-8") as f:
+                    g = json.load(f)
+                if isinstance(g, dict):
+                    labels = {
+                        "niche": "Niche",
+                        "audience": "Target audiens",
+                        "format": "Format & rasio",
+                        "narration": "Gaya narasi",
+                        "banned": "Larangan",
+                        "referenceNotes": "Catatan referensi",
+                        "referenceAssets": "Aset patokan",
+                        "agentPresets": "Preset agen & pipeline",
+                    }
+                    for key, label in labels.items():
+                        val = str(g.get(key) or "").strip()
+                        if val:
+                            decisions.append(f"Panduan {label}: {val}")
+            except Exception:
+                pass
         if decisions:
-            patch["locked_decisions"] = decisions[-8:]
+            patch["locked_decisions"] = decisions[-16:]
         report = os.path.join(ws_dir, "assets", "resolve_report.json")
         if os.path.exists(report):
             try:

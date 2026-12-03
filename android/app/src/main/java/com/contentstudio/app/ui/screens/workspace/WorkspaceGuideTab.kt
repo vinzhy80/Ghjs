@@ -29,6 +29,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import com.contentstudio.app.runtime.LinuxRuntimeManager
 import com.contentstudio.app.data.StudioGuide
 import com.contentstudio.app.data.StudioSettings
 import com.contentstudio.app.ui.theme.StudioPalette
@@ -36,12 +38,14 @@ import com.contentstudio.app.ui.theme.StudioPalette
 @Composable
 fun WorkspaceGuideTab(workspaceName: String, modifier: Modifier = Modifier) {
     val colors = StudioPalette.current
+    val context = LocalContext.current
     var guide by remember(workspaceName) { mutableStateOf(StudioSettings.loadGuide(workspaceName)) }
     var openBlock by remember(workspaceName) { mutableIntStateOf(0) }
 
     fun update(next: StudioGuide) {
         guide = next
         StudioSettings.saveGuide(workspaceName, next)
+        runCatching { LinuxRuntimeManager.saveWorkspaceGuide(context, workspaceName, next) }
     }
 
     Column(

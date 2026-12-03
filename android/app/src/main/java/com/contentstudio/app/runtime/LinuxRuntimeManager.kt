@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import com.contentstudio.app.data.StudioGuide
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.File
@@ -1910,6 +1911,24 @@ object LinuxRuntimeManager {
         val dir = File(getWorkspaceDir(context, workspaceName), "assets")
         if (!dir.exists()) dir.mkdirs()
         return dir
+    }
+
+    /** Persist Panduan (3 blok) ke file guide.json di workspace agar engine bisa menyuntikkannya. */
+    fun saveWorkspaceGuide(context: Context, workspaceName: String, guide: StudioGuide) {
+        setApplicationContext(context)
+        val dir = getWorkspaceDir(context, workspaceName)
+        if (!dir.exists()) dir.mkdirs()
+        val json = JSONObject().apply {
+            put("niche", guide.niche)
+            put("audience", guide.audience)
+            put("format", guide.format)
+            put("narration", guide.narration)
+            put("banned", guide.banned)
+            put("referenceNotes", guide.referenceNotes)
+            put("referenceAssets", guide.referenceAssets)
+            put("agentPresets", guide.agentPresets)
+        }
+        File(dir, "guide.json").writeText(json.toString(2))
     }
 
     fun getWorkspaceScriptsDir(context: Context, workspaceName: String): File {

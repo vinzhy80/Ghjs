@@ -1,6 +1,7 @@
 package com.contentstudio.app.ui.screens
 
 import android.content.Intent
+import com.contentstudio.app.ui.theme.StudioPalette
 import android.media.MediaPlayer
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -1566,7 +1567,7 @@ fun ProjectBoardScreen(
                                                     .padding(6.dp)
                                                     .size(18.dp)
                                                     .clip(CircleShape)
-                                                    .background(if (isSelected) StudioPrimary else Color(0x88000000))
+                                                    .background(if (isSelected) StudioPrimary else Color.Black.copy(alpha = 0.53f))
                                                     .border(1.dp, if (isSelected) StudioPrimary else TextMuted, CircleShape),
                                                 contentAlignment = Alignment.Center
                                             ) {

@@ -67,66 +67,6 @@ import org.json.JSONObject
 private const val AI_SECTION_HINT = "Kelola provider cloud, fallback otomatis, dan tingkat berpikir model."
 
 @Composable
-fun SettingsScreen(
-    modifier: Modifier = Modifier,
-    onOpenAiKeys: () -> Unit = {},
-    onOpenRuntime: () -> Unit = {},
-    onOpenExtensions: () -> Unit = {},
-    onOpenVoiceover: () -> Unit = {},
-) {
-    val models by StudioRepository.modelsState.collectAsState()
-    val isServerRunning by LinuxRuntimeManager.isServerRunning.collectAsState()
-    val configuredCount = models.configuredProviders.size
-
-    LaunchedEffect(Unit) {
-        StudioRepository.refreshModels()
-        StudioRepository.refreshRuntime()
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(StudioDesignSystem.BgCanvas)
-    ) {
-        SettingsHeader(title = "Pengaturan", subtitle = "v3.8")
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            SettingsMenuRow(
-                title = "AI & API Keys",
-                subtitle = if (configuredCount > 0) {
-                    "$configuredCount provider terverifikasi · ${models.activeLabel}"
-                } else {
-                    "Gunakan key sendiri untuk model cloud"
-                },
-                onClick = onOpenAiKeys,
-            )
-            SettingsMenuRow(
-                title = "Runtime & Sistem",
-                subtitle = if (isServerRunning) "Engine aktif · port ${LinuxRuntimeManager.BRIDGE_PORT}" else "Engine terhenti",
-                onClick = onOpenRuntime,
-            )
-            SettingsMenuRow(
-                title = "Ekstensi",
-                subtitle = "Skills, MCP, dan media engine",
-                onClick = onOpenExtensions,
-            )
-            SettingsMenuRow(
-                title = "Voiceover",
-                subtitle = "Generator suara AI dan mastering audio",
-                onClick = onOpenVoiceover,
-            )
-        }
-    }
-}
-
-@Composable
 fun SettingsAiKeysScreen(
     modifier: Modifier = Modifier,
     onBack: () -> Unit,

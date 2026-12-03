@@ -1,6 +1,7 @@
 package com.contentstudio.app.ui.screens
 
 import android.net.Uri
+import com.contentstudio.app.ui.theme.StudioPalette
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -137,10 +138,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val MatteCanvas = Color(0xFF0B0C0E)
-private val MatteSurface = Color(0xFF15171C)
-private val MatteElevated = Color(0xFF1E2128)
-private val MatteDivider = Color(0xFF262A33)
+private val MatteCanvas = StudioPalette.current.bg
+private val MatteSurface = StudioPalette.current.surface
+private val MatteElevated = StudioPalette.current.pill
+private val MatteDivider = StudioPalette.current.pill
 
 private fun prettyModelName(raw: String): String {
     val base = raw.substringAfterLast('/').replace('_', ' ').replace('-', ' ').trim()
@@ -1389,7 +1390,7 @@ fun ChatScreen(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFFF2F4F8))
+                        .background(StudioPalette.current.surface)
                         .clickable {
                             val newName = renameSessionInput.trim()
                             if (newName.isNotBlank()) {
@@ -1399,7 +1400,7 @@ fun ChatScreen(
                         }
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
-                    Text(text = "Simpan", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF0B0C0E))
+                    Text(text = "Simpan", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = StudioPalette.current.bg)
                 }
             },
             dismissButton = {
@@ -1990,7 +1991,7 @@ private fun AgentMessageView(
                                     .fillMaxWidth()
                                     .height(84.dp)
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFF0B0C0E))
+                                    .background(StudioPalette.current.bg)
                             )
                         }
                         Text(
@@ -2062,7 +2063,7 @@ private fun AgentMessageView(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(4.dp))
-                                        .background(Color(0xFFF2F4F8))
+                                        .background(StudioPalette.current.surface)
                                         .clickable {
                                             ChatController.sendMessage(
                                                 "Unduh dan pasangkan media ke scene proyek: ${media.downloadUrl}",
@@ -2076,7 +2077,7 @@ private fun AgentMessageView(
                                         fontFamily = FontFamily.Monospace,
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF0B0C0E)
+                                        color = StudioPalette.current.bg
                                     )
                                 }
                             }
@@ -2354,7 +2355,7 @@ private fun ActionPlanCard(
                             text = "Jalankan Plan",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF0B0C0E)
+                            color = StudioPalette.current.bg
                         )
                     }
                 }
@@ -2563,7 +2564,7 @@ private fun InlineMediaPreviewDialog(
                             Icon(
                                 imageVector = if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
                                 contentDescription = if (isPlaying) "Pause" else "Play",
-                                tint = Color(0xFF0B0C0E),
+                                tint = StudioPalette.current.bg,
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -2613,7 +2614,7 @@ private fun InlineMediaPreviewDialog(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFFF2F4F8))
+                            .background(StudioPalette.current.surface)
                             .clickable { onAddToProject() }
                             .padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center
@@ -2622,7 +2623,7 @@ private fun InlineMediaPreviewDialog(
                             text = "+ Add to Project",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0B0C0E)
+                            color = StudioPalette.current.bg
                         )
                     }
                 }

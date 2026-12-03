@@ -473,7 +473,7 @@ fun StudioSegmentedControl(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(if (isSelected) Color(0xFF26262F) else Color.Transparent)
+                    .background(if (isSelected) StudioPalette.current.pill else Color.Transparent)
                     .clickable { onSelect(index) }
                     .padding(vertical = 7.dp),
                 contentAlignment = Alignment.Center
@@ -531,7 +531,7 @@ fun StudioBadge(
 ) {
     val bg = when {
         isGreen -> StudioBadgeGreenBg
-        isAccent -> Color(0xFF142433)
+        isAccent -> StudioPalette.current.surface
         else -> StudioSecondary
     }
     val fg = when {

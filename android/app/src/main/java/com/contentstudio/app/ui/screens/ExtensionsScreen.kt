@@ -1,6 +1,7 @@
 package com.contentstudio.app.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import com.contentstudio.app.ui.theme.StudioPalette
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -64,9 +65,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val ExtBg = Color(0xFF0B0C0E)
-private val ExtCard = Color(0xFF15171C)
-private val ExtElevated = Color(0xFF1E2128)
+private val ExtBg get() = StudioPalette.current.bg
+private val ExtCard get() = StudioPalette.current.surface
+private val ExtElevated get() = StudioPalette.current.pill
 
 @Composable
 fun ExtensionsScreen(
@@ -415,7 +416,7 @@ fun ExtensionsScreen(
                                         ) {
                                             Box(
                                                 modifier = Modifier.size(6.dp).clip(CircleShape)
-                                                    .background(if (active) StudioSage else Color(0xFF8A919E))
+                                                    .background(if (active) StudioSage else StudioPalette.current.textMuted)
                                             )
                                             Text(
                                                 text = if (active) "Active" else "Not configured",
