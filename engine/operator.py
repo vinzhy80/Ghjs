@@ -968,9 +968,32 @@ Kesiapan Provider AI:
             }
 
         try:
-            from engine.bridge import render_project
-            render_res_str = render_project(plan_path, event_callback)
-            render_res = json.loads(render_res_str)
+            # Render in-process langsung via pipeline build (tanpa engine/bridge.py).
+            from engine.build import render_pipeline, probe_file
+
+            def _render_progress(stage: str, pct: int, msg: str) -> None:
+                if event_callback:
+                    try:
+                        event_callback({"stage": stage, "pct": max(0, min(100, int(pct))),
+                                        "msg": msg})
+                    except Exception:
+                        pass
+
+            final_video = render_pipeline(
+                plan_source=plan_path,
+                is_preview=False,
+                on_progress=_render_progress,
+            )
+            r_meta = probe_file(final_video)
+            render_res = {
+                "status": "ok",
+                "output_video": final_video,
+                "resolution": f"{r_meta.get('width') or 1080}x{r_meta.get('height') or 1920}",
+                "width": r_meta.get("width") or 1080,
+                "height": r_meta.get("height") or 1920,
+                "duration": r_meta.get("duration") or 0.0,
+                "size_bytes": os.path.getsize(final_video) if os.path.exists(final_video) else 0,
+            }
             if render_res.get("status") == "ok":
                 v_out = render_res.get("output_video")
                 session["last_output_video"] = v_out

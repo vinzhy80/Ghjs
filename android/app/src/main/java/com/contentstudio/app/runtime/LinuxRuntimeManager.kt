@@ -1128,31 +1128,6 @@ object LinuxRuntimeManager {
         }
     }
 
-    fun startOAuthLogin(): JSONObject {
-        return try {
-            httpRequest("POST", "/auth/start", "{}", timeoutMs = 25000)
-        } catch (e: Exception) {
-            JSONObject().apply {
-                put("status", "error")
-                put("error", e.message ?: "Gagal memulai OAuth login")
-            }
-        }
-    }
-
-    fun submitAuthCode(code: String): JSONObject {
-        return try {
-            val body = JSONObject().apply { put("code", code.trim()) }.toString()
-            val res = httpRequest("POST", "/auth/code", body, timeoutMs = 30000)
-            refreshHealth()
-            res
-        } catch (e: Exception) {
-            JSONObject().apply {
-                put("status", "error")
-                put("error", e.message ?: "Gagal mengirim kode autentikasi")
-            }
-        }
-    }
-
     fun listSessions(): JSONObject {
         return try {
             httpRequest("GET", "/sessions")
@@ -1222,10 +1197,13 @@ object LinuxRuntimeManager {
         }
     }
 
-    fun stopChat() {
+    /** Hentikan proses chat sesi ini saja; sesi lain tetap berjalan. */
+    fun stopChat(sessionId: String) {
+        if (sessionId.isBlank()) return
         scope.launch {
             try {
-                httpRequest("POST", "/chat/stop", "{}")
+                val body = JSONObject().apply { put("session_id", sessionId) }.toString()
+                httpRequest("POST", "/chat/stop", body)
             } catch (_: Exception) {}
         }
     }

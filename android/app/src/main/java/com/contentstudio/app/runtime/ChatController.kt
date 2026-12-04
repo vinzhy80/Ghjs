@@ -555,6 +555,8 @@ object ChatController {
             try { conn.disconnect() } catch (_: Exception) {}
         }
         sessionJobs.remove(key)?.cancel()
+        // Hentikan proses milik sesi ini saja di bridge (sesi lain tetap hidup).
+        LinuxRuntimeManager.stopChat(key)
         val st = stateFor(key)
         val durationMs = st.thinkingStartTimeMs
             ?.let { (System.currentTimeMillis() - it).coerceAtLeast(0L) } ?: 0L

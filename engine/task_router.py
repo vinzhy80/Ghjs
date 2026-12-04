@@ -7,6 +7,9 @@ memuat batasan keras (hard locks) yang wajib dipatuhi pemilih rute:
 
 - multimodal_visual : HANYA model dengan capabilities.multimodal == true
 - pipeline_execution: WAJIB capabilities.tools == true atau CLI agent
+
+Provider gratis (Groq/Cerebras/Gemini/OpenRouter free) diprioritaskan untuk
+tugas ringan; Antigravity hanya untuk tugas berat atau saat gratis gagal.
 """
 
 import os
@@ -40,19 +43,25 @@ TASK_LABELS = {
 
 # Prioritas per profil (provider, model-preference). Model kosong = pilih model
 # pertama yang memenuhi kapabilitas.
+#
+# Aturan hemat kredit:
+# - Tugas RINGAN/MENENGAH (fast_chat, multimodal_visual) memakai provider GRATIS
+#   lebih dulu (Groq / Cerebras / Gemini AI Studio / OpenRouter ":free").
+# - Antigravity (CLI bawaan berbasis kredit) hanya untuk tugas BERAT, dan hanya
+#   dipakai setelah provider gratis bila Antigravity belum login/kena limit.
 TASK_PRIORITIES: Dict[str, List[Dict[str, Any]]] = {
-    # Antigravity (CLI bawaan) adalah mesin UTAMA untuk semua profil tugas.
-    # Provider BYOK hanya tambahan/opsional saat API Key diisi.
     "multimodal_visual": [
-        {"provider": "antigravity", "models": ["default"]},
         {"provider": "gemini", "models": []},
         {"provider": "openrouter", "models": []},
+        {"provider": "antigravity", "models": ["default"]},
+        {"provider": "groq", "models": []},
         {"provider": "custom", "models": []},
     ],
     "deep_creative": [
         {"provider": "antigravity", "models": ["default"]},
         {"provider": "gemini", "models": []},
         {"provider": "groq", "models": []},
+        {"provider": "cerebras", "models": []},
         {"provider": "openrouter", "models": []},
         {"provider": "custom", "models": []},
     ],
@@ -60,6 +69,7 @@ TASK_PRIORITIES: Dict[str, List[Dict[str, Any]]] = {
         {"provider": "antigravity", "models": ["default"]},
         {"provider": "gemini", "models": []},
         {"provider": "groq", "models": []},
+        {"provider": "cerebras", "models": []},
         {"provider": "openrouter", "models": []},
         {"provider": "custom", "models": []},
     ],
@@ -67,14 +77,16 @@ TASK_PRIORITIES: Dict[str, List[Dict[str, Any]]] = {
         {"provider": "antigravity", "models": ["default"]},
         {"provider": "gemini", "models": []},
         {"provider": "groq", "models": []},
+        {"provider": "cerebras", "models": []},
         {"provider": "openrouter", "models": []},
         {"provider": "custom", "models": []},
     ],
     "fast_chat": [
-        {"provider": "antigravity", "models": ["default"]},
         {"provider": "groq", "models": []},
+        {"provider": "cerebras", "models": []},
         {"provider": "gemini", "models": []},
         {"provider": "openrouter", "models": []},
+        {"provider": "antigravity", "models": ["default"]},
         {"provider": "custom", "models": []},
     ],
 }

@@ -761,9 +761,19 @@ def _cli_binary(provider: str) -> Optional[str]:
     return None
 
 
+CLI_HEARTBEAT_SECONDS = 10
+
+
 def run_cli_agent(provider: str, model: str, handoff_block: str, prompt: str,
-                  effort: str = "medium", timeout: int = 900) -> Dict[str, Any]:
-    """Jalankan Antigravity/Cline headless dengan blok handoff dari context_manager."""
+                  effort: str = "medium", timeout: int = 900,
+                  on_delta: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
+    """Jalankan Antigravity/Cline headless dengan blok handoff dari context_manager.
+
+    Output dibaca STREAMING (bukan capture_output): setiap potongan stdout
+    diteruskan ke bridge lewat `on_delta`, dan heartbeat `[THINK]` dikirim setiap
+    10 detik selama proses masih hidup. Dengan begitu watchdog bridge tidak
+    mematikan agen yang sah hanya karena agen butuh waktu lama tanpa output.
+    """
     provider = (provider or "").lower()
     binary = _cli_binary(provider)
     if not binary:
@@ -783,13 +793,71 @@ def run_cli_agent(provider: str, model: str, handoff_block: str, prompt: str,
         args += ["-p", full_prompt]
     _emit_step(f"Menjalankan {provider} headless")
     try:
-        proc = subprocess.run(args, capture_output=True, text=True, timeout=timeout,
-                              cwd=_ROOT_DIR, env={**os.environ, "PYTHONUNBUFFERED": "1"})
-    except subprocess.TimeoutExpired:
-        raise HubError(0, f"{provider} timeout", provider)
+        proc = subprocess.Popen(
+            args,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            bufsize=1,
+            cwd=_ROOT_DIR,
+            env={**os.environ, "PYTHONUNBUFFERED": "1"},
+        )
+    except FileNotFoundError:
+        raise HubError(0, f"Binary {provider} tidak ditemukan", provider)
+    except Exception as exc:
+        raise HubError(0, f"Gagal menjalankan {provider}: {exc}", provider)
+
+    # Baca kedua pipe secara paralel supaya tidak saling mengunci (deadlock).
+    out_chunks: List[str] = []
+    err_chunks: List[str] = []
+
+    def _reader(stream: Any, sink: List[str], forward: bool) -> None:
+        try:
+            for line in iter(stream.readline, ""):
+                sink.append(line)
+                if forward and on_delta:
+                    try:
+                        on_delta(line)
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+        finally:
+            try:
+                stream.close()
+            except Exception:
+                pass
+
+    import threading
+    readers = [
+        threading.Thread(target=_reader, args=(proc.stdout, out_chunks, True), daemon=True),
+        threading.Thread(target=_reader, args=(proc.stderr, err_chunks, False), daemon=True),
+    ]
+    for reader in readers:
+        reader.start()
+
+    started = time.time()
+    last_heartbeat = started
+    _emit_think(f"{provider} mulai bekerja (streaming aktif)")
+    while proc.poll() is None:
+        elapsed = time.time() - started
+        if elapsed > max(1, int(timeout)):
+            try:
+                proc.kill()
+            except Exception:
+                pass
+            raise HubError(0, f"{provider} timeout {int(timeout)} detik", provider)
+        if time.time() - last_heartbeat >= CLI_HEARTBEAT_SECONDS:
+            last_heartbeat = time.time()
+            _emit_think(f"{provider} masih bekerja ({int(elapsed)} detik, proses hidup)")
+        time.sleep(0.3)
+
+    for reader in readers:
+        reader.join(timeout=5)
+    raw = "".join(out_chunks)
+    stderr_text = "".join(err_chunks)
     if proc.returncode != 0:
-        raise HubError(proc.returncode, (proc.stderr or proc.stdout)[-400:], provider)
-    raw = proc.stdout or ""
+        raise HubError(proc.returncode, (stderr_text or raw)[-400:], provider)
     if provider == "cline":
         lines = [ln for ln in raw.splitlines() if ln.strip()]
         texts = []
@@ -802,7 +870,7 @@ def run_cli_agent(provider: str, model: str, handoff_block: str, prompt: str,
                 continue
         if texts:
             raw = "\n".join(t for t in texts if t)
-    clean, thought = extract_reasoning(raw, proc.stderr)
+    clean, thought = extract_reasoning(raw, stderr_text)
     if thought:
         _emit_think(thought[:220])
     return {"content": clean.strip(), "tokens": 0, "tool_steps": [], "provider": provider,
@@ -1041,7 +1109,8 @@ def run_agent_turn(
                 session_id, pid, mid, workspace, extra_system=_base_system_prompt(mode)
             )
             if pid in pc.CLI_PROVIDERS:
-                result = run_cli_agent(pid, mid, handoff.get("handoff_block", ""), user_prompt, effort)
+                result = run_cli_agent(pid, mid, handoff.get("handoff_block", ""),
+                                       user_prompt, effort, on_delta=on_delta)
             else:
                 result = direct_chat(pid, mid, handoff, user_prompt, attachments, effort,
                                      on_delta=on_delta, cfg=cfg)

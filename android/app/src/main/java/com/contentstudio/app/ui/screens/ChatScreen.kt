@@ -2109,7 +2109,12 @@ private fun AgentMessageView(
                 "fast_chat" -> "Cepat"
                 else -> meta.taskType.ifBlank { "Chat" }
             }
-            val modeLabel = if (meta.mode == "auto") "Auto ($taskLabel)" else meta.provider
+            val metaProvider = meta.provider.ifBlank { "auto" }
+            val modeLabel = if (meta.mode == "auto") {
+                "Auto ($taskLabel) · $metaProvider"
+            } else {
+                metaProvider
+            }
             val latency = String.format(Locale.US, "%.1fs", meta.latencyMs / 1000.0)
             val switchNote = if (meta.switchedFrom.isNotBlank()) " · Auto-pindah -> ${meta.switchedFrom}" else ""
             Text(

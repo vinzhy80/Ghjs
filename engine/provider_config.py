@@ -38,8 +38,11 @@ from engine.runtime import get_root_dir
 CONFIG_REL_PATH = os.path.join("config", "providers.json")
 
 # Batas tegas untuk kesehatan provider CLI (Antigravity, dll).
+# - Cek cepat PASIF : tanpa spawn, < 50 ms (dipakai jalur chat & katalog)
+# - Tes AKTIF        : `--version` + `-p ping`, maks 20 detik (tombol Tes Koneksi)
 CLI_STATUS_TIMEOUT_SECONDS = 20
 CLI_STATUS_TTL_SECONDS = 120
+CLI_STATUS_CACHE_TTL_SECONDS = 24 * 3600
 
 # Sesi login interaktif headless (PTY): URL OAuth diambil dari output,
 # kode otorisasi dikirim ke stdin proses yang tetap hidup.
@@ -50,6 +53,10 @@ CLI_LOGIN_ARGS_ENV = "ANTIGRAVITY_LOGIN_ARGS"
 
 def cli_login_state_path() -> str:
     return os.path.join(get_root_dir(), "config", "cli_login_state.json")
+
+
+def cli_status_cache_path() -> str:
+    return os.path.join(get_root_dir(), "config", "cli_status_cache.json")
 
 
 def cli_login_code_path() -> str:
@@ -67,9 +74,7 @@ CLI_AUTH_ERROR_HINTS = (
     "credentials", "401", "403", "auth",
 )
 
-_cli_status_cache: Dict[str, Tuple[float, Dict[str, Any]]] = {}
-
-DIRECT_PROVIDERS = ("gemini", "groq", "openrouter", "custom")
+DIRECT_PROVIDERS = ("gemini", "groq", "cerebras", "openrouter", "custom")
 CLI_PROVIDERS = ("antigravity",)
 PROVIDER_IDS = CLI_PROVIDERS + DIRECT_PROVIDERS
 
@@ -97,6 +102,14 @@ PROVIDER_META: Dict[str, Dict[str, Any]] = {
         "format": "openai",
         "base_url": "https://api.groq.com/openai/v1",
         "env_keys": ["GROQ_API_KEY"],
+        "needs_account_id": False,
+    },
+    "cerebras": {
+        "label": "Cerebras",
+        "kind": "direct",
+        "format": "openai",
+        "base_url": "https://api.cerebras.ai/v1",
+        "env_keys": ["CEREBRAS_API_KEY"],
         "needs_account_id": False,
     },
     "openrouter": {
@@ -150,49 +163,116 @@ def _cli_run(binary: str, args: List[str], timeout: int) -> Tuple[int, str]:
         return 1, str(exc)
 
 
+def _load_cli_status_cache() -> Dict[str, Any]:
+    path = cli_status_cache_path()
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_cli_status_cache(cache: Dict[str, Any]) -> None:
+    try:
+        path = cli_status_cache_path()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(cache, f, indent=2, ensure_ascii=False)
+        os.replace(tmp, path)
+    except Exception:
+        pass
+
+
+def _cli_auth_marker_path() -> str:
+    home = os.environ.get("HOME") or os.path.expanduser("~")
+    return os.path.join(home, ".antigravity_auth_ok")
+
+
+def _cli_login_marker_present() -> bool:
+    """Cek murah (< 50 ms) penanda login/token CLI di disk tanpa men-spawn CLI."""
+    try:
+        if os.path.exists(_cli_auth_marker_path()):
+            return True
+        state = read_cli_login_state()
+        return str(state.get("state") or "") == "success"
+    except Exception:
+        return False
+
+
 def cli_provider_status(provider: str, force: bool = False) -> Dict[str, Any]:
     """
-    Status autentikasi NYATA provider CLI (bukan tebakan):
-    - connected     : binary ada & benar-benar merespons tanpa error auth
-    - not_logged_in : binary ada, tetapi OAuth/API key belum aktif
-    - unavailable   : binary tidak ada / tidak bisa dijalankan
-    Hasil di-cache singkat agar katalog tidak memicu probe berulang.
+    Status autentikasi provider CLI dalam dua tingkat:
+
+    - Cek cepat PASIF (< 50 ms, jalur chat & katalog): HANYA memeriksa
+      keberadaan binary + penanda login/token di disk. Tidak pernah men-spawn
+      `agy`, jadi chat tidak pernah menunggu probe `-p ping`.
+    - Tes AKTIF (`force=True`, tombol Tes Koneksi & tepat setelah login):
+      menjalankan `--version` + `-p ping` sungguhan (maks 20 detik), lalu
+      hasilnya ditulis ke `config/cli_status_cache.json` (TTL 24 jam) agar
+      proses Python berikutnya membacanya secara instan.
+
+    Return auth_status: connected | not_logged_in | unavailable.
     """
     provider = (provider or "").lower()
     now = time.time()
-    cached = _cli_status_cache.get(provider)
-    if not force and cached and (now - cached[0]) < CLI_STATUS_TTL_SECONDS:
-        return dict(cached[1])
-
     binary = cli_binary_path(provider)
-    if not binary:
-        status = {
-            "provider": provider,
-            "auth_status": "unavailable",
-            "authenticated": False,
-            "binary": "",
-            "detail": f"Binary CLI {provider} tidak terpasang",
-            "checked_at": now,
-        }
-        _cli_status_cache[provider] = (now, status)
-        return dict(status)
 
+    if provider not in CLI_PROVIDERS:
+        return {"provider": provider, "auth_status": "unavailable",
+                "authenticated": False, "binary": binary, "detail":
+                f"Provider {provider} bukan provider CLI", "checked_at": now}
+
+    cache = _load_cli_status_cache()
+    tested = cache.get(provider) if isinstance(cache.get(provider), dict) else {}
+    tested_at = float(tested.get("tested_at") or 0)
+    fresh_test = bool(tested_at) and (now - tested_at) < CLI_STATUS_CACHE_TTL_SECONDS
+
+    if not force and fresh_test:
+        if not binary:
+            return {"provider": provider, "auth_status": "unavailable",
+                    "authenticated": False, "binary": "",
+                    "detail": f"Binary CLI {provider} tidak terpasang",
+                    "checked_at": tested_at, "source": "active-cache"}
+        result = dict(tested)
+        result.update({"binary": binary, "checked_at": tested_at,
+                       "source": "active-cache"})
+        return result
+
+    if not binary:
+        return {"provider": provider, "auth_status": "unavailable",
+                "authenticated": False, "binary": "",
+                "detail": f"Binary CLI {provider} tidak terpasang",
+                "checked_at": now, "source": "passive"}
+
+    if not force:
+        if _cli_login_marker_present():
+            return {"provider": provider, "auth_status": "connected",
+                    "authenticated": True, "binary": binary, "version": "",
+                    "detail": "Penanda login ditemukan (cek pasif, tanpa probe)",
+                    "checked_at": now, "source": "passive"}
+        return {"provider": provider, "auth_status": "not_logged_in",
+                "authenticated": False, "binary": binary, "version": "",
+                "detail": "Belum ada penanda login. Tekan Login atau Tes Koneksi.",
+                "checked_at": now, "source": "passive"}
+
+    # ── Tes AKTIF (hanya tombol Tes Koneksi / setelah login) ────────────────
     code, version_out = _cli_run(binary, ["--version"], 8)
     if code != 0:
-        status = {
-            "provider": provider,
-            "auth_status": "unavailable",
-            "authenticated": False,
-            "binary": binary,
-            "detail": (version_out or f"CLI keluar dengan kode {code}")[:180],
-            "checked_at": now,
-        }
-        _cli_status_cache[provider] = (now, status)
-        return dict(status)
+        if isinstance(cache.get(provider), dict):
+            cache.pop(provider, None)
+            _save_cli_status_cache(cache)
+        return {"provider": provider, "auth_status": "unavailable",
+                "authenticated": False, "binary": binary,
+                "detail": (version_out or f"CLI keluar dengan kode {code}")[:180],
+                "checked_at": now, "source": "active"}
 
-    # Probe autentikasi sungguhan dengan prompt sangat pendek (bounded).
-    probe_args = [binary, "--dangerously-skip-permissions", "-p", "ping"]
-    probe_code, probe_out = _cli_run(binary, probe_args[1:], CLI_STATUS_TIMEOUT_SECONDS)
+    probe_code, probe_out = _cli_run(
+        binary, ["--dangerously-skip-permissions", "-p", "ping"],
+        CLI_STATUS_TIMEOUT_SECONDS)
     lowered = (probe_out or "").lower()
     has_output = bool((probe_out or "").strip())
     auth_error = probe_code != 0 and any(hint in lowered for hint in CLI_AUTH_ERROR_HINTS)
@@ -218,9 +298,17 @@ def cli_provider_status(provider: str, force: bool = False) -> Dict[str, Any]:
         "version": (version_out or "")[:120],
         "detail": detail,
         "checked_at": now,
+        "source": "active",
     }
-    _cli_status_cache[provider] = (now, status)
-    return dict(status)
+    # Hasil tes aktif yang SUKSES dipakai langsung oleh proses Python berikut.
+    # Hasil gagal tidak di-cache agar cek pasif (penanda disk) tetap dipakai.
+    if auth_status == "connected":
+        cache[provider] = dict(status, tested_at=now)
+        _save_cli_status_cache(cache)
+    elif isinstance(cache.get(provider), dict):
+        cache.pop(provider, None)
+        _save_cli_status_cache(cache)
+    return status
 
 
 def provider_status(provider: str, force: bool = False) -> Dict[str, Any]:
@@ -468,15 +556,18 @@ PROVIDER_MODELS: Dict[str, List[Dict[str, Any]]] = {
     ],
     "gemini": [],
     "groq": [],
+    "cerebras": [],
     "openrouter": [],
     "custom": [],
 }
 
 DEFAULT_FALLBACK_ORDER = [
-    # Antigravity adalah mesin UTAMA; provider BYOK hanya tambahan/opsional.
+    # Antigravity adalah mesin UTAMA untuk tugas berat; provider gratis/BYOK
+    # hanya tambahan/opsional saat API Key diisi.
     "antigravity",
     "gemini",
     "groq",
+    "cerebras",
     "openrouter",
     "custom",
 ]
@@ -855,6 +946,26 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                 caps = _caps(multimodal=False, tools=True, reasoning=False, speed="ultra")
                 models.append(_model(mid, mid, caps, m.get("context_window") or 131072))
 
+        elif provider == "cerebras":
+            url = "https://api.cerebras.ai/v1/models"
+            req = urllib.request.Request(
+                url,
+                headers={
+                    "Authorization": f"Bearer {key}",
+                    "User-Agent": "ContentStudio/3.8"
+                }
+            )
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            raw_models = data.get("data") or []
+            discard = ("whisper", "tts", "embedding", "rerank")
+            for m in raw_models:
+                mid = str(m.get("id") or "")
+                if not mid or any(d in mid.lower() for d in discard):
+                    continue
+                caps = _caps(multimodal=False, tools=True, reasoning=False, speed="ultra")
+                models.append(_model(mid, mid, caps, m.get("context_window") or 131072))
+
         elif provider == "openrouter":
             # 1. Cek autentikasi key
             auth_url = "https://openrouter.ai/api/v1/auth/key"
@@ -882,7 +993,9 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                 # Hanya model 100% gratis
                 if prompt_price == "0" or ":free" in mid.lower():
                     name = str(m.get("name") or mid)
-                    caps = _caps(multimodal=False, tools=True, reasoning=False, speed="fast")
+                    modality = str((m.get("architecture") or {}).get("modality") or "")
+                    caps = _caps(multimodal="image" in modality, tools=True,
+                                 reasoning=False, speed="fast")
                     models.append(_model(mid, name, caps, m.get("context_length") or 128000))
 
         elif provider == "custom":

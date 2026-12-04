@@ -53,10 +53,31 @@ try {
   // Silent catch
 }
 
-let activeChatProc = null;
-let activeAuthProc = null;
+// Proses chat AKTIF per sesi (sessionId -> ChildProcess). Satu sesi tidak
+// pernah mematikan proses sesi lain; /chat/stop wajib menyertakan session_id.
+const activeChatProcs = new Map();
+
+/** Matikan satu proses chat beserta child process group miliknya saja. */
+function killChatProc(proc) {
+  if (!proc) return;
+  try {
+    if (proc.pid) process.kill(-proc.pid, 'SIGTERM');
+    else proc.kill('SIGTERM');
+  } catch (_) {
+    try { proc.kill('SIGTERM'); } catch (_) {}
+  }
+  const timer = setTimeout(() => {
+    try {
+      if (proc.pid) process.kill(-proc.pid, 'SIGKILL');
+      else proc.kill('SIGKILL');
+    } catch (_) {
+      try { proc.kill('SIGKILL'); } catch (_) {}
+    }
+  }, 1500);
+  if (typeof timer.unref === 'function') timer.unref();
+  try { proc.once('exit', () => clearTimeout(timer)); } catch (_) {}
+}
 const renderJobs = new Map();
-let lastAuthError = null;
 
 function getAntigravityEnv(isAuthMode = false) {
   const env = {
@@ -2049,205 +2070,6 @@ async function handleMediaDelete(req, res) {
   return sendJson(res, 200, { ok: failed.length === 0, deleted, failed, ...tree });
 }
 
-// ── Auth Handlers ───────────────────────────────────────────────────────────
-
-function handleAuthStart(res) {
-  if (activeAuthProc) {
-    try { activeAuthProc.kill('SIGTERM'); } catch (_) {}
-    activeAuthProc = null;
-  }
-
-  lastAuthError = null;
-
-  if (!fs.existsSync(ANTIGRAVITY_BIN)) {
-    lastAuthError = `Binary Antigravity tidak ditemukan di ${ANTIGRAVITY_BIN}`;
-    return sendJson(res, 500, { status: 'error', error: lastAuthError });
-  }
-
-  const ptyHelper = resolvePtyBridge();
-  let proc;
-  const authEnv = getAntigravityEnv(true);
-
-  if (ptyHelper && fs.existsSync(ptyHelper)) {
-    const pythonBin = resolvePythonBin();
-    proc = spawn(pythonBin, [ptyHelper, ANTIGRAVITY_BIN, '-p', 'ping'], {
-      env: authEnv,
-      cwd: HOME_DIR,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    });
-  } else {
-    proc = spawn(ANTIGRAVITY_BIN, ['-p', 'ping'], {
-      env: authEnv,
-      cwd: HOME_DIR,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    });
-  }
-
-  activeAuthProc = proc;
-
-  let responded = false;
-  let combinedOutput = '';
-
-  const urlRegex = /(https:\/\/accounts\.google\.com\/o\/oauth2\/auth[^\s'"]+)/;
-
-  function checkForAuthUrl(chunk) {
-    if (responded) return;
-    combinedOutput += chunk.toString('utf8');
-    const match = combinedOutput.match(urlRegex);
-    if (match) {
-      responded = true;
-      clearTimeout(authTimeout);
-      const authUrl = match[1].trim();
-      sendJson(res, 200, { status: 'ok', auth_url: authUrl });
-    }
-  }
-
-  proc.stdout.on('data', checkForAuthUrl);
-  proc.stderr.on('data', checkForAuthUrl);
-
-  const authTimeout = setTimeout(() => {
-    if (!responded) {
-      responded = true;
-      if (activeAuthProc === proc) {
-        try { proc.kill('SIGTERM'); } catch (_) {}
-        activeAuthProc = null;
-      }
-      lastAuthError = 'Timeout 15 detik: URL login OAuth tidak ditemukan dari Antigravity CLI.';
-      sendJson(res, 500, { status: 'error', error: lastAuthError });
-    }
-  }, 15000);
-
-  proc.on('close', (code) => {
-    clearTimeout(authTimeout);
-    if (activeAuthProc === proc) {
-      activeAuthProc = null;
-    }
-
-    if (code === 0) {
-      try {
-        fs.writeFileSync(AUTH_MARKER_FILE, String(Date.now()));
-      } catch (_) {}
-      lastAuthError = null;
-
-      if (!responded) {
-        responded = true;
-        sendJson(res, 200, { status: 'already_authenticated', authenticated: true, auth_url: '' });
-      }
-    } else {
-      const cleanErr = cleanStderr(combinedOutput) || `Antigravity CLI keluar dengan kode ${code}`;
-      lastAuthError = cleanErr;
-
-      if (!responded) {
-        responded = true;
-        sendJson(res, 400, { status: 'error', error: cleanErr });
-      }
-    }
-  });
-
-  proc.on('error', (err) => {
-    clearTimeout(authTimeout);
-    if (activeAuthProc === proc) {
-      activeAuthProc = null;
-    }
-    lastAuthError = err.message;
-    if (!responded) {
-      responded = true;
-      sendJson(res, 500, { status: 'error', error: `Gagal menjalankan Antigravity PTY: ${err.message}` });
-    }
-  });
-}
-
-async function handleAuthCode(req, res) {
-  let body;
-  try {
-    body = await readJsonBody(req);
-  } catch (e) {
-    return sendJson(res, 400, { status: 'error', error: 'JSON tidak valid' });
-  }
-
-  const code = String(body.code || '').trim();
-  if (!code) {
-    return sendJson(res, 400, { status: 'error', error: 'Kode autentikasi tidak boleh kosong' });
-  }
-
-  if (
-    !activeAuthProc ||
-    !activeAuthProc.stdin ||
-    activeAuthProc.stdin.destroyed ||
-    !activeAuthProc.stdin.writable
-  ) {
-    return sendJson(res, 400, {
-      status: 'error',
-      error: 'Tidak ada proses login yang sedang aktif. Silakan tekan tombol Login Akun Google terlebih dahulu.',
-    });
-  }
-
-  const proc = activeAuthProc;
-  let procOut = '';
-  let procErr = '';
-
-  const onDataOut = (c) => { procOut += c.toString('utf8'); };
-  const onDataErr = (c) => { procErr += c.toString('utf8'); };
-  proc.stdout.on('data', onDataOut);
-  proc.stderr.on('data', onDataErr);
-
-  try {
-    proc.stdin.write(code + '\n');
-  } catch (err) {
-    return sendJson(res, 500, {
-      status: 'error',
-      error: `Gagal menulis kode ke stdin Antigravity: ${err.message}`,
-    });
-  }
-
-  let finished = false;
-  const timeoutTimer = setTimeout(() => {
-    if (!finished) {
-      finished = true;
-      if (activeAuthProc === proc) {
-        try { proc.kill('SIGTERM'); } catch (_) {}
-        activeAuthProc = null;
-      }
-      lastAuthError = 'Konfirmasi kode autentikasi timed out (25 detik).';
-      sendJson(res, 400, { status: 'error', error: lastAuthError });
-    }
-  }, 25000);
-
-  const cleanupListeners = () => {
-    clearTimeout(timeoutTimer);
-    try {
-      proc.stdout.removeListener('data', onDataOut);
-      proc.stderr.removeListener('data', onDataErr);
-    } catch (_) {}
-  };
-
-  proc.once('close', (exitCode) => {
-    if (finished) return;
-    finished = true;
-    cleanupListeners();
-
-    if (exitCode === 0) {
-      try {
-        fs.writeFileSync(AUTH_MARKER_FILE, String(Date.now()));
-      } catch (_) {}
-      lastAuthError = null;
-      return sendJson(res, 200, { status: 'ok', authenticated: true });
-    } else {
-      const cleanErr = cleanStderr(procErr) || stripAnsi(procOut).trim() || `Autentikasi gagal dengan exit code ${exitCode}`;
-      lastAuthError = cleanErr;
-      return sendJson(res, 400, { status: 'error', error: cleanErr });
-    }
-  });
-
-  proc.once('error', (err) => {
-    if (finished) return;
-    finished = true;
-    cleanupListeners();
-    lastAuthError = err.message;
-    return sendJson(res, 400, { status: 'error', error: err.message });
-  });
-}
-
 // ── Audio Studio (TTS & Mastering) ─────────────────────────────────────────
 
 function ensureEdgeTts() {
@@ -3001,29 +2823,33 @@ async function handleHubChat(req, res, body, userMsg) {
     cwd: CONTENT_STUDIO_DIR,
     env: studioPythonEnv(),
     stdio: ['ignore', 'pipe', 'pipe'],
+    detached: true,
   });
-  activeChatProc = proc;
+  activeChatProcs.set(session.id, proc);
 
-  // Watchdog berlapis: tahap awal maksimal 25 detik, lalu total tanpa progres
-  // baru maksimal 45 detik. Proses dipaksa berhenti (SIGTERM lalu SIGKILL)
-  // dan UI menerima event SSE error berisi log terakhir, bukan hang selamanya.
-  const HUB_STARTUP_TIMEOUT_MS = 25000;
-  const HUB_STALL_TIMEOUT_MS = 45000;
+  // Watchdog berlapis:
+  // - MACET STARTUP: belum ada satu pun sinyal ([STEP]/[THINK]/delta) selama 30 dtk
+  // - AGEN BEKERJA: sinyal tetap mengalir, jadi batas aman 180 dtk tanpa
+  //   aktivitas TOTAL. Agen yang sah butuh waktu lama tidak ikut dibunuh.
+  const HUB_STARTUP_TIMEOUT_MS = 30000;
+  const HUB_STALL_TIMEOUT_MS = 180000;
   const CHAT_PROCESS_TIMEOUT_MS = 900000;
   const startedAt = Date.now();
   let lastProgressAt = startedAt;
   let lastStderrTail = '';
   let finished = false;
   let stallErrorEmitted = false;
+  let sawAnySignal = false;
 
   function markProgress() {
     lastProgressAt = Date.now();
+    sawAnySignal = true;
   }
 
   const watchdog = setInterval(() => {
     if (finished || res.writableEnded) return;
     const now = Date.now();
-    const startupStalled = !stdoutText && !stallErrorEmitted &&
+    const startupStalled = !sawAnySignal && !stallErrorEmitted &&
       (now - startedAt) > HUB_STARTUP_TIMEOUT_MS;
     const idleStalled = (now - lastProgressAt) > HUB_STALL_TIMEOUT_MS;
     if (!startupStalled && !idleStalled) return;
@@ -3031,15 +2857,14 @@ async function handleHubChat(req, res, body, userMsg) {
     const detail = String(lastStderrTail || '').trim().slice(0, 400) || 'Tidak ada log dari proses.';
     emitStatus(
       startupStalled
-        ? 'Agent Hub tidak merespons dalam 25 detik (tahap Menyiapkan Agent Hub)'
-        : 'Agent Hub diam tanpa progres baru selama 45 detik',
+        ? 'Agent Hub tidak merespons dalam 30 detik (tahap Menyiapkan Agent Hub)'
+        : 'Agent Hub diam tanpa aktivitas total selama 180 detik',
       'menghentikan proses', 'error');
     emit({
       type: 'error',
       text: `Proses AI dihentikan otomatis untuk mencegah hang. ${detail}`.slice(0, 600),
     });
-    try { proc.kill('SIGTERM'); } catch (_) {}
-    setTimeout(() => { try { proc.kill('SIGKILL'); } catch (_) {} }, 2000);
+    killChatProc(proc);
   }, 2000);
   if (typeof watchdog.unref === 'function') watchdog.unref();
 
@@ -3048,8 +2873,7 @@ async function handleHubChat(req, res, body, userMsg) {
     stallErrorEmitted = true;
     emitStatus('Batas waktu proses tercapai (15 menit)', 'menghentikan proses', 'error');
     emit({ type: 'error', text: 'Batas waktu proses 15 menit tercapai. Proses dihentikan.' });
-    try { proc.kill('SIGTERM'); } catch (_) {}
-    setTimeout(() => { try { proc.kill('SIGKILL'); } catch (_) {} }, 2000);
+    killChatProc(proc);
   }, CHAT_PROCESS_TIMEOUT_MS);
   if (typeof hardWatchdog.unref === 'function') hardWatchdog.unref();
 
@@ -3117,13 +2941,13 @@ async function handleHubChat(req, res, body, userMsg) {
 
   function cleanup() {
     stopTimers();
-    if (activeChatProc === proc) activeChatProc = null;
+    if (activeChatProcs.get(session.id) === proc) activeChatProcs.delete(session.id);
   }
   const onClose = () => {
     stopTimers();
-    if (activeChatProc === proc) {
-      try { proc.kill('SIGTERM'); } catch (_) {}
-      activeChatProc = null;
+    if (activeChatProcs.get(session.id) === proc) {
+      killChatProc(proc);
+      activeChatProcs.delete(session.id);
     }
   };
   req.once('close', onClose);
@@ -3189,460 +3013,7 @@ async function handleChat(req, res) {
   }
 
   // V3.8: Semua percakapan memakai Unified Agent Hub (Auto router + live verification).
-  const hubRequested = true;
-  if (hubRequested) {
-    return handleHubChat(req, res, body, userMsg);
-  }
-
-  const chatMode = String(body.mode || 'director').toLowerCase();
-  const attachments = Array.isArray(body.attachments) ? body.attachments.map(String).filter(Boolean) : [];
-
-  let modeInstruction = 'Mode SUTRADARA: Pimpin seluruh proses produksi secara otonom menggunakan `python3 engine/studio_cli.py`.';
-  if (chatMode === 'scriptwriter') {
-    modeInstruction = 'Mode PENULIS NASKAH: Fokus menyusun naskah dan alur cerita dengan hook kuat di detik awal, narasi berbobot, dan pemecahan adegan terstruktur.';
-  } else if (chatMode === 'researcher') {
-    modeInstruction = 'Mode PENELITI: Cari bahan referensi akurat, perburuan media via `python3 engine/media_fetcher.py search`, dan kurasi footage terbaik.';
-  } else if (chatMode === 'fast') {
-    modeInstruction = 'Mode CEPAT: Jalankan aksi sesingkat mungkin secara langsung, ringkas tanpa penjelasan panjang.';
-  }
-
-  let modeAndAttachmentPrefix = `[Mode: ${chatMode.toUpperCase()} - ${modeInstruction}]\n`;
-  if (attachments.length > 0) {
-    modeAndAttachmentPrefix += `[Lampiran Media Pengguna (${attachments.length} file):\n${attachments.map((f, i) => `  ${i + 1}. ${f}`).join('\n')}]\n`;
-  }
-
-  if (!fs.existsSync(ANTIGRAVITY_BIN)) {
-    return sendJson(res, 500, { status: 'error', error: `Binary Antigravity tidak ditemukan di ${ANTIGRAVITY_BIN}` });
-  }
-
-  const reqWs = body.workspace ? path.basename(String(body.workspace).trim()) : '';
-  let session = body.session_id ? loadSession(body.session_id) : null;
-  if (!session) {
-    session = ensureActiveSession(reqWs);
-  } else if (reqWs && session.workspace !== reqWs) {
-    session.workspace = reqWs;
-  }
-
-  const st = readState();
-  st.active_session_id = session.id;
-  if (reqWs) {
-    st.active_workspace = reqWs;
-  }
-  writeState(st);
-
-  session.messages.push({
-    role: 'user',
-    content: userMsg,
-    timestamp: Date.now(),
-  });
-  if (session.title === 'Sesi Baru' && session.messages.length === 1) {
-    session.title = userMsg.slice(0, 45).trim() || 'Sesi Baru';
-  }
-  session.updated_at = Date.now();
-  saveSession(session);
-
-  res.writeHead(200, {
-    'Content-Type': 'text/event-stream; charset=utf-8',
-    'Cache-Control': 'no-cache',
-    'Connection': 'keep-alive',
-  });
-
-  function emit(obj) {
-    if (!res.writableEnded) {
-      res.write(`data: ${JSON.stringify(obj)}\n\n`);
-    }
-  }
-
-  function emitStatus(step, detail = '', kind = 'step') {
-    const label = detail ? `${step} (${detail})` : step;
-    emit({ type: 'status', kind, text: label, step, detail });
-  }
-
-  emitStatus('Menghubungkan engine lokal');
-
-  // Heartbeat SSE: koneksi Android tidak boleh putus karena idle (120-140 detik) saat agent bekerja.
-  const heartbeatTimer = setInterval(() => {
-    if (!res.writableEnded) {
-      try { res.write(': keep-alive\n\n'); } catch (_) {}
-    }
-  }, 15000);
-  if (typeof heartbeatTimer.unref === 'function') heartbeatTimer.unref();
-
-  // Batas waktu proses child minimal 10 menit (600000 ms) untuk operator.py / CLI berat.
-  const CHAT_PROCESS_TIMEOUT_MS = 600000;
-  let chatWatchdogTimer = null;
-  const stopChatTimers = () => {
-    clearInterval(heartbeatTimer);
-    if (chatWatchdogTimer) {
-      clearTimeout(chatWatchdogTimer);
-      chatWatchdogTimer = null;
-    }
-  };
-
-  // Susun instruksi dengan konteks dapur produksi, channel, dan workspace project
-  const activeWorkspace = session.workspace || st.active_workspace || '';
-  emitStatus('Memuat konteks proyek & skill', activeWorkspace || '');
-  let wsContextPrefix = modeAndAttachmentPrefix;
-  let wsPath = '';
-
-  if (activeWorkspace) {
-    wsPath = path.join(WORKSPACES_DIR, activeWorkspace);
-    if (fs.existsSync(wsPath)) {
-      let chanInfo = '';
-      let projInfo = '';
-      try {
-        const proj = readWorkspaceProject(activeWorkspace);
-        projInfo = `[Project File: "${wsPath}/project.json" | Stage: "${proj.stage || 'script'}" | Aspect Ratio: "${proj.aspect_ratio || '9:16'}" | Scenes: ${Array.isArray(proj.scenes) ? proj.scenes.length : 0}]\n` +
-          `[Scene Schema: [{"id": "scene_1", "title": "Hook", "beat_role": "Hook", "duration": 2.5, "narration": "...", "prompt": "...", "visual": "assets/...", "transition": "none"}]]\n`;
-        if (proj.channel_id) {
-          const channels = readChannels();
-          const matchedChan = channels.find((c) => c.id === proj.channel_id);
-          if (matchedChan) {
-            const dnaObj = matchedChan.dna || {};
-            chanInfo = `[Channel DNA: Name="${matchedChan.name}", Aspect Ratio="${matchedChan.aspect_ratio}", Avg Scene Duration=${dnaObj.avg_scene_duration || 3.5}s, Learned Traits=${JSON.stringify(dnaObj.learned_traits || [])}]\n`;
-          }
-        }
-      } catch (_) {}
-
-      let memInfo = '';
-      try {
-        const pMems = readMemory(activeWorkspace);
-        const gMems = readMemory('');
-        const combined = [
-          ...pMems.map((m) => `[Proyek:${m.category || 'decision'}] ${m.note}`),
-          ...gMems.map((m) => `[Global:${m.category || 'decision'}] ${m.note}`)
-        ];
-        if (combined.length > 0) {
-          memInfo = `[Project Cross-Session Memory & Rules:\n${combined.slice(-10).map((c) => `  * ${c}`).join('\n')}]\n`;
-        }
-      } catch (_) {}
-
-      let rawPrefix = modeAndAttachmentPrefix +
-        `[Konteks Workspace: "${activeWorkspace}" | Path: "${wsPath}"]\n` +
-        chanInfo +
-        projInfo +
-        memInfo +
-        `Anda beroperasi di workspace ini. Anda dapat langsung menggunakan 'python3 engine/studio_cli.py' atau memodifikasi file "${wsPath}/project.json" atau "${wsPath}/scripts/main.txt". Simpan file script ke "${wsPath}/scripts", aset ke "${wsPath}/assets", audio ke "${wsPath}/audio", dan render ke "${wsPath}/renders".\n\n`;
-      if (rawPrefix.length > 2500) {
-        rawPrefix = rawPrefix.slice(0, 2490) + '...\n\n';
-      }
-      wsContextPrefix = rawPrefix;
-    }
-  }
-
-  const previousTurns = session.messages.slice(0, -1);
-  const recentHistory = previousTurns.slice(-6);
-  let promptToSend = userMsg;
-  if (recentHistory.length > 0) {
-    const historyLines = [];
-    let historyChars = 0;
-    for (let i = recentHistory.length - 1; i >= 0; i--) {
-      const m = recentHistory[i];
-      const roleStr = m.role === 'user' ? 'USER' : 'ASSISTANT';
-      const cleanContent = String(m.content || '').slice(0, 2000);
-      const line = `${roleStr}: ${cleanContent}`;
-      if (historyChars + line.length > 5000 && historyLines.length > 0) {
-        break;
-      }
-      historyLines.unshift(line);
-      historyChars += line.length;
-    }
-    if (historyLines.length > 0) {
-      promptToSend = `${wsContextPrefix}Konteks percakapan sebelumnya:\n${historyLines.join('\n')}\n\nInstruksi terbaru USER:\n${userMsg}`;
-    } else if (wsContextPrefix) {
-      promptToSend = `${wsContextPrefix}${userMsg}`;
-    }
-  } else if (wsContextPrefix) {
-    promptToSend = `${wsContextPrefix}${userMsg}`;
-  }
-
-  if (activeChatProc) {
-    try { activeChatProc.kill('SIGTERM'); } catch (_) {}
-    activeChatProc = null;
-  }
-
-  // Parameter antigravity: cwd ke $HOME/ContentStudio agar membaca AGENTS.md, .agents/skills, dan engine/
-  const workingDir = fs.existsSync(CONTENT_STUDIO_DIR) ? CONTENT_STUDIO_DIR : HOME_DIR;
-  const cliArgs = [];
-  cliArgs.push('--dangerously-skip-permissions');
-
-  if (wsPath && fs.existsSync(wsPath)) {
-    cliArgs.push('--add-dir', wsPath);
-  }
-  cliArgs.push('-p', promptToSend);
-
-  emitStatus('Memproses permintaan ke model AI');
-
-  const proc = spawn(ANTIGRAVITY_BIN, cliArgs, {
-    env: getAntigravityEnv(false),
-    cwd: workingDir,
-  });
-  activeChatProc = proc;
-
-  chatWatchdogTimer = setTimeout(() => {
-    if (activeChatProc === proc) {
-      emitStatus('Batas waktu proses tercapai (10 menit)', 'menghentikan proses');
-      killProcessSafely(proc);
-    }
-  }, CHAT_PROCESS_TIMEOUT_MS);
-
-  let fullOutput = '';
-  let errOutput = '';
-  let stderrLineBuffer = '';
-  let stdoutBuffer = '';
-  let firstTokenEmitted = false;
-  const CHAT_MARKERS = ['[UI_SYNC]', '[ACTION_PLAN]', '[SUGGESTIONS]'];
-
-  function emitDeltaText(text) {
-    if (!text) return;
-    fullOutput += text;
-    if (!firstTokenEmitted) {
-      firstTokenEmitted = true;
-      emitStatus('Menyusun jawaban');
-    }
-    emit({ type: 'delta', text });
-  }
-
-  // Teks yang aman dikirim dari sisa baris: tahan bila ujungnya masih potongan awal marker.
-  function safeStdoutCut() {
-    const bracketIdx = stdoutBuffer.lastIndexOf('[');
-    if (bracketIdx === -1) return stdoutBuffer.length;
-    const frag = stdoutBuffer.slice(bracketIdx);
-    if (frag.length <= 24 && CHAT_MARKERS.some((m) => m.startsWith(frag))) return bracketIdx;
-    return stdoutBuffer.length;
-  }
-
-  function handleStdoutLine(rawLine) {
-    const line = stripAnsi(rawLine);
-    const trimmed = line.trim();
-    if (!trimmed) {
-      if (fullOutput) emitDeltaText('\n');
-      return;
-    }
-    if (trimmed.startsWith('[UI_SYNC]')) {
-      const payloadStr = trimmed.replace(/^\[UI_SYNC\]\s*/, '').trim();
-      const sepIdx = payloadStr.indexOf(':');
-      const scope = sepIdx !== -1 ? payloadStr.slice(0, sepIdx).trim() : 'all';
-      const target = sepIdx !== -1 ? payloadStr.slice(sepIdx + 1).trim() : payloadStr;
-      if (!res.writableEnded) {
-        res.write(`event: ui_sync\ndata: ${JSON.stringify({ scope, target })}\n\n`);
-      }
-      emit({ type: 'ui_sync', scope, target });
-    } else if (trimmed.startsWith('[ACTION_PLAN]')) {
-      const rawJson = trimmed.replace(/^\[ACTION_PLAN\]\s*/, '').trim();
-      try {
-        const planObj = JSON.parse(rawJson);
-        if (!res.writableEnded) {
-          res.write(`event: action_plan\ndata: ${JSON.stringify(planObj)}\n\n`);
-        }
-        emit({ type: 'action_plan', ...planObj });
-      } catch (_) {}
-    } else if (trimmed.startsWith('[SUGGESTIONS]')) {
-      const rawJson = trimmed.replace(/^\[SUGGESTIONS\]\s*/, '').trim();
-      try {
-        const sugArr = JSON.parse(rawJson);
-        if (Array.isArray(sugArr)) {
-          if (!res.writableEnded) {
-            res.write(`event: suggestions\ndata: ${JSON.stringify({ suggestions: sugArr })}\n\n`);
-          }
-          emit({ type: 'suggestions', suggestions: sugArr });
-        }
-      } catch (_) {}
-    } else {
-      emitDeltaText(line + '\n');
-    }
-  }
-
-  proc.stdout.on('data', (chunk) => {
-    stdoutBuffer += stripAnsi(chunk.toString('utf8'));
-
-    // Kirim hanya baris yang utuh: marker [SUGGESTIONS] / [ACTION_PLAN] tidak pernah terpotong.
-    let nlIdx = stdoutBuffer.indexOf('\n');
-    while (nlIdx !== -1) {
-      const line = stdoutBuffer.slice(0, nlIdx);
-      stdoutBuffer = stdoutBuffer.slice(nlIdx + 1);
-      handleStdoutLine(line);
-      nlIdx = stdoutBuffer.indexOf('\n');
-    }
-
-    // Sisa baris panjang tanpa newline tetap streaming, kecuali bagian yang mirip awal marker.
-    if (stdoutBuffer.length > 600) {
-      const cut = safeStdoutCut();
-      if (cut > 0) {
-        const safe = stdoutBuffer.slice(0, cut);
-        stdoutBuffer = stdoutBuffer.slice(cut);
-        emitDeltaText(safe);
-      }
-    }
-  });
-
-  // Blacklist noise internal Go/gRPC/absl agar tidak pernah sampai ke kartu thinking.
-  function isNoiseLogLine(line) {
-    if (line.includes('logging before google.Init')) return true;
-    if (line.includes('server_zerog.go')) return true;
-    if (/^[IWEF]\d{4}\s+\d{2}:\d{2}:\d{2}/.test(line)) return true;
-    if (line.includes('absl::InitializeLog')) return true;
-    if (line.includes('WARNING: All log messages before')) return true;
-    if (line.includes('ERROR: logging before')) return true;
-    return false;
-  }
-
-  // Rapikan log aktivitas nyata jadi 1 baris ringkas (maks ~90 karakter), buang stack trace.
-  function normalizeLogLine(rawLine) {
-    const line = stripAnsi(rawLine).replace(/\s+/g, ' ').trim();
-    if (line.length < 3) return '';
-    if (isNoiseLogLine(line)) return '';
-    if (/^Traceback\b/.test(line)) return '';
-    if (/^File "/.test(line)) return '';
-    if (/^at\s/.test(line)) return '';
-    if (/^\^+$/.test(line)) return '';
-    if (line.includes('Traceback (most recent call last)')) return '';
-    return line.length > 90 ? `${line.slice(0, 89)}...` : line;
-  }
-
-  // Alur pikir naratif boleh lebih panjang, tetap bebas noise & stack trace.
-  function normalizeThoughtLine(rawLine) {
-    const line = stripAnsi(rawLine).replace(/\s+/g, ' ').trim();
-    if (line.length < 2) return '';
-    if (isNoiseLogLine(line)) return '';
-    if (/^Traceback\b/.test(line)) return '';
-    if (/^File "/.test(line)) return '';
-    if (/^at\s/.test(line)) return '';
-    if (/^\^+$/.test(line)) return '';
-    if (line.includes('Traceback (most recent call last)')) return '';
-    return line.length > 220 ? `${line.slice(0, 219)}...` : line;
-  }
-
-  proc.stderr.on('data', (chunk) => {
-    const text = chunk.toString('utf8');
-    errOutput += text;
-    stderrLineBuffer += stripAnsi(text);
-    const lines = stderrLineBuffer.split(/\r?\n/);
-    stderrLineBuffer = lines.pop() || '';
-    for (const rawLine of lines) {
-      const line = rawLine.trim();
-      if (!line) continue;
-      if (line.startsWith('[UI_SYNC]')) {
-        const payloadStr = line.replace(/^\[UI_SYNC\]\s*/, '').trim();
-        const sepIdx = payloadStr.indexOf(':');
-        const scope = sepIdx !== -1 ? payloadStr.slice(0, sepIdx).trim() : 'all';
-        const target = sepIdx !== -1 ? payloadStr.slice(sepIdx + 1).trim() : payloadStr;
-        if (!res.writableEnded) {
-          res.write(`event: ui_sync\ndata: ${JSON.stringify({ scope, target })}\n\n`);
-        }
-        emit({ type: 'ui_sync', scope, target });
-      } else if (line.startsWith('[THINK]')) {
-        const thought = normalizeThoughtLine(line.replace(/^\[THINK\]\s*/, ''));
-        if (thought) emitStatus(thought, '', 'thought');
-      } else if (line.startsWith('[STEP]')) {
-        const stepLine = normalizeLogLine(line.replace(/^\[STEP\]\s*/, ''));
-        if (stepLine) emitStatus(stepLine, '', 'step');
-      } else if (line.startsWith('[TOOL]')) {
-        const toolLine = normalizeLogLine(line.replace(/^\[TOOL\]\s*/, ''));
-        if (toolLine) emitStatus(toolLine, '', 'step');
-      } else {
-        // Log aktivitas nyata dari stderr anak proses (CLI, media engine, dsb).
-        const logLine = normalizeLogLine(line);
-        if (logLine) emitStatus(logLine, '', 'step');
-      }
-    }
-  });
-
-  function killProcessSafely(p) {
-    if (!p) return;
-    try {
-      p.kill('SIGTERM');
-      const timer = setTimeout(() => {
-        try {
-          if (!p.killed) p.kill('SIGKILL');
-        } catch (_) {}
-      }, 1000);
-      p.once('exit', () => clearTimeout(timer));
-    } catch (_) {}
-  }
-
-  const onClientClose = () => {
-    stopChatTimers();
-    if (activeChatProc === proc) {
-      killProcessSafely(proc);
-      activeChatProc = null;
-    }
-  };
-  req.once('close', onClientClose);
-  res.once('close', onClientClose);
-
-  proc.on('exit', (code) => {
-    stopChatTimers();
-    if (activeChatProc === proc) activeChatProc = null;
-    if (stdoutBuffer) {
-      handleStdoutLine(stdoutBuffer);
-      stdoutBuffer = '';
-    }
-
-    const cleanStdout = stripAnsi(fullOutput)
-      .split(/\r?\n/)
-      .filter((l) => !l.trim().startsWith('[UI_SYNC]') && !l.trim().startsWith('[ACTION_PLAN]') && !l.trim().startsWith('[SUGGESTIONS]'))
-      .join('\n')
-      .trim();
-    const cleanErr = cleanStderr(errOutput);
-
-    // Cek jika proses meminta autentikasi (sesi berakhir)
-    if (
-      cleanStdout.includes('Authentication required') ||
-      cleanErr.includes('Authentication required')
-    ) {
-      try { fs.unlinkSync(AUTH_MARKER_FILE); } catch (_) {}
-      const authErrMsg = 'Sesi login berakhir. Silakan login ulang.';
-      emit({ type: 'error', text: authErrMsg, session_id: session.id, auth_required: true });
-      if (!res.writableEnded) res.end();
-      return;
-    }
-
-    if (code === 0) {
-      let finalReply = cleanStdout;
-      if (!finalReply) {
-        if (cleanErr) {
-          finalReply = `[Error/Stderr Antigravity]: ${cleanErr}`;
-        } else {
-          finalReply = '[Peringatan] Antigravity menyelesaikan proses tanpa output teks.';
-        }
-      }
-      session.messages.push({
-        role: 'assistant',
-        content: finalReply,
-        timestamp: Date.now(),
-      });
-      session.updated_at = Date.now();
-      saveSession(session);
-
-      if (!cleanStdout && cleanErr) {
-        emit({ type: 'error', text: finalReply, session_id: session.id });
-      } else {
-        emit({ type: 'done', text: finalReply, session_id: session.id });
-      }
-    } else {
-      const errorDetail = cleanErr || cleanStdout || `Antigravity CLI keluar dengan kode ${code}`;
-      const finalReply = `[Error kode ${code}] ${errorDetail}`;
-      session.messages.push({
-        role: 'assistant',
-        content: finalReply,
-        timestamp: Date.now(),
-      });
-      session.updated_at = Date.now();
-      saveSession(session);
-
-      emit({ type: 'error', text: finalReply, session_id: session.id });
-    }
-    if (!res.writableEnded) res.end();
-  });
-
-  proc.on('error', (err) => {
-    stopChatTimers();
-    if (activeChatProc === proc) activeChatProc = null;
-    const cleanMsg = stripAnsi(err.message);
-    emit({ type: 'error', text: `Gagal menjalankan Antigravity: ${cleanMsg}` });
-    if (!res.writableEnded) res.end();
-  });
+  return handleHubChat(req, res, body, userMsg);
 }
 
 // ── Media Engine & Stock Operations ─────────────────────────────────────────
@@ -3883,22 +3254,11 @@ const server = http.createServer(async (req, res) => {
       engine: 'antigravity',
       authenticated: authenticated,
       logged_in: authenticated,
-      auth_in_progress: Boolean(activeAuthProc),
       active_session_id: active.id,
       active_workspace: st.active_workspace || '',
-      last_auth_error: lastAuthError,
       antigravity_installed: fs.existsSync(ANTIGRAVITY_BIN),
       pty_bridge_available: Boolean(resolvePtyBridge()),
     });
-  }
-
-  // ── Auth Endpoints ────────────────────────────────────────────────────────
-  if (req.method === 'POST' && pathname === '/auth/start') {
-    return handleAuthStart(res);
-  }
-
-  if (req.method === 'POST' && pathname === '/auth/code') {
-    return handleAuthCode(req, res);
   }
 
   // ── Channels Endpoints ────────────────────────────────────────────────────
@@ -4437,18 +3797,21 @@ const server = http.createServer(async (req, res) => {
 
   // ── Chat Endpoints ────────────────────────────────────────────────────────
   if (req.method === 'POST' && pathname === '/chat/stop') {
-    if (activeChatProc) {
-      try {
-        const p = activeChatProc;
-        p.kill('SIGTERM');
-        const timer = setTimeout(() => {
-          try { if (!p.killed) p.kill('SIGKILL'); } catch (_) {}
-        }, 1000);
-        p.once('exit', () => clearTimeout(timer));
-      } catch (_) {}
-      activeChatProc = null;
+    let body = {};
+    try { body = await readJsonBody(req); } catch (_) {}
+    const stopSession = String(body.session_id || body.sessionId || query.session_id || '').trim();
+    if (!stopSession) {
+      return sendJson(res, 400, {
+        status: 'error',
+        error: 'session_id wajib diisi agar Stop hanya menghentikan sesi yang dipilih',
+      });
     }
-    return sendJson(res, 200, { status: 'ok', stopped: true });
+    const target = activeChatProcs.get(stopSession) || null;
+    if (target) {
+      activeChatProcs.delete(stopSession);
+      killChatProc(target);
+    }
+    return sendJson(res, 200, { status: 'ok', stopped: Boolean(target), session_id: stopSession });
   }
 
   if (req.method === 'POST' && pathname === '/chat') {
