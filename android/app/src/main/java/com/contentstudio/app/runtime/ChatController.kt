@@ -832,6 +832,19 @@ object ChatController {
                 onSuggestions = { sugs ->
                     receivedSuggestions = sugs
                 },
+                onReset = {
+                    // Kandidat gagal/timeout: buang SEMUA teks parsialnya agar
+                    // tidak bercampur dengan jawaban model fallback.
+                    responseBuilder.setLength(0)
+                    updateSession(streamKey) { s ->
+                        val list = s.messages.toMutableList()
+                        val idx = list.indexOfLast { it.id == assistantId }
+                        if (idx != -1) {
+                            list[idx] = list[idx].copy(text = "", isStreaming = true)
+                        }
+                        s.copy(messages = list)
+                    }
+                },
                 onDelta = { delta ->
                     responseBuilder.append(delta)
                     val textSoFar = sanitizeAgentText(responseBuilder.toString())

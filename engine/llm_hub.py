@@ -54,6 +54,19 @@ RESIZE_TARGET_BYTES = 1_500_000
 AUTO_MAX_CANDIDATES = 4
 AUTO_PROBE_TIMEOUT_SECONDS = 20
 
+# Reset stream in-band: penanda ini mengalir melalui stdout (urutan terjamin
+# terhadap delta) sehingga bridge mengosongkan teks parsial sesi sebelum
+# jawaban fallback dikirim.
+STREAM_RESET_MARKER = "\x1e[RESET]\x1e"
+
+# Tier 0: deteksi URL nyata sebelum LLM menebak isi channel/video/artikel.
+URL_PATTERN = re.compile(r"https?://[^\s<>\"')\]]+", re.IGNORECASE)
+YOUTUBE_HOST_HINTS = ("youtube.com", "youtu.be")
+PREFETCH_URL_LIMIT = 4
+PREFETCH_STAGE_TIMEOUT_SECONDS = 20
+PREFETCH_SUMMARY_TIMEOUT_SECONDS = 30
+PREFETCH_RAW_COMPRESS_THRESHOLD = 6000
+
 
 class HubError(Exception):
     def __init__(self, status: int, message: str, provider: str = "", retry_after: int = 0):
@@ -588,23 +601,44 @@ def _base_system_prompt(mode: str = "director") -> str:
 
 TOOL_SCHEMAS: List[Dict[str, Any]] = [
     {"type": "function", "function": {
+        "name": "analyze_youtube_url",
+        "description": ("Ambil metadata NYATA channel/playlist/video YouTube (judul, views, "
+                        "durasi) tanpa mengunduh video. Wajib dipakai sebelum menganalisis "
+                        "channel/video; jangan menebak isinya."),
+        "parameters": {"type": "object", "properties": {
+            "url": {"type": "string", "description": "URL channel (@handle), playlist, atau video YouTube."},
+            "limit": {"type": "integer", "description": "Jumlah video terbaru yang dibaca (default 8)."}},
+            "required": ["url"]}}},
+    {"type": "function", "function": {
+        "name": "search_stock_media",
+        "description": "Cari footage/foto/audio stok bebas royalti nyata (Wikimedia/Pexels/Pixabay/yt-dlp).",
+        "parameters": {"type": "object", "properties": {
+            "query": {"type": "string", "description": "Kata kunci media, contoh: 'forest rain cinematic'."},
+            "media_type": {"type": "string", "description": "'video', 'photo', atau 'audio' (default video)."},
+            "limit": {"type": "integer", "description": "Jumlah hasil maksimal (default 6)."}},
+            "required": ["query"]}}},
+    {"type": "function", "function": {
+        "name": "inspect_media_file",
+        "description": ("Probe file media lokal via ffprobe (resolusi, durasi, rasio, codec) "
+                        "sebelum dipakai QA atau render."),
+        "parameters": {"type": "object", "properties": {
+            "path": {"type": "string", "description": "Path file media (relatif root proyek atau absolut)."}},
+            "required": ["path"]}}},
+    {"type": "function", "function": {
+        "name": "workspace_read_write_artifact",
+        "description": ("Baca/tulis artefak kerja proyek aktif (riset.md, naskah.md, "
+                        "storyboard.json). Tanpa 'content' berarti baca, dengan 'content' berarti tulis."),
+        "parameters": {"type": "object", "properties": {
+            "path": {"type": "string", "description": "Nama file artefak, contoh: 'riset.md'."},
+            "content": {"type": "string", "description": "Isi teks lengkap. Kosongkan untuk membaca."}},
+            "required": ["path"]}}},
+    {"type": "function", "function": {
         "name": "run_studio_cli",
-        "description": "Menjalankan Master CLI ContentStudio (project, script, scene, media, render, dna, topic-history).",
+        "description": "Menjalankan Master CLI ContentStudio (project, script, scene, media, render, dna).",
         "parameters": {"type": "object", "properties": {
             "args": {"type": "array", "items": {"type": "string"},
                      "description": "Argumen CLI, contoh: ['project','create','--name','demo']"}},
             "required": ["args"]}}},
-    {"type": "function", "function": {
-        "name": "read_workspace_file",
-        "description": "Membaca file teks proyek (project.json, plan.json, dsb).",
-        "parameters": {"type": "object", "properties": {
-            "path": {"type": "string"}}, "required": ["path"]}}},
-    {"type": "function", "function": {
-        "name": "write_workspace_file",
-        "description": "Menulis/memperbarui file teks proyek.",
-        "parameters": {"type": "object", "properties": {
-            "path": {"type": "string"}, "content": {"type": "string"}},
-            "required": ["path", "content"]}}},
 ]
 
 
@@ -617,23 +651,257 @@ def _gemini_tools(schemas: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return [{"functionDeclarations": decls}]
 
 
-def _execute_tool(name: str, args: Dict[str, Any]) -> str:
+def _tool_workspace_dir(workspace: str) -> str:
+    """Direktori proyek aktif tempat artefak kerja (riset.md dll) disimpan."""
     try:
+        from engine.runtime import get_workspaces_dir
+        base = get_workspaces_dir()
+    except Exception:
+        base = os.path.join(_ROOT_DIR, "workspaces")
+    name = str(workspace or "").strip()
+    if not name:
+        try:
+            from engine.operator import load_session
+            name = str(load_session().get("active_workspace") or "default")
+        except Exception:
+            name = "default"
+    return os.path.join(base, name)
+
+
+def _execute_tool(name: str, args: Dict[str, Any], workspace: str = "") -> str:
+    """Eksekusi tool nyata (fetch/media/inspect/artefak/CLI) dengan [STEP] live."""
+    try:
+        if name == "analyze_youtube_url":
+            from engine.fetch import analyze_youtube_url
+            url = str(args.get("url") or "").strip()
+            _emit_step("Mengambil data channel/video YouTube...")
+            data = analyze_youtube_url(url, int(args.get("limit") or 8),
+                                       timeout=PREFETCH_STAGE_TIMEOUT_SECONDS)
+            if data.get("status") != "ok":
+                _emit_step(f"Gagal mengambil data YouTube: {str(data.get('error'))[:160]}")
+                return (f"[ERR] Fetch YouTube gagal untuk {url}: {data.get('error')}. "
+                        "Jangan mengarang isi channel/video.")
+            lines = [f"URL: {data.get('url')}", f"Jenis: {data.get('kind')}",
+                     f"Judul: {data.get('title') or '-'}",
+                     f"Pemilik: {data.get('author') or '-'}",
+                     f"Total item terbaca: {data.get('count')}"]
+            for idx, item in enumerate(data.get("items") or [], 1):
+                lines.append(f"{idx}. {item.get('title')} | {item.get('duration_str')} | "
+                             f"{item.get('view_count_str')} | {item.get('url')}")
+            _emit_step(f"YouTube terbaca: {data.get('count')} item")
+            return "\n".join(lines)
+
+        if name == "search_stock_media":
+            from engine.media_fetcher import search_media
+            query = str(args.get("query") or "").strip()
+            _emit_step(f"Mencari stok media: {query[:60]}")
+            items = search_media(query, str(args.get("media_type") or "video"),
+                                 int(args.get("limit") or 6))
+            if not items:
+                return f"[ERR] Tidak ada media stok yang cocok untuk '{query}'."
+            lines = [f"Ditemukan {len(items)} media stok untuk '{query}':"]
+            for idx, item in enumerate(items, 1):
+                lines.append(f"{idx}. {item.get('title') or item.get('name') or '-'} | "
+                             f"{item.get('credit') or item.get('source') or '-'} | "
+                             f"{item.get('url') or item.get('path') or '-'}")
+            _emit_step(f"Stok media ditemukan: {len(items)} hasil")
+            return "\n".join(lines)
+
+        if name == "inspect_media_file":
+            from engine.inspect import inspect_media
+            path = str(args.get("path") or "").strip()
+            _emit_step(f"Memeriksa media: {os.path.basename(path) or path}")
+            data = inspect_media(path)
+            if data.get("status") != "ok":
+                return f"[ERR] Probe media gagal: {data.get('error')}"
+            return json.dumps(data, ensure_ascii=False)[:4000]
+
+        if name == "workspace_read_write_artifact":
+            rel = str(args.get("path") or "").strip().lstrip("/")
+            content = args.get("content")
+            if not rel:
+                return "[ERR] path artefak kosong"
+            target = os.path.join(_tool_workspace_dir(workspace), rel)
+            if content is None or not str(content):
+                if not os.path.exists(target):
+                    return f"[ERR] Artefak belum ada: {rel}"
+                with open(target, "r", encoding="utf-8") as f:
+                    text = f.read()
+                _emit_step(f"Membaca artefak: {rel}")
+                return text[:12000] + ("\n... [TERPOTONG]" if len(text) > 12000 else "")
+            os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
+            with open(target, "w", encoding="utf-8") as f:
+                f.write(str(content))
+            _emit_step(f"Menyimpan artefak: {rel}")
+            return f"[OK] Artefak tersimpan: {rel} ({len(str(content))} karakter)"
+
         from engine.operator import execute_local_tool, load_session
-        mapping = {"run_studio_cli": "run_studio_cli", "read_workspace_file": "read_file",
-                   "write_workspace_file": "write_file"}
-        tool_name = mapping.get(name, name)
         _emit_step(f"Menjalankan tool: {name}")
-        return execute_local_tool(tool_name, args, load_session())
+        return execute_local_tool(name, args, load_session())
     except Exception as exc:
+        _emit_step(f"Tool {name} gagal: {str(exc)[:160]}")
         return f"[ERR] Tool {name} gagal: {exc}"
+
+
+# ---------------------------------------------------------------------------
+# Tier 0: prefetch URL nyata sebelum LLM menebak
+# ---------------------------------------------------------------------------
+
+def _detect_urls(text: str) -> List[str]:
+    urls: List[str] = []
+    seen = set()
+    for match in URL_PATTERN.finditer(text or ""):
+        url = match.group(0).rstrip(".,;:!?")
+        if url and url not in seen:
+            seen.add(url)
+            urls.append(url)
+    return urls[:PREFETCH_URL_LIMIT]
+
+
+def _format_youtube_data(data: Dict[str, Any]) -> str:
+    lines = [f"URL: {data.get('url')}", f"Jenis: {data.get('kind')}",
+             f"Judul: {data.get('title') or '-'}",
+             f"Pemilik: {data.get('author') or '-'}",
+             f"Total item terbaca: {data.get('count')}"]
+    for idx, item in enumerate(data.get("items") or [], 1):
+        lines.append(f"{idx}. {item.get('title')} | durasi {item.get('duration_str')} | "
+                     f"{item.get('view_count_str')} views | {item.get('url')}")
+    return "\n".join(lines)
+
+
+def _summarize_research_brief(raw: str, cfg: Dict[str, Any]) -> Tuple[str, str]:
+    """Peras data mentah panjang via provider GRATIS (Tier 1/2) jadi brief bersih."""
+    instruction = (
+        "Kamu perangkum riset. Ringkas DATA MENTAH berikut menjadi brief riset padat "
+        "berbahasa Indonesia (maks 350 kata) berisi: nama channel/sumber, pola judul, "
+        "tema dominan, perkiraan performa (views), dan 5 insight siap pakai. "
+        "HANYA gunakan fakta di data; jangan mengarang.\n\nDATA MENTAH:\n"
+    )
+    for pid in ("groq", "cerebras", "gemini", "openrouter"):
+        try:
+            if not pc.is_configured(pid, cfg):
+                continue
+            models = pc.provider_models(pid, cfg)
+            mid = str((models[0] if models else {}).get("id") or "")
+            if not mid:
+                continue
+            _emit_step(f"Menyusun brief riset via {pid} ({mid})...")
+            res = direct_chat(
+                pid, mid, {"system": "Perangkum riset faktual, ringkas, tanpa mengarang."},
+                instruction + raw[:24000], tools=False, max_tokens=900, cfg=cfg,
+                request_timeout=PREFETCH_SUMMARY_TIMEOUT_SECONDS,
+            )
+            brief = str(res.get("content") or "").strip()
+            if brief:
+                return brief, f"{pid}/{mid}"
+        except Exception as exc:
+            _emit_think(f"Gagal menyusun brief via {pid}: {str(exc)[:120]}")
+    return "", ""
+
+
+def _prefetch_url_context(user_prompt: str, cfg: Dict[str, Any]) -> Tuple[str, List[str]]:
+    """Tier 0: ambil data NYATA dari URL YouTube/artikel + brief riset + steps."""
+    urls = _detect_urls(user_prompt)
+    if not urls:
+        return "", []
+
+    steps: List[str] = []
+    blocks: List[str] = []
+    raw_parts: List[str] = []
+    source_notes: List[str] = []
+
+    for url in urls:
+        lowered = url.lower()
+        if any(hint in lowered for hint in YOUTUBE_HOST_HINTS):
+            _emit_step("Mengambil data channel/video YouTube...")
+            try:
+                from engine.fetch import analyze_youtube_url
+                data = analyze_youtube_url(url, limit=8,
+                                           timeout=PREFETCH_STAGE_TIMEOUT_SECONDS)
+            except Exception as exc:
+                data = {"status": "error", "error": str(exc)[:200]}
+            if data.get("status") == "ok":
+                detail = _format_youtube_data(data)
+                blocks.append(f"[DATA YOUTUBE NYATA]\n{detail}")
+                raw_parts.append(detail)
+                source_notes.append(
+                    f"- YouTube {url}: {data.get('count')} video terbaca "
+                    f"(judul channel: {data.get('title') or '-'})")
+                steps.append(f"analyze_youtube_url: {data.get('count')} item - {url}")
+                _emit_step(f"YouTube terbaca: {data.get('count')} item")
+            else:
+                err = str(data.get("error") or "gagal tanpa alasan")[:220]
+                blocks.append(
+                    f"[FETCH YOUTUBE GAGAL] URL: {url}\nAlasan: {err}\n"
+                    "DILARANG mengarang isi channel/video ini; sampaikan kegagalan fetch "
+                    "dan minta URL/konfirmasi lain bila perlu."
+                )
+                steps.append(f"analyze_youtube_url: gagal - {err[:120]}")
+                _emit_step(f"Gagal mengambil data YouTube: {err[:140]}")
+        else:
+            _emit_step("Mengambil isi artikel web...")
+            try:
+                from engine.fetch import fetch_web_article
+                data = fetch_web_article(url, timeout=PREFETCH_STAGE_TIMEOUT_SECONDS)
+            except Exception as exc:
+                data = {"status": "error", "error": str(exc)[:200]}
+            if data.get("status") == "ok":
+                detail = (f"URL: {data.get('url')}\nJudul: {data.get('title') or '-'}\n"
+                          f"Isi:\n{str(data.get('text') or '')[:8000]}")
+                blocks.append(f"[DATA ARTIKEL NYATA]\n{detail}")
+                raw_parts.append(detail)
+                source_notes.append(
+                    f"- Artikel {url}: {len(str(data.get('text') or ''))} karakter "
+                    f"(judul: {data.get('title') or '-'})")
+                steps.append(f"fetch_web_article: {url}")
+                _emit_step("Artikel terbaca")
+            else:
+                err = str(data.get("error") or "gagal tanpa alasan")[:220]
+                blocks.append(
+                    f"[FETCH ARTIKEL GAGAL] URL: {url}\nAlasan: {err}\n"
+                    "DILARANG mengarang isi artikel; sampaikan kegagalan fetch."
+                )
+                steps.append(f"fetch_web_article: gagal - {err[:120]}")
+                _emit_step(f"Gagal mengambil artikel: {err[:140]}")
+
+    if not blocks:
+        return "", steps
+
+    _emit_step("Menyusun brief riset...")
+    raw = "\n\n".join(raw_parts)
+    brief = ""
+    if len(raw) > PREFETCH_RAW_COMPRESS_THRESHOLD:
+        brief, used_by = _summarize_research_brief(raw, cfg)
+        if brief:
+            steps.append(f"summarize_research_brief: {used_by}")
+            _emit_step(f"Brief riset siap dari {used_by}")
+        else:
+            raw = raw[:PREFETCH_RAW_COMPRESS_THRESHOLD] + "\n... [DATA MENTAH TERPOTONG]"
+            _emit_step("Brief otomatis gagal, pakai data mentah terpotong")
+
+    failures = [b for b in blocks if "GAGAL]" in b]
+    if brief:
+        # Data panjang sudah diperas: model berat hanya menerima brief + daftar
+        # sumber ringkas, bukan data mentah penuh.
+        parts = list(failures)
+        if source_notes:
+            parts.append("[DAFTAR SUMBER TERBACA]\n" + "\n".join(source_notes))
+        parts.append("[BRIEF RISET TERPERAS]\n" + brief)
+        context = "[KONTEKS RISET NYATA DARI TOOL (Tier 0)]\n" + "\n\n".join(parts)
+    else:
+        context = "[KONTEKS RISET NYATA DARI TOOL (Tier 0)]\n" + "\n\n".join(blocks)
+    context += ("\n\nGunakan data di atas sebagai fakta utama. Jangan menebak angka, "
+                "judul, atau isi yang tidak ada di data; bila fetch gagal, katakan gagal.")
+    return context, steps
 
 
 def direct_chat(provider: str, model: str, handoff: Dict[str, Any], user_prompt: str,
                 attachments: Optional[List[str]] = None, effort: str = "medium",
                 max_tokens: int = 4096, tools: bool = True,
                 on_delta: Optional[Callable[[str], None]] = None,
-                cfg: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                cfg: Optional[Dict[str, Any]] = None,
+                workspace: str = "",
+                request_timeout: float = 180.0) -> Dict[str, Any]:
     """Satu panggilan Direct API lengkap dengan loop tool-calling (maks 8)."""
     cfg = cfg or pc.load_config()
     provider = (provider or "").lower()
@@ -663,7 +931,9 @@ def direct_chat(provider: str, model: str, handoff: Dict[str, Any], user_prompt:
 
     if effort in ("low", "medium", "high"):
         if provider == "gemini":
-            if "2.5-pro" in model or ("2.5-flash" in model and "lite" not in model):
+            # Model Gemini 3.x/4.x aktif: aktifkan thinking untuk semua model
+            # kecuali keluarga flash-lite (utility cepat).
+            if "lite" not in model:
                 payload.setdefault("generationConfig", {})["thinkingConfig"] = {
                     "thinkingBudget": {"low": 1024, "medium": 4096, "high": 8192}[effort]
                 }
@@ -688,7 +958,8 @@ def direct_chat(provider: str, model: str, handoff: Dict[str, Any], user_prompt:
                 parsed = _stream_openai(url, headers, payload, provider, on_delta=on_delta)
         else:
             url, headers = _endpoint(provider, model, cfg)
-            data = _post_json(provider, url, headers, payload)
+            data = _post_json(provider, url, headers, payload,
+                               timeout=request_timeout)
             if provider == "gemini":
                 parsed = _parse_gemini_response(data)
             else:
@@ -1067,6 +1338,12 @@ def run_agent_turn(
     started = time.time()
     _sync_working_memory(workspace, session_id)
 
+    # Tier 0: jika pesan memuat URL YouTube/artikel, ambil data NYATA lebih dulu
+    # (timer ketat) lalu susun brief riset sebelum model mana pun menebak.
+    prefetch_context, prefetch_steps = _prefetch_url_context(user_prompt, cfg)
+    if prefetch_context:
+        user_prompt = prefetch_context + "\n\n" + user_prompt
+
     route = _resolve_route(provider, model, effort, user_prompt, attachments, workspace, cfg)
     if not route.get("configured", True) and not cfg.get("auto_fallback", True):
         raise HubError(0, f"Provider {route.get('provider')} belum dikonfigurasi", route.get("provider", ""))
@@ -1086,6 +1363,27 @@ def run_agent_turn(
     result: Optional[Dict[str, Any]] = None
     used: Dict[str, Any] = {}
 
+    # Setiap kandidat melacak sendiri apakah sudah ada delta parsial terkirim.
+    stream_state = {"partial": False}
+
+    def _tracked_delta(chunk: str) -> None:
+        if not on_delta:
+            return
+        if chunk:
+            stream_state["partial"] = True
+        on_delta(chunk)
+
+    def _reset_partial_stream() -> None:
+        """Kirim reset in-band agar bridge/UI membuang teks kandidat yang gagal."""
+        if not on_delta or not stream_state.get("partial"):
+            return
+        try:
+            on_delta(STREAM_RESET_MARKER)
+        except Exception:
+            pass
+        stream_state["partial"] = False
+        _emit_step("Teks parsial dibatalkan sebelum fallback")
+
     for idx, cand in enumerate(candidates):
         pid = str(cand.get("provider") or "")
         mid = str(cand.get("model") or "")
@@ -1104,21 +1402,26 @@ def run_agent_turn(
             switched_from = switched_from or pid
             _emit_think(f"Kuota {pid} habis, mengalihkan otomatis ke {next_pid}")
             continue
+        stream_state["partial"] = False
         try:
             handoff = cm.build_handoff_payload(
                 session_id, pid, mid, workspace, extra_system=_base_system_prompt(mode)
             )
             if pid in pc.CLI_PROVIDERS:
                 result = run_cli_agent(pid, mid, handoff.get("handoff_block", ""),
-                                       user_prompt, effort, on_delta=on_delta)
+                                       user_prompt, effort,
+                                       on_delta=_tracked_delta if on_delta else None)
             else:
                 result = direct_chat(pid, mid, handoff, user_prompt, attachments, effort,
-                                     on_delta=on_delta, cfg=cfg)
+                                     on_delta=_tracked_delta if on_delta else None,
+                                     cfg=cfg, workspace=workspace)
             used = {"provider": pid, "model": result.get("model") or mid}
             break
         except Exception as exc:
             last_error = str(exc)[:200]
             failures.append(f"{pid}/{mid or 'default'}: {last_error}")
+            # Teks parsial kandidat ini TIDAK boleh bercampur dengan fallback.
+            _reset_partial_stream()
             ut.record_usage(pid, mid, requests=1, error=True)
             if isinstance(exc, HubError) and exc.retry_after:
                 ut.mark_retry_after(pid, exc.retry_after)
@@ -1141,7 +1444,7 @@ def run_agent_turn(
         )
 
     reply = str(result.get("content") or "").strip()
-    tool_steps = result.get("tool_steps") or []
+    tool_steps = list(prefetch_steps) + list(result.get("tool_steps") or [])
     tokens = int(result.get("tokens") or 0)
     used_provider = used.get("provider") or route.get("provider") or ""
     used_model = used.get("model") or route.get("model") or ""

@@ -92,7 +92,9 @@ def probe_media_file(file_path: str) -> Dict[str, Any]:
         abs_path
     ]
     try:
-        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True)
+        # Timeout tegas ffprobe agar file rusak/network mount tidak menggantung.
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             text=True, check=True, timeout=15)
         data = json.loads(res.stdout)
     except Exception as e:
         return {

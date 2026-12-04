@@ -2918,12 +2918,51 @@ async function handleHubChat(req, res, body, userMsg) {
     }
   }
 
+  // Reset stream in-band dari llm_hub: penanda mengalir di stdout yang sama
+  // dengan delta, jadi urutannya terjamin. Teks parsial sesi dibuang total
+  // sebelum jawaban model fallback masuk.
+  const HUB_RESET_MARKER = '\x1e[RESET]\x1e';
+  let hubStdoutPending = '';
+
+  function emitHubDelta(text) {
+    const clean = stripAnsi(text);
+    if (!clean) return;
+    stdoutText += clean;
+    emit({ type: 'delta', text: clean });
+  }
+
+  function pumpHubStdout() {
+    for (;;) {
+      const idx = hubStdoutPending.indexOf(HUB_RESET_MARKER);
+      if (idx === -1) {
+        // Tahan potensi awalan penanda yang terpotong antar chunk.
+        let hold = 0;
+        for (let k = Math.min(HUB_RESET_MARKER.length - 1, hubStdoutPending.length); k > 0; k--) {
+          if (HUB_RESET_MARKER.startsWith(hubStdoutPending.slice(-k))) { hold = k; break; }
+        }
+        const safe = hubStdoutPending.slice(0, hubStdoutPending.length - hold);
+        hubStdoutPending = hubStdoutPending.slice(hubStdoutPending.length - hold);
+        if (safe) emitHubDelta(safe);
+        return;
+      }
+      const before = hubStdoutPending.slice(0, idx);
+      hubStdoutPending = hubStdoutPending.slice(idx + HUB_RESET_MARKER.length);
+      if (before) emitHubDelta(before);
+      // Buang teks parsial kandidat yang gagal/timeout dari jawaban final.
+      stdoutText = '';
+      if (!res.writableEnded) {
+        res.write(`event: reset\ndata: ${JSON.stringify({ type: 'reset', session_id: session.id })}\n\n`);
+      }
+      emit({ type: 'reset', session_id: session.id, text: '' });
+      emitStatus('Teks parsial dibatalkan', 'menunggu fallback', 'step');
+    }
+  }
+
   proc.stdout.on('data', (chunk) => {
-    const text = stripAnsi(chunk.toString('utf8'));
-    if (!text) return;
+    if (!chunk) return;
     markProgress();
-    stdoutText += text;
-    emit({ type: 'delta', text });
+    hubStdoutPending += chunk.toString('utf8');
+    pumpHubStdout();
   });
 
   proc.stderr.on('data', (chunk) => {
@@ -2962,6 +3001,10 @@ async function handleHubChat(req, res, body, userMsg) {
       return;
     }
     if (stderrBuffer) handleStderrLine(stderrBuffer);
+    if (hubStdoutPending) {
+      emitHubDelta(hubStdoutPending);
+      hubStdoutPending = '';
+    }
     const finalReply = stripAnsi(stdoutText).trim();
     const errTail = cleanStderr(stderrAll).split('\n').slice(-4).join(' ').slice(0, 500);
 

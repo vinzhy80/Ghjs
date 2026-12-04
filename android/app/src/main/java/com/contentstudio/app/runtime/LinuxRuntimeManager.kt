@@ -2239,6 +2239,8 @@ object LinuxRuntimeManager {
         onUiSync: ((scope: String, target: String) -> Unit)? = null,
         onActionPlan: ((ActionPlanCardData) -> Unit)? = null,
         onSuggestions: ((List<String>) -> Unit)? = null,
+        /** Dipanggil saat stream di-reset: buang teks parsial sebelum fallback. */
+        onReset: (() -> Unit)? = null,
         onDelta: (String) -> Unit,
         onDone: (String) -> Unit,
         onError: (String) -> Unit,
@@ -2369,6 +2371,7 @@ object LinuxRuntimeManager {
                                             onStatus(stepLabel)
                                         }
                                     }
+                                    "reset" -> onReset?.invoke()
                                     "delta" -> onDelta(text)
                                     "done" -> {
                                         finished = true

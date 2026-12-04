@@ -132,6 +132,151 @@ def format_views(views: Optional[int]) -> str:
     return str(views)
 
 # ==============================================================================
+# 1a. ANALISIS URL YOUTUBE IN-PROCESS (Tier 0 — tanpa unduh, timeout ketat)
+# ==============================================================================
+def youtube_url_kind(url: str) -> str:
+    """Tebak jenis URL YouTube: channel | playlist | video | web."""
+    u = (url or "").lower()
+    if any(d in u for d in ("youtube.com", "youtu.be")):
+        if "/playlist" in u or "list=" in u:
+            return "playlist"
+        if "/@" in u or "/channel/" in u or "/c/" in u or "/user/" in u:
+            return "channel"
+        return "video"
+    return "web"
+
+
+def analyze_youtube_url(url: str, limit: int = 8, sort_mode: str = "latest",
+                        max_duration: float = 0.0, timeout: float = 20.0) -> Dict[str, Any]:
+    """
+    Ekstraksi metadata channel/playlist/video YouTube TANPA mengunduh video
+    (0 byte), memakai proses `yt-dlp` dengan timeout tegas (maks 20 detik).
+    Dipakai Tier 0 oleh otak chat sebelum LLM menebak isi channel/video.
+    """
+    result: Dict[str, Any] = {
+        "status": "error", "kind": youtube_url_kind(url), "url": url,
+        "title": "", "author": "", "items": [], "count": 0, "error": "",
+    }
+    clean_url = (url or "").strip()
+    if not clean_url:
+        result["error"] = "URL kosong"
+        return result
+    if not clean_url.startswith(("http://", "https://")):
+        result["error"] = "URL bukan http(s) yang valid"
+        return result
+
+    try:
+        clean_url = resolve_url(clean_url, timeout=min(8.0, timeout / 2))
+    except Exception:
+        pass
+    result["url"] = clean_url
+    result["kind"] = youtube_url_kind(clean_url)
+
+    fetch_count = max(int(limit or 8) * 3, 20)
+    binary = shutil.which("yt-dlp") or ""
+    if not binary:
+        result["error"] = "Binary yt-dlp tidak tersedia di environment"
+        return result
+
+    cmd = [binary, "--flat-playlist", "--dump-single-json",
+           "--playlist-end", str(fetch_count), "--no-warnings",
+           "--socket-timeout", str(int(max(5, timeout / 2))), clean_url]
+    try:
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              text=True, timeout=max(5.0, min(20.0, timeout)))
+    except subprocess.TimeoutExpired:
+        result["error"] = f"yt-dlp timeout {int(max(5.0, min(20.0, timeout)))} detik"
+        return result
+    except Exception as exc:
+        result["error"] = f"Gagal menjalankan yt-dlp: {exc}"[:200]
+        return result
+    if proc.returncode != 0 or not (proc.stdout or "").strip():
+        result["error"] = ((proc.stderr or proc.stdout or "").strip()[-240:] or
+                           f"yt-dlp keluar dengan kode {proc.returncode}")
+        return result
+    try:
+        raw_data = json.loads(proc.stdout)
+    except Exception as exc:
+        result["error"] = f"JSON yt-dlp tidak valid: {exc}"[:200]
+        return result
+
+    result["title"] = str(raw_data.get("title") or raw_data.get("channel") or "")
+    result["author"] = str(raw_data.get("uploader") or raw_data.get("channel") or
+                          raw_data.get("uploader_id") or "")
+    entries = raw_data.get("entries") or []
+    if not entries and raw_data.get("id"):
+        entries = [raw_data]
+
+    items: List[Dict[str, Any]] = []
+    for entry in entries:
+        if not entry:
+            continue
+        v_dur = entry.get("duration")
+        if max_duration and v_dur is not None and v_dur > max_duration:
+            continue
+        v_id = str(entry.get("id") or "")
+        items.append({
+            "id": v_id,
+            "title": str(entry.get("title") or "Untitled"),
+            "duration": v_dur,
+            "duration_str": format_duration(v_dur),
+            "view_count": entry.get("view_count"),
+            "view_count_str": format_views(entry.get("view_count")),
+            "url": entry.get("url") or entry.get("webpage_url") or
+                   (f"https://www.youtube.com/watch?v={v_id}" if v_id else clean_url),
+            "timestamp": entry.get("timestamp") or 0,
+        })
+
+    if (sort_mode or "latest").lower() == "popular":
+        items.sort(key=lambda x: (x.get("view_count") or 0), reverse=True)
+    elif any(x.get("timestamp") for x in items):
+        items.sort(key=lambda x: (x.get("timestamp") or 0), reverse=True)
+
+    result["items"] = items[:max(1, int(limit or 8))]
+    result["count"] = len(result["items"])
+    result["status"] = "ok"
+    return result
+
+
+def fetch_web_article(url: str, timeout: float = 20.0, max_chars: int = 12000) -> Dict[str, Any]:
+    """Ambil teks bersih sebuah halaman artikel web dengan timeout ketat."""
+    result: Dict[str, Any] = {"status": "error", "kind": "web", "url": url,
+                              "title": "", "text": "", "error": ""}
+    clean_url = (url or "").strip()
+    if not clean_url.startswith(("http://", "https://")):
+        result["error"] = "URL bukan http(s) yang valid"
+        return result
+    headers = {
+        "User-Agent": ("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 "
+                       "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36")
+    }
+    try:
+        req = urllib.request.Request(clean_url, headers=headers)
+        with urllib.request.urlopen(req, timeout=max(5.0, min(20.0, timeout))) as resp:
+            raw = resp.read(500_000).decode("utf-8", errors="replace")
+            final_url = resp.geturl()
+    except Exception as exc:
+        result["error"] = f"Gagal mengambil halaman: {exc}"[:200]
+        return result
+
+    import html as _html
+    title_match = re.search(r"<title[^>]*>(.*?)</title>", raw, re.IGNORECASE | re.DOTALL)
+    title = _html.unescape(re.sub(r"\s+", " ", title_match.group(1)).strip()) if title_match else ""
+    body = re.sub(r"(?is)<(script|style|noscript|svg)[^>]*>.*?</\1>", " ", raw)
+    body = re.sub(r"(?is)<br\s*/?>", "\n", body)
+    body = re.sub(r"(?is)</(p|div|li|h[1-6]|tr)>\s*", "\n", body)
+    body = re.sub(r"(?s)<[^>]+>", " ", body)
+    body = _html.unescape(body)
+    body = re.sub(r"[ \t\xa0]+", " ", body)
+    body = re.sub(r"\n\s*\n+", "\n", body).strip()
+    result.update({"status": "ok" if body else "error", "url": final_url,
+                   "title": title, "text": body[:max(500, int(max_chars))]})
+    if not body:
+        result["error"] = "Halaman tidak menghasilkan teks yang bisa dibaca"
+    return result
+
+
+# ==============================================================================
 # 1. CHANNEL SUBCOMMAND (METADATA FLAT-PLAYLIST ZERO-STORAGE)
 # ==============================================================================
 def cmd_channel(args):

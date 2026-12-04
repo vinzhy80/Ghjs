@@ -44,6 +44,30 @@ CLI_STATUS_TIMEOUT_SECONDS = 20
 CLI_STATUS_TTL_SECONDS = 120
 CLI_STATUS_CACHE_TTL_SECONDS = 24 * 3600
 
+# Model Gemini AKTIF (Desember 2026). Keluarga 1.0/1.5/2.0 dan 3-pro-preview
+# sudah pensiun, jadi tidak boleh dipakai sebagai default/fallback.
+GEMINI_FAST_MODEL = "gemini-3.5-flash-lite"
+GEMINI_FAST_FALLBACK = "gemini-3.1-flash-lite"
+GEMINI_VISION_MODEL = "gemini-3.8-flash"
+GEMINI_VISION_FALLBACKS = ("gemini-4-hydrogen", "gemini-omni-1.2-flash")
+GEMINI_DEEP_MODELS = ("gemini-4-hydrogen", "gemini-4-carbon")
+GEMINI_RETIRED_PREFIXES = (
+    "gemini-1.0", "gemini-1.5", "gemini-2.0-flash", "gemini-3-pro-preview",
+    "text-embedding-004",
+)
+# Model non-chat (embedding/TTS/vision-image) tidak pernah dipakai untuk chat.
+NON_CHAT_MODEL_HINTS = ("embedding", "aqa", "tts", "-image", "-live", "audio")
+
+
+def is_deprecated_model(model_id: str) -> bool:
+    """True bila model sudah shutdown/pensiun atau bukan model chat."""
+    mid = str(model_id or "").lower().strip()
+    if not mid:
+        return True
+    if any(mid.startswith(prefix) for prefix in GEMINI_RETIRED_PREFIXES):
+        return True
+    return any(hint in mid for hint in NON_CHAT_MODEL_HINTS)
+
 # Sesi login interaktif headless (PTY): URL OAuth diambil dari output,
 # kode otorisasi dikirim ke stdin proses yang tetap hidup.
 CLI_LOGIN_SESSION_TIMEOUT_SECONDS = 180
@@ -920,8 +944,8 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                 if "generateContent" in methods:
                     mid = str(m.get("name") or "").replace("models/", "")
                     display = str(m.get("displayName") or mid)
-                    # Hindari model embedding/aqa
-                    if "embedding" in mid.lower() or "aqa" in mid.lower():
+                    # Filter dinamis: model pensiun, embedding, AQA, TTS, image/live.
+                    if is_deprecated_model(mid):
                         continue
                     caps = _caps(multimodal=True, tools=True, reasoning=False, speed="fast")
                     models.append(_model(mid, display, caps, m.get("inputTokenLimit") or 1000000))

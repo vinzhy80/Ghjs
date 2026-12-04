@@ -266,6 +266,51 @@ def search(args):
     json.dump(results, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.flush()
 
+def _load_stock_keys() -> tuple:
+    """Baca BYOK stok visual dari ~/.cache/media_keys.json (tanpa mencetak key)."""
+    key_path = Path(os.getenv("HOME", "~")) / ".cache" / "media_keys.json"
+    pexels_key = pixabay_key = None
+    if key_path.exists():
+        try:
+            keys = json.load(open(key_path))
+            pexels_key = keys.get("pexelsKey")
+            pixabay_key = keys.get("pixabayKey")
+        except Exception:
+            pass
+    return pexels_key, pixabay_key
+
+
+def search_media(query: str, media_type: str = "video", limit: int = 6,
+                 orientation: str = "all", source: str = "auto") -> list:
+    """Cari media stok in-process (tanpa argparse) untuk loop tool agen."""
+    q = (query or "").strip()
+    if not q:
+        return []
+    media_type = media_type if media_type in ("video", "photo", "audio") else "video"
+    limit = max(1, min(12, int(limit or 6)))
+    pexels_key, pixabay_key = _load_stock_keys()
+
+    if source == "auto":
+        sources = ["ytdlp", "wikimedia", "pexels", "pixabay"]
+    else:
+        sources = [source]
+
+    results = []
+    for src in sources:
+        try:
+            if src == "wikimedia" and media_type == "photo":
+                results.extend(_search_wikimedia(q, limit))
+            elif src == "pexels" and pexels_key and media_type == "photo":
+                results.extend(_search_pexels(q, limit, pexels_key))
+            elif src == "pixabay" and pixabay_key and media_type == "photo":
+                results.extend(_search_pixabay(q, limit, pixabay_key))
+            elif src == "ytdlp" and media_type == "video":
+                results.extend(_search_ytdlp(q, limit))
+        except Exception as exc:
+            _log_step(f"Pencarian {src} gagal: {exc}")
+    return results[:limit]
+
+
 # ---------------------------------------------------------------------------
 # Media Auto-QA ("Mata" Agent)
 # ---------------------------------------------------------------------------

@@ -33,7 +33,10 @@ import urllib.parse
 import urllib.error
 from datetime import datetime
 from typing import Tuple, Dict, Any, List, Optional
-import numpy as np
+try:
+    import numpy as np  # hanya dipakai analisis sinyal/energi audio
+except ImportError:  # probe metadata tetap jalan tanpa numpy
+    np = None
 
 from engine.runtime import (
     get_root_dir,
@@ -787,6 +790,62 @@ def cmd_energy(args):
 # ==========================================
 # 7. TRANSCRIBE SUBCOMMAND (GROQ WHISPER)
 # ==========================================
+def inspect_media(media_path: str, timeout: float = 20.0) -> Dict[str, Any]:
+    """Probe metadata media nyata via ffprobe (timeout tegas, tanpa argumen CLI)."""
+    path_value = resolve_path(media_path)
+    if not os.path.exists(path_value):
+        return {"status": "error", "path": path_value,
+                "error": f"File media tidak ditemukan: {path_value}"}
+    cmd = [get_ffprobe_bin(), "-v", "quiet", "-print_format", "json",
+           "-show_format", "-show_streams", path_value]
+    try:
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              text=True, timeout=max(5.0, min(20.0, timeout)))
+    except subprocess.TimeoutExpired:
+        return {"status": "error", "path": path_value,
+                "error": f"ffprobe timeout {int(max(5.0, min(20.0, timeout)))} detik"}
+    if proc.returncode != 0:
+        return {"status": "error", "path": path_value,
+                "error": (proc.stderr or "ffprobe gagal").strip()[:200]}
+    try:
+        data = json.loads(proc.stdout)
+    except Exception as exc:
+        return {"status": "error", "path": path_value,
+                "error": f"JSON ffprobe tidak valid: {exc}"[:200]}
+
+    streams = data.get("streams") or []
+    fmt = data.get("format") or {}
+    v_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
+    a_stream = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    result: Dict[str, Any] = {
+        "status": "ok",
+        "path": path_value,
+        "filename": os.path.basename(path_value),
+        "format_name": fmt.get("format_name"),
+        "duration": float(fmt.get("duration") or 0.0),
+        "size_bytes": int(fmt.get("size") or 0),
+        "bitrate_bps": int(fmt.get("bit_rate") or 0),
+        "has_video": v_stream is not None,
+        "has_audio": a_stream is not None,
+    }
+    if v_stream:
+        w = int(v_stream.get("width") or 0)
+        h = int(v_stream.get("height") or 0)
+        result["video"] = {
+            "width": w, "height": h,
+            "codec": v_stream.get("codec_name"),
+            "aspect": v_stream.get("display_aspect_ratio") or (f"{w}:{h}" if w and h else "unknown"),
+            "fps": v_stream.get("avg_frame_rate") or v_stream.get("r_frame_rate"),
+        }
+    if a_stream:
+        result["audio"] = {
+            "codec": a_stream.get("codec_name"),
+            "channels": int(a_stream.get("channels") or 0),
+            "sample_rate": int(a_stream.get("sample_rate") or 0),
+        }
+    return result
+
+
 def transcribe_audio(
     media_path: str,
     out_dir: str,

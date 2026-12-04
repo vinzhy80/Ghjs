@@ -36,6 +36,7 @@ import urllib.error
 from datetime import datetime
 from typing import Dict, Any, List, Optional, Tuple
 from engine.runtime import get_root_dir, get_cache_dir, load_runtime_env
+from engine.net import open_request
 
 # Provider definitions & priority chains
 # Same-Tier Routing:
@@ -50,10 +51,16 @@ TASK_CHAINS = {
 }
 
 DEFAULT_MODELS = {
-    "gemini": "gemini-2.5-flash",
+    # Gemini aktif Desember 2026: utility cepat vs vision/long-context.
+    "gemini": "gemini-3.5-flash-lite",
+    "gemini_fast": "gemini-3.5-flash-lite",
+    "gemini_fast_fallback": "gemini-3.1-flash-lite",
+    "gemini_vision": "gemini-3.8-flash",
+    "gemini_vision_fallback": "gemini-4-hydrogen",
+    "gemini_deep": "gemini-4-hydrogen",
     "groq": "openai/gpt-oss-120b",
     "openrouter_text": "meta-llama/llama-3.3-70b-instruct:free",
-    "openrouter_vision": "google/gemini-2.0-flash-exp:free"
+    "openrouter_vision": "google/gemini-3.8-flash:free"
 }
 
 CACHE_DIR_DEFAULT = get_cache_dir()
@@ -298,7 +305,7 @@ def call_gemini_api(key: str, prompt: str, image_path: Optional[str] = None,
         method="POST"
     )
 
-    with urllib.request.urlopen(req, timeout=60) as resp:
+    with open_request(req, connect_timeout=10, read_timeout=45) as resp:
         resp_data = json.loads(resp.read().decode("utf-8"))
         candidates = resp_data.get("candidates", [])
         if not candidates:
@@ -337,7 +344,7 @@ def call_groq_api(key: str, prompt: str, is_json: bool = False,
         method="POST"
     )
 
-    with urllib.request.urlopen(req, timeout=60) as resp:
+    with open_request(req, connect_timeout=10, read_timeout=45) as resp:
         resp_data = json.loads(resp.read().decode("utf-8"))
         choices = resp_data.get("choices", [])
         if not choices:
@@ -387,7 +394,7 @@ def call_openrouter_api(key: str, prompt: str, image_path: Optional[str] = None,
         method="POST"
     )
 
-    with urllib.request.urlopen(req, timeout=90) as resp:
+    with open_request(req, connect_timeout=10, read_timeout=45) as resp:
         resp_data = json.loads(resp.read().decode("utf-8"))
         choices = resp_data.get("choices", [])
         if not choices:
@@ -475,7 +482,7 @@ def call_groq_tools(key: str, messages: List[Dict[str, Any]], tools: List[Dict[s
                 method="POST"
             )
             try:
-                with urllib.request.urlopen(req, timeout=60) as resp:
+                with open_request(req, connect_timeout=10, read_timeout=45) as resp:
                     resp_data = json.loads(resp.read().decode("utf-8"))
                     choice = resp_data.get("choices", [{}])[0]
                     msg = choice.get("message", {})
@@ -563,7 +570,7 @@ def call_openrouter_tools(key: str, messages: List[Dict[str, Any]], tools: List[
         },
         method="POST"
     )
-    with urllib.request.urlopen(req, timeout=90) as resp:
+    with open_request(req, connect_timeout=10, read_timeout=45) as resp:
         resp_data = json.loads(resp.read().decode("utf-8"))
         choice = resp_data.get("choices", [{}])[0]
         msg = choice.get("message", {})
@@ -600,7 +607,7 @@ def call_openrouter_tools(key: str, messages: List[Dict[str, Any]], tools: List[
 def call_gemini_tools(key: str, messages: List[Dict[str, Any]], tools: List[Dict[str, Any]],
                       system_prompt: Optional[str] = None, model: Optional[str] = None) -> Dict[str, Any]:
     """Panggilan native tool-calling Gemini v1beta REST API via urllib."""
-    selected_model = model or DEFAULT_MODELS.get("gemini", "gemini-2.5-flash")
+    selected_model = model or DEFAULT_MODELS.get("gemini", "gemini-3.5-flash-lite")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{selected_model}:generateContent?key={key}"
 
     # 1. Konversi tools ke functionDeclarations
@@ -676,7 +683,7 @@ def call_gemini_tools(key: str, messages: List[Dict[str, Any]], tools: List[Dict
         headers={"Content-Type": "application/json"},
         method="POST"
     )
-    with urllib.request.urlopen(req, timeout=60) as resp:
+    with open_request(req, connect_timeout=10, read_timeout=45) as resp:
         resp_data = json.loads(resp.read().decode("utf-8"))
         candidates = resp_data.get("candidates", [])
         if not candidates:
