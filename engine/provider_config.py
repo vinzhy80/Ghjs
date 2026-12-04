@@ -301,7 +301,8 @@ def start_cli_login_session(provider: str, wait_seconds: int = CLI_LOGIN_URL_WAI
         return {"ok": False, "provider": provider, "state": "failed",
                 "error": f"Binary CLI {provider} tidak terpasang"}
 
-    existing = cli_provider_status(provider, force=True)
+    # Pakai cache status singkat agar tombol Login tidak menunggu probe 20 detik.
+    existing = cli_provider_status(provider)
     if existing.get("authenticated"):
         return {"ok": True, "provider": provider, "state": "success", "url": "",
                 "session_id": "", "authenticated": True,
