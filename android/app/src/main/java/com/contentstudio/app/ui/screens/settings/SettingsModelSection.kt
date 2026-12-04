@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import com.contentstudio.app.data.StudioSettings
 import com.contentstudio.app.runtime.ChatController
 import com.contentstudio.app.runtime.StudioRepository
+import com.contentstudio.app.ui.components.StudioProviderLoginDialog
 import com.contentstudio.app.ui.theme.StudioPalette
 import com.contentstudio.app.ui.theme.StudioPrimaryButton
 import com.contentstudio.app.ui.theme.StudioSecondaryButton
@@ -49,6 +50,7 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
     var status by remember { mutableStateOf<String?>(null) }
     var testingProvider by remember { mutableStateOf("") }
     var providerStatusText by remember { mutableStateOf(mapOf<String, String>()) }
+    var loginDialogProvider by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         runCatching { StudioRepository.refreshModels() }
@@ -95,24 +97,9 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
     }
 
     fun loginCli(id: String) {
-        if (testingProvider.isNotBlank()) return
-        testingProvider = id
-        providerStatusText = providerStatusText + (id to "Memulai login CLI...")
-        scope.launch {
-            val res = runCatching { StudioRepository.loginProvider(id) }.getOrNull()
-            val ok = res?.optBoolean("ok", false) ?: false
-            val url = res?.optString("url", "").orEmpty()
-            val message = when {
-                ok && url.isNotBlank() -> "Buka tautan login: $url"
-                ok -> res?.optString("instruction", "Login dimulai. Selesaikan di terminal.")
-                    ?.take(160).orEmpty()
-                else -> res?.optString("error", "Login gagal")?.take(160).orEmpty()
-                    .ifBlank { "Login gagal" }
-            }
-            providerStatusText = providerStatusText + (id to message)
-            testingProvider = ""
-            runCatching { StudioRepository.refreshModels() }
-        }
+        // Login headless: buka dialog untuk URL OAuth + tempel kode otorisasi.
+        loginDialogProvider = id
+        providerStatusText = providerStatusText + (id to "Membuka sesi login...")
     }
 
     fun saveKey() {
@@ -260,6 +247,19 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
                 modifier = Modifier.weight(1f)
             )
         }
+    }
+
+    if (loginDialogProvider.isNotBlank()) {
+        val dialogProvider = loginDialogProvider
+        StudioProviderLoginDialog(
+            provider = dialogProvider,
+            providerLabel = dialogProvider.replaceFirstChar { it.uppercase() },
+            onDismiss = { loginDialogProvider = "" },
+            onConnected = {
+                providerStatusText = providerStatusText + (dialogProvider to "Terhubung & terautentikasi")
+                scope.launch { runCatching { StudioRepository.refreshModels() } }
+            },
+        )
     }
 }
 

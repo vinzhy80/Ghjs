@@ -128,7 +128,7 @@ def _search_wikimedia(query: str, limit: int):
     }
     url = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode(params)
     _log_step(f"Wikimedia search: {query}")
-    with urllib.request.urlopen(url) as resp:
+    with urllib.request.urlopen(url, timeout=15) as resp:
         data = json.load(resp)
     results = []
     for page in data.get("query", {}).get("pages", {}).values():
@@ -151,7 +151,7 @@ def _search_pexels(query: str, limit: int, key: str):
     url = f"https://api.pexels.com/v1/search?query={urllib.parse.quote(query)}&per_page={limit}"
     req = urllib.request.Request(url, headers={"Authorization": key})
     _log_step("Pexels search")
-    with urllib.request.urlopen(req) as resp:
+    with urllib.request.urlopen(req, timeout=15) as resp:
         data = json.load(resp)
     results = []
     for photo in data.get("photos", []):
@@ -173,7 +173,7 @@ def _search_pixabay(query: str, limit: int, key: str):
     params = {"key": key, "q": query, "per_page": limit, "image_type": "photo"}
     url = "https://pixabay.com/api/?" + urllib.parse.urlencode(params)
     _log_step("Pixabay search")
-    with urllib.request.urlopen(url) as resp:
+    with urllib.request.urlopen(url, timeout=15) as resp:
         data = json.load(resp)
     results = []
     for hit in data.get("hits", []):

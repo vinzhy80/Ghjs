@@ -238,12 +238,27 @@ object StudioRepository {
         res
     }
 
-    /** Mulai login CLI/OAuth nyata untuk provider (mis. Antigravity). */
+    /** Mulai sesi login CLI/OAuth headless untuk provider (mis. Antigravity). */
     suspend fun loginProvider(provider: String): JSONObject = withContext(Dispatchers.IO) {
         val res = LinuxRuntimeManager.loginProvider(provider)
         scope.launch { refreshModels() }
         res
     }
+
+    /** Status sesi login CLI yang sedang berjalan. */
+    suspend fun getProviderLoginStatus(provider: String): JSONObject = withContext(Dispatchers.IO) {
+        LinuxRuntimeManager.getProviderLoginStatus(provider)
+    }
+
+    /** Kirim kode otorisasi ke sesi login CLI yang tetap hidup. */
+    suspend fun submitProviderLoginCode(provider: String, code: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            val res = LinuxRuntimeManager.submitProviderLoginCode(provider, code)
+            if (res.optBoolean("ok", false) || res.optString("state") == "success") {
+                scope.launch { refreshModels() }
+            }
+            res
+        }
 
     suspend fun testAndSaveProvider(
         provider: String,

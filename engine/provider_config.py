@@ -41,6 +41,20 @@ CONFIG_REL_PATH = os.path.join("config", "providers.json")
 CLI_STATUS_TIMEOUT_SECONDS = 20
 CLI_STATUS_TTL_SECONDS = 120
 
+# Sesi login interaktif headless (PTY): URL OAuth diambil dari output,
+# kode otorisasi dikirim ke stdin proses yang tetap hidup.
+CLI_LOGIN_SESSION_TIMEOUT_SECONDS = 180
+CLI_LOGIN_URL_WAIT_SECONDS = 30
+CLI_LOGIN_ARGS_ENV = "ANTIGRAVITY_LOGIN_ARGS"
+
+
+def cli_login_state_path() -> str:
+    return os.path.join(get_root_dir(), "config", "cli_login_state.json")
+
+
+def cli_login_code_path() -> str:
+    return os.path.join(get_root_dir(), "config", "cli_login_code.txt")
+
 CLI_BINARY_ENV = {
     "antigravity": "ANTIGRAVITY_BIN",
     "cline": "CLINE_BIN",
@@ -229,30 +243,198 @@ def provider_status(provider: str, force: bool = False) -> Dict[str, Any]:
             "detail": str(res.get("error") or "Verifikasi API Key gagal")[:200]}
 
 
-def login_cli_provider(provider: str, timeout: int = 60) -> Dict[str, Any]:
-    """Mulai alur login CLI (OAuth) dan kembalikan instruksi/URL yang tercetak."""
+def cli_login_args(provider: str) -> List[str]:
+    """Argumen sesi login interaktif resmi CLI (OAuth), bukan perintah one-shot."""
+    override = os.environ.get(CLI_LOGIN_ARGS_ENV, "").strip()
+    if override:
+        return override.split()
+    binary = cli_binary_path(provider)
+    if binary:
+        _code, help_out = _cli_run(binary, ["--help"], 8)
+        lowered = (help_out or "").lower()
+        if "acp" in lowered and "--login" in lowered:
+            return ["acp", "--login"]
+        if "login" in lowered:
+            return ["login"]
+    # Antigravity membuka alur OAuth pada sesi interaktif `-p` (alur yang terbukti).
+    return ["-p", "ping"]
+
+
+def read_cli_login_state() -> Dict[str, Any]:
+    path = cli_login_state_path()
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _write_json_atomic(path: str, payload: Dict[str, Any]) -> bool:
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, ensure_ascii=False)
+        os.replace(tmp, path)
+        return True
+    except Exception:
+        return False
+
+
+def start_cli_login_session(provider: str, wait_seconds: int = CLI_LOGIN_URL_WAIT_SECONDS) -> Dict[str, Any]:
+    """
+    Buka sesi login interaktif headless (PTY) yang TETAP HIDUP:
+    - menangkap URL OAuth Google dari output proses,
+    - menyimpan state ke config/cli_login_state.json,
+    - meneruskan kode otorisasi (config/cli_login_code.txt) ke stdin proses,
+    - timeout tegas 3 menit. Tidak ada lagi `cli-login` one-shot yang gagal.
+    """
     provider = (provider or "").lower()
+    if provider not in CLI_PROVIDERS:
+        return {"ok": False, "provider": provider, "state": "failed",
+                "error": f"Provider {provider} bukan provider CLI"}
     binary = cli_binary_path(provider)
     if not binary:
-        return {"ok": False, "error": f"Binary CLI {provider} tidak terpasang"}
-    code, output = _cli_run(binary, ["login"], timeout)
-    lowered = (output or "").lower()
-    url = ""
-    for token in output.split():
-        if token.startswith("http://") or token.startswith("https://"):
-            url = token.strip().strip(".,)\n")
-            break
-    ok = code == 0 and not any(h in lowered for h in ("unknown command", "not supported", "error"))
-    # Setelah login, paksa probe ulang agar status nyata langsung diperbarui.
-    status = cli_provider_status(provider, force=True) if ok else None
+        return {"ok": False, "provider": provider, "state": "failed",
+                "error": f"Binary CLI {provider} tidak terpasang"}
+
+    existing = cli_provider_status(provider, force=True)
+    if existing.get("authenticated"):
+        return {"ok": True, "provider": provider, "state": "success", "url": "",
+                "session_id": "", "authenticated": True,
+                "instruction": "CLI sudah terautentikasi.", "status": existing}
+
+    session_id = f"login_{int(time.time() * 1000)}"
+    _write_json_atomic(cli_login_state_path(), {
+        "provider": provider,
+        "session_id": session_id,
+        "state": "starting",
+        "url": "",
+        "error": "",
+        "started_at": time.time(),
+        "updated_at": time.time(),
+    })
+    try:
+        code_path = cli_login_code_path()
+        if os.path.exists(code_path):
+            os.remove(code_path)
+    except Exception:
+        pass
+
+    script = os.path.join(_SCRIPT_DIR, "cli_login_session.py")
+    python_bin = sys.executable or shutil.which("python3") or "python3"
+    env = {
+        **os.environ,
+        "PYTHONUNBUFFERED": "1",
+        "ANTIGRAVITY_BIN": binary,
+    }
+    try:
+        subprocess.Popen(
+            [python_bin, "-u", script, "--provider", provider,
+             "--timeout", str(CLI_LOGIN_SESSION_TIMEOUT_SECONDS),
+             "--session-id", session_id],
+            cwd=get_root_dir(),
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    except Exception as exc:
+        return {"ok": False, "provider": provider, "session_id": session_id,
+                "state": "failed", "url": "",
+                "error": f"Gagal membuka sesi login: {exc}"}
+
+    deadline = time.time() + max(1, int(wait_seconds))
+    state: Dict[str, Any] = {}
+    while time.time() < deadline:
+        state = read_cli_login_state()
+        if state.get("session_id") == session_id:
+            if state.get("url") or state.get("state") in ("awaiting_code", "success", "failed", "timeout"):
+                break
+        time.sleep(0.25)
+
+    url = str(state.get("url") or "")
+    auth_state = str(state.get("state") or "starting")
+    ok = bool(url) or auth_state == "success"
     return {
         "ok": ok,
         "provider": provider,
+        "session_id": session_id,
+        "state": auth_state,
         "url": url,
-        "instruction": (output or "")[-600:],
-        "status": status,
-        "error": "" if ok else (output or f"Login gagal (kode {code})")[-400:],
+        "authenticated": auth_state == "success",
+        "instruction": ("Buka link login di browser, tempel kode otorisasi, lalu kirim."
+                        if url else "Menunggu URL login dari CLI..."),
+        "error": "" if ok else str(state.get("error") or "URL login belum ditemukan dari CLI"),
+        "status": cli_provider_status(provider, force=True) if auth_state == "success" else None,
     }
+
+
+def cli_login_status(provider: str) -> Dict[str, Any]:
+    provider = (provider or "").lower()
+    state = read_cli_login_state()
+    if not state or str(state.get("provider") or provider) != provider:
+        return {"ok": False, "provider": provider, "state": "idle", "url": "",
+                "authenticated": False, "detail": "Belum ada sesi login aktif"}
+    auth_state = str(state.get("state") or "starting")
+    return {
+        "ok": auth_state == "success",
+        "provider": provider,
+        "session_id": str(state.get("session_id") or ""),
+        "state": auth_state,
+        "url": str(state.get("url") or ""),
+        "authenticated": auth_state == "success",
+        "detail": str(state.get("detail") or state.get("error") or ""),
+    }
+
+
+def submit_cli_login_code(provider: str, code: str, wait_seconds: int = 25) -> Dict[str, Any]:
+    provider = (provider or "").lower()
+    value = str(code or "").strip()
+    if not value:
+        return {"ok": False, "provider": provider, "state": "failed",
+                "error": "Kode otorisasi kosong"}
+    state = read_cli_login_state()
+    if not state or str(state.get("provider") or provider) != provider:
+        return {"ok": False, "provider": provider, "state": "idle",
+                "error": "Tidak ada sesi login aktif. Tekan Login terlebih dahulu."}
+    try:
+        code_path = cli_login_code_path()
+        os.makedirs(os.path.dirname(code_path), exist_ok=True)
+        tmp = code_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(value)
+        os.replace(tmp, code_path)
+    except Exception as exc:
+        return {"ok": False, "provider": provider, "state": "failed",
+                "error": f"Gagal mengirim kode: {exc}"}
+
+    deadline = time.time() + max(1, int(wait_seconds))
+    latest = state
+    while time.time() < deadline:
+        latest = read_cli_login_state()
+        if str(latest.get("state") or "") in ("success", "failed", "timeout"):
+            break
+        time.sleep(0.5)
+    auth_state = str(latest.get("state") or "awaiting_code")
+    ok = auth_state == "success"
+    return {
+        "ok": ok,
+        "provider": provider,
+        "session_id": str(latest.get("session_id") or ""),
+        "state": auth_state,
+        "authenticated": ok,
+        "detail": "" if ok else str(latest.get("error") or "Menunggu konfirmasi CLI..."),
+    }
+
+
+def login_cli_provider(provider: str, timeout: int = 60) -> Dict[str, Any]:
+    """Kompatibilitas: mulai sesi login interaktif (bukan one-shot)."""
+    return start_cli_login_session(provider, wait_seconds=min(30, max(5, int(timeout))))
 
 
 def _caps(multimodal: bool = False, tools: bool = False, reasoning: bool = False,
@@ -290,10 +472,11 @@ PROVIDER_MODELS: Dict[str, List[Dict[str, Any]]] = {
 }
 
 DEFAULT_FALLBACK_ORDER = [
-    "groq",
-    "gemini",
-    "openrouter",
+    # Antigravity adalah mesin UTAMA; provider BYOK hanya tambahan/opsional.
     "antigravity",
+    "gemini",
+    "groq",
+    "openrouter",
     "custom",
 ]
 
@@ -783,8 +966,15 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
     p_cli_status = sub.add_parser("cli-status", help="Status autentikasi nyata CLI (JSON)")
     p_cli_status.add_argument("--provider", required=True)
     p_cli_status.add_argument("--force", action="store_true")
-    p_cli_login = sub.add_parser("cli-login", help="Mulai login CLI (OAuth) dan tampilkan URL")
+    p_cli_login = sub.add_parser("cli-login", help="Mulai sesi login CLI interaktif (headless) dan tampilkan URL")
     p_cli_login.add_argument("--provider", required=True)
+    p_cli_login.add_argument("--wait", type=int, default=CLI_LOGIN_URL_WAIT_SECONDS)
+    p_cli_login_status = sub.add_parser("cli-login-status", help="Status sesi login CLI (JSON)")
+    p_cli_login_status.add_argument("--provider", required=True)
+    p_cli_login_code = sub.add_parser("cli-login-code", help="Kirim kode otorisasi ke sesi login CLI")
+    p_cli_login_code.add_argument("--provider", required=True)
+    p_cli_login_code.add_argument("--code", required=True)
+    p_cli_login_code.add_argument("--wait", type=int, default=25)
 
     args = parser.parse_args(argv if argv is not None else sys.argv[1:])
 
@@ -815,7 +1005,15 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
         print(json.dumps({"status": "ok", **res}, ensure_ascii=False))
         return 0
     if args.cmd == "cli-login":
-        res = login_cli_provider(args.provider)
+        res = start_cli_login_session(args.provider, wait_seconds=args.wait)
+        print(json.dumps(res, ensure_ascii=False))
+        return 0 if res.get("ok") else 1
+    if args.cmd == "cli-login-status":
+        res = cli_login_status(args.provider)
+        print(json.dumps(res, ensure_ascii=False))
+        return 0
+    if args.cmd == "cli-login-code":
+        res = submit_cli_login_code(args.provider, args.code, wait_seconds=args.wait)
         print(json.dumps(res, ensure_ascii=False))
         return 0 if res.get("ok") else 1
 

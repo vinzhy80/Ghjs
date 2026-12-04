@@ -82,6 +82,7 @@ fun StudioModelPickerSheet(
     var localFallback by remember { mutableStateOf(true) }
     var statusBusyFor by remember { mutableStateOf("") }
     var statusMessages by remember { mutableStateOf(mapOf<String, String>()) }
+    var loginProviderId by remember { mutableStateOf("") }
     val activeProvider = ChatController.hubProvider.value
     val activeModel = ChatController.hubModel.value
 
@@ -136,22 +137,9 @@ fun StudioModelPickerSheet(
     }
 
     fun runLogin(provider: HubProviderInfo) {
-        if (statusBusyFor.isNotBlank()) return
-        statusBusyFor = provider.id
-        statusMessages = statusMessages + (provider.id to "Memulai login CLI...")
-        scope.launch {
-            val res = withContext(Dispatchers.IO) { StudioRepository.loginProvider(provider.id) }
-            val ok = res.optBoolean("ok", false)
-            val url = res.optString("url", "")
-            val message = when {
-                ok && url.isNotBlank() -> "Buka tautan login: $url"
-                ok -> res.optString("instruction", "Login dimulai. Selesaikan di terminal.").take(160)
-                else -> res.optString("error", "Login gagal").take(160)
-            }
-            statusMessages = statusMessages + (provider.id to message)
-            statusBusyFor = ""
-            reload()
-        }
+        // Login headless: buka dialog URL OAuth + tempel kode otorisasi.
+        loginProviderId = provider.id
+        statusMessages = statusMessages + (provider.id to "Membuka sesi login...")
     }
 
     fun persist(provider: String, model: String, effort: String, autoFallback: Boolean) {
@@ -176,6 +164,20 @@ fun StudioModelPickerSheet(
             }
             LinuxRuntimeManager.saveHubSettings(payload)
         }
+    }
+
+    if (loginProviderId.isNotBlank()) {
+        StudioProviderLoginDialog(
+            provider = loginProviderId,
+            providerLabel = loginProviderId.replaceFirstChar { it.uppercase() },
+            onDismiss = { loginProviderId = "" },
+            onConnected = {
+                scope.launch {
+                    statusMessages = statusMessages + (loginProviderId to "Terhubung & terautentikasi")
+                    reload()
+                }
+            },
+        )
     }
 
     ModalBottomSheet(

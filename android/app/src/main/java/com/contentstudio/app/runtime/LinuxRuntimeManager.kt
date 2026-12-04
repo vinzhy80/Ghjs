@@ -2155,17 +2155,52 @@ object LinuxRuntimeManager {
             }
         }
 
-    /** Mulai alur login CLI/OAuth dan kembalikan instruksi/URL yang tercetak. */
+    /**
+     * Mulai sesi login CLI headless: backend menangkap URL OAuth Google dan
+     * mempertahankan proses login tetap hidup menunggu kode di stdin.
+     */
     suspend fun loginProvider(provider: String): JSONObject = withContext(Dispatchers.IO) {
         try {
             httpRequest(
                 "POST",
                 "/api/providers/login",
                 JSONObject().put("provider", provider).toString(),
-                timeoutMs = 90000,
+                timeoutMs = 60000,
             )
         } catch (e: Exception) {
-            JSONObject().put("ok", false).put("error", e.message ?: "Login CLI gagal")
+            JSONObject().put("ok", false).put("state", "failed").put("error", e.message ?: "Login CLI gagal")
+        }
+    }
+
+    /** Status sesi login CLI yang sedang berjalan (URL/kode/selesai/gagal). */
+    suspend fun getProviderLoginStatus(provider: String): JSONObject = withContext(Dispatchers.IO) {
+        try {
+            httpRequest(
+                "GET",
+                "/api/providers/login/status?provider=$provider",
+                timeoutMs = 20000,
+            )
+        } catch (e: Exception) {
+            JSONObject().put("ok", false).put("provider", provider)
+                .put("state", "failed").put("error", e.message ?: "Gagal memeriksa login")
+        }
+    }
+
+    /** Kirim kode otorisasi ke proses login CLI yang sedang hidup. */
+    suspend fun submitProviderLoginCode(provider: String, code: String): JSONObject = withContext(Dispatchers.IO) {
+        try {
+            val body = JSONObject().apply {
+                put("provider", provider)
+                put("code", code.trim())
+            }.toString()
+            val res = httpRequest("POST", "/api/providers/login/code", body, timeoutMs = 40000)
+            if (res.optBoolean("ok", false) || res.optString("state") == "success") {
+                refreshHealth()
+            }
+            res
+        } catch (e: Exception) {
+            JSONObject().put("ok", false).put("provider", provider)
+                .put("state", "failed").put("error", e.message ?: "Gagal mengirim kode login")
         }
     }
 

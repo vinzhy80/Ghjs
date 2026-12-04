@@ -41,17 +41,19 @@ TASK_LABELS = {
 # Prioritas per profil (provider, model-preference). Model kosong = pilih model
 # pertama yang memenuhi kapabilitas.
 TASK_PRIORITIES: Dict[str, List[Dict[str, Any]]] = {
+    # Antigravity (CLI bawaan) adalah mesin UTAMA untuk semua profil tugas.
+    # Provider BYOK hanya tambahan/opsional saat API Key diisi.
     "multimodal_visual": [
-        {"provider": "gemini", "models": []},
         {"provider": "antigravity", "models": ["default"]},
+        {"provider": "gemini", "models": []},
         {"provider": "openrouter", "models": []},
         {"provider": "custom", "models": []},
     ],
     "deep_creative": [
+        {"provider": "antigravity", "models": ["default"]},
         {"provider": "gemini", "models": []},
         {"provider": "groq", "models": []},
         {"provider": "openrouter", "models": []},
-        {"provider": "antigravity", "models": ["default"]},
         {"provider": "custom", "models": []},
     ],
     "pipeline_execution": [
@@ -69,10 +71,10 @@ TASK_PRIORITIES: Dict[str, List[Dict[str, Any]]] = {
         {"provider": "custom", "models": []},
     ],
     "fast_chat": [
+        {"provider": "antigravity", "models": ["default"]},
         {"provider": "groq", "models": []},
         {"provider": "gemini", "models": []},
         {"provider": "openrouter", "models": []},
-        {"provider": "antigravity", "models": ["default"]},
         {"provider": "custom", "models": []},
     ],
 }

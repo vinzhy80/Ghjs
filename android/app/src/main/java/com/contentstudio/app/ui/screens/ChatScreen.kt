@@ -284,14 +284,14 @@ fun ChatScreen(
 
     // Prompt dari Beranda: sesi baru sudah disiapkan, lalu langsung auto-kirim.
     // consumeDraftPrompt() mengosongkan nilai sehingga recomposition tidak mengirim ganda.
-    LaunchedEffect(draftPrompt) {
+    // JANGAN digantung pada isStreaming sesi lama: sesi lama tetap berjalan di
+    // latar belakang, dan sendMessage membuat sesi baru yang terpisah untuk prompt ini.
+    LaunchedEffect(draftPrompt, activeSessionId) {
         if (draftPrompt.isBlank()) return@LaunchedEffect
         val consumed = ChatController.consumeDraftPrompt()
         if (consumed.isBlank()) return@LaunchedEffect
         ChatController.updateDraft("")
-        if (!ChatController.isStreaming.value) {
-            ChatController.sendMessage(consumed, activeWorkspace)
-        }
+        ChatController.sendMessage(consumed, activeWorkspace)
     }
 
     LaunchedEffect(scriptSavedToast) {
@@ -396,52 +396,8 @@ fun ChatScreen(
                 }
             }
 
-            // Pil indikator model aktif: Auto Smart atau model manual + kuota
-            val modelLabel = if (hubProvider == "auto") "Auto" else {
-                if (hubModel.isBlank() || hubModel == "smart-auto") hubProvider.uppercase()
-                else prettyModelName(hubModel)
-            }
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (hubProvider == "auto") StudioSage.copy(alpha = 0.16f) else MatteElevated)
-                    .clickable { showModelPicker = true }
-                    .padding(horizontal = 9.dp, vertical = 6.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(
-                                when (hubQuotaStatus) {
-                                    "exhausted" -> StudioDangerRed
-                                    "warning" -> Color(0xFFFBBF24)
-                                    else -> StudioSage
-                                }
-                            )
-                    )
-                    Text(
-                        text = modelLabel,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = if (hubProvider == "auto") StudioSage else TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 96.dp)
-                    )
-                    Icon(
-                        imageVector = Icons.Outlined.ExpandMore,
-                        contentDescription = "Pilih model",
-                        tint = TextMuted,
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
-            }
+            // Pemilih model HANYA ada di baris kontrol Composer bawah
+            // (satu sumber kebenaran, konsisten dengan layar Beranda).
 
             // Shortcut 1 ketuk: buka Project Board proyek aktif tanpa pindah tab
             Box(
@@ -508,6 +464,60 @@ fun ChatScreen(
                 .height(1.dp)
                 .background(MatteDivider)
         )
+
+        // Strip tab sesi: pindah antar sesi tanpa kehilangan progres yang berjalan.
+        val runningSessionIds by ChatController.runningSessionIds.collectAsState()
+        val sessionTabs = remember(sessions, activeSessionId, runningSessionIds) {
+            val base = sessions.take(8).map {
+                Triple(it.id, it.title.ifBlank { "Sesi Baru" }, runningSessionIds.contains(it.id))
+            }
+            if (activeSessionId.isNotBlank() && base.none { it.first == activeSessionId }) {
+                listOf(Triple(activeSessionId, "Sesi Baru", runningSessionIds.contains(activeSessionId))) + base
+            } else base
+        }
+        if (sessionTabs.size > 1) {
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MatteCanvas)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(sessionTabs) { tab ->
+                    val isCurrentTab = tab.first == activeSessionId
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isCurrentTab) MatteElevated else MatteSurface)
+                            .clickable {
+                                if (!isCurrentTab) {
+                                    ChatController.loadSession(tab.first)
+                                }
+                            }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        if (tab.third) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(StudioSage)
+                            )
+                        }
+                        Text(
+                            text = tab.second,
+                            fontSize = 11.sp,
+                            color = if (isCurrentTab) TextPrimary else TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 110.dp)
+                        )
+                    }
+                }
+            }
+        }
 
         // Pinned messages strip
         val pinnedMessages = messages.filter { it.isPinned }

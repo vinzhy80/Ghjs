@@ -1,6 +1,7 @@
 package com.contentstudio.app.runtime
 
 import com.contentstudio.app.ui.components.ThinkingEntry
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -12,12 +13,37 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 object ChatController {
 
+    /**
+     * State chat INDEPENDEN per sesi/tab. Sesi yang sedang menjawab TIDAK
+     * dibatalkan saat pengguna pindah tab atau mengirim prompt baru; hasilnya
+     * tetap disimpan pada sessionId miliknya masing-masing.
+     */
+    data class SessionChatState(
+        val messages: List<ChatMessageItem> = emptyList(),
+        val isStreaming: Boolean = false,
+        val liveStatus: String = "",
+        val thinkingStartTimeMs: Long? = null,
+        val thinkingSteps: List<String> = emptyList(),
+        val thinkingEntries: List<ThinkingEntry> = emptyList(),
+        val error: String? = null,
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var activeJob: Job? = null
     private val sendLock = Any()
+    private val creationLock = Any()
+
+    private val sessionStates = ConcurrentHashMap<String, SessionChatState>()
+    private val sessionJobs = ConcurrentHashMap<String, Job>()
+    private val sessionConnections = ConcurrentHashMap<String, java.net.HttpURLConnection>()
+    private val sessionFailedPrompts = ConcurrentHashMap<String, String>()
+
+    private var creationDeferred: CompletableDeferred<String>? = null
+    private var forceNewSessionOnNextSend = false
+    private var isInitialized = false
 
     /**
      * Sanitasi defensif terakhir sebelum teks agent disimpan/ditampilkan:
@@ -39,6 +65,8 @@ object ChatController {
         return text.trim()
     }
 
+    // ── Proyeksi sesi aktif untuk UI (API publik tetap sama) ────────────────
+
     private val _messages = MutableStateFlow<List<ChatMessageItem>>(emptyList())
     val messages: StateFlow<List<ChatMessageItem>> = _messages.asStateFlow()
 
@@ -47,6 +75,10 @@ object ChatController {
 
     private val _activeSessionId = MutableStateFlow("")
     val activeSessionId: StateFlow<String> = _activeSessionId.asStateFlow()
+
+    private val _runningSessionIds = MutableStateFlow<Set<String>>(emptySet())
+    /** Sesi yang masih memproses di latar belakang (untuk indikator strip tab). */
+    val runningSessionIds: StateFlow<Set<String>> = _runningSessionIds.asStateFlow()
 
     private val _sessions = MutableStateFlow<List<ChatSessionSummary>>(emptyList())
     val sessions: StateFlow<List<ChatSessionSummary>> = _sessions.asStateFlow()
@@ -84,6 +116,118 @@ object ChatController {
     private val _hubQuotaStatus = MutableStateFlow("ok")
     val hubQuotaStatus: StateFlow<String> = _hubQuotaStatus.asStateFlow()
 
+    private val _uiSyncEvents = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 16)
+    val uiSyncEvents: SharedFlow<Pair<String, String>> = _uiSyncEvents.asSharedFlow()
+
+    private val _draftText = MutableStateFlow("")
+    val draftText: StateFlow<String> = _draftText.asStateFlow()
+
+    private val _pendingAttachments = MutableStateFlow<List<String>>(emptyList())
+    val pendingAttachments: StateFlow<List<String>> = _pendingAttachments.asStateFlow()
+
+    private val _draftPrompt = MutableStateFlow("")
+    val draftPrompt: StateFlow<String> = _draftPrompt.asStateFlow()
+
+    private val _mediaConfig = MutableStateFlow<StockMediaConfig?>(null)
+    val mediaConfig: StateFlow<StockMediaConfig?> = _mediaConfig.asStateFlow()
+
+    private val _projectMemories = MutableStateFlow<List<MemoryEntry>>(emptyList())
+    val projectMemories: StateFlow<List<MemoryEntry>> = _projectMemories.asStateFlow()
+
+    private val _globalMemories = MutableStateFlow<List<MemoryEntry>>(emptyList())
+    val globalMemories: StateFlow<List<MemoryEntry>> = _globalMemories.asStateFlow()
+
+    // ── Helper state per sesi ───────────────────────────────────────────────
+
+    private fun newLocalSessionKey(): String =
+        "local_${System.currentTimeMillis()}_${(100..999).random()}"
+
+    private fun isLocalSessionKey(key: String): Boolean = key.startsWith("local_")
+
+    private fun stateFor(key: String): SessionChatState =
+        sessionStates[key] ?: SessionChatState()
+
+    private fun isSessionRunning(key: String): Boolean =
+        sessionJobs[key]?.isActive == true || stateFor(key).isStreaming
+
+    private fun publishToActiveFlow(key: String) {
+        if (_activeSessionId.value != key) return
+        val st = stateFor(key)
+        _messages.value = st.messages
+        _isStreaming.value = st.isStreaming
+        _liveStatus.value = st.liveStatus
+        _thinkingStartTimeMs.value = st.thinkingStartTimeMs
+        _thinkingSteps.value = st.thinkingSteps
+        _thinkingEntries.value = st.thinkingEntries
+        _errorMessage.value = st.error
+        if (st.error != null) _lastError.value = st.error
+    }
+
+    private fun updateSession(key: String, transform: (SessionChatState) -> SessionChatState) {
+        synchronized(sessionStates) {
+            sessionStates[key] = transform(stateFor(key))
+        }
+        publishToActiveFlow(key)
+    }
+
+    private fun activateSession(key: String) {
+        if (_activeSessionId.value == key) {
+            publishToActiveFlow(key)
+            return
+        }
+        _activeSessionId.value = key
+        publishToActiveFlow(key)
+    }
+
+    private fun migrateSessionState(from: String, to: String) {
+        if (from == to) return
+        synchronized(sessionStates) {
+            val moved = sessionStates.remove(from) ?: SessionChatState()
+            sessionStates[to] = moved
+        }
+        sessionJobs.remove(from)?.let { job -> if (job.isActive) sessionJobs[to] = job }
+        sessionConnections.remove(from)?.let { conn -> sessionConnections[to] = conn }
+        sessionFailedPrompts.remove(from)?.let { prompt -> sessionFailedPrompts[to] = prompt }
+        if (_activeSessionId.value == from) _activeSessionId.value = to
+        publishToActiveFlow(to)
+        updateRunningSessions()
+    }
+
+    private fun updateRunningSessions() {
+        _runningSessionIds.value = sessionJobs.entries
+            .filter { it.value.isActive }
+            .map { it.key }
+            .toSet()
+    }
+
+    private fun removeSessionLocals(key: String) {
+        sessionJobs.remove(key)?.cancel()
+        sessionConnections.remove(key)?.let { conn ->
+            try { conn.disconnect() } catch (_: Exception) {}
+        }
+        sessionStates.remove(key)
+        sessionFailedPrompts.remove(key)
+        updateRunningSessions()
+    }
+
+    private suspend fun resolveServerSessionId(workspace: String): String {
+        val pending = synchronized(creationLock) { creationDeferred }
+        if (pending != null) {
+            val id = pending.await()
+            if (id.isNotBlank()) return id
+        }
+        return try {
+            val res = LinuxRuntimeManager.createSession("Sesi Baru", workspace)
+            if (res.optString("status") == "ok") {
+                res.optJSONObject("session")?.optString("id", "") ?: ""
+            } else ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    // ── Hub settings ───────────────────────────────────────────────────────
+
     fun setHubQuotaStatus(status: String) {
         _hubQuotaStatus.value = status.ifBlank { "ok" }
     }
@@ -104,32 +248,14 @@ object ChatController {
         _hubEffort.value = effort.ifBlank { "medium" }
     }
 
-    private val _uiSyncEvents = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 16)
-    val uiSyncEvents: SharedFlow<Pair<String, String>> = _uiSyncEvents.asSharedFlow()
-
-    private val _draftText = MutableStateFlow("")
-    val draftText: StateFlow<String> = _draftText.asStateFlow()
-
-    private val _pendingAttachments = MutableStateFlow<List<String>>(emptyList())
-    val pendingAttachments: StateFlow<List<String>> = _pendingAttachments.asStateFlow()
-
-    private val _draftPrompt = MutableStateFlow("")
-    val draftPrompt: StateFlow<String> = _draftPrompt.asStateFlow()
-
-    private val _mediaConfig = MutableStateFlow<StockMediaConfig?>(null)
-    val mediaConfig: StateFlow<StockMediaConfig?> = _mediaConfig.asStateFlow()
-
-    private var lastFailedPrompt: String? = null
-    private var forceNewSessionOnNextSend: Boolean = false
-    private var isInitialized = false
-    private var activeConnection: java.net.HttpURLConnection? = null
-
     fun setChatMode(mode: String) {
         val clean = mode.trim().lowercase()
         if (clean in listOf("director", "scriptwriter", "researcher", "fast")) {
             _chatMode.value = clean
         }
     }
+
+    // ── Draft, lampiran, memori ────────────────────────────────────────────
 
     fun updateDraft(text: String) {
         _draftText.value = text
@@ -150,12 +276,6 @@ object ChatController {
     fun clearAttachments() {
         _pendingAttachments.value = emptyList()
     }
-
-    private val _projectMemories = MutableStateFlow<List<MemoryEntry>>(emptyList())
-    val projectMemories: StateFlow<List<MemoryEntry>> = _projectMemories.asStateFlow()
-
-    private val _globalMemories = MutableStateFlow<List<MemoryEntry>>(emptyList())
-    val globalMemories: StateFlow<List<MemoryEntry>> = _globalMemories.asStateFlow()
 
     fun refreshMemories(projectName: String?) {
         scope.launch {
@@ -179,44 +299,9 @@ object ChatController {
         }
     }
 
-    fun approveActionPlan(messageIndex: Int, projectName: String?) {
-        val currentList = _messages.value.toMutableList()
-        if (messageIndex in currentList.indices) {
-            val item = currentList[messageIndex]
-            val plan = item.actionPlan
-            if (plan != null && plan.status == "pending") {
-                currentList[messageIndex] = item.copy(actionPlan = plan.copy(status = "approved"))
-                _messages.value = currentList
-                sendMessage(plan.approvePrompt, projectName.orEmpty())
-            }
-        }
-    }
-
-    fun dismissActionPlan(messageIndex: Int) {
-        val currentList = _messages.value.toMutableList()
-        if (messageIndex in currentList.indices) {
-            val item = currentList[messageIndex]
-            val plan = item.actionPlan
-            if (plan != null && plan.status == "pending") {
-                currentList[messageIndex] = item.copy(actionPlan = plan.copy(status = "dismissed"))
-                _messages.value = currentList
-            }
-        }
-    }
-
-    fun togglePinMessage(messageIndex: Int) {
-        val currentList = _messages.value.toMutableList()
-        if (messageIndex in currentList.indices) {
-            val item = currentList[messageIndex]
-            currentList[messageIndex] = item.copy(isPinned = !item.isPinned)
-            _messages.value = currentList
-        }
-    }
-
     fun refreshMediaConfig() {
         scope.launch {
-            val cfg = LinuxRuntimeManager.getMediaConfig()
-            _mediaConfig.value = cfg
+            _mediaConfig.value = LinuxRuntimeManager.getMediaConfig()
         }
     }
 
@@ -230,6 +315,53 @@ object ChatController {
         _draftPrompt.value = ""
         return current
     }
+
+    // ── Aksi pada pesan sesi aktif ────────────────────────────────────────
+
+    fun approveActionPlan(messageIndex: Int, projectName: String?) {
+        val key = _activeSessionId.value
+        val st = stateFor(key)
+        if (messageIndex !in st.messages.indices) return
+        val item = st.messages[messageIndex]
+        val plan = item.actionPlan
+        if (plan != null && plan.status == "pending") {
+            updateSession(key) { s ->
+                val list = s.messages.toMutableList()
+                list[messageIndex] = item.copy(actionPlan = plan.copy(status = "approved"))
+                s.copy(messages = list)
+            }
+            sendMessage(plan.approvePrompt, projectName.orEmpty())
+        }
+    }
+
+    fun dismissActionPlan(messageIndex: Int) {
+        val key = _activeSessionId.value
+        val st = stateFor(key)
+        if (messageIndex !in st.messages.indices) return
+        val item = st.messages[messageIndex]
+        val plan = item.actionPlan
+        if (plan != null && plan.status == "pending") {
+            updateSession(key) { s ->
+                val list = s.messages.toMutableList()
+                list[messageIndex] = item.copy(actionPlan = plan.copy(status = "dismissed"))
+                s.copy(messages = list)
+            }
+        }
+    }
+
+    fun togglePinMessage(messageIndex: Int) {
+        val key = _activeSessionId.value
+        val st = stateFor(key)
+        if (messageIndex in st.messages.indices) {
+            updateSession(key) { s ->
+                val list = s.messages.toMutableList()
+                list[messageIndex] = list[messageIndex].copy(isPinned = !list[messageIndex].isPinned)
+                s.copy(messages = list)
+            }
+        }
+    }
+
+    // ── Sesi & inisialisasi ───────────────────────────────────────────────
 
     fun ensureInitialized() {
         if (isInitialized) return
@@ -251,6 +383,8 @@ object ChatController {
     }
 
     fun clearError() {
+        val key = _activeSessionId.value
+        updateSession(key) { it.copy(error = null) }
         _errorMessage.value = null
         _lastError.value = null
     }
@@ -293,8 +427,20 @@ object ChatController {
         }
     }
 
+    /** Pindah tab/sesi: state sesi tujuan langsung ditampilkan tanpa menimpa proses lain. */
     fun loadSession(id: String) {
         if (id.isBlank()) return
+        synchronized(sendLock) {
+            if (id == _activeSessionId.value && !isSessionRunning(id)) {
+                // Tab yang sama: cukup tampilkan state yang sudah tersimpan.
+                activateSession(id)
+                return
+            }
+            if (isSessionRunning(id) || sessionStates.containsKey(id) && !isLocalSessionKey(id) && sessionStates[id]?.messages?.isNotEmpty() == true) {
+                activateSession(id)
+                return
+            }
+        }
         scope.launch {
             try {
                 val res = LinuxRuntimeManager.getSession(id)
@@ -302,9 +448,8 @@ object ChatController {
                     val sessionObj = res.optJSONObject("session")
                     if (sessionObj != null) {
                         val sid = sessionObj.optString("id", id)
-                        _activeSessionId.value = sid
-                        val msgsArr = sessionObj.optJSONArray("messages")
                         val list = mutableListOf<ChatMessageItem>()
+                        val msgsArr = sessionObj.optJSONArray("messages")
                         if (msgsArr != null) {
                             for (i in 0 until msgsArr.length()) {
                                 val m = msgsArr.optJSONObject(i) ?: continue
@@ -320,8 +465,16 @@ object ChatController {
                                 )
                             }
                         }
-                        _messages.value = list
-                        clearError()
+                        synchronized(sessionStates) {
+                            val existing = sessionStates[sid]
+                            if (existing == null || !isSessionRunning(sid)) {
+                                sessionStates[sid] = (existing ?: SessionChatState()).copy(
+                                    messages = list,
+                                    error = null,
+                                )
+                            }
+                        }
+                        activateSession(sid)
                     }
                 }
             } catch (_: Exception) {}
@@ -332,32 +485,33 @@ object ChatController {
         forceNewSessionOnNextSend = true
     }
 
+    /**
+     * Buka sesi kosong baru SEGERA. Sesi lama TIDAK dibatalkan: ia tetap
+     * berjalan di latar belakang dengan state-nya sendiri.
+     */
     fun startNewSession(workspace: String = "") {
-        // Buka sesi kosong baru segera agar UI tidak menempel ke sesi lama.
-        _messages.value = emptyList()
-        _activeSessionId.value = ""
-        clearError()
-        _liveStatus.value = ""
-        _thinkingStartTimeMs.value = null
-        _thinkingSteps.value = emptyList()
-        _thinkingEntries.value = emptyList()
+        val key = newLocalSessionKey()
+        val deferred = CompletableDeferred<String>()
+        synchronized(creationLock) {
+            creationDeferred = deferred
+            sessionStates[key] = SessionChatState()
+            _activeSessionId.value = key
+        }
+        publishToActiveFlow(key)
         scope.launch {
+            var sid = ""
             try {
                 val res = LinuxRuntimeManager.createSession("Sesi Baru", workspace)
                 if (res.optString("status") == "ok") {
-                    val sid = res.optJSONObject("session")?.optString("id", "") ?: ""
-                    if (sid.isNotBlank()) {
-                        _activeSessionId.value = sid
-                        _messages.value = emptyList()
-                        clearError()
-                        _liveStatus.value = ""
-                        _thinkingStartTimeMs.value = null
-                        _thinkingSteps.value = emptyList()
-                        _thinkingEntries.value = emptyList()
-                        refreshSessions()
-                    }
+                    sid = res.optJSONObject("session")?.optString("id", "") ?: ""
                 }
             } catch (_: Exception) {}
+            synchronized(creationLock) {
+                if (creationDeferred === deferred) creationDeferred = null
+            }
+            if (sid.isNotBlank()) migrateSessionState(key, sid)
+            deferred.complete(sid)
+            refreshSessions()
         }
     }
 
@@ -366,19 +520,19 @@ object ChatController {
         scope.launch {
             try {
                 LinuxRuntimeManager.deleteSession(id)
+                removeSessionLocals(id)
                 if (_activeSessionId.value == id) {
                     _activeSessionId.value = ""
-                    _messages.value = emptyList()
-                    val currentSessions = _sessions.value.filter { it.id != id }
-                    _sessions.value = currentSessions
-                    if (currentSessions.isNotEmpty()) {
-                        loadSession(currentSessions.first().id)
+                    publishToActiveFlow("")
+                    val remaining = _sessions.value.filter { it.id != id }
+                    _sessions.value = remaining
+                    if (remaining.isNotEmpty()) {
+                        loadSession(remaining.first().id)
                     } else {
                         startNewSession()
                     }
-                } else {
-                    refreshSessions()
                 }
+                refreshSessions()
             } catch (_: Exception) {}
         }
     }
@@ -393,81 +547,86 @@ object ChatController {
         }
     }
 
+    /** Stop hanya menghentikan stream sesi yang sedang dibuka, bukan sesi lain. */
     fun stopStreaming() {
-        try {
-            activeConnection?.disconnect()
-        } catch (_: Exception) {}
-        activeConnection = null
-        activeJob?.cancel()
-        activeJob = null
-        LinuxRuntimeManager.stopChat()
-        val startMs = _thinkingStartTimeMs.value
-        val durationMs = if (startMs != null) (System.currentTimeMillis() - startMs).coerceAtLeast(0L) else 0L
-        val recordedSteps = _thinkingSteps.value
-        _isStreaming.value = false
-        _liveStatus.value = ""
-        _thinkingStartTimeMs.value = null
-        _thinkingEntries.value = emptyList()
-        val current = _messages.value.toMutableList()
-        val lastIdx = current.indexOfLast { !it.isUser && it.isStreaming }
-        if (lastIdx != -1) {
-            val last = current[lastIdx]
-            current[lastIdx] = last.copy(
-                isStreaming = false,
-                processSteps = recordedSteps,
-                processDurationMs = durationMs
-            )
-            _messages.value = current
+        val key = _activeSessionId.value
+        if (key.isBlank()) return
+        sessionConnections.remove(key)?.let { conn ->
+            try { conn.disconnect() } catch (_: Exception) {}
         }
+        sessionJobs.remove(key)?.cancel()
+        val st = stateFor(key)
+        val durationMs = st.thinkingStartTimeMs
+            ?.let { (System.currentTimeMillis() - it).coerceAtLeast(0L) } ?: 0L
+        val recordedSteps = st.thinkingSteps
+        updateSession(key) { s ->
+            s.copy(
+                isStreaming = false,
+                liveStatus = "",
+                thinkingStartTimeMs = null,
+                thinkingEntries = emptyList(),
+                messages = s.messages.map { item ->
+                    if (!item.isUser && item.isStreaming) {
+                        item.copy(
+                            isStreaming = false,
+                            processSteps = recordedSteps,
+                            processDurationMs = durationMs,
+                        )
+                    } else item
+                },
+            )
+        }
+        updateRunningSessions()
     }
 
     fun undoLastUserMessage(): String? {
-        if (_isStreaming.value) {
-            stopStreaming()
-        }
-        val current = _messages.value.toMutableList()
+        val key = _activeSessionId.value
+        if (isSessionRunning(key)) stopStreaming()
+        val current = stateFor(key).messages
         val lastUserIdx = current.indexOfLast { it.isUser }
         if (lastUserIdx == -1) return null
         val userText = current[lastUserIdx].text
-        val trimmed = current.subList(0, lastUserIdx).toList()
-        _messages.value = trimmed
+        updateSession(key) { s ->
+            s.copy(messages = current.subList(0, lastUserIdx).toList(), error = null)
+        }
         _draftText.value = userText
-        clearError()
+        _lastError.value = null
         return userText
     }
 
     fun editAndResend(messageIndex: Int, newText: String, projectName: String?) {
         val clean = newText.trim()
         if (clean.isEmpty()) return
-        if (_isStreaming.value) {
-            stopStreaming()
-        }
-        val current = _messages.value
+        val key = _activeSessionId.value
+        if (isSessionRunning(key)) stopStreaming()
+        val current = stateFor(key).messages
         if (messageIndex in current.indices) {
-            _messages.value = current.subList(0, messageIndex).toList()
+            updateSession(key) { s -> s.copy(messages = current.subList(0, messageIndex).toList()) }
         }
         sendMessage(clean, projectName ?: "")
     }
 
     fun regenerateLastResponse(projectName: String?) {
-        if (_isStreaming.value) {
-            stopStreaming()
-        }
-        val current = _messages.value.toMutableList()
+        val key = _activeSessionId.value
+        if (isSessionRunning(key)) stopStreaming()
+        val current = stateFor(key).messages
         val lastUserIdx = current.indexOfLast { it.isUser }
         if (lastUserIdx == -1) return
         val lastUserText = current[lastUserIdx].text
-        _messages.value = current.subList(0, lastUserIdx).toList()
+        updateSession(key) { s -> s.copy(messages = current.subList(0, lastUserIdx).toList()) }
         sendMessage(lastUserText, projectName ?: "")
     }
 
     fun retryLastFailed(projectName: String?) {
-        val prompt = lastFailedPrompt ?: _messages.value.lastOrNull { it.isUser }?.text ?: return
+        val key = _activeSessionId.value
+        val prompt = sessionFailedPrompts[key]
+            ?: stateFor(key).messages.lastOrNull { it.isUser }?.text
+            ?: return
         clearError()
-        val current = _messages.value.toMutableList()
+        val current = stateFor(key).messages
         val lastUserIdx = current.indexOfLast { it.isUser }
         if (lastUserIdx != -1 && lastUserIdx == current.lastIndex) {
-            _messages.value = current.subList(0, lastUserIdx).toList()
+            updateSession(key) { s -> s.copy(messages = current.subList(0, lastUserIdx).toList()) }
         }
         sendMessage(prompt, projectName ?: "")
     }
@@ -478,8 +637,10 @@ object ChatController {
         val arg = parts.getOrElse(1) { "" }.trim()
         return when (cmd) {
             "clear" -> {
-                _messages.value = emptyList()
-                clearError()
+                val key = _activeSessionId.value
+                updateSession(key) { it.copy(messages = emptyList(), error = null) }
+                _errorMessage.value = null
+                _lastError.value = null
                 true
             }
             "media" -> {
@@ -498,24 +659,37 @@ object ChatController {
         }
     }
 
+    // ── Kirim pesan (stream per sesi) ─────────────────────────────────────
+
+    /**
+     * Kirim prompt ke sesi aktif. Bila sesi aktif masih memproses, prompt baru
+     * otomatis masuk ke sesi BARU (sesi lama tetap berjalan di latar belakang).
+     */
     fun sendMessage(prompt: String, workspace: String): Boolean {
         val cleanPrompt = prompt.trim()
         if (cleanPrompt.isEmpty()) return false
 
+        val activeBefore = _activeSessionId.value
+        val targetKey: String
         synchronized(sendLock) {
-            if (_isStreaming.value) {
-                return false
-            }
-            _isStreaming.value = true
-        }
-
-        clearError()
-        lastFailedPrompt = cleanPrompt
-        val createNewSession = forceNewSessionOnNextSend
-        if (createNewSession) {
+            val forceNew = forceNewSessionOnNextSend
             forceNewSessionOnNextSend = false
-            _messages.value = emptyList()
+            val targetRunning = isSessionRunning(activeBefore)
+            targetKey = when {
+                forceNew -> newLocalSessionKey()
+                activeBefore.isBlank() -> newLocalSessionKey()
+                isLocalSessionKey(activeBefore) && targetRunning -> newLocalSessionKey()
+                targetRunning -> newLocalSessionKey()
+                else -> activeBefore
+            }
+            sessionStates.putIfAbsent(targetKey, SessionChatState())
+            if (_activeSessionId.value != targetKey) {
+                _activeSessionId.value = targetKey
+            }
         }
+        publishToActiveFlow(targetKey)
+
+        sessionFailedPrompts[targetKey] = cleanPrompt
         val currentAttachments = _pendingAttachments.value
         _pendingAttachments.value = emptyList()
         val activeMode = _chatMode.value
@@ -523,10 +697,6 @@ object ChatController {
         val activeModel = _hubModel.value
         val activeEffort = _hubEffort.value
         val startMs = System.currentTimeMillis()
-        _thinkingStartTimeMs.value = startMs
-        _thinkingSteps.value = emptyList()
-        _thinkingEntries.value = emptyList()
-        _liveStatus.value = "Menghubungkan engine lokal"
 
         val userItem = ChatMessageItem(
             isUser = true,
@@ -541,45 +711,67 @@ object ChatController {
             isStreaming = true,
         )
 
-        val updated = _messages.value.toMutableList()
-        updated.add(userItem)
-        updated.add(assistantItem)
-        _messages.value = updated
+        updateSession(targetKey) { s ->
+            s.copy(
+                messages = s.messages + listOf(userItem, assistantItem),
+                isStreaming = true,
+                liveStatus = "Menghubungkan engine lokal",
+                thinkingStartTimeMs = startMs,
+                thinkingSteps = emptyList(),
+                thinkingEntries = emptyList(),
+                error = null,
+            )
+        }
 
-        activeJob = scope.launch {
+        fun failSend(sessionKey: String, message: String) {
+            sessionJobs.remove(sessionKey)
+            sessionConnections.remove(sessionKey)
+            updateSession(sessionKey) { s ->
+                s.copy(
+                    messages = s.messages.filterNot { it.id == assistantId },
+                    isStreaming = false,
+                    liveStatus = "",
+                    thinkingStartTimeMs = null,
+                    thinkingEntries = emptyList(),
+                    error = message,
+                )
+            }
+            _errorMessage.value = message
+            _lastError.value = message
+            updateRunningSessions()
+        }
+
+        val job = scope.launch {
+            val self = coroutineContext[Job]
+            if (self != null) {
+                sessionJobs[targetKey] = self
+                updateRunningSessions()
+            }
             val serverReady = LinuxRuntimeManager.ensureServerRunning()
             if (!serverReady) {
-                val err = "Server lokal tidak merespons. Silakan coba lagi."
-                _errorMessage.value = err
-                _lastError.value = err
-                _isStreaming.value = false
-                _liveStatus.value = ""
-                _thinkingStartTimeMs.value = null
-                _thinkingEntries.value = emptyList()
-                val currentList = _messages.value.toMutableList()
-                val idx = currentList.indexOfLast { it.id == assistantId }
-                if (idx != -1) {
-                    currentList.removeAt(idx)
-                    _messages.value = currentList
-                }
+                failSend(targetKey, "Server lokal tidak merespons. Silakan coba lagi.")
                 return@launch
             }
 
-            if (createNewSession) {
-                val res = LinuxRuntimeManager.createSession("Sesi Baru", workspace)
-                val newId = res.optJSONObject("session")?.optString("id", "") ?: ""
-                if (newId.isNotBlank()) {
-                    _activeSessionId.value = newId
+            var sid = targetKey
+            if (isLocalSessionKey(targetKey)) {
+                val resolved = resolveServerSessionId(workspace)
+                if (resolved.isBlank()) {
+                    failSend(targetKey, "Gagal membuat sesi chat baru. Silakan coba lagi.")
+                    return@launch
                 }
+                migrateSessionState(targetKey, resolved)
+                sid = resolved
             }
+            val streamKey = sid
+
             val responseBuilder = StringBuilder()
-            val sid = _activeSessionId.value
             var receivedActionPlan: ActionPlanCardData? = null
             var receivedSuggestions: List<String> = emptyList()
             var receivedMeta: HubMeta? = null
 
             LinuxRuntimeManager.sendChatStream(
-                sessionId = sid,
+                sessionId = streamKey,
                 message = cleanPrompt,
                 workspace = workspace,
                 mode = activeMode,
@@ -589,44 +781,48 @@ object ChatController {
                 attachments = currentAttachments,
                 onMeta = { meta ->
                     receivedMeta = meta
-                    val currentList = _messages.value.toMutableList()
-                    val idx = currentList.indexOfLast { it.id == assistantId }
-                    if (idx != -1) {
-                        currentList[idx] = currentList[idx].copy(hubMeta = meta)
-                        _messages.value = currentList
+                    updateSession(streamKey) { s ->
+                        val list = s.messages.toMutableList()
+                        val idx = list.indexOfLast { it.id == assistantId }
+                        if (idx != -1) {
+                            list[idx] = list[idx].copy(hubMeta = meta)
+                        }
+                        s.copy(messages = list)
                     }
                 },
                 onConnectionCreated = { conn ->
-                    activeConnection = conn
+                    sessionConnections[streamKey] = conn
                 },
                 onStatus = { st ->
                     val cleanSt = st.trim()
                     if (cleanSt.isNotEmpty()) {
-                        _liveStatus.value = cleanSt
-                        val steps = _thinkingSteps.value
-                        if (steps.lastOrNull() != cleanSt) {
-                            // Simpan maksimal 30 baris log terakhir agar kartu tetap ringan.
-                            _thinkingSteps.value = (steps + cleanSt).takeLast(30)
+                        updateSession(streamKey) { s ->
+                            val steps = if (s.thinkingSteps.lastOrNull() != cleanSt) {
+                                (s.thinkingSteps + cleanSt).takeLast(30)
+                            } else s.thinkingSteps
+                            s.copy(liveStatus = cleanSt, thinkingSteps = steps)
                         }
                     }
                 },
                 onThinking = { kind, thoughtText ->
                     val cleanThought = thoughtText.trim()
                     if (cleanThought.isNotEmpty()) {
-                        val entries = _thinkingEntries.value
-                        val last = entries.lastOrNull()
-                        if (last == null || last.kind != kind || last.text != cleanThought) {
-                            val entry = ThinkingEntry(
-                                kind = if (kind == "thought") "thought" else "step",
-                                text = cleanThought,
-                                timestampMs = System.currentTimeMillis()
-                            )
-                            _thinkingEntries.value = (entries + entry).takeLast(60)
+                        updateSession(streamKey) { s ->
+                            val entries = s.thinkingEntries
+                            val last = entries.lastOrNull()
+                            if (last == null || last.kind != kind || last.text != cleanThought) {
+                                val entry = ThinkingEntry(
+                                    kind = if (kind == "thought") "thought" else "step",
+                                    text = cleanThought,
+                                    timestampMs = System.currentTimeMillis(),
+                                )
+                                s.copy(thinkingEntries = (entries + entry).takeLast(60))
+                            } else s
                         }
                     }
                 },
-                onUiSync = { scope, target ->
-                    _uiSyncEvents.tryEmit(Pair(scope, target))
+                onUiSync = { scopeName, target ->
+                    _uiSyncEvents.tryEmit(Pair(scopeName, target))
                 },
                 onActionPlan = { plan ->
                     receivedActionPlan = plan
@@ -637,21 +833,19 @@ object ChatController {
                 onDelta = { delta ->
                     responseBuilder.append(delta)
                     val textSoFar = sanitizeAgentText(responseBuilder.toString())
-                    val currentList = _messages.value.toMutableList()
-                    val idx = currentList.indexOfLast { it.id == assistantId }
-                    if (idx != -1) {
-                        currentList[idx] = currentList[idx].copy(
-                            text = textSoFar,
-                            isStreaming = true,
-                        )
-                        _messages.value = currentList
+                    updateSession(streamKey) { s ->
+                        val list = s.messages.toMutableList()
+                        val idx = list.indexOfLast { it.id == assistantId }
+                        if (idx != -1) {
+                            list[idx] = list[idx].copy(text = textSoFar, isStreaming = true)
+                        }
+                        s.copy(messages = list)
                     }
                 },
                 onDone = { finalText ->
-                    activeConnection = null
-                    lastFailedPrompt = null
+                    sessionConnections.remove(streamKey)
+                    sessionFailedPrompts.remove(streamKey)
                     val durationMs = (System.currentTimeMillis() - startMs).coerceAtLeast(0L)
-                    val recordedSteps = _thinkingSteps.value
                     val resolved = sanitizeAgentText(
                         if (finalText.isNotBlank()) finalText else responseBuilder.toString()
                     )
@@ -662,53 +856,74 @@ object ChatController {
                     } else {
                         listOf("Pecah ke Scenes", "Cari Stok Media", "Generate Voiceover")
                     }
-                    val currentList = _messages.value.toMutableList()
-                    val idx = currentList.indexOfLast { it.id == assistantId }
-                    if (idx != -1) {
-                        currentList[idx] = currentList[idx].copy(
-                            text = resolved.ifBlank { "Selesai tanpa output teks." },
+                    updateSession(streamKey) { s ->
+                        val recordedSteps = s.thinkingSteps
+                        val list = s.messages.toMutableList()
+                        val idx = list.indexOfLast { it.id == assistantId }
+                        if (idx != -1) {
+                            list[idx] = list[idx].copy(
+                                text = resolved.ifBlank { "Selesai tanpa output teks." },
+                                isStreaming = false,
+                                processSteps = recordedSteps,
+                                processDurationMs = durationMs,
+                                actionPlan = receivedActionPlan,
+                                suggestions = effectiveSuggestions,
+                                hubMeta = receivedMeta,
+                            )
+                        }
+                        s.copy(
+                            messages = list,
                             isStreaming = false,
-                            processSteps = recordedSteps,
-                            processDurationMs = durationMs,
-                            actionPlan = receivedActionPlan,
-                            suggestions = effectiveSuggestions,
-                            hubMeta = receivedMeta
+                            liveStatus = "",
+                            thinkingStartTimeMs = null,
+                            thinkingEntries = emptyList(),
+                            error = null,
                         )
-                        _messages.value = currentList
                     }
-                    _isStreaming.value = false
-                    _liveStatus.value = ""
-                    _thinkingStartTimeMs.value = null
-                    _thinkingEntries.value = emptyList()
+                    sessionJobs.remove(streamKey)
+                    updateRunningSessions()
                     refreshSessions()
                 },
                 onError = { err ->
-                    activeConnection = null
+                    sessionConnections.remove(streamKey)
                     val textSoFar = sanitizeAgentText(responseBuilder.toString())
-                    val currentList = _messages.value.toMutableList()
-                    val idx = currentList.indexOfLast { it.id == assistantId }
-                    if (idx != -1) {
-                        if (textSoFar.isNotBlank()) {
-                            currentList[idx] = currentList[idx].copy(
-                                text = "$textSoFar\n\nError: $err",
-                                isStreaming = false,
-                            )
-                        } else {
-                            currentList.removeAt(idx)
+                    updateSession(streamKey) { s ->
+                        val list = s.messages.toMutableList()
+                        val idx = list.indexOfLast { it.id == assistantId }
+                        if (idx != -1) {
+                            if (textSoFar.isNotBlank()) {
+                                list[idx] = list[idx].copy(
+                                    text = "$textSoFar\n\nError: $err",
+                                    isStreaming = false,
+                                )
+                            } else {
+                                list.removeAt(idx)
+                            }
                         }
-                        _messages.value = currentList
+                        s.copy(
+                            messages = list,
+                            isStreaming = false,
+                            liveStatus = "",
+                            thinkingStartTimeMs = null,
+                            thinkingEntries = emptyList(),
+                            error = err,
+                        )
                     }
                     _errorMessage.value = err
                     _lastError.value = err
-                    _isStreaming.value = false
-                    _liveStatus.value = ""
-                    _thinkingStartTimeMs.value = null
-                    _thinkingEntries.value = emptyList()
+                    sessionJobs.remove(streamKey)
+                    updateRunningSessions()
                     refreshSessions()
                 }
             )
         }
-
+        job.invokeOnCompletion {
+            synchronized(sessionJobs) {
+                val keys = sessionJobs.entries.filter { it.value === job }.map { it.key }
+                for (key in keys) sessionJobs.remove(key)
+            }
+            updateRunningSessions()
+        }
         return true
     }
 }

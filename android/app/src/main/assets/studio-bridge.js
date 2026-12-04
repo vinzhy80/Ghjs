@@ -2877,7 +2877,8 @@ function studioPythonEnv() {
 
 function runStudioPython(args, timeoutMs = 60000) {
   return new Promise((resolve, reject) => {
-    execFileAsync(resolvePythonBin(), args, {
+    // Selalu unbuffered agar output JSON/log langsung diterima tanpa tertahan.
+    execFileAsync(resolvePythonBin(), ['-u', ...args], {
       cwd: CONTENT_STUDIO_DIR,
       env: studioPythonEnv(),
       timeout: timeoutMs,
@@ -2932,6 +2933,11 @@ async function handleHubChat(req, res, body, userMsg) {
     model = 'smart-auto';
   }
   const effort = body.effort ? String(body.effort) : '';
+  // Lampiran WAJIB diambil dari body; tanpa ini handler crash setelah SSE
+  // header terkirim dan UI menggantung selamanya di "Menyiapkan Agent Hub".
+  const attachments = Array.isArray(body.attachments)
+    ? body.attachments.map((item) => String(item || '').trim()).filter(Boolean)
+    : [];
   const requestedSession = String(body.session_id || body.sessionId || '').trim();
 
   const reqWs = body.workspace ? path.basename(String(body.workspace).trim()) : '';
@@ -2981,27 +2987,71 @@ async function handleHubChat(req, res, body, userMsg) {
   if (typeof heartbeatTimer.unref === 'function') heartbeatTimer.unref();
 
   const activeWorkspace = session.workspace || st.active_workspace || '';
-  const args = ['engine/operator.py', '--hub-chat', userMsg, '--mode', chatMode,
+  // Python WAJIB unbuffered (-u) agar log thinking langsung sampai ke app.
+  const args = ['-u', 'engine/operator.py', '--hub-chat', userMsg, '--mode', chatMode,
     '--provider', provider || 'auto', '--session-id', session.id];
   if (model) args.push('--model', model);
   if (effort) args.push('--effort', effort);
   if (activeWorkspace) args.push('--workspace', activeWorkspace);
   for (const file of attachments) args.push('--file', file);
 
+  // stdin DITUTUP (ignore): subprocess headless tidak boleh menunggu input TTY
+  // sehingga tahap "Menyiapkan Agent Hub" tidak pernah hang.
   const proc = spawn(resolvePythonBin(), args, {
     cwd: CONTENT_STUDIO_DIR,
     env: studioPythonEnv(),
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
   activeChatProc = proc;
 
+  // Watchdog berlapis: tahap awal maksimal 25 detik, lalu total tanpa progres
+  // baru maksimal 45 detik. Proses dipaksa berhenti (SIGTERM lalu SIGKILL)
+  // dan UI menerima event SSE error berisi log terakhir, bukan hang selamanya.
+  const HUB_STARTUP_TIMEOUT_MS = 25000;
+  const HUB_STALL_TIMEOUT_MS = 45000;
   const CHAT_PROCESS_TIMEOUT_MS = 900000;
-  let watchdog = setTimeout(() => {
-    if (activeChatProc === proc) {
-      emitStatus('Batas waktu proses tercapai', 'menghentikan proses', 'error');
-      try { proc.kill('SIGTERM'); } catch (_) {}
-    }
-  }, CHAT_PROCESS_TIMEOUT_MS);
+  const startedAt = Date.now();
+  let lastProgressAt = startedAt;
+  let lastStderrTail = '';
+  let finished = false;
+  let stallErrorEmitted = false;
+
+  function markProgress() {
+    lastProgressAt = Date.now();
+  }
+
+  const watchdog = setInterval(() => {
+    if (finished || res.writableEnded) return;
+    const now = Date.now();
+    const startupStalled = !stdoutText && !stallErrorEmitted &&
+      (now - startedAt) > HUB_STARTUP_TIMEOUT_MS;
+    const idleStalled = (now - lastProgressAt) > HUB_STALL_TIMEOUT_MS;
+    if (!startupStalled && !idleStalled) return;
+    stallErrorEmitted = true;
+    const detail = String(lastStderrTail || '').trim().slice(0, 400) || 'Tidak ada log dari proses.';
+    emitStatus(
+      startupStalled
+        ? 'Agent Hub tidak merespons dalam 25 detik (tahap Menyiapkan Agent Hub)'
+        : 'Agent Hub diam tanpa progres baru selama 45 detik',
+      'menghentikan proses', 'error');
+    emit({
+      type: 'error',
+      text: `Proses AI dihentikan otomatis untuk mencegah hang. ${detail}`.slice(0, 600),
+    });
+    try { proc.kill('SIGTERM'); } catch (_) {}
+    setTimeout(() => { try { proc.kill('SIGKILL'); } catch (_) {} }, 2000);
+  }, 2000);
   if (typeof watchdog.unref === 'function') watchdog.unref();
+
+  const hardWatchdog = setTimeout(() => {
+    if (finished || res.writableEnded) return;
+    stallErrorEmitted = true;
+    emitStatus('Batas waktu proses tercapai (15 menit)', 'menghentikan proses', 'error');
+    emit({ type: 'error', text: 'Batas waktu proses 15 menit tercapai. Proses dihentikan.' });
+    try { proc.kill('SIGTERM'); } catch (_) {}
+    setTimeout(() => { try { proc.kill('SIGKILL'); } catch (_) {} }, 2000);
+  }, CHAT_PROCESS_TIMEOUT_MS);
+  if (typeof hardWatchdog.unref === 'function') hardWatchdog.unref();
 
   let stdoutText = '';
   let stderrBuffer = '';
@@ -3010,10 +3060,8 @@ async function handleHubChat(req, res, body, userMsg) {
 
   function stopTimers() {
     clearInterval(heartbeatTimer);
-    if (watchdog) {
-      clearTimeout(watchdog);
-      watchdog = null;
-    }
+    clearInterval(watchdog);
+    clearTimeout(hardWatchdog);
   }
 
   function handleStderrLine(rawLine) {
@@ -3049,12 +3097,17 @@ async function handleHubChat(req, res, body, userMsg) {
   proc.stdout.on('data', (chunk) => {
     const text = stripAnsi(chunk.toString('utf8'));
     if (!text) return;
+    markProgress();
     stdoutText += text;
     emit({ type: 'delta', text });
   });
 
   proc.stderr.on('data', (chunk) => {
     const text = stripAnsi(chunk.toString('utf8'));
+    if (text) {
+      markProgress();
+      lastStderrTail = `${lastStderrTail}${text}`.slice(-600);
+    }
     stderrAll += text;
     stderrBuffer += text;
     const lines = stderrBuffer.split(/\r?\n/);
@@ -3077,7 +3130,13 @@ async function handleHubChat(req, res, body, userMsg) {
   res.once('close', onClose);
 
   proc.on('exit', (code) => {
+    finished = true;
     cleanup();
+    if (stallErrorEmitted) {
+      // Error hang sudah dikirim; jangan tampilkan jawaban sukses palsu.
+      if (!res.writableEnded) res.end();
+      return;
+    }
     if (stderrBuffer) handleStderrLine(stderrBuffer);
     const finalReply = stripAnsi(stdoutText).trim();
     const errTail = cleanStderr(stderrAll).split('\n').slice(-4).join(' ').slice(0, 500);
@@ -3107,8 +3166,11 @@ async function handleHubChat(req, res, body, userMsg) {
   });
 
   proc.on('error', (err) => {
+    finished = true;
     cleanup();
-    emit({ type: 'error', text: `Gagal menjalankan Agent Hub: ${stripAnsi(err.message)}` });
+    if (!stallErrorEmitted) {
+      emit({ type: 'error', text: `Gagal menjalankan Agent Hub: ${stripAnsi(err.message)}` });
+    }
     if (!res.writableEnded) res.end();
   });
 }
@@ -4265,16 +4327,46 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  // Login interaktif headless: backend membuka sesi login, menangkap URL OAuth
+  // Google, dan mempertahankan proses hidup menunggu kode di stdin (3 menit).
   if (req.method === 'POST' && pathname === '/api/providers/login') {
     let body;
     try { body = await readJsonBody(req); } catch (_) { return sendJson(res, 400, { ok: false, error: 'JSON tidak valid' }); }
     const provider = String(body.provider || 'antigravity').toLowerCase().trim();
     try {
       const result = await runStudioPython(
-        ['engine/provider_config.py', 'cli-login', '--provider', provider], 90000);
+        ['engine/provider_config.py', 'cli-login', '--provider', provider, '--wait', '30'], 45000);
       return sendJson(res, 200, result);
     } catch (e) {
-      return sendJson(res, 200, { ok: false, provider, error: e.message || 'Login CLI gagal' });
+      return sendJson(res, 200, { ok: false, provider, state: 'failed', url: '', error: e.message || 'Login CLI gagal' });
+    }
+  }
+
+  if (req.method === 'GET' && pathname === '/api/providers/login/status') {
+    const provider = String(query.provider || 'antigravity').toLowerCase().trim();
+    try {
+      const result = await runStudioPython(
+        ['engine/provider_config.py', 'cli-login-status', '--provider', provider], 20000);
+      return sendJson(res, 200, result);
+    } catch (e) {
+      return sendJson(res, 200, { ok: false, provider, state: 'failed', error: e.message });
+    }
+  }
+
+  if (req.method === 'POST' && pathname === '/api/providers/login/code') {
+    let body;
+    try { body = await readJsonBody(req); } catch (_) { return sendJson(res, 400, { ok: false, error: 'JSON tidak valid' }); }
+    const provider = String(body.provider || 'antigravity').toLowerCase().trim();
+    const code = String(body.code || '').trim();
+    if (!code) {
+      return sendJson(res, 400, { ok: false, provider, error: 'Kode otorisasi kosong' });
+    }
+    try {
+      const result = await runStudioPython(
+        ['engine/provider_config.py', 'cli-login-code', '--provider', provider, '--code', code], 40000);
+      return sendJson(res, 200, result);
+    } catch (e) {
+      return sendJson(res, 200, { ok: false, provider, state: 'failed', error: e.message || 'Kode login gagal dikirim' });
     }
   }
 
