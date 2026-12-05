@@ -248,7 +248,8 @@ def update_from_headers(provider: str, headers: Any, model: str = "") -> Dict[st
 
     now = int(time.time())
     if target.get("retry_after"):
-        retry_value = int(target["retry_after"])\n        entry["retry_after_until"] = retry_value if retry_value > now else now + max(1, retry_value)
+        retry_value = int(target["retry_after"])
+        entry["retry_after_until"] = retry_value if retry_value > now else now + max(1, retry_value)
     elif int(target.get("requests_remaining") if target.get("requests_remaining") is not None else 1) <= 0:
         reset_at = int(target.get("reset_at") or 0)
         entry["retry_after_until"] = reset_at if reset_at > now else now + 60
