@@ -679,6 +679,19 @@ object LinuxRuntimeManager {
                     appendLog("[2/4] Node.js, npm-cli.js, dan Python terverifikasi.")
                 }
 
+                // Verifikasi runtime inti pada semua jalur, termasuk ketika binary sudah ada.
+                if (!verifyNodeExec(context)) {
+                    throw RuntimeException("Node.js tidak dapat dieksekusi setelah setup")
+                }
+                if (!isValidJsScript(npmCliFile)) {
+                    throw RuntimeException("npm-cli.js tidak valid atau hilang setelah setup")
+                }
+                val npmCheck = runInPrefix(context, "npm --version")
+                val pythonCheck = runInPrefix(context, "command -v python3 >/dev/null 2>&1 && python3 --version")
+                if (npmCheck != 0 || pythonCheck != 0) {
+                    throw RuntimeException("npm atau Python 3 tidak dapat dijalankan setelah setup")
+                }
+
                 ensureNodeAndNpmWrappers(paths)
                 patchShebangs(File(prefix, "bin"), prefix)
 
@@ -708,6 +721,11 @@ object LinuxRuntimeManager {
                     }
                 } else {
                     appendLog("[2/4] ffmpeg ($prefix/bin/ffmpeg) terverifikasi dan siap.")
+                }
+
+                val ffmpegCheck = runInPrefix(context, "ffmpeg -version >/dev/null 2>&1 && ffprobe -version >/dev/null 2>&1")
+                if (ffmpegCheck != 0) {
+                    throw RuntimeException("FFmpeg atau FFprobe tidak dapat dijalankan; rendering belum siap")
                 }
 
                 // Pastikan edge-tts benar-benar dapat diimpor; jangan menandai siap jika pip gagal.
