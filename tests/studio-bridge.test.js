@@ -305,6 +305,15 @@ test('duplicate workspace creation does not overwrite existing project data', ()
   assert.equal(fs.readFileSync(projectPath, 'utf8'), original);
 });
 
+
+test('workspace helpers reject traversal names before reading or writing files', () => {
+  for (const invalid of ['..', '.', '', '../outside', 'nested/project', '..\\\\outside']) {
+    assert.throws(() => bridge.readWorkspaceProject(invalid), /Nama workspace tidak valid/);
+    assert.throws(() => bridge.writeWorkspaceProject(invalid, { title: 'nope' }), /Nama workspace tidak valid/);
+    assert.throws(() => bridge.getMemoryFilePath(invalid), /Nama workspace tidak valid/);
+  }
+});
+
 test('workspace project writes use an atomic replacement', () => {
   bridge.createWorkspace('project-atomic');
   bridge.writeWorkspaceProject('project-atomic', {
