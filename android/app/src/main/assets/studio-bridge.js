@@ -1193,6 +1193,9 @@ function readWorkspaceProject(wsName) {
     throw new Error(`Workspace "${wsName}" tidak ditemukan`);
   }
   const projPath = path.join(wsPath, 'project.json');
+  if (fs.existsSync(projPath) && fs.lstatSync(projPath).isSymbolicLink()) {
+    throw new Error('project.json symlink tidak diizinkan');
+  }
   if (fs.existsSync(projPath)) {
     let parsed;
     try {
@@ -1240,6 +1243,9 @@ function writeWorkspaceProject(wsName, projectData) {
     throw new Error('Data proyek harus berupa objek');
   }
   const projPath = path.join(wsPath, 'project.json');
+  if (fs.existsSync(projPath) && fs.lstatSync(projPath).isSymbolicLink()) {
+    throw new Error('project.json symlink tidak diizinkan');
+  }
   let current = {};
   if (fs.existsSync(projPath)) {
     try {
