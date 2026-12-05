@@ -317,7 +317,21 @@ function ensureActiveSession(workspace = '') {
 
 function isBridgeRequestAuthorized(req) {
   if (!BRIDGE_AUTH_TOKEN) return false;
-  const supplied = String((req.headers || {})['x-contentstudio-token'] || '');
+  let supplied = String((req.headers || {})['x-contentstudio-token'] || '');
+
+  // Native image/video loaders cannot attach custom headers. Query-token auth
+  // is restricted to read-only media GET routes and is never accepted elsewhere.
+  if (!supplied && String(req.method || '').toUpperCase() === 'GET') {
+    try {
+      const parsed = new URL(req.url, `http://${HOST}:${PORT}`);
+      if (parsed.pathname === '/api/media/stream' || parsed.pathname === '/api/media/thumb') {
+        supplied = String(parsed.searchParams.get('__cs_token') || '');
+      }
+    } catch (_) {
+      return false;
+    }
+  }
+
   if (!supplied) return false;
   const expectedBuffer = Buffer.from(BRIDGE_AUTH_TOKEN, 'utf8');
   const suppliedBuffer = Buffer.from(supplied, 'utf8');
