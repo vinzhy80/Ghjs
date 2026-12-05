@@ -1017,8 +1017,11 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
         models: List[Dict[str, Any]] = []
 
         if provider == "gemini":
-            url = f"https://generativelanguage.googleapis.com/v1beta/models?key={key}"
-            req = urllib.request.Request(url, headers={"User-Agent": "ContentStudio/3.8"})
+            url = "https://generativelanguage.googleapis.com/v1beta/models"
+            req = urllib.request.Request(
+                url,
+                headers={"User-Agent": "ContentStudio/3.8", "x-goog-api-key": key},
+            )
             with urllib.request.urlopen(req, timeout=15) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             raw_models = data.get("models") or []
@@ -1121,20 +1124,28 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                 raise Exception("Base URL custom kosong")
             if not m_id:
                 raise Exception("Model ID custom kosong")
-            # Tes koneksi HTTP ringan
+            # Verifikasi endpoint dan model secara nyata. Jangan menganggap HTTP 404/405
+            # sebagai koneksi sukses atau menyimpan model yang belum ditemukan.
             test_url = f"{b_url}/models"
             headers = {"User-Agent": "ContentStudio/3.8"}
             if key:
                 headers["Authorization"] = f"Bearer {key}"
             req = urllib.request.Request(test_url, headers=headers)
-            try:
-                with urllib.request.urlopen(req, timeout=15) as resp:
-                    pass
-            except urllib.error.HTTPError as he:
-                # Bila 404 (beberapa provider tidak sediakan /models), coba options/head
-                if he.code not in (200, 404, 405):
-                    raise Exception(f"HTTP Error {he.code}: {he.reason}")
-            caps = _caps(multimodal=bool((cfg.get("custom") or {}).get("multimodal")), tools=True, reasoning=False, speed="fast")
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            raw_models = data.get("data") or data.get("models") or []
+            available_ids = {
+                str(item.get("id") or item.get("name") or "").removeprefix("models/")
+                for item in raw_models if isinstance(item, dict)
+            }
+            if m_id not in available_ids:
+                raise Exception("Model ID tidak ditemukan pada respons endpoint /models")
+            caps = _caps(
+                multimodal=bool((cfg.get("custom") or {}).get("multimodal")),
+                tools=False,
+                reasoning=False,
+                speed="fast",
+            )
             models.append(_model(m_id, m_id, caps, 128000))
 
         if not models:
