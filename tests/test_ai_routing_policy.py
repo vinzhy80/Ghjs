@@ -180,6 +180,17 @@ class WorkspacePathSafetyTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     studio_cli.get_workspace_dir("linked")
 
+    def test_cli_commands_reject_path_like_project_names_instead_of_aliasing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = os.path.join(tmp, "workspaces")
+            project = os.path.join(base, "existing")
+            os.makedirs(project)
+            with patch.object(studio_cli, "get_workspaces_dir", return_value=base):
+                with self.assertRaises(ValueError):
+                    studio_cli.cmd_script_set("../existing", text="Do not overwrite")
+                with self.assertRaises(ValueError):
+                    studio_cli.get_project_memory_path("../existing")
+
     def test_duplicate_project_create_does_not_overwrite_existing_workspace(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = os.path.join(tmp, "workspaces")
