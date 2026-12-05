@@ -46,14 +46,7 @@ CLI_STATUS_TIMEOUT_SECONDS = 20
 CLI_STATUS_TTL_SECONDS = 120
 CLI_STATUS_CACHE_TTL_SECONDS = 24 * 3600
 
-# Model Gemini AKTIF (Desember 2026). Keluarga 1.0/1.5/2.0 dan 3-pro-preview
-# sudah pensiun, jadi tidak boleh dipakai sebagai default/fallback.
-GEMINI_FAST_MODEL = "gemini-3.5-flash-lite"
-GEMINI_FAST_FALLBACK = "gemini-3.1-flash-lite"
-GEMINI_VISION_MODEL = "gemini-3.8-flash"
-GEMINI_VISION_FALLBACKS = ("gemini-4-hydrogen", "gemini-omni-1.2-flash")
-GEMINI_DEEP_MODELS = ("gemini-4-hydrogen", "gemini-4-carbon")
-GEMINI_RETIRED_PREFIXES = (
+# Model list dinamis dari endpoint resmi; tidak ada model ID yang di-hardcode.\nGEMINI_RETIRED_PREFIXES = (
     "gemini-1.0", "gemini-1.5", "gemini-2.0-flash", "gemini-3-pro-preview",
     "text-embedding-004",
 )
