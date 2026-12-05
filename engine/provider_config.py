@@ -299,7 +299,7 @@ def cli_provider_status(provider: str, force: bool = False) -> Dict[str, Any]:
                 "checked_at": now, "source": "active"}
 
     probe_code, probe_out = _cli_run(
-        binary, ["--dangerously-skip-permissions", "-p", "ping"],
+        binary, ["-p", "ping"],
         CLI_STATUS_TIMEOUT_SECONDS)
     lowered = (probe_out or "").lower()
     has_output = bool((probe_out or "").strip())
