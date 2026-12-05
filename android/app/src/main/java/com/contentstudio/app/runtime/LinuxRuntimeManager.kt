@@ -379,10 +379,13 @@ object LinuxRuntimeManager {
         return synchronized(bridgeTokenLock) {
             bridgeTokenValue.takeIf { it.isNotBlank() }?.let { return@synchronized it }
 
-            val tokenDir = File(paths.homeDir, ".contentstudio")
+            // Keep the authentication secret outside Android Auto Backup.
+            val context = appContext ?: throw IllegalStateException("Runtime Android belum diinisialisasi")
+            val tokenDir = File(context.noBackupFilesDir, "contentstudio")
             if (!tokenDir.isDirectory && !tokenDir.mkdirs()) {
                 throw IllegalStateException("Tidak dapat membuat direktori token bridge")
             }
+            runCatching { Os.chmod(tokenDir.absolutePath, 0b111_000_000) }
             val tokenFile = File(tokenDir, "bridge.token")
             val existing = runCatching { tokenFile.readText().trim() }.getOrDefault("")
             if (existing.matches(Regex("^[a-f0-9]{64}$"))) {
