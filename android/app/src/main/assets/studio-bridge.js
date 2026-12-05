@@ -4225,6 +4225,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  server,
   isBridgeRequestAuthorized,
   validateProbeOutput,
   readJsonBody,
