@@ -1115,7 +1115,7 @@ def run_cli_agent(provider: str, model: str, handoff_block: str, prompt: str,
             text=True,
             bufsize=1,
             cwd=cli_cwd,
-            env={**os.environ, "PYTHONUNBUFFERED": "1"},
+            env={**os.environ, "PYTHONUNBUFFERED": "1", "AGY_CLI_DISABLE_AUTO_UPDATE": "true"},
         )
     except FileNotFoundError:
         raise HubError(0, f"Binary {provider} tidak ditemukan", provider)
