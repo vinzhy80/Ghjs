@@ -578,7 +578,7 @@ def download(args):
     downloaded_file = max(new_files, key=lambda item: item.stat().st_mtime) if new_files else None
     if downloaded_file is None:
         json.dump({"status": "error", "error": "yt-dlp selesai tanpa menghasilkan file media"}, sys.stdout)
-        sys.stdout.write("\\n")
+        sys.stdout.write("\n")
         return
 
     # If a project was supplied, copy to appropriate workspace folder
@@ -609,7 +609,7 @@ def download(args):
             "file": str(downloaded_file),
             "qa": qa_res,
         }, sys.stdout, ensure_ascii=False)
-        sys.stdout.write("\\n")
+        sys.stdout.write("\n")
         return
 
     res_out = {
