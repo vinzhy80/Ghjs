@@ -144,6 +144,17 @@ class ProjectOperationTruthTests(unittest.TestCase):
             f.write('{"scenes":[{"visual":null}],"audio":{}}')
         return project_dir
 
+    def test_render_uses_the_existing_workspace_render_route(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = os.path.join(tmp, "workspaces")
+            self._project(root)
+            with patch.object(runtime, "get_workspaces_dir", return_value=root), patch.object(
+                studio_cli, "call_bridge", return_value={"status": "ok", "job_id": "job-123"}
+            ) as bridge:
+                result = studio_cli.cmd_render_start("project-a")
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(bridge.call_args.args[1], "/workspaces/project-a/render")
+
     def test_render_does_not_claim_success_when_worker_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = os.path.join(tmp, "workspaces")
