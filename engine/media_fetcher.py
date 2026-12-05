@@ -31,6 +31,8 @@ import time
 import re
 from pathlib import Path
 
+from engine.runtime import get_workspace_dir as resolve_workspace_dir
+
 def _get_ffmpeg_bin() -> str:
     cache_bin = _ensure_cache_bin() / "ffmpeg"
     if cache_bin.exists():
@@ -545,7 +547,7 @@ def download(args):
     # If a project was supplied, copy to appropriate workspace folder
     project_saved_path = None
     if opts.project and downloaded_file:
-        ws_dir = Path("workspaces") / opts.project
+        ws_dir = Path(resolve_workspace_dir(opts.project))
         if ws_dir.is_dir():
             assets_dir = ws_dir / "assets"
             audio_dir = ws_dir / "audio"
