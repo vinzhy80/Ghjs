@@ -531,31 +531,51 @@ def download(args):
         _log_step("yt‑dlp not found – updating first")
         update_ytdlp()
 
+    parsed_url = urllib.parse.urlsplit(opts.url)
+    if parsed_url.scheme != "https" or not parsed_url.hostname or parsed_url.username or parsed_url.password:
+        return {"ok": False, "error": "URL media harus HTTPS dan tidak boleh memuat kredensial"}
+
+    if opts.filename:
+        safe_filename = Path(opts.filename).name
+        if (
+            safe_filename != opts.filename
+            or safe_filename in {"", ".", ".."}
+            or not re.fullmatch(r"[A-Za-z0-9._ -]{1,120}", safe_filename)
+        ):
+            return {"ok": False, "error": "Nama file output tidak valid"}
+        out_template = safe_filename
+    else:
+        out_template = "%(title)s.%(ext)s"
+
     # Destination directory
     lib_media_dir = Path("library/media")
     lib_media_dir.mkdir(parents=True, exist_ok=True)
     before_files = set(lib_media_dir.iterdir()) if lib_media_dir.exists() else set()
 
-    # Determine output template
-    out_template = "%(title)s.%(ext)s" if not opts.filename else opts.filename
-    cmd = [str(ytdlp), opts.url, "-o", str(lib_media_dir / out_template)]
+    cmd = [str(ytdlp), opts.url, "-o", str(lib_media_dir / out_template),
+           "--no-write-thumbnail", "--no-write-subs", "--no-write-auto-subs",
+           "--no-write-description", "--no-write-info-json"]
     if opts.audio_only:
         cmd.extend(["-x", "--audio-format", "mp3"])
     if opts.start and opts.end:
         cmd.append(f"--download-sections=\"*{opts.start}-{opts.end}\"")
-    # Ensure ffmpeg location when needed
     ffmpeg_dir = str(cache_bin)
     cmd.append(f"--ffmpeg-location={ffmpeg_dir}")
-    _log_step(f"Running yt‑dlp download: {' '.join(cmd)}")
-    subprocess.run(cmd, check=True)
+    safe_url = urllib.parse.urlunsplit(
+        (parsed_url.scheme, parsed_url.netloc, parsed_url.path, "", "")
+    )
+    _log_step(f"Running yt-dlp download for {safe_url}")
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise RuntimeError(f"yt-dlp download failed (exit {proc.returncode})")
 
     after_files = set(lib_media_dir.iterdir()) if lib_media_dir.exists() else set()
-    new_files = list(after_files - before_files)
-    downloaded_file = new_files[0] if new_files else None
-    if not downloaded_file and lib_media_dir.exists():
-        files_by_mtime = sorted(lib_media_dir.iterdir(), key=lambda f: f.stat().st_mtime, reverse=True)
-        if files_by_mtime:
-            downloaded_file = files_by_mtime[0]
+    media_exts = {".mp4", ".mkv", ".mov", ".webm", ".m4v", ".mp3", ".wav", ".aac", ".m4a", ".ogg", ".flac"}
+    new_files = [
+        item for item in (after_files - before_files)
+        if item.is_file() and item.suffix.lower() in media_exts and not item.name.endswith(".part")
+    ]
+    downloaded_file = max(new_files, key=lambda item: item.stat().st_mtime) if new_files else None
 
     # If a project was supplied, copy to appropriate workspace folder
     project_saved_path = None
