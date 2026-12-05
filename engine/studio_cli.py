@@ -410,14 +410,32 @@ def cmd_scene_set_visual(project: str, index: int, file_path: str) -> Dict[str, 
     if index < 0 or index >= len(scenes):
         return {"status": "error", "message": f"Index adegan {index} di luar batas (0-{len(scenes)-1})"}
 
+    ws_dir = require_workspace_dir(clean_p)
     resolved_file = resolve_path(file_path)
     if not resolved_file or not os.path.isfile(resolved_file):
         return {"status": "error", "message": "File visual tidak ditemukan atau bukan file"}
+    asset_dir = os.path.join(ws_dir, "assets")
+    os.makedirs(asset_dir, exist_ok=True)
+    source_real = os.path.realpath(resolved_file)
+    workspace_real = os.path.realpath(ws_dir)
+    if os.path.commonpath((workspace_real, source_real)) == workspace_real:
+        stored_path = os.path.relpath(source_real, workspace_real)
+    else:
+        filename = os.path.basename(source_real)
+        if not filename:
+            return {"status": "error", "message": "Nama file visual tidak valid"}
+        destination = os.path.join(asset_dir, filename)
+        if os.path.exists(destination) and not os.path.samefile(source_real, destination):
+            stem, ext = os.path.splitext(filename)
+            destination = os.path.join(asset_dir, f"{stem}_{int(datetime.now().timestamp() * 1000)}{ext}")
+        shutil.copy2(source_real, destination)
+        stored_path = os.path.relpath(destination, workspace_real)
+    stored_path = stored_path.replace(os.sep, "/")
     emit_step(f"Menetapkan aset visual untuk adegan {index+1} proyek '{clean_p}'...")
-    scenes[index]["visual"] = resolved_file
+    scenes[index]["visual"] = stored_path
     write_project_json(clean_p, pj)
     emit_ui_sync("project", clean_p)
-    return {"status": "ok", "scene_index": index, "visual": resolved_file}
+    return {"status": "ok", "scene_index": index, "visual": stored_path}
 
 def cmd_scene_set_prompt(project: str, index: int, prompt: str) -> Dict[str, Any]:
     clean_p = str(project or '').strip()
