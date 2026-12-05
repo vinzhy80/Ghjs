@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { Readable } = require('node:stream');
+const http = require('node:http');
 
 // Give the bridge an isolated HOME so tests never touch real user data.
 const testHome = fs.mkdtempSync(path.join(os.tmpdir(), 'contentstudio-bridge-test-'));
@@ -44,6 +45,34 @@ test('proxy requires Basic credentials derived from the local runtime token', ()
     proxy.isProxyAuthorized({ headers: { 'proxy-authorization': `Basic ${correct}` } }, token),
     true,
   );
+});
+
+test('proxy HTTP listener returns 407 without local credentials', async () => {
+  const server = proxy.createProxyServer({ authToken: 'proxy-integration-test-token' });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+
+  try {
+    const address = server.address();
+    const statusCode = await new Promise((resolve, reject) => {
+      const request = http.request({
+        hostname: '127.0.0.1',
+        port: address.port,
+        method: 'GET',
+        path: 'http://example.invalid/',
+      }, (response) => {
+        response.resume();
+        response.on('end', () => resolve(response.statusCode));
+      });
+      request.on('error', reject);
+      request.end();
+    });
+    assert.equal(statusCode, 407);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });
 
 test('global memory uses the ContentStudio cache directory and persists', () => {
