@@ -113,7 +113,10 @@ def get_workspace_dir(ws_name: str) -> str:
         raise ValueError("Nama workspace tidak valid")
 
     base_dir = os.path.realpath(get_workspaces_dir())
-    target_dir = os.path.realpath(os.path.join(base_dir, raw_name))
+    candidate_dir = os.path.join(base_dir, raw_name)
+    if os.path.islink(candidate_dir):
+        raise ValueError("Workspace symlink tidak diizinkan")
+    target_dir = os.path.realpath(candidate_dir)
     if os.path.commonpath((base_dir, target_dir)) != base_dir or target_dir == base_dir:
         raise ValueError("Akses direktori di luar workspaces dilarang")
     return target_dir
@@ -170,8 +173,12 @@ def cmd_project_list() -> List[Dict[str, Any]]:
 def cmd_project_create(name: str, ratio: str = "9:16", channel: Optional[str] = None) -> Dict[str, Any]:
     clean_name = os.path.basename(name.strip())
     emit_step(f"Membuat proyek baru '{clean_name}' (rasio {ratio})...")
-    res = call_bridge("POST", "/workspaces", {"name": clean_name})
     ws_dir = get_workspace_dir(clean_name)
+    if os.path.exists(ws_dir):
+        return {"status": "error", "error": f"Workspace '{clean_name}' sudah ada; data yang ada tidak diubah"}
+    res = call_bridge("POST", "/workspaces", {"name": clean_name})
+    if res and res.get("status") != "ok":
+        return {"status": "error", "error": str(res.get("error") or "Gagal membuat workspace")}
     os.makedirs(os.path.join(ws_dir, "scripts"), exist_ok=True)
     os.makedirs(os.path.join(ws_dir, "assets"), exist_ok=True)
     os.makedirs(os.path.join(ws_dir, "audio"), exist_ok=True)
@@ -193,16 +200,20 @@ def cmd_project_create(name: str, ratio: str = "9:16", channel: Optional[str] = 
 def cmd_project_delete(name: str) -> Dict[str, Any]:
     clean_name = os.path.basename(name.strip())
     emit_step(f"Menghapus proyek '{clean_name}'...")
-    res = call_bridge("DELETE", f"/workspaces/{clean_name}")
     ws_dir = get_workspace_dir(clean_name)
-    if not os.path.isdir(ws_dir):
-        return {"status": "error", "error": f"Workspace '{clean_name}' tidak ditemukan"}
-    try:
-        shutil.rmtree(ws_dir)
-    except OSError as exc:
-        return {"status": "error", "error": f"Gagal menghapus workspace: {exc}"}
-    if os.path.exists(ws_dir):
-        return {"status": "error", "error": "Workspace masih ada setelah operasi hapus"}
+    res = call_bridge("DELETE", f"/workspaces/{clean_name}")
+    if res and res.get("status") == "ok":
+        deleted = True
+    elif os.path.isdir(ws_dir):
+        try:
+            shutil.rmtree(ws_dir)
+            deleted = not os.path.exists(ws_dir)
+        except OSError as exc:
+            return {"status": "error", "error": f"Gagal menghapus workspace: {exc}"}
+    else:
+        deleted = False
+    if not deleted:
+        return {"status": "error", "error": f"Workspace '{clean_name}' tidak ditemukan atau belum terhapus"}
     emit_ui_sync("workspace", "list")
     return {"status": "ok", "deleted": clean_name}
 
