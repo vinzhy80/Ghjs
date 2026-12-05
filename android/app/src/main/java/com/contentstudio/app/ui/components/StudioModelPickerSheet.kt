@@ -65,7 +65,7 @@ private val PickerWarn = Color(0xFFFBBF24)
 private val PickerDanger = Color(0xFFF87171)
 
 /** Hanya provider resmi; model BYOK wajib lolos verifikasi /models. */
-private val VERIFIED_PROVIDERS = setOf("antigravity", "gemini", "groq", "openrouter", "custom")
+private val VERIFIED_PROVIDERS = setOf("antigravity", "gemini", "groq", "cerebras", "openrouter", "custom")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
