@@ -1081,8 +1081,6 @@ def run_cli_agent(provider: str, model: str, handoff_block: str, prompt: str,
                   effort: str = "medium", timeout: int = 900,
                   on_delta: Optional[Callable[[str], None]] = None,
                   workspace: str = "") -> Dict[str, Any]:
-                  effort: str = "medium", timeout: int = 900,
-                  on_delta: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
     """Jalankan Antigravity/Cline headless dengan blok handoff dari context_manager.
 
     Output dibaca STREAMING (bukan capture_output): setiap potongan stdout
@@ -1097,7 +1095,7 @@ def run_cli_agent(provider: str, model: str, handoff_block: str, prompt: str,
     full_prompt = handoff_block + "\n\n" + prompt if handoff_block else prompt
     cli_cwd = _cli_workspace_dir(workspace)
     if provider == "antigravity":
-        args = [binary]
+        args = [binary, "--mode=accept-edits"]
         if model and model not in ("default", "smart-auto"):
             args += ["--model", model]
         if effort in ("low", "medium", "high"):
