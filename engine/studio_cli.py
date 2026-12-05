@@ -105,8 +105,15 @@ def write_json_file(file_path: str, data: Any) -> bool:
 def get_workspace_dir(ws_name: str) -> str:
     return resolve_workspace_dir(ws_name)
 
-def read_project_json(ws_name: str) -> Dict[str, Any]:
+def require_workspace_dir(ws_name: str) -> str:
     ws_dir = get_workspace_dir(ws_name)
+    if not os.path.isdir(ws_dir):
+        raise FileNotFoundError(f"Workspace '{ws_name}' tidak ditemukan")
+    return ws_dir
+
+
+def read_project_json(ws_name: str) -> Dict[str, Any]:
+    ws_dir = require_workspace_dir(ws_name)
     pj_path = os.path.join(ws_dir, "project.json")
     data = read_json_file(pj_path, {})
     if not isinstance(data, dict):
@@ -123,7 +130,7 @@ def read_project_json(ws_name: str) -> Dict[str, Any]:
     return data
 
 def write_project_json(ws_name: str, data: Dict[str, Any]) -> bool:
-    ws_dir = get_workspace_dir(ws_name)
+    ws_dir = require_workspace_dir(ws_name)
     pj_path = os.path.join(ws_dir, "project.json")
     data["name"] = os.path.basename(ws_name)
     data["updated_at"] = datetime.now().isoformat()
@@ -291,6 +298,7 @@ def cmd_template_list() -> List[Dict[str, Any]]:
 
 def cmd_template_apply(project: str, template_id: str) -> Dict[str, Any]:
     clean_p = str(project or '').strip()
+    require_workspace_dir(clean_p)
     emit_step(f"Menerapkan pola ritme template '{template_id}' ke proyek '{clean_p}'...")
     res = call_bridge("POST", f"/workspaces/{clean_p}/apply-pattern", {"pattern_id": template_id})
     if res and res.get("status") == "ok":
@@ -337,7 +345,7 @@ def cmd_script_set(project: str, text: Optional[str] = None, file_path: Optional
         return {"status": "error", "message": "Naskah tidak boleh kosong"}
 
     emit_step(f"Menyimpan naskah narasi untuk proyek '{clean_p}'...")
-    ws_dir = get_workspace_dir(clean_p)
+    ws_dir = require_workspace_dir(clean_p)
     sc_dir = os.path.join(ws_dir, "scripts")
     os.makedirs(sc_dir, exist_ok=True)
     with open(os.path.join(sc_dir, "main.txt"), "w", encoding="utf-8") as f:
@@ -423,7 +431,7 @@ def cmd_scene_set_prompt(project: str, index: int, prompt: str) -> Dict[str, Any
 def cmd_voice_generate(project: str, voice: str = "id-ID-ArdiNeural", text: Optional[str] = None) -> Dict[str, Any]:
     clean_p = str(project or '').strip()
     emit_step(f"Menghasilkan audio Voiceover AI ({voice}) untuk proyek '{clean_p}'...")
-    ws_dir = get_workspace_dir(clean_p)
+    ws_dir = require_workspace_dir(clean_p)
 
     narration_text = text
     if not narration_text:
@@ -540,6 +548,7 @@ def cmd_audio_set_bgm(project: str, file_path: str, volume: float = 0.18) -> Dic
 
 def cmd_media_assign(project: str, scene_idx: int, url: str, start: Optional[str] = None, end: Optional[str] = None) -> Dict[str, Any]:
     clean_p = str(project or '').strip()
+    require_workspace_dir(clean_p)
     emit_step(f"Mengunduh & menetapkan media untuk adegan {scene_idx+1} proyek '{clean_p}'...")
 
     # Panggil media_fetcher.py
@@ -618,7 +627,7 @@ def cmd_publish_set(project: str, title: str, description: str, tags: str) -> Di
 
 def get_project_memory_path(project: str) -> str:
     clean_p = str(project or '').strip()
-    return os.path.join(get_workspace_dir(clean_p), "memory.json")
+    return os.path.join(require_workspace_dir(clean_p), "memory.json")
 
 def get_global_memory_path() -> str:
     return os.path.join(get_cache_dir(), "user_preferences.json")
@@ -722,6 +731,7 @@ def cmd_save_reference_dna(
     from engine.reference_dna import load_reference_dna, save_reference_dna
 
     clean_p = str(project or '').strip()
+    require_workspace_dir(clean_p)
     emit_step(f"Menyimpan kontrak Reference DNA proyek '{clean_p}'...")
     if json_file:
         payload = read_json_file(json_file, {})
@@ -782,6 +792,7 @@ def cmd_resolve_assets(project: str, force: bool = False, scene: Optional[int] =
     from engine.assets.router import resolve_assets
 
     clean_p = str(project or '').strip()
+    require_workspace_dir(clean_p)
     emit_step(f"Mereresolusi aset proyek '{clean_p}' lewat router hybrid...")
     res = resolve_assets(clean_p, force=force, only=scene)
     emit_ui_sync("project", clean_p)
@@ -801,6 +812,7 @@ def cmd_generate_media(
     from engine.assets.generate_worker import generate_image
 
     clean_p = str(project or '').strip()
+    require_workspace_dir(clean_p)
     dna = load_reference_dna(clean_p)
     emit_step(f"Menyiapkan generate media untuk '{clean_p}'...")
     if not out_path:
@@ -833,6 +845,7 @@ def cmd_render_graphic(
     from engine.assets.graphic_worker import render_graphic, render_graphic_video
 
     clean_p = str(project or '').strip()
+    require_workspace_dir(clean_p)
     dna = load_reference_dna(clean_p)
     payload: Dict[str, Any] = {}
     if data_json:
