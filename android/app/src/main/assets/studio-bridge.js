@@ -19,6 +19,7 @@ const execFileAsync = util.promisify(execFile);
 
 const PORT = parseInt(process.env.PORT || '18950', 10);
 const HOST = '127.0.0.1';
+const BRIDGE_AUTH_TOKEN = String(process.env.BRIDGE_AUTH_TOKEN || '').trim();
 
 const HOME_DIR = process.env.HOME || '/tmp';
 const PREFIX_DIR = process.env.PREFIX || '/usr';
@@ -299,6 +300,16 @@ function ensureActiveSession(workspace = '') {
     }
   }
   return createSession('Sesi Baru', workspace);
+}
+
+function isBridgeRequestAuthorized(req) {
+  if (!BRIDGE_AUTH_TOKEN) return false;
+  const supplied = String((req.headers || {})['x-contentstudio-token'] || '');
+  if (!supplied) return false;
+  const expectedBuffer = Buffer.from(BRIDGE_AUTH_TOKEN, 'utf8');
+  const suppliedBuffer = Buffer.from(supplied, 'utf8');
+  if (expectedBuffer.length !== suppliedBuffer.length) return false;
+  return crypto.timingSafeEqual(expectedBuffer, suppliedBuffer);
 }
 
 function sendJson(res, statusCode, data) {
@@ -3374,6 +3385,9 @@ function listMcpServers() {
 const server = http.createServer(async (req, res) => {
   req.on('error', () => {});
   res.on('error', () => {});
+  if (!isBridgeRequestAuthorized(req)) {
+    return sendJson(res, 401, { status: 'error', error: 'Unauthorized' });
+  }
   const urlObj = new URL(req.url, `http://${HOST}:${PORT}`);
   const pathname = urlObj.pathname;
   const query = Object.fromEntries(urlObj.searchParams.entries());
@@ -4126,6 +4140,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  isBridgeRequestAuthorized,
   readJsonBody,
   getMemoryFilePath,
   readMemory,
