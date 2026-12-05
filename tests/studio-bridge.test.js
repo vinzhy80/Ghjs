@@ -31,6 +31,50 @@ test('bridge rejects missing and incorrect local authentication tokens', () => {
   );
 });
 
+test('media stream query auth is limited to read-only stream and thumb GET routes', () => {
+  const token = 'contentstudio-test-token-only';
+  assert.equal(
+    bridge.isBridgeRequestAuthorized({
+      method: 'GET',
+      url: '/api/media/stream?path=workspaces%2Fdemo%2Fclip.mp4&__cs_token=' + token,
+      headers: {},
+    }),
+    true,
+  );
+  assert.equal(
+    bridge.isBridgeRequestAuthorized({
+      method: 'GET',
+      url: '/api/media/thumb?path=workspaces%2Fdemo%2Fcover.jpg&__cs_token=' + token,
+      headers: {},
+    }),
+    true,
+  );
+  assert.equal(
+    bridge.isBridgeRequestAuthorized({
+      method: 'GET',
+      url: '/health?__cs_token=' + token,
+      headers: {},
+    }),
+    false,
+  );
+  assert.equal(
+    bridge.isBridgeRequestAuthorized({
+      method: 'POST',
+      url: '/api/media/stream?__cs_token=' + token,
+      headers: {},
+    }),
+    false,
+  );
+  assert.equal(
+    bridge.isBridgeRequestAuthorized({
+      method: 'GET',
+      url: '/api/media/stream?__cs_token=wrong-token',
+      headers: {},
+    }),
+    false,
+  );
+});
+
 test('proxy requires Basic credentials derived from the local runtime token', () => {
   const token = 'contentstudio-test-token-only';
   const correct = Buffer.from(`contentstudio:${token}`).toString('base64');
