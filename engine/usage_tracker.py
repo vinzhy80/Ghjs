@@ -366,9 +366,6 @@ def mark_retry_after(provider: str, seconds: int = 60) -> None:
 LIVE_MODEL_ENDPOINTS: Dict[str, str] = {
     "gemini": "https://generativelanguage.googleapis.com/v1beta/models",
     "groq": "https://api.groq.com/openai/v1/models",
-    "mistral": "https://api.mistral.ai/v1/models",
-    "nvidia": "https://integrate.api.nvidia.com/v1/models",
-    "sambanova": "https://api.sambanova.ai/v1/models",
     "openrouter": "https://openrouter.ai/api/v1/models",
 }
 
