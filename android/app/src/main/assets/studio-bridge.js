@@ -2768,6 +2768,9 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
       const c2 = safeWorkspaceFile(wsPath, proj.audio.vo_file);
       if (c1 && fs.existsSync(c1) && fs.statSync(c1).isFile()) voPath = c1;
       else if (c2 && fs.existsSync(c2) && fs.statSync(c2).isFile()) voPath = c2;
+      if (!voPath) {
+        throw new Error('File voiceover terdaftar tetapi tidak ditemukan atau path tidak aman');
+      }
     }
 
     let bgmPath = null;
@@ -2778,6 +2781,9 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
       if (c1 && fs.existsSync(c1) && fs.statSync(c1).isFile()) bgmPath = c1;
       else if (c2 && fs.existsSync(c2) && fs.statSync(c2).isFile()) bgmPath = c2;
       else if (c3 && fs.existsSync(c3) && fs.statSync(c3).isFile()) bgmPath = c3;
+      if (!bgmPath) {
+        throw new Error('File BGM terdaftar tetapi tidak ditemukan atau path tidak aman');
+      }
     }
 
     const bgmVol = (proj.audio && proj.audio.bgm_volume != null) ? Number(proj.audio.bgm_volume) : 0.18;
