@@ -46,6 +46,53 @@ test('project memory stays isolated from global memory', () => {
   assert.deepEqual(bridge.readMemory(''), []);
 });
 
+test('corrupt project JSON is preserved and blocks read/write mutation', () => {
+  const workspace = bridge.createWorkspace('project-corrupt');
+  const projectPath = path.join(workspace.path, 'project.json');
+  const corrupt = '{"scenes": [invalid';
+
+  fs.writeFileSync(projectPath, corrupt, 'utf8');
+
+  assert.throws(
+    () => bridge.readWorkspaceProject('project-corrupt'),
+    /file asli dipertahankan/,
+  );
+  assert.throws(
+    () => bridge.writeWorkspaceProject('project-corrupt', { title: 'Overwrite attempt' }),
+    /dipertahankan/,
+  );
+  assert.equal(fs.readFileSync(projectPath, 'utf8'), corrupt);
+});
+
+test('duplicate workspace creation does not overwrite existing project data', () => {
+  const workspace = bridge.createWorkspace('project-duplicate');
+  const projectPath = path.join(workspace.path, 'project.json');
+  const original = '{"name":"existing","scenes":[{"id":"scene-1"}]}';
+
+  fs.writeFileSync(projectPath, original, 'utf8');
+
+  assert.throws(
+    () => bridge.createWorkspace('project-duplicate'),
+    /sudah ada/,
+  );
+  assert.equal(fs.readFileSync(projectPath, 'utf8'), original);
+});
+
+test('workspace project writes use an atomic replacement', () => {
+  bridge.createWorkspace('project-atomic');
+  bridge.writeWorkspaceProject('project-atomic', {
+    title: 'Project with atomic persistence',
+    scenes: [{ id: 'scene-1' }],
+  });
+
+  const projectPath = path.join(testHome, 'ContentStudio', 'workspaces', 'project-atomic', 'project.json');
+  const parsed = JSON.parse(fs.readFileSync(projectPath, 'utf8'));
+
+  assert.equal(parsed.title, 'Project with atomic persistence');
+  assert.deepEqual(parsed.scenes, [{ id: 'scene-1' }]);
+  assert.equal(fs.existsSync(`${projectPath}.${process.pid}.tmp`), false);
+});
+
 test('JSON request parser preserves UTF-8 split across chunks', async () => {
   const expected = { note: 'Harimau sumatera 🐅 — hutan hujan' };
   const bytes = Buffer.from(JSON.stringify(expected), 'utf8');
