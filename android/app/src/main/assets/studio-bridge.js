@@ -313,30 +313,38 @@ function sendJson(res, statusCode, data) {
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
     const maxBytes = 2 * 1024 * 1024;
-    let raw = '';
+    const chunks = [];
     let rawBytes = 0;
-    let tooLarge = false;
+    let settled = false;
 
     req.on('data', (chunk) => {
-      if (tooLarge) return;
+      if (settled) return;
       rawBytes += chunk.length;
       if (rawBytes > maxBytes) {
-        tooLarge = true;
-        raw = '';
+        settled = true;
+        chunks.length = 0;
+        reject(new Error('Body terlalu besar'));
         return;
       }
-      raw += chunk.toString('utf8');
+      chunks.push(Buffer.from(chunk));
     });
     req.on('end', () => {
-      if (tooLarge) return reject(new Error('Body terlalu besar'));
-      if (!raw.trim()) return resolve({});
+      if (settled) return;
+      settled = true;
+      if (rawBytes === 0) return resolve({});
       try {
+        const raw = Buffer.concat(chunks, rawBytes).toString('utf8');
+        if (!raw.trim()) return resolve({});
         resolve(JSON.parse(raw));
       } catch (e) {
         reject(e);
       }
     });
-    req.on('error', reject);
+    req.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
   });
 }
 
@@ -4098,6 +4106,10 @@ if (require.main === module) {
 }
 
 module.exports = {
+  readJsonBody,
+  getMemoryFilePath,
+  readMemory,
+  writeMemory,
   stripAnsi,
   cleanStderr,
   resolveRenderDimensions,
