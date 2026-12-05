@@ -312,14 +312,23 @@ function sendJson(res, statusCode, data) {
 
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
+    const maxBytes = 2 * 1024 * 1024;
     let raw = '';
+    let rawBytes = 0;
+    let tooLarge = false;
+
     req.on('data', (chunk) => {
-      raw += chunk;
-      if (raw.length > 2 * 1024 * 1024) {
-        reject(new Error('Body terlalu besar'));
+      if (tooLarge) return;
+      rawBytes += chunk.length;
+      if (rawBytes > maxBytes) {
+        tooLarge = true;
+        raw = '';
+        return;
       }
+      raw += chunk.toString('utf8');
     });
     req.on('end', () => {
+      if (tooLarge) return reject(new Error('Body terlalu besar'));
       if (!raw.trim()) return resolve({});
       try {
         resolve(JSON.parse(raw));
