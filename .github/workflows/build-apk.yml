@@ -27,6 +27,9 @@ jobs:
       - name: Validate bridge JavaScript syntax
         run: node --check android/app/src/main/assets/studio-bridge.js
 
+      - name: Run bridge unit tests
+        run: node --test tests/*.test.js
+
       - name: Validate Python engine syntax
         run: python -m compileall -q engine
 
