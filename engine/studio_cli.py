@@ -32,6 +32,7 @@ from engine.runtime import (
     get_root_dir,
     get_cache_dir,
     get_workspaces_dir,
+    get_workspace_dir as resolve_workspace_dir,
     get_ffmpeg_bin,
     get_ffprobe_bin,
     resolve_path
@@ -102,24 +103,7 @@ def write_json_file(file_path: str, data: Any) -> bool:
         return False
 
 def get_workspace_dir(ws_name: str) -> str:
-    raw_name = str(ws_name or "").strip()
-    if (
-        not raw_name
-        or raw_name in {".", ".."}
-        or os.path.basename(raw_name) != raw_name
-        or "/" in raw_name
-        or "\\" in raw_name
-    ):
-        raise ValueError("Nama workspace tidak valid")
-
-    base_dir = os.path.realpath(get_workspaces_dir())
-    candidate_dir = os.path.join(base_dir, raw_name)
-    if os.path.islink(candidate_dir):
-        raise ValueError("Workspace symlink tidak diizinkan")
-    target_dir = os.path.realpath(candidate_dir)
-    if os.path.commonpath((base_dir, target_dir)) != base_dir or target_dir == base_dir:
-        raise ValueError("Akses direktori di luar workspaces dilarang")
-    return target_dir
+    return resolve_workspace_dir(ws_name)
 
 def read_project_json(ws_name: str) -> Dict[str, Any]:
     ws_dir = get_workspace_dir(ws_name)
