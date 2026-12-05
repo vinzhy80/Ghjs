@@ -75,6 +75,53 @@ test('proxy HTTP listener returns 407 without local credentials', async () => {
   }
 });
 
+test('final render validation accepts video and audio streams at the expected dimensions', () => {
+  const result = bridge.validateProbeOutput({
+    format: { duration: '12.8' },
+    streams: [
+      { codec_type: 'video', width: 1080, height: 1920 },
+      { codec_type: 'audio' },
+    ],
+  }, 1080, 1920);
+
+  assert.equal(result.ok, true);
+  assert.equal(result.width, 1080);
+  assert.equal(result.height, 1920);
+  assert.equal(result.duration, 12.8);
+});
+
+test('final render validation rejects missing audio or video streams', () => {
+  assert.match(
+    bridge.validateProbeOutput({
+      format: { duration: '10' },
+      streams: [{ codec_type: 'audio' }],
+    }, 1080, 1920).error,
+    /Stream video tidak ditemukan/,
+  );
+  assert.match(
+    bridge.validateProbeOutput({
+      format: { duration: '10' },
+      streams: [{ codec_type: 'video', width: 1080, height: 1920 }],
+    }, 1080, 1920).error,
+    /Stream audio tidak ditemukan/,
+  );
+});
+
+test('final render validation rejects zero duration and incorrect resolution', () => {
+  const validStreams = [
+    { codec_type: 'video', width: 720, height: 1280 },
+    { codec_type: 'audio' },
+  ];
+  assert.match(
+    bridge.validateProbeOutput({ format: { duration: '0' }, streams: validStreams }, 720, 1280).error,
+    /Durasi video final tidak valid/,
+  );
+  assert.match(
+    bridge.validateProbeOutput({ format: { duration: '10' }, streams: validStreams }, 1080, 1920).error,
+    /tidak sesuai target/,
+  );
+});
+
 test('global memory uses the ContentStudio cache directory and persists', () => {
   const item = {
     id: 'mem_test_global',
