@@ -29,6 +29,7 @@ test('global memory uses the ContentStudio cache directory and persists', () => 
     path.join(testHome, 'ContentStudio', '.cache', 'user_preferences.json'),
   );
   assert.deepEqual(bridge.readMemory(''), [item]);
+  bridge.writeMemory('', []);
 });
 
 test('project memory stays isolated from global memory', () => {
