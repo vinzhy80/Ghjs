@@ -58,13 +58,6 @@ GEMINI_RETIRED_PREFIXES = (
 # Model non-chat (embedding/TTS/vision-image) tidak pernah dipakai untuk chat.
 NON_CHAT_MODEL_HINTS = ("embedding", "aqa", "tts", "-image", "-live", "audio")
 
-# Model yang saat ini tercantum pada tabel Free Tier Gemini API.
-# Model baru tidak otomatis dianggap gratis hanya karena terdaftar di endpoint /models.
-GEMINI_FREE_TIER_MODELS = frozenset({
-    "gemini-3.8-flash",
-    "gemini-3.1-flash-lite",
-})
-
 LEGACY_FALLBACK_ORDER = [
     "antigravity", "gemini", "groq", "cerebras", "openrouter", "custom",
 ]
@@ -600,15 +593,14 @@ def is_free_tier_model(provider: str, model_id: str,
                        model_data: Optional[Dict[str, Any]] = None) -> bool:
     """Conservative eligibility for automatic free-only routing.
 
-    Groq's free tier depends on the account billing tier, which cannot be inferred
-    from the model-list endpoint; it remains manual. OpenRouter requires explicit
-    zero prompt+completion pricing captured during the latest provider verification.
+    Gemini/Groq/Cerebras free-tier eligibility is project/account-specific and
+    cannot be inferred from a model-list response; they remain manual.
+    OpenRouter requires an explicit :free model ID and zero prompt+completion
+    pricing captured during the latest provider verification.
     """
     pid = str(provider or "").strip().lower()
     mid = str(model_id or "").strip()
     evidence = model_data or {}
-    if pid == "gemini":
-        return mid in GEMINI_FREE_TIER_MODELS
     if pid == "openrouter":
         return (
             mid.lower().endswith(":free")
