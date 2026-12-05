@@ -127,6 +127,7 @@ object ChatController {
 
     private val _draftPrompt = MutableStateFlow("")
     val draftPrompt: StateFlow<String> = _draftPrompt.asStateFlow()
+    private val _draftResearchSettings = MutableStateFlow<Pair<String, String>?>(null)
 
     private val _mediaConfig = MutableStateFlow<StockMediaConfig?>(null)
     val mediaConfig: StateFlow<StockMediaConfig?> = _mediaConfig.asStateFlow()
@@ -305,14 +306,26 @@ object ChatController {
         }
     }
 
-    fun setDraftPrompt(prompt: String) {
+    fun setDraftPrompt(prompt: String, researchMode: String? = null) {
         _draftPrompt.value = prompt
         _draftText.value = prompt
+        _draftResearchSettings.value = when (researchMode?.trim()) {
+            "Mode Riset" -> "researcher" to "medium"
+            "Riset Cepat" -> "researcher" to "low"
+            "Riset Mendalam" -> "researcher" to "high"
+            else -> null
+        }
     }
 
     fun consumeDraftPrompt(): String {
         val current = _draftPrompt.value
         _draftPrompt.value = ""
+        return current
+    }
+
+    fun consumeDraftResearchSettings(): Pair<String, String>? {
+        val current = _draftResearchSettings.value
+        _draftResearchSettings.value = null
         return current
     }
 
@@ -667,7 +680,12 @@ object ChatController {
      * Kirim prompt ke sesi aktif. Bila sesi aktif masih memproses, prompt baru
      * otomatis masuk ke sesi BARU (sesi lama tetap berjalan di latar belakang).
      */
-    fun sendMessage(prompt: String, workspace: String): Boolean {
+    fun sendMessage(
+        prompt: String,
+        workspace: String,
+        modeOverride: String? = null,
+        effortOverride: String? = null,
+    ): Boolean {
         val cleanPrompt = prompt.trim()
         if (cleanPrompt.isEmpty()) return false
 
@@ -694,10 +712,16 @@ object ChatController {
         sessionFailedPrompts[targetKey] = cleanPrompt
         val currentAttachments = _pendingAttachments.value
         _pendingAttachments.value = emptyList()
-        val activeMode = _chatMode.value
+        val activeMode = modeOverride
+            ?.takeIf { it in listOf("director", "scriptwriter", "researcher", "fast") }
+            ?.also { _chatMode.value = it }
+            ?: _chatMode.value
         val activeProvider = _hubProvider.value
         val activeModel = _hubModel.value
-        val activeEffort = _hubEffort.value
+        val activeEffort = effortOverride
+            ?.takeIf { it in listOf("low", "medium", "high") }
+            ?.also { _hubEffort.value = it }
+            ?: _hubEffort.value
         val startMs = System.currentTimeMillis()
 
         val userItem = ChatMessageItem(
