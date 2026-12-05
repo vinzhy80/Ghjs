@@ -145,7 +145,7 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
         }
 
         Text(
-            text = "Auto hanya memakai model free-tier yang diverifikasi: Gemini yang tercantum gratis atau varian OpenRouter :free dengan harga input dan output nol. Groq, Cerebras, Antigravity, dan endpoint custom tetap manual karena tier akun atau biaya aktualnya tidak dapat dipastikan dari katalog model.",
+            text = "Auto hanya memakai varian OpenRouter :free yang harga input dan output-nya sama-sama nol serta tidak memerlukan pembelian kredit. Gemini, Groq, Cerebras, Antigravity, dan endpoint custom tetap manual karena status Free Tier atau biaya proyek/akun tidak dapat dipastikan hanya dari daftar model.",
             fontFamily = FontFamily.SansSerif,
             fontSize = 10.sp,
             lineHeight = 14.sp,
