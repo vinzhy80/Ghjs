@@ -31,6 +31,40 @@ test('bridge rejects missing and incorrect local authentication tokens', () => {
   );
 });
 
+
+test('bridge HTTP server rejects unauthenticated requests and accepts the app token', async () => {
+  const server = bridge.server;
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+
+  try {
+    const address = server.address();
+    const requestStatus = (token) => new Promise((resolve, reject) => {
+      const headers = token ? { 'x-contentstudio-token': token } : {};
+      const request = http.request({
+        hostname: '127.0.0.1',
+        port: address.port,
+        method: 'GET',
+        path: '/health',
+        headers,
+      }, (response) => {
+        response.resume();
+        response.on('end', () => resolve(response.statusCode));
+      });
+      request.on('error', reject);
+      request.end();
+    });
+
+    assert.equal(await requestStatus(''), 401);
+    assert.equal(await requestStatus('incorrect-token'), 401);
+    assert.equal(await requestStatus('contentstudio-test-token-only'), 200);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('media stream query auth is limited to read-only stream and thumb GET routes', () => {
   const token = 'contentstudio-test-token-only';
   assert.equal(
