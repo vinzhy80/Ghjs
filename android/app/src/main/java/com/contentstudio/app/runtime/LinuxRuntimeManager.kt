@@ -597,6 +597,7 @@ object LinuxRuntimeManager {
         if (_isReady.value && !forceRetry) return
 
         setupInProgress = true
+        _isReady.value = false
         _setupError.value = null
 
         scope.launch {
