@@ -41,28 +41,23 @@ TASK_LABELS = {
     "fast_chat": "Chat Cepat",
 }
 
-# Prioritas Auto hanya menyebut provider yang memiliki kandidat free-tier
-# yang dapat diverifikasi. Provider lain tetap tersedia lewat pemilihan manual.
-# Model tetap harus lolos filter free + kapabilitas pada _route_for().
+# Auto only considers OpenRouter :free variants with explicit zero input/output
+# pricing. Account/project-dependent plans remain manual because a model-list
+# response does not prove that a request will stay on a free billing tier.
 TASK_PRIORITIES: Dict[str, List[Dict[str, Any]]] = {
     "multimodal_visual": [
-        {"provider": "gemini", "models": []},
         {"provider": "openrouter", "models": []},
     ],
     "deep_creative": [
-        {"provider": "gemini", "models": []},
         {"provider": "openrouter", "models": []},
     ],
     "pipeline_execution": [
-        {"provider": "gemini", "models": []},
         {"provider": "openrouter", "models": []},
     ],
     "complex_agent": [
-        {"provider": "gemini", "models": []},
         {"provider": "openrouter", "models": []},
     ],
     "fast_chat": [
-        {"provider": "gemini", "models": []},
         {"provider": "openrouter", "models": []},
     ],
 }
