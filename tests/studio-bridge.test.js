@@ -306,6 +306,17 @@ test('duplicate workspace creation does not overwrite existing project data', ()
 });
 
 
+test('renderer media paths cannot escape their allowed roots', () => {
+  const base = path.resolve('/tmp/contentstudio-workspace');
+  assert.equal(
+    bridge.safeWorkspaceFile(base, 'assets/scene.png'),
+    path.join(base, 'assets', 'scene.png')
+  );
+  assert.equal(bridge.safeWorkspaceFile(base, '../config/providers.json'), null);
+  assert.equal(bridge.safeWorkspaceFile(base, '/etc/passwd'), null);
+  assert.equal(bridge.safeWorkspaceFile(base, '..\\\\outside/file.mp4'), null);
+});
+
 test('workspace helpers reject traversal names before reading or writing files', () => {
   for (const invalid of ['..', '.', '', '../outside', 'nested/project', '..\\\\outside']) {
     assert.throws(() => bridge.readWorkspaceProject(invalid), /Nama workspace tidak valid/);
