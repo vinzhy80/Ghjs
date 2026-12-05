@@ -832,7 +832,7 @@ ${text.slice(0, 2000)}`;
         }, 25000);
 
         try {
-          p = spawn(ANTIGRAVITY_BIN, ['--dangerously-skip-permissions', '-p', prompt], {
+          p = spawn(ANTIGRAVITY_BIN, ['-p', prompt], {
             env: getAntigravityEnv(false),
             cwd: HOME_DIR,
           });
@@ -1105,7 +1105,7 @@ Kembalikan HANYA JSON murni tanpa markdown:
           reject(new Error('Timeout'));
         }, 25000);
         try {
-          p = spawn(ANTIGRAVITY_BIN, ['--dangerously-skip-permissions', '-p', prompt], {
+          p = spawn(ANTIGRAVITY_BIN, ['-p', prompt], {
             env: getAntigravityEnv(false),
             cwd: HOME_DIR,
           });
