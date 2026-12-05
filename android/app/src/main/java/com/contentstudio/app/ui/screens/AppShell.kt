@@ -203,7 +203,21 @@ fun AppShell(modifier: Modifier = Modifier) {
             when (route) {
                 is StudioRoute.Home -> HomeScreen(
                     onOpenSettings = { push(StudioRoute.Settings) },
-                    onSendPrompt = { text, researchMode ->
+                    onSendPrompt = { text, researchMode, selectedMode ->
+                        val selectedProvider = when (selectedMode.trim().lowercase()) {
+                            "gemini" -> "gemini"
+                            "groq" -> "groq"
+                            "openrouter" -> "openrouter"
+                            "antigravity" -> "antigravity"
+                            "custom" -> "custom"
+                            else -> "auto"
+                        }
+                        // Keep the Home selection authoritative for the first Chat request.
+                        ChatController.setHubSelection(
+                            selectedProvider,
+                            "smart-auto",
+                            ChatController.hubEffort.value
+                        )
                         ChatController.requestNewSessionOnNextSend()
                         ChatController.setDraftPrompt(text, researchMode)
                         push(StudioRoute.Chat)
