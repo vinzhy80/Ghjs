@@ -1,0 +1,239 @@
+"""Regression tests for free-tier-safe provider selection and fallback rules."""
+
+import unittest
+from unittest.mock import patch
+
+from engine import provider_config as pc
+from engine import task_router as tr
+from engine import llm_hub
+
+
+class ProviderCostPolicyTests(unittest.TestCase):
+    def test_unknown_models_are_not_assumed_free(self):
+        model = pc._model("example-model", "Example", pc._caps(tools=True))
+        self.assertFalse(model["free"])
+        self.assertFalse(model["free_tier"])
+
+    def test_only_documented_gemini_free_tier_models_are_auto_eligible(self):
+        self.assertTrue(pc.is_free_tier_model("gemini", "gemini-3.8-flash"))
+        self.assertTrue(pc.is_free_tier_model("gemini", "gemini-3.1-flash-lite"))
+        self.assertFalse(pc.is_free_tier_model("gemini", "gemini-4-argon"))
+        self.assertFalse(pc.is_free_tier_model("gemini", "unknown-model"))
+
+    def test_openrouter_requires_free_suffix_and_verified_pricing_evidence(self):
+        self.assertFalse(pc.is_free_tier_model("openrouter", "vendor/model:free"))
+        self.assertFalse(pc.is_free_tier_model(
+            "openrouter", "vendor/model:free", {"free": True}
+        ))
+        self.assertTrue(pc.is_free_tier_model(
+            "openrouter", "vendor/model:free", {"free_tier_verified": True}
+        ))
+        self.assertFalse(pc.is_free_tier_model(
+            "openrouter", "vendor/model", {"free_tier_verified": True}
+        ))
+
+    def test_openrouter_zero_pricing_requires_numeric_zero(self):
+        self.assertTrue(pc._is_zero_price("0"))
+        self.assertTrue(pc._is_zero_price("0.000000"))
+        self.assertTrue(pc._is_zero_price(0))
+        self.assertFalse(pc._is_zero_price(None))
+        self.assertFalse(pc._is_zero_price(""))
+        self.assertFalse(pc._is_zero_price("0.00001"))
+
+    def test_legacy_cached_free_flags_are_recomputed(self):
+        legacy = {
+            "version": 2,
+            "fallback_order": [
+                "antigravity", "gemini", "groq", "cerebras", "openrouter", "custom"
+            ],
+            "verified_models": {
+                "antigravity": [{"id": "default", "free": True}],
+                "gemini": [
+                    {"id": "gemini-3.8-flash", "free": True},
+                    {"id": "gemini-4-argon", "free": True},
+                ],
+                "groq": [{"id": "openai/gpt-oss-20b", "free": True}],
+                "openrouter": [{"id": "vendor/model:free", "free": True}],
+                "cerebras": [{"id": "qwen-3", "free": True}],
+                "custom": [{"id": "private-model", "free": True}],
+            },
+        }
+
+        migrated = pc._merge_defaults(legacy)
+        rows = migrated["verified_models"]
+
+        self.assertEqual(migrated["version"], 3)
+        self.assertEqual(migrated["fallback_order"], pc.DEFAULT_FALLBACK_ORDER)
+        self.assertFalse(rows["antigravity"][0]["free"])
+        self.assertTrue(rows["gemini"][0]["free"])
+        self.assertFalse(rows["gemini"][1]["free"])
+        self.assertFalse(rows["groq"][0]["free"])
+        self.assertFalse(rows["openrouter"][0]["free"])
+        self.assertFalse(rows["cerebras"][0]["free"])
+        self.assertFalse(rows["custom"][0]["free"])
+
+    def test_explicit_unknown_model_does_not_fall_back_to_first_model(self):
+        config = {
+            "verified_models": {
+                "groq": [
+                    {"id": "openai/gpt-oss-20b", "label": "GPT OSS 20B"}
+                ]
+            }
+        }
+        self.assertIsNone(pc.get_model("groq", "nonexistent-model", config))
+        self.assertEqual(
+            pc.get_model("groq", "smart-auto", config)["id"],
+            "openai/gpt-oss-20b",
+        )
+
+
+class AutomaticRouteTests(unittest.TestCase):
+    @staticmethod
+    def catalog(include_paid_only=False):
+        providers = [
+            {
+                "id": "antigravity",
+                "label": "Antigravity",
+                "kind": "cli",
+                "configured": True,
+                "models": [{
+                    "id": "default",
+                    "label": "Antigravity",
+                    "free": False,
+                    "capabilities": {"multimodal": True, "tools": True},
+                }],
+            },
+            {
+                "id": "groq",
+                "label": "Groq",
+                "kind": "direct",
+                "configured": True,
+                "models": [{
+                    "id": "openai/gpt-oss-20b",
+                    "label": "GPT OSS 20B",
+                    "free": False,
+                    "capabilities": {"multimodal": False, "tools": True},
+                }],
+            },
+        ]
+        if not include_paid_only:
+            providers.extend([
+                {
+                    "id": "gemini",
+                    "label": "Gemini",
+                    "kind": "direct",
+                    "configured": True,
+                    "models": [{
+                        "id": "gemini-3.8-flash",
+                        "label": "Gemini 3.8 Flash",
+                        "free": True,
+                        "capabilities": {"multimodal": True, "tools": True},
+                    }],
+                },
+                {
+                    "id": "openrouter",
+                    "label": "OpenRouter",
+                    "kind": "direct",
+                    "configured": True,
+                    "models": [{
+                        "id": "vendor/tool-model:free",
+                        "label": "Free Tool Model",
+                        "free": True,
+                        "capabilities": {"multimodal": True, "tools": True},
+                    }],
+                },
+            ])
+        return {
+            "providers": providers,
+            "fallback_order": ["antigravity", "groq", "gemini", "openrouter"],
+        }
+
+    def test_pipeline_auto_chooses_free_model_before_paid_cli(self):
+        profile = {
+            "task_type": "pipeline_execution",
+            "label": "Eksekusi Produksi",
+            "requires_multimodal": False,
+            "requires_tools": True,
+        }
+        route = tr.select_best_route(profile, self.catalog())
+
+        self.assertEqual(route["provider"], "gemini")
+        self.assertTrue(route["free_tier"])
+        self.assertTrue(all(item["free_tier"] for item in route["fallback_chain"]))
+        self.assertNotIn("antigravity", [route["provider"]] + [
+            item["provider"] for item in route["fallback_chain"]
+        ])
+
+    def test_auto_returns_clear_error_instead_of_using_paid_fallback(self):
+        profile = {
+            "task_type": "pipeline_execution",
+            "label": "Eksekusi Produksi",
+            "requires_multimodal": False,
+            "requires_tools": True,
+        }
+        route = tr.select_best_route(profile, self.catalog(include_paid_only=True))
+
+        self.assertEqual(route["provider"], "")
+        self.assertIn("free-tier", route["no_provider_reason"])
+        self.assertNotIn("antigravity", [route.get("provider")])
+
+    def test_multimodal_route_rejects_text_only_models(self):
+        profile = {
+            "task_type": "multimodal_visual",
+            "label": "Visual Multimodal",
+            "requires_multimodal": True,
+            "requires_tools": False,
+        }
+        catalog = {
+            "providers": [
+                {
+                    "id": "gemini",
+                    "label": "Gemini",
+                    "kind": "direct",
+                    "configured": True,
+                    "models": [{
+                        "id": "gemini-3.8-flash",
+                        "label": "Gemini",
+                        "free": True,
+                        "capabilities": {"multimodal": True, "tools": True},
+                    }],
+                },
+                {
+                    "id": "groq",
+                    "label": "Groq",
+                    "kind": "direct",
+                    "configured": True,
+                    "models": [{
+                        "id": "text-only",
+                        "label": "Text only",
+                        "free": True,
+                        "capabilities": {"multimodal": False, "tools": True},
+                    }],
+                },
+            ]
+        }
+        route = tr.select_best_route(profile, catalog)
+        self.assertEqual(route["provider"], "gemini")
+
+    def test_manual_unconfigured_provider_does_not_silently_switch(self):
+        with patch.object(llm_hub.ut, "summary", return_value={}), \\
+             patch.object(llm_hub.pc, "is_configured", return_value=False):
+            with self.assertRaises(llm_hub.HubError) as ctx:
+                llm_hub._resolve_route(
+                    "groq", "openai/gpt-oss-20b", "medium", "buat script", [], "", {}
+                )
+        self.assertIn("belum siap", str(ctx.exception).lower())
+
+    def test_manual_unknown_model_does_not_silently_switch(self):
+        with patch.object(llm_hub.ut, "summary", return_value={}), \\
+             patch.object(llm_hub.pc, "is_configured", return_value=True), \\
+             patch.object(llm_hub.pc, "get_model", return_value=None):
+            with self.assertRaises(llm_hub.HubError) as ctx:
+                llm_hub._resolve_route(
+                    "groq", "nonexistent-model", "medium", "buat script", [], "", {}
+                )
+        self.assertIn("tidak tersedia", str(ctx.exception).lower())
+
+
+if __name__ == "__main__":
+    unittest.main()
