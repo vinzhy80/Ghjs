@@ -46,7 +46,8 @@ CLI_STATUS_TIMEOUT_SECONDS = 20
 CLI_STATUS_TTL_SECONDS = 120
 CLI_STATUS_CACHE_TTL_SECONDS = 24 * 3600
 
-# Model list dinamis dari endpoint resmi; tidak ada model ID yang di-hardcode.\nGEMINI_RETIRED_PREFIXES = (
+# Model list dinamis dari endpoint resmi; tidak ada model ID yang di-hardcode.
+GEMINI_RETIRED_PREFIXES = (
     "gemini-1.0", "gemini-1.5", "gemini-2.0-flash", "gemini-3-pro-preview",
     "text-embedding-004",
 )
