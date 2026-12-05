@@ -288,7 +288,7 @@ def cmd_channel_create(name: str, dna_notes: str = "", aspect_ratio: str = "9:16
     return {"status": "ok", "channel": new_c}
 
 def cmd_channel_link(project: str, channel_id: str) -> Dict[str, Any]:
-    clean_p = os.path.basename(project.strip())
+    clean_p = str(project or '').strip()
     emit_step(f"Menghubungkan proyek '{clean_p}' ke Channel '{channel_id}'...")
     pj = read_project_json(clean_p)
     pj["channel_id"] = channel_id.strip()
@@ -304,7 +304,7 @@ def cmd_template_list() -> List[Dict[str, Any]]:
     return read_json_file(get_patterns_path(), [])
 
 def cmd_template_apply(project: str, template_id: str) -> Dict[str, Any]:
-    clean_p = os.path.basename(project.strip())
+    clean_p = str(project or '').strip()
     emit_step(f"Menerapkan pola ritme template '{template_id}' ke proyek '{clean_p}'...")
     res = call_bridge("POST", f"/workspaces/{clean_p}/apply-pattern", {"pattern_id": template_id})
     if res and res.get("status") == "ok":
@@ -339,7 +339,7 @@ def cmd_template_apply(project: str, template_id: str) -> Dict[str, Any]:
 # ─── SCRIPT & SCENES AUTOMATION ───────────────────────────────────────────────
 
 def cmd_script_set(project: str, text: Optional[str] = None, file_path: Optional[str] = None) -> Dict[str, Any]:
-    clean_p = os.path.basename(project.strip())
+    clean_p = str(project or '').strip()
     content = ""
     if file_path and os.path.exists(file_path):
         with open(file_path, "r", encoding="utf-8") as f:
@@ -365,7 +365,7 @@ def cmd_script_set(project: str, text: Optional[str] = None, file_path: Optional
     return {"status": "ok", "project": clean_p, "chars": len(content.strip())}
 
 def cmd_script_split_scenes(project: str) -> Dict[str, Any]:
-    clean_p = os.path.basename(project.strip())
+    clean_p = str(project or '').strip()
     emit_step(f"Memecah naskah proyek '{clean_p}' menjadi rangkaian adegan dinamis...")
     ws_dir = get_workspace_dir(clean_p)
     sc_file = os.path.join(ws_dir, "scripts", "main.txt")
@@ -407,7 +407,7 @@ def cmd_script_split_scenes(project: str) -> Dict[str, Any]:
     return {"status": "ok", "project": clean_p, "scenes_count": len(scenes), "scenes": scenes}
 
 def cmd_scene_set_visual(project: str, index: int, file_path: str) -> Dict[str, Any]:
-    clean_p = os.path.basename(project.strip())
+    clean_p = str(project or '').strip()
     pj = read_project_json(clean_p)
     scenes = pj.get("scenes", [])
     if index < 0 or index >= len(scenes):
@@ -420,7 +420,7 @@ def cmd_scene_set_visual(project: str, index: int, file_path: str) -> Dict[str, 
     return {"status": "ok", "scene_index": index, "visual": file_path}
 
 def cmd_scene_set_prompt(project: str, index: int, prompt: str) -> Dict[str, Any]:
-    clean_p = os.path.basename(project.strip())
+    clean_p = str(project or '').strip()
     pj = read_project_json(clean_p)
     scenes = pj.get("scenes", [])
     if index < 0 or index >= len(scenes):
@@ -435,7 +435,7 @@ def cmd_scene_set_prompt(project: str, index: int, prompt: str) -> Dict[str, Any
 # ─── VOICEOVER, AUDIO MASTERING & BGM ─────────────────────────────────────────
 
 def cmd_voice_generate(project: str, voice: str = "id-ID-ArdiNeural", text: Optional[str] = None) -> Dict[str, Any]:
-    clean_p = os.path.basename(project.strip())
+    clean_p = str(project or '').strip()
     emit_step(f"Menghasilkan audio Voiceover AI ({voice}) untuk proyek '{clean_p}'...")
     ws_dir = get_workspace_dir(clean_p)
 
@@ -513,7 +513,7 @@ def cmd_voice_generate(project: str, voice: str = "id-ID-ArdiNeural", text: Opti
     return {"status": "ok", "project": clean_p, "vo_file": pj["audio"]["vo_file"], "duration": total_sec}
 
 def cmd_voice_master(project: str, preset: str = "podcast") -> Dict[str, Any]:
-    clean_p = os.path.basename(project.strip())
+    clean_p = str(project or '').strip()
     emit_step(f"Melakukan Audio Mastering (preset: {preset}) untuk proyek '{clean_p}'...")
     ws_dir = get_workspace_dir(clean_p)
     in_vo = os.path.join(ws_dir, "audio", "vo.mp3")
@@ -541,7 +541,7 @@ def cmd_voice_master(project: str, preset: str = "podcast") -> Dict[str, Any]:
     return {"status": "error", "message": f"Mastering gagal: {res.stderr}"}
 
 def cmd_audio_set_bgm(project: str, file_path: str, volume: float = 0.18) -> Dict[str, Any]:
-    clean_p = os.path.basename(project.strip())
+    clean_p = str(project or '').strip()
     emit_step(f"Menetapkan background music (volume: {volume}) untuk '{clean_p}'...")
     pj = read_project_json(clean_p)
     pj.setdefault("audio", {})["bgm_file"] = file_path
@@ -553,7 +553,7 @@ def cmd_audio_set_bgm(project: str, file_path: str, volume: float = 0.18) -> Dic
 # ─── MEDIA INTEGRATION DELEGATION ─────────────────────────────────────────────
 
 def cmd_media_assign(project: str, scene_idx: int, url: str, start: Optional[str] = None, end: Optional[str] = None) -> Dict[str, Any]:
-    clean_p = os.path.basename(project.strip())
+    clean_p = str(project or '').strip()
     emit_step(f"Mengunduh & menetapkan media untuk adegan {scene_idx+1} proyek '{clean_p}'...")
 
     # Panggil media_fetcher.py
@@ -594,7 +594,7 @@ def cmd_media_assign(project: str, scene_idx: int, url: str, start: Optional[str
 # ─── EXPORT & PUBLISH KIT ─────────────────────────────────────────────────────
 
 def cmd_render_start(project: str, safe_zone: bool = True) -> Dict[str, Any]:
-    clean_p = os.path.basename(project.strip())
+    clean_p = str(project or '').strip()
     emit_step(f"Memulai proses render video proyek '{clean_p}'...")
     pj_ratio = read_project_json(clean_p)
     res = call_bridge("POST", f"/render/{clean_p}", {
@@ -615,7 +615,7 @@ def cmd_render_start(project: str, safe_zone: bool = True) -> Dict[str, Any]:
     return {"status": "ok", "project": clean_p, "stage": "render"}
 
 def cmd_publish_set(project: str, title: str, description: str, tags: str) -> Dict[str, Any]:
-    clean_p = os.path.basename(project.strip())
+    clean_p = str(project or '').strip()
     emit_step(f"Menetapkan metadata Publish Kit untuk '{clean_p}'...")
     pj = read_project_json(clean_p)
     pj["publish_kit"] = {
@@ -631,7 +631,7 @@ def cmd_publish_set(project: str, title: str, description: str, tags: str) -> Di
 # ─── MEMORY (CROSS-SESSION PROJECT & GLOBAL) ───────────────────────────────────
 
 def get_project_memory_path(project: str) -> str:
-    clean_p = os.path.basename(project.strip())
+    clean_p = str(project or '').strip()
     return os.path.join(get_workspace_dir(clean_p), "memory.json")
 
 def get_global_memory_path() -> str:
@@ -670,7 +670,7 @@ def cmd_memory_add(note: str, project: Optional[str] = None, category: str = "de
     }
 
     if project:
-        clean_p = os.path.basename(project.strip())
+        clean_p = str(project or '').strip()
         emit_step(f"Menyimpan catatan memori ke proyek '{clean_p}' [{cat}]...")
         p_path = get_project_memory_path(clean_p)
         items = read_json_file(p_path, [])
@@ -694,7 +694,7 @@ def cmd_memory_add(note: str, project: Optional[str] = None, category: str = "de
 def cmd_memory_remove(id: str, project: Optional[str] = None) -> Dict[str, Any]:
     target_id = id.strip()
     if project:
-        clean_p = os.path.basename(project.strip())
+        clean_p = str(project or '').strip()
         emit_step(f"Menghapus memori '{target_id}' dari proyek '{clean_p}'...")
         p_path = get_project_memory_path(clean_p)
         items = read_json_file(p_path, [])
@@ -735,7 +735,7 @@ def cmd_save_reference_dna(
     """Simpan kontrak Reference DNA (short/long + semua rasio) untuk proyek."""
     from engine.reference_dna import load_reference_dna, save_reference_dna
 
-    clean_p = os.path.basename(project.strip())
+    clean_p = str(project or '').strip()
     emit_step(f"Menyimpan kontrak Reference DNA proyek '{clean_p}'...")
     if json_file:
         payload = read_json_file(json_file, {})
@@ -795,7 +795,7 @@ def cmd_resolve_assets(project: str, force: bool = False, scene: Optional[int] =
     """Jalankan router hybrid 5 worker untuk seluruh scene (checkpoint resume)."""
     from engine.assets.router import resolve_assets
 
-    clean_p = os.path.basename(project.strip())
+    clean_p = str(project or '').strip()
     emit_step(f"Mereresolusi aset proyek '{clean_p}' lewat router hybrid...")
     res = resolve_assets(clean_p, force=force, only=scene)
     emit_ui_sync("project", clean_p)
@@ -814,7 +814,7 @@ def cmd_generate_media(
     from engine.reference_dna import load_reference_dna
     from engine.assets.generate_worker import generate_image
 
-    clean_p = os.path.basename(project.strip())
+    clean_p = str(project or '').strip()
     dna = load_reference_dna(clean_p)
     emit_step(f"Menyiapkan generate media untuk '{clean_p}'...")
     if not out_path:
@@ -846,7 +846,7 @@ def cmd_render_graphic(
     from engine.reference_dna import load_reference_dna
     from engine.assets.graphic_worker import render_graphic, render_graphic_video
 
-    clean_p = os.path.basename(project.strip())
+    clean_p = str(project or '').strip()
     dna = load_reference_dna(clean_p)
     payload: Dict[str, Any] = {}
     if data_json:
