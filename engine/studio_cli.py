@@ -127,7 +127,9 @@ def write_project_json(ws_name: str, data: Dict[str, Any]) -> bool:
     pj_path = os.path.join(ws_dir, "project.json")
     data["name"] = os.path.basename(ws_name)
     data["updated_at"] = datetime.now().isoformat()
-    return write_json_file(pj_path, data)
+    if not write_json_file(pj_path, data):
+        raise OSError(f"Gagal menyimpan project.json: {pj_path}")
+    return True
 
 # ─── PROJECTS MANAGEMENT ──────────────────────────────────────────────────────
 
