@@ -222,6 +222,8 @@ fun ChatScreen(
 
     val haptic = LocalHapticFeedback.current
     var historySearchQuery by remember { mutableStateOf("") }
+    // Menutup tab hanya menyembunyikan tab dari strip; riwayat tidak dihapus.
+    var dismissedSessionIds by remember { mutableStateOf(emptySet<String>()) }
     var sessionToRename by remember { mutableStateOf<ChatSessionSummary?>(null) }
     var renameSessionInput by remember { mutableStateOf("") }
 
@@ -473,11 +475,17 @@ fun ChatScreen(
 
         // Strip tab sesi: pindah antar sesi tanpa kehilangan progres yang berjalan.
         val runningSessionIds by ChatController.runningSessionIds.collectAsState()
-        val sessionTabs = remember(sessions, activeSessionId, runningSessionIds) {
-            val base = sessions.take(8).map {
-                Triple(it.id, it.title.ifBlank { "Sesi Baru" }, runningSessionIds.contains(it.id))
-            }
-            if (activeSessionId.isNotBlank() && base.none { it.first == activeSessionId }) {
+        val sessionTabs = remember(sessions, activeSessionId, runningSessionIds, dismissedSessionIds) {
+            val base = sessions
+                .filterNot { it.id in dismissedSessionIds }
+                .take(8)
+                .map {
+                    Triple(it.id, it.title.ifBlank { "Sesi Baru" }, runningSessionIds.contains(it.id))
+                }
+            if (activeSessionId.isNotBlank() &&
+                activeSessionId !in dismissedSessionIds &&
+                base.none { it.first == activeSessionId }
+            ) {
                 listOf(Triple(activeSessionId, "Sesi Baru", runningSessionIds.contains(activeSessionId))) + base
             } else base
         }
@@ -520,6 +528,30 @@ fun ChatScreen(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.widthIn(max = 110.dp)
                         )
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    dismissedSessionIds = dismissedSessionIds + tab.first
+                                    if (isCurrentTab) {
+                                        val nextTab = sessionTabs.firstOrNull { it.first != tab.first }
+                                        if (nextTab != null) {
+                                            ChatController.loadSession(nextTab.first)
+                                        } else {
+                                            ChatController.startNewSession(activeWorkspace)
+                                        }
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = "Tutup tab sesi",
+                                tint = TextMuted,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
                     }
                 }
             }
