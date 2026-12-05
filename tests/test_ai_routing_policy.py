@@ -166,6 +166,26 @@ class ProjectOperationTruthTests(unittest.TestCase):
             self.assertEqual(result["status"], "error")
             self.assertIn("tidak dirender", result["message"])
 
+    def test_external_visual_and_bgm_are_copied_into_project_assets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = os.path.join(tmp, "workspaces")
+            project_dir = self._project(root)
+            visual_source = os.path.join(tmp, "source.png")
+            bgm_source = os.path.join(tmp, "source.mp3")
+            with open(visual_source, "wb") as f:
+                f.write(b"image")
+            with open(bgm_source, "wb") as f:
+                f.write(b"audio")
+            with patch.object(runtime, "get_workspaces_dir", return_value=root):
+                visual = studio_cli.cmd_scene_set_visual("project-a", 0, visual_source)
+                bgm = studio_cli.cmd_audio_set_bgm("project-a", bgm_source, 0.25)
+            self.assertEqual(visual["status"], "ok")
+            self.assertEqual(visual["visual"], "assets/source.png")
+            self.assertTrue(os.path.isfile(os.path.join(project_dir, visual["visual"])))
+            self.assertEqual(bgm["status"], "ok")
+            self.assertEqual(bgm["bgm_file"], "audio/source.mp3")
+            self.assertTrue(os.path.isfile(os.path.join(project_dir, bgm["bgm_file"])))
+
     def test_visual_and_bgm_assignment_require_real_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = os.path.join(tmp, "workspaces")
