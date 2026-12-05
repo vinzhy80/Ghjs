@@ -59,6 +59,7 @@ object StudioApiClient {
                 connectTimeout = 6_000
                 readTimeout = timeoutMs
                 setRequestProperty("Accept", "application/json")
+                LinuxRuntimeManager.addBridgeAuthHeader(this)
                 if (payload != null) {
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
