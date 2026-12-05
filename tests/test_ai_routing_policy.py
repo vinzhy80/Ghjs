@@ -161,12 +161,26 @@ class AutomaticRouteTests(unittest.TestCase):
                     "label": "OpenRouter",
                     "kind": "direct",
                     "configured": True,
-                    "models": [{
-                        "id": "vendor/tool-model:free",
-                        "label": "Free Tool Model",
-                        "free": True,
-                        "capabilities": {"multimodal": True, "tools": True},
-                    }],
+                    "models": [
+                        {
+                            "id": "vendor/tool-model:free",
+                            "label": "Free Tool Model",
+                            "free": True,
+                            "capabilities": {"multimodal": True, "tools": True},
+                        },
+                        {
+                            "id": "vendor/backup-tool-model:free",
+                            "label": "Backup Free Tool Model",
+                            "free": True,
+                            "capabilities": {"multimodal": True, "tools": True},
+                        },
+                        {
+                            "id": "vendor/text-only:free",
+                            "label": "Free Text Model",
+                            "free": True,
+                            "capabilities": {"multimodal": False, "tools": False},
+                        },
+                    ],
                 },
             ])
         return {
@@ -184,7 +198,12 @@ class AutomaticRouteTests(unittest.TestCase):
         route = tr.select_best_route(profile, self.catalog())
 
         self.assertEqual(route["provider"], "openrouter")
+        self.assertEqual(route["model"], "vendor/tool-model:free")
         self.assertTrue(route["free_tier"])
+        self.assertEqual(
+            [item["model"] for item in route["fallback_chain"]],
+            ["vendor/backup-tool-model:free"],
+        )
         self.assertTrue(all(item["free_tier"] for item in route["fallback_chain"]))
         self.assertNotIn("antigravity", [route["provider"]] + [
             item["provider"] for item in route["fallback_chain"]
