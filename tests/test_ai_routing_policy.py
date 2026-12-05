@@ -14,6 +14,7 @@ from engine import task_router as tr
 from engine import llm_hub
 from engine import usage_tracker as ut
 from engine import studio_cli
+from engine import runtime
 
 
 
@@ -118,6 +119,24 @@ class UsageTrackerAccuracyTests(unittest.TestCase):
         self.assertEqual(status["auth_status"], "connected")
         self.assertEqual(run.call_args_list[1].args[1], ["-p", "ping"])
 
+
+
+class RuntimeStoragePathTests(unittest.TestCase):
+    def test_output_falls_back_when_shared_storage_is_not_writable(self):
+        with patch.dict(os.environ, {"CONTENTSTUDIO_OUT_DIR": ""}), patch.object(
+            runtime, "get_root_dir", return_value="/app-private"
+        ), patch.object(os.path, "isdir", return_value=True), patch.object(
+            os, "access", return_value=False
+        ):
+            self.assertEqual(runtime.get_output_base_dir(), "/app-private/out")
+
+    def test_inbox_falls_back_when_shared_storage_is_not_readable(self):
+        with patch.dict(os.environ, {"CONTENTSTUDIO_INBOX_DIR": ""}), patch.object(
+            runtime, "get_root_dir", return_value="/app-private"
+        ), patch.object(os.path, "isdir", return_value=True), patch.object(
+            os, "access", return_value=False
+        ):
+            self.assertEqual(runtime.get_inbox_dir(), "/app-private/inbox")
 
 
 class WorkspacePathSafetyTests(unittest.TestCase):
