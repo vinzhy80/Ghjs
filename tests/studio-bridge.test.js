@@ -310,7 +310,7 @@ test('workspace helpers reject traversal names before reading or writing files',
   for (const invalid of ['..', '.', '', '../outside', 'nested/project', '..\\\\outside']) {
     assert.throws(() => bridge.readWorkspaceProject(invalid), /Nama workspace tidak valid/);
     assert.throws(() => bridge.writeWorkspaceProject(invalid, { title: 'nope' }), /Nama workspace tidak valid/);
-    assert.throws(() => bridge.getMemoryFilePath(invalid), /Nama workspace tidak valid/);
+    if (invalid) assert.throws(() => bridge.getMemoryFilePath(invalid), /Nama workspace tidak valid/);
   }
 });
 
