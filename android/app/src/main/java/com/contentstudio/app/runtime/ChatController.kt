@@ -104,8 +104,8 @@ object ChatController {
     private val _chatMode = MutableStateFlow("director")
     val chatMode: StateFlow<String> = _chatMode.asStateFlow()
 
-    // A deliberate selection from Home/Picker wins over the pending startup snapshot
-    // until the first request captures it. Later settings refreshes remain effective.
+    // A deliberate selection from Home/Picker wins over stale settings snapshots
+    // for this process lifetime. The persisted setting is reloaded on next launch. Later settings refreshes remain effective.
     private val hubSelectionLock = Any()
     private var pendingExplicitHubSelection = false
 
@@ -728,9 +728,7 @@ object ChatController {
             ?.also { _chatMode.value = it }
             ?: _chatMode.value
         val (activeProvider, activeModel, selectedEffort) = synchronized(hubSelectionLock) {
-            val selection = Triple(_hubProvider.value, _hubModel.value, _hubEffort.value)
-            pendingExplicitHubSelection = false
-            selection
+            Triple(_hubProvider.value, _hubModel.value, _hubEffort.value)
         }
         val activeEffort = effortOverride
             ?.takeIf { it in listOf("low", "medium", "high") }
