@@ -2,7 +2,9 @@
 
 import unittest
 import os
+import io
 import tempfile
+import urllib.error
 from datetime import datetime, timezone
 from email.utils import formatdate
 from unittest.mock import patch
@@ -35,6 +37,44 @@ class UsageTrackerAccuracyTests(unittest.TestCase):
             ):
                 entry = ut.update_from_headers("gemini", {"Retry-After": retry_date})
             self.assertEqual(entry["retry_after_until"], now + 120)
+
+
+    def test_gemini_api_key_is_not_put_in_request_url(self):
+        with patch.object(llm_hub.pc, "resolve_key", return_value="secret-test-key"), patch.object(
+            llm_hub.pc, "resolve_base_url", return_value="https://generativelanguage.googleapis.com/v1beta"
+        ):
+            url, headers = llm_hub._endpoint("gemini", "gemini-3.8-flash", {})
+        self.assertNotIn("secret-test-key", url)
+        self.assertNotIn("key=", url)
+        self.assertEqual(headers["x-goog-api-key"], "secret-test-key")
+
+    def test_custom_provider_requires_model_to_appear_in_models_response(self):
+        config = {"custom": {"api_key": "", "base_url": "", "model_id": ""},
+                  "verified_models": {}, "keys": {}}
+        with patch.object(pc, "load_config", return_value=config), patch.object(
+            pc, "save_config", return_value=True
+        ), patch("urllib.request.urlopen", return_value=io.BytesIO(
+            b'{"data":[{"id":"different-model"}]}'
+        )):
+            result = pc.verify_and_fetch_models(
+                "custom", base_url="https://example.invalid/v1", model_id="requested-model"
+            )
+        self.assertFalse(result["ok"])
+        self.assertIn("tidak ditemukan", result["error"].lower())
+
+    def test_custom_provider_rejects_missing_models_endpoint(self):
+        config = {"custom": {"api_key": "", "base_url": "", "model_id": ""},
+                  "verified_models": {}, "keys": {}}
+        error = urllib.error.HTTPError(
+            "https://example.invalid/v1/models", 404, "Not Found", {}, None
+        )
+        with patch.object(pc, "load_config", return_value=config), patch.object(
+            pc, "save_config", return_value=True
+        ), patch("urllib.request.urlopen", side_effect=error):
+            result = pc.verify_and_fetch_models(
+                "custom", base_url="https://example.invalid/v1", model_id="requested-model"
+            )
+        self.assertFalse(result["ok"])
 
     def test_cli_health_probe_does_not_disable_permission_checks(self):
         with (
