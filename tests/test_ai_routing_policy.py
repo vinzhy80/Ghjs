@@ -236,7 +236,7 @@ class WorkspacePathSafetyTests(unittest.TestCase):
             outside = os.path.join(tmp, "outside")
             os.makedirs(outside)
             os.symlink(outside, os.path.join(base, "linked"))
-            with patch.object(studio_cli, "get_workspaces_dir", return_value=base):
+            with patch.object(runtime, "get_workspaces_dir", return_value=base):
                 with self.assertRaises(ValueError):
                     studio_cli.get_workspace_dir("linked")
 
@@ -245,7 +245,7 @@ class WorkspacePathSafetyTests(unittest.TestCase):
             base = os.path.join(tmp, "workspaces")
             project = os.path.join(base, "existing")
             os.makedirs(project)
-            with patch.object(studio_cli, "get_workspaces_dir", return_value=base):
+            with patch.object(runtime, "get_workspaces_dir", return_value=base):
                 with self.assertRaises(ValueError):
                     studio_cli.cmd_script_set("../existing", text="Do not overwrite")
                 with self.assertRaises(ValueError):
@@ -259,7 +259,7 @@ class WorkspacePathSafetyTests(unittest.TestCase):
             sentinel = os.path.join(project, "project.json")
             with open(sentinel, "w", encoding="utf-8") as f:
                 f.write('{"title":"preserve"}')
-            with patch.object(studio_cli, "get_workspaces_dir", return_value=base), patch.object(
+            with patch.object(runtime, "get_workspaces_dir", return_value=base), patch.object(
                 studio_cli, "call_bridge", return_value=None
             ):
                 result = studio_cli.cmd_project_create("existing")
