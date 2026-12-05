@@ -802,9 +802,19 @@ object LinuxRuntimeManager {
                     }
 
                     appendLog("[3/4] Mengunduh paket resmi dan memverifikasi checksum...")
-                    val dlScript = """
-                        TMP_DIR="$prefix/tmp/agy_install" &&
-                        mkdir -p "${'
+                    val shellQuote: (String) -> String = { value ->
+                        "'" + value.replace("'", "'\\\\''") + "'"
+                    }
+                    val tempDir = File(prefix, "tmp/agy_install").absolutePath
+                    val archivePath = File(tempDir, "cli_android_arm64.tar.gz").absolutePath
+                    val dlScript = listOf(
+                        "mkdir -p ${shellQuote(tempDir)}",
+                        "curl -fsSL --retry 3 ${shellQuote(downloadUrl)} -o ${shellQuote(archivePath)}",
+                        "printf '%s  %s\\\\n' ${shellQuote(expectedChecksum)} ${shellQuote(archivePath)} | $checksumCommand -c -",
+                        "tar -xzf ${shellQuote(archivePath)} -C ${shellQuote(File(prefix, "bin").absolutePath)}",
+                        "chmod 755 ${shellQuote(agyBin.absolutePath)}",
+                        "rm -rf ${shellQuote(tempDir)}"
+                    ).joinToString(" && ")
                     val dlCode = runInPrefix(context, dlScript)
                     if (dlCode != 0 || !agyBin.exists()) {
                         throw RuntimeException("Gagal mengunduh atau mengekstrak Antigravity CLI (exit=$dlCode)")
