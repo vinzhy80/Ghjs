@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,12 +53,16 @@ import com.contentstudio.app.ui.theme.StudioDesignSystem
 import com.contentstudio.app.ui.theme.StudioPalette
 import com.contentstudio.app.ui.theme.TextMuted
 import com.contentstudio.app.ui.theme.TextPrimary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 /** Kerangka aplikasi: navigasi tunggal, sticky workspace, dan hierarki tombol Back. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppShell(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val stack = remember { mutableStateListOf<StudioRoute>(StudioRoute.Home) }
     var stickyWorkspace by remember { mutableStateOf<String?>(null) }
     var exitArmedAt by remember { mutableLongStateOf(0L) }
@@ -213,11 +218,22 @@ fun AppShell(modifier: Modifier = Modifier) {
                             else -> "auto"
                         }
                         // Keep the Home selection authoritative for the first Chat request.
+                        val selectedEffort = ChatController.hubEffort.value
                         ChatController.setHubSelection(
                             selectedProvider,
                             "smart-auto",
-                            ChatController.hubEffort.value
+                            selectedEffort
                         )
+                        // Persist selection so subsequent turns and app restarts do not revert to Auto.
+                        val hubSettings = JSONObject().apply {
+                            put("active_provider", selectedProvider)
+                            put("active_model", "smart-auto")
+                            put("reasoning_effort", selectedEffort)
+                            put("auto_fallback", true)
+                        }
+                        scope.launch(Dispatchers.IO) {
+                            LinuxRuntimeManager.saveHubSettings(hubSettings)
+                        }
                         ChatController.requestNewSessionOnNextSend()
                         ChatController.setDraftPrompt(text, researchMode)
                         push(StudioRoute.Chat)
