@@ -153,6 +153,47 @@ test('proxy HTTP listener returns 407 without local credentials', async () => {
   }
 });
 
+test('proxy CONNECT tunnel rejects clients without local credentials', async () => {
+  const server = proxy.createProxyServer({ authToken: 'proxy-connect-test-token' });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+
+  try {
+    const address = server.address();
+    const response = await new Promise((resolve, reject) => {
+      const socket = require('node:net').connect(address.port, '127.0.0.1');
+      let received = '';
+      socket.setEncoding('utf8');
+      socket.on('connect', () => {
+        socket.write(
+          'CONNECT example.com:443 HTTP/1.1\\r\\n' +
+          'Host: example.com:443\\r\\n' +
+          'Connection: keep-alive\\r\\n\\r\\n',
+        );
+      });
+      socket.on('data', (chunk) => {
+        received += chunk;
+        if (received.includes('\\r\\n\\r\\n')) {
+          socket.end();
+          resolve(received);
+        }
+      });
+      socket.on('error', reject);
+      socket.setTimeout(3000, () => {
+        socket.destroy();
+        reject(new Error('Proxy CONNECT response timed out'));
+      });
+    });
+
+    assert.match(response, /^HTTP\\/1\\.1 407 Proxy Authentication Required/);
+    assert.match(response, /Proxy-Authenticate: Basic/i);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('final render validation accepts video and audio streams at the expected dimensions', () => {
   const result = bridge.validateProbeOutput({
     format: { duration: '12.8' },
