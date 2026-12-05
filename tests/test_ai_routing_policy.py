@@ -14,10 +14,9 @@ class ProviderCostPolicyTests(unittest.TestCase):
         self.assertFalse(model["free"])
         self.assertFalse(model["free_tier"])
 
-    def test_only_documented_gemini_free_tier_models_are_auto_eligible(self):
-        self.assertTrue(pc.is_free_tier_model("gemini", "gemini-3.8-flash"))
-        self.assertTrue(pc.is_free_tier_model("gemini", "gemini-3.1-flash-lite"))
-        self.assertFalse(pc.is_free_tier_model("gemini", "gemini-4-argon"))
+    def test_gemini_is_not_auto_eligible_without_project_tier_evidence(self):
+        self.assertFalse(pc.is_free_tier_model("gemini", "gemini-3.8-flash"))
+        self.assertFalse(pc.is_free_tier_model("gemini", "gemini-3.1-flash-lite"))
         self.assertFalse(pc.is_free_tier_model("gemini", "unknown-model"))
 
     def test_openrouter_requires_free_suffix_and_verified_pricing_evidence(self):
@@ -92,7 +91,7 @@ class ProviderCostPolicyTests(unittest.TestCase):
         self.assertEqual(migrated["version"], 3)
         self.assertEqual(migrated["fallback_order"], pc.DEFAULT_FALLBACK_ORDER)
         self.assertFalse(rows["antigravity"][0]["free"])
-        self.assertTrue(rows["gemini"][0]["free"])
+        self.assertFalse(rows["gemini"][0]["free"])
         self.assertFalse(rows["gemini"][1]["free"])
         self.assertFalse(rows["groq"][0]["free"])
         self.assertFalse(rows["openrouter"][0]["free"])
@@ -184,7 +183,7 @@ class AutomaticRouteTests(unittest.TestCase):
         }
         route = tr.select_best_route(profile, self.catalog())
 
-        self.assertEqual(route["provider"], "gemini")
+        self.assertEqual(route["provider"], "openrouter")
         self.assertTrue(route["free_tier"])
         self.assertTrue(all(item["free_tier"] for item in route["fallback_chain"]))
         self.assertNotIn("antigravity", [route["provider"]] + [
@@ -214,14 +213,15 @@ class AutomaticRouteTests(unittest.TestCase):
         catalog = {
             "providers": [
                 {
-                    "id": "gemini",
-                    "label": "Gemini",
+                    "id": "openrouter",
+                    "label": "OpenRouter",
                     "kind": "direct",
                     "configured": True,
                     "models": [{
-                        "id": "gemini-3.8-flash",
-                        "label": "Gemini",
+                        "id": "vendor/vision-model:free",
+                        "label": "Free multimodal",
                         "free": True,
+                        "free_tier_verified": True,
                         "capabilities": {"multimodal": True, "tools": True},
                     }],
                 },
@@ -240,7 +240,7 @@ class AutomaticRouteTests(unittest.TestCase):
             ]
         }
         route = tr.select_best_route(profile, catalog)
-        self.assertEqual(route["provider"], "gemini")
+        self.assertEqual(route["provider"], "openrouter")
 
     def test_manual_unconfigured_provider_does_not_silently_switch(self):
         with patch.object(llm_hub.ut, "summary", return_value={}), patch.object(
