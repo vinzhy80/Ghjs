@@ -417,6 +417,10 @@ def cmd_scene_set_visual(project: str, index: int, file_path: str) -> Dict[str, 
     visual_ext = os.path.splitext(resolved_file)[1].lower()
     if visual_ext not in {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".mp4", ".mov", ".webm", ".mkv", ".m4v"}:
         return {"status": "error", "message": "Format file visual tidak didukung"}
+    from engine.media_fetcher import run_qa
+    visual_qa = run_qa(resolved_file)
+    if not visual_qa.get("passed") or int(visual_qa.get("width", 0) or 0) <= 0 or int(visual_qa.get("height", 0) or 0) <= 0:
+        return {"status": "error", "message": "File visual gagal pemeriksaan media QA", "qa": visual_qa}
     asset_dir = os.path.join(ws_dir, "assets")
     os.makedirs(asset_dir, exist_ok=True)
     source_real = os.path.realpath(resolved_file)
@@ -572,6 +576,10 @@ def cmd_audio_set_bgm(project: str, file_path: str, volume: float = 0.18) -> Dic
     bgm_ext = os.path.splitext(resolved_file)[1].lower()
     if bgm_ext not in {".mp3", ".wav", ".aac", ".m4a", ".ogg", ".flac", ".opus"}:
         return {"status": "error", "message": "Format file BGM tidak didukung"}
+    from engine.media_fetcher import run_qa
+    bgm_qa = run_qa(resolved_file)
+    if not bgm_qa.get("passed") or not bgm_qa.get("hasAudio"):
+        return {"status": "error", "message": "File BGM gagal pemeriksaan audio QA", "qa": bgm_qa}
     if not 0.0 <= float(volume) <= 1.0:
         return {"status": "error", "message": "Volume BGM harus berada pada rentang 0.0–1.0"}
     audio_dir = os.path.join(ws_dir, "audio")
