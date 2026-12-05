@@ -1054,14 +1054,14 @@ def run_cli_agent(provider: str, model: str, handoff_block: str, prompt: str,
         raise HubError(0, f"CLI {provider} tidak ditemukan", provider)
     full_prompt = handoff_block + "\n\n" + prompt if handoff_block else prompt
     if provider == "antigravity":
-        args = [binary, "--dangerously-skip-permissions"]
+        args = [binary]
         if model and model not in ("default", "smart-auto"):
             args += ["--model", model]
         if effort in ("low", "medium", "high"):
             args += ["--effort", effort]
         args += ["-p", full_prompt]
     else:
-        args = [binary, "--json", "--auto-approve", "true"]
+        args = [binary, "--json"]
         if model and model not in ("default", "smart-auto"):
             args += ["--model", model]
         args += ["-p", full_prompt]
