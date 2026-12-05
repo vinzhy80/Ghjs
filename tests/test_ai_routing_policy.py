@@ -3,6 +3,7 @@
 import unittest
 import os
 import io
+import json
 import tempfile
 import urllib.error
 from types import SimpleNamespace
