@@ -17,6 +17,7 @@ from engine import studio_cli
 from engine import runtime
 from engine.assets import router as asset_router
 from engine import reference_dna
+from engine import context_manager
 
 
 
@@ -170,6 +171,15 @@ class WorkspacePathSafetyTests(unittest.TestCase):
             target = studio_cli.get_workspace_dir("project-1")
             self.assertEqual(os.path.commonpath((os.path.realpath(os.path.join(tmp, "workspaces")), target)),
                              os.path.realpath(os.path.join(tmp, "workspaces")))
+
+    def test_project_session_state_uses_the_shared_workspace_guard(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            runtime, "get_workspaces_dir", return_value=os.path.join(tmp, "workspaces")
+        ):
+            with self.assertRaises(ValueError):
+                context_manager.session_state_path(project="..")
+            with self.assertRaises(ValueError):
+                context_manager.session_state_path(project="../outside")
 
     def test_asset_and_reference_dna_paths_use_the_shared_workspace_guard(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(
