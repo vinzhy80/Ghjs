@@ -164,7 +164,7 @@ class ProjectOperationTruthTests(unittest.TestCase):
             ):
                 result = studio_cli.cmd_render_start("project-a")
             self.assertEqual(result["status"], "error")
-            self.assertIn("tidak dirender", result["message"])
+            self.assertIn("tidak ada video yang dirender", result["message"].lower())
 
     def test_external_visual_and_bgm_are_copied_into_project_assets(self):
         with tempfile.TemporaryDirectory() as tmp:
