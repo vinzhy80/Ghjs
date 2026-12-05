@@ -144,6 +144,15 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
             }
         }
 
+        Text(
+            text = "Auto hanya memakai model free-tier yang diverifikasi: Gemini yang tercantum gratis atau varian OpenRouter :free dengan harga input dan output nol. Groq, Cerebras, Antigravity, dan endpoint custom tetap manual karena tier akun atau biaya aktualnya tidak dapat dipastikan dari katalog model.",
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
+            color = colors.textMuted,
+            modifier = Modifier.padding(vertical = 8.dp)
+        )
+
         providers.forEach { id ->
             val info = models.providers.firstOrNull { it.id == id }
             val configured = info?.isReady ?: models.configuredProviders.contains(id)
