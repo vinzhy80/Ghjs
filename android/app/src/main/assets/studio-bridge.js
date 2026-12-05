@@ -39,7 +39,7 @@ const LIBRARY_CATEGORIES = ['video', 'audio', 'image', 'other'];
 // Workspace names are identifiers, never arbitrary filesystem paths.
 function safeWorkspaceFile(baseDir, relativePath) {
   const raw = String(relativePath || '').trim();
-  if (!raw || path.isAbsolute(raw) || raw.includes('\\\\') || raw.includes('\0')) return null;
+  if (!raw || path.isAbsolute(raw) || raw.includes('\\') || raw.includes('\0')) return null;
   const base = path.resolve(baseDir);
   const target = path.resolve(base, raw);
   if (target === base || !target.startsWith(base + path.sep)) return null;
