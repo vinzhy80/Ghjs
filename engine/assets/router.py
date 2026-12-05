@@ -36,7 +36,7 @@ import glob
 import json
 from typing import Any, Callable, Dict, List, Optional
 
-from engine.runtime import get_workspaces_dir
+from engine.runtime import get_workspace_dir as resolve_workspace_dir
 from engine.reference_dna import (
     SOURCE_TYPES,
     load_reference_dna,
@@ -61,7 +61,7 @@ def _emit_think(message: str) -> None:
 
 
 def project_dir(project: str) -> str:
-    return os.path.join(get_workspaces_dir(), os.path.basename(str(project or "").strip()))
+    return resolve_workspace_dir(project)
 
 
 def assets_dir(project: str) -> str:
