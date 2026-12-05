@@ -102,7 +102,21 @@ def write_json_file(file_path: str, data: Any) -> bool:
         return False
 
 def get_workspace_dir(ws_name: str) -> str:
-    return os.path.join(get_workspaces_dir(), os.path.basename(ws_name.strip()))
+    raw_name = str(ws_name or "").strip()
+    if (
+        not raw_name
+        or raw_name in {".", ".."}
+        or os.path.basename(raw_name) != raw_name
+        or "/" in raw_name
+        or "\\" in raw_name
+    ):
+        raise ValueError("Nama workspace tidak valid")
+
+    base_dir = os.path.realpath(get_workspaces_dir())
+    target_dir = os.path.realpath(os.path.join(base_dir, raw_name))
+    if os.path.commonpath((base_dir, target_dir)) != base_dir or target_dir == base_dir:
+        raise ValueError("Akses direktori di luar workspaces dilarang")
+    return target_dir
 
 def read_project_json(ws_name: str) -> Dict[str, Any]:
     ws_dir = get_workspace_dir(ws_name)
@@ -169,7 +183,8 @@ def cmd_project_create(name: str, ratio: str = "9:16", channel: Optional[str] = 
     pj["resolution"] = resolution_for(pj["aspect_ratio"], "1080p")
     if channel:
         pj["channel_id"] = channel.strip()
-    write_project_json(clean_name, pj)
+    if not write_project_json(clean_name, pj):
+        raise OSError(f"Gagal menyimpan project.json untuk workspace '{clean_name}'")
 
     emit_ui_sync("project", clean_name)
     emit_ui_sync("workspace", "list")
@@ -180,8 +195,14 @@ def cmd_project_delete(name: str) -> Dict[str, Any]:
     emit_step(f"Menghapus proyek '{clean_name}'...")
     res = call_bridge("DELETE", f"/workspaces/{clean_name}")
     ws_dir = get_workspace_dir(clean_name)
+    if not os.path.isdir(ws_dir):
+        return {"status": "error", "error": f"Workspace '{clean_name}' tidak ditemukan"}
+    try:
+        shutil.rmtree(ws_dir)
+    except OSError as exc:
+        return {"status": "error", "error": f"Gagal menghapus workspace: {exc}"}
     if os.path.exists(ws_dir):
-        shutil.rmtree(ws_dir, ignore_errors=True)
+        return {"status": "error", "error": "Workspace masih ada setelah operasi hapus"}
     emit_ui_sync("workspace", "list")
     return {"status": "ok", "deleted": clean_name}
 
