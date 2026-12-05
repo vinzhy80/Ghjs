@@ -39,7 +39,7 @@ const LIBRARY_CATEGORIES = ['video', 'audio', 'image', 'other'];
 // Workspace names are identifiers, never arbitrary filesystem paths.
 function safeWorkspaceName(rawName) {
   const name = String(rawName || '').trim();
-  if (!name || name === '.' || name === '..' || name.includes('/') || name.includes('\\\\')) {
+  if (!name || name === '.' || name === '..' || name.includes('/') || name.includes('\\')) {
     throw new Error('Nama workspace tidak valid');
   }
   const base = path.resolve(WORKSPACES_DIR);
