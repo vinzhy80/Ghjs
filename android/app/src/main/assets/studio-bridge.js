@@ -43,6 +43,12 @@ function safeWorkspaceFile(baseDir, relativePath) {
   const base = path.resolve(baseDir);
   const target = path.resolve(base, raw);
   if (target === base || !target.startsWith(base + path.sep)) return null;
+  if (fs.existsSync(target)) {
+    const allowedBase = fs.existsSync(base) ? fs.realpathSync(base) : base;
+    const resolved = fs.realpathSync(target);
+    if (resolved === allowedBase || !resolved.startsWith(allowedBase + path.sep)) return null;
+    return resolved;
+  }
   return target;
 }
 
