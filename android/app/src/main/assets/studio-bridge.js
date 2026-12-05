@@ -37,6 +37,15 @@ const LIBRARY_DIR = path.join(CONTENT_STUDIO_DIR, 'library');
 const LIBRARY_CATEGORIES = ['video', 'audio', 'image', 'other'];
 
 // Workspace names are identifiers, never arbitrary filesystem paths.
+function safeWorkspaceFile(baseDir, relativePath) {
+  const raw = String(relativePath || '').trim();
+  if (!raw || path.isAbsolute(raw) || raw.includes('\\\\') || raw.includes('\0')) return null;
+  const base = path.resolve(baseDir);
+  const target = path.resolve(base, raw);
+  if (target === base || !target.startsWith(base + path.sep)) return null;
+  return target;
+}
+
 function safeWorkspaceName(rawName) {
   const name = String(rawName || '').trim();
   if (!name || name === '.' || name === '..' || name.includes('/') || name.includes('\\')) {
@@ -2537,16 +2546,15 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
 
       let visualPath = null;
       if (scene.visual && typeof scene.visual === 'string' && scene.visual.trim() && scene.visual !== 'Empty Visual') {
-        const candidate1 = path.join(wsPath, scene.visual.trim());
-        const candidate2 = path.join(wsPath, 'assets', scene.visual.trim());
-        const candidate3 = path.join(LIBRARY_DIR, scene.visual.trim());
-        if (fs.existsSync(candidate1) && fs.statSync(candidate1).isFile()) {
-          visualPath = candidate1;
-        } else if (fs.existsSync(candidate2) && fs.statSync(candidate2).isFile()) {
-          visualPath = candidate2;
-        } else if (fs.existsSync(candidate3) && fs.statSync(candidate3).isFile()) {
-          visualPath = candidate3;
-        }
+        const candidates = [
+          safeWorkspaceFile(wsPath, scene.visual),
+          safeWorkspaceFile(path.join(wsPath, 'assets'), scene.visual),
+          safeWorkspaceFile(LIBRARY_DIR, scene.visual),
+        ].filter(Boolean);
+        visualPath = candidates.find((candidate) => {
+          try { return fs.existsSync(candidate) && fs.statSync(candidate).isFile(); }
+          catch (_) { return false; }
+        }) || null;
       }
 
       if (visualPath) {
@@ -2735,20 +2743,20 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
 
     let voPath = null;
     if (proj.audio && proj.audio.vo_file) {
-      const c1 = path.join(wsPath, 'audio', proj.audio.vo_file);
-      const c2 = path.join(wsPath, proj.audio.vo_file);
-      if (fs.existsSync(c1) && fs.statSync(c1).isFile()) voPath = c1;
-      else if (fs.existsSync(c2) && fs.statSync(c2).isFile()) voPath = c2;
+      const c1 = safeWorkspaceFile(path.join(wsPath, 'audio'), proj.audio.vo_file);
+      const c2 = safeWorkspaceFile(wsPath, proj.audio.vo_file);
+      if (c1 && fs.existsSync(c1) && fs.statSync(c1).isFile()) voPath = c1;
+      else if (c2 && fs.existsSync(c2) && fs.statSync(c2).isFile()) voPath = c2;
     }
 
     let bgmPath = null;
     if (proj.audio && proj.audio.bgm_file) {
-      const c1 = path.join(wsPath, 'audio', proj.audio.bgm_file);
-      const c2 = path.join(wsPath, proj.audio.bgm_file);
-      const c3 = path.join(LIBRARY_DIR, 'audio', proj.audio.bgm_file);
-      if (fs.existsSync(c1) && fs.statSync(c1).isFile()) bgmPath = c1;
-      else if (fs.existsSync(c2) && fs.statSync(c2).isFile()) bgmPath = c2;
-      else if (fs.existsSync(c3) && fs.statSync(c3).isFile()) bgmPath = c3;
+      const c1 = safeWorkspaceFile(path.join(wsPath, 'audio'), proj.audio.bgm_file);
+      const c2 = safeWorkspaceFile(wsPath, proj.audio.bgm_file);
+      const c3 = safeWorkspaceFile(path.join(LIBRARY_DIR, 'audio'), proj.audio.bgm_file);
+      if (c1 && fs.existsSync(c1) && fs.statSync(c1).isFile()) bgmPath = c1;
+      else if (c2 && fs.existsSync(c2) && fs.statSync(c2).isFile()) bgmPath = c2;
+      else if (c3 && fs.existsSync(c3) && fs.statSync(c3).isFile()) bgmPath = c3;
     }
 
     const bgmVol = (proj.audio && proj.audio.bgm_volume != null) ? Number(proj.audio.bgm_volume) : 0.18;
