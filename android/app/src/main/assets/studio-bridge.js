@@ -2557,7 +2557,9 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
       job.progress = Math.round(10 + ((i + 0.5) / scenes.length) * 50);
 
       let visualPath = null;
-      if (scene.visual && typeof scene.visual === 'string' && scene.visual.trim() && scene.visual !== 'Empty Visual') {
+      const visualRequested = typeof scene.visual === 'string' &&
+        scene.visual.trim() && scene.visual.trim() !== 'Empty Visual';
+      if (visualRequested) {
         const candidates = [
           safeWorkspaceFile(wsPath, scene.visual),
           safeWorkspaceFile(path.join(wsPath, 'assets'), scene.visual),
@@ -2567,11 +2569,18 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
           try { return fs.existsSync(candidate) && fs.statSync(candidate).isFile(); }
           catch (_) { return false; }
         }) || null;
+        if (!visualPath) {
+          throw new Error(`Aset visual adegan ${i + 1} tidak ditemukan atau path-nya tidak aman`);
+        }
       }
 
       if (visualPath) {
         const ext = path.extname(visualPath).toLowerCase();
         const isImage = ['.jpg', '.jpeg', '.png', '.webp', '.bmp'].includes(ext);
+        const isVideo = ['.mp4', '.mov', '.webm', '.mkv', '.m4v'].includes(ext);
+        if (!isImage && !isVideo) {
+          throw new Error(`Format visual adegan ${i + 1} tidak didukung: ${ext || 'tanpa ekstensi'}`);
+        }
 
         if (isImage) {
           if (options && options.motion) {
