@@ -104,8 +104,10 @@ object ChatController {
     private val _chatMode = MutableStateFlow("director")
     val chatMode: StateFlow<String> = _chatMode.asStateFlow()
 
-    // A deliberate user selection must not be overwritten by a late settings snapshot.
-    @Volatile private var hasExplicitHubSelection = false
+    // A deliberate selection from Home/Picker wins over the pending startup snapshot
+    // until the first request captures it. Later settings refreshes remain effective.
+    private val hubSelectionLock = Any()
+    private var pendingExplicitHubSelection = false
 
     private val _hubProvider = MutableStateFlow("auto")
     val hubProvider: StateFlow<String> = _hubProvider.asStateFlow()
@@ -237,10 +239,12 @@ object ChatController {
     }
 
     fun setHubSelection(provider: String, model: String = "smart-auto", effort: String = "medium") {
-        hasExplicitHubSelection = true
-        _hubProvider.value = provider.ifBlank { "auto" }.lowercase()
-        _hubModel.value = model.ifBlank { "smart-auto" }
-        _hubEffort.value = effort.ifBlank { "medium" }.lowercase()
+        synchronized(hubSelectionLock) {
+            pendingExplicitHubSelection = true
+            _hubProvider.value = provider.ifBlank { "auto" }.lowercase()
+            _hubModel.value = model.ifBlank { "smart-auto" }
+            _hubEffort.value = effort.ifBlank { "medium" }.lowercase()
+        }
     }
 
     fun setHubEffort(effort: String) {
@@ -248,10 +252,12 @@ object ChatController {
     }
 
     fun applyHubSnapshot(provider: String, model: String, effort: String) {
-        if (hasExplicitHubSelection) return
-        _hubProvider.value = provider.ifBlank { "auto" }
-        _hubModel.value = model.ifBlank { "smart-auto" }
-        _hubEffort.value = effort.ifBlank { "medium" }
+        synchronized(hubSelectionLock) {
+            if (pendingExplicitHubSelection) return
+            _hubProvider.value = provider.ifBlank { "auto" }
+            _hubModel.value = model.ifBlank { "smart-auto" }
+            _hubEffort.value = effort.ifBlank { "medium" }
+        }
     }
 
     fun setChatMode(mode: String) {
@@ -721,12 +727,15 @@ object ChatController {
             ?.takeIf { it in listOf("director", "scriptwriter", "researcher", "fast") }
             ?.also { _chatMode.value = it }
             ?: _chatMode.value
-        val activeProvider = _hubProvider.value
-        val activeModel = _hubModel.value
+        val (activeProvider, activeModel, selectedEffort) = synchronized(hubSelectionLock) {
+            val selection = Triple(_hubProvider.value, _hubModel.value, _hubEffort.value)
+            pendingExplicitHubSelection = false
+            selection
+        }
         val activeEffort = effortOverride
             ?.takeIf { it in listOf("low", "medium", "high") }
             ?.also { _hubEffort.value = it }
-            ?: _hubEffort.value
+            ?: selectedEffort
         val startMs = System.currentTimeMillis()
 
         val userItem = ChatMessageItem(
