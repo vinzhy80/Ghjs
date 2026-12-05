@@ -230,7 +230,7 @@ fun AppShell(modifier: Modifier = Modifier) {
                             put("active_provider", selectedProvider)
                             put("active_model", "smart-auto")
                             put("reasoning_effort", selectedEffort)
-                            put("auto_fallback", true)
+                            put("auto_fallback", selectedProvider == "auto")
                         }
                         scope.launch(Dispatchers.IO) {
                             val saved = LinuxRuntimeManager.saveHubSettings(hubSettings)
