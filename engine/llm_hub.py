@@ -2,7 +2,7 @@
 """
 ContentStudio Unified Multi-Engine Agent Hub (V3.7)
 
-Satu pintu untuk 12 provider gratis:
+Satu pintu untuk provider yang benar-benar terintegrasi; kuota mengikuti bukti akun:
 - Smart Auto Router berbasis tugas (task_router)
 - Zero-loss context handoff (context_manager)
 - Live quota tracking (usage_tracker)
