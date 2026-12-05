@@ -433,6 +433,8 @@ object LinuxRuntimeManager {
             "TMP" to paths.tmpDir,
             "TEMP" to paths.tmpDir,
             "TERM" to "xterm-256color",
+            "BRIDGE_PORT" to BRIDGE_PORT.toString(),
+            "BRIDGE_AUTH_TOKEN" to bridgeToken,
             "ANDROID_DATA" to "/data",
             "ANDROID_ROOT" to "/system",
             "APT_CONFIG" to "${paths.prefixDir}/etc/apt/apt.conf",
