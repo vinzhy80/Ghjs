@@ -2433,6 +2433,40 @@ function resolveRenderDimensions(aspectRatio, resolution) {
   return { width: dims[0], height: dims[1], ratio: table[ratio] ? ratio : '9:16' };
 }
 
+function validateProbeOutput(probe, expectedWidth, expectedHeight) {
+  if (!probe || typeof probe !== 'object' || !Array.isArray(probe.streams)) {
+    return { ok: false, error: 'Metadata FFprobe tidak valid' };
+  }
+
+  const video = probe.streams.find((stream) => stream && stream.codec_type === 'video');
+  const audio = probe.streams.find((stream) => stream && stream.codec_type === 'audio');
+  if (!video) return { ok: false, error: 'Stream video tidak ditemukan' };
+  if (!audio) return { ok: false, error: 'Stream audio tidak ditemukan' };
+
+  const width = Number(video.width) || 0;
+  const height = Number(video.height) || 0;
+  const duration = Number(probe.format && probe.format.duration);
+
+  if (width < 160 || height < 160) {
+    return { ok: false, error: `Resolusi video tidak valid (${width}x${height})` };
+  }
+  if (!Number.isFinite(duration) || duration <= 0) {
+    return { ok: false, error: 'Durasi video final tidak valid' };
+  }
+
+  const expectedW = Number(expectedWidth) || 0;
+  const expectedH = Number(expectedHeight) || 0;
+  if (expectedW > 0 && expectedH > 0 &&
+      (Math.abs(width - expectedW) > 2 || Math.abs(height - expectedH) > 2)) {
+    return {
+      ok: false,
+      error: `Resolusi final ${width}x${height} tidak sesuai target ${expectedW}x${expectedH}`,
+    };
+  }
+
+  return { ok: true, width, height, duration, hasVideo: true, hasAudio: true };
+}
+
 async function executeRenderPipeline(cleanWs, proj, options, job) {
   const wsPath = path.join(WORKSPACES_DIR, cleanWs);
   const ffmpegBin = fs.existsSync(path.join(PREFIX_DIR, 'bin', 'ffmpeg')) ? path.join(PREFIX_DIR, 'bin', 'ffmpeg') : 'ffmpeg';
@@ -2778,6 +2812,27 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
       throw new Error('File output video akhir tidak terbuat');
     }
 
+    const ffprobeBin = fs.existsSync(path.join(PREFIX_DIR, 'bin', 'ffprobe'))
+      ? path.join(PREFIX_DIR, 'bin', 'ffprobe')
+      : 'ffprobe';
+    let probe;
+    try {
+      const { stdout } = await execFileAsync(ffprobeBin, [
+        '-v', 'error',
+        '-show_entries', 'format=duration:stream=codec_type,width,height',
+        '-of', 'json',
+        finalOutPath,
+      ], { cwd: wsPath, timeout: 30000 });
+      probe = JSON.parse(stdout || '{}');
+    } catch (e) {
+      throw new Error(`Validasi video final dengan FFprobe gagal: ${e.message}`);
+    }
+
+    const validation = validateProbeOutput(probe, targetW, targetH);
+    if (!validation.ok) {
+      throw new Error(`Video final ditolak: ${validation.error}`);
+    }
+
     const st = fs.statSync(finalOutPath);
 
     proj.output_file = `renders/${finalName}`;
@@ -2791,6 +2846,9 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
     job.step = 'Render selesai';
     job.output_file = `renders/${finalName}`;
     job.size = st.size;
+    job.duration = validation.duration;
+    job.width = validation.width;
+    job.height = validation.height;
     job.error = null;
   } catch (err) {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -4154,6 +4212,7 @@ if (require.main === module) {
 
 module.exports = {
   isBridgeRequestAuthorized,
+  validateProbeOutput,
   readJsonBody,
   getMemoryFilePath,
   readMemory,
