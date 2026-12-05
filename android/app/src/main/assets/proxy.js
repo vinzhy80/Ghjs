@@ -12,7 +12,7 @@ const AUTH_TOKEN = String(process.env.BRIDGE_AUTH_TOKEN || "").trim();
 function isProxyAuthorized(req, token = AUTH_TOKEN) {
   if (!token) return false;
   const header = String((req.headers || {})["proxy-authorization"] || "");
-  const match = header.match(/^Basic\\s+(.+)$/i);
+  const match = header.match(/^Basic\s+(.+)$/i);
   if (!match) return false;
 
   let supplied;
@@ -79,9 +79,9 @@ function createProxyServer(options = {}) {
   server.on("connect", (req, clientSocket) => {
     if (!isProxyAuthorized(req, authToken)) {
       clientSocket.end(
-        'HTTP/1.1 407 Proxy Authentication Required\\r\\n' +
-        'Proxy-Authenticate: Basic realm="ContentStudio Local Proxy"\\r\\n' +
-        'Connection: close\\r\\n\\r\\n'
+        'HTTP/1.1 407 Proxy Authentication Required\r\n' +
+        'Proxy-Authenticate: Basic realm="ContentStudio Local Proxy"\r\n' +
+        'Connection: close\r\n\r\n'
       );
       return;
     }
@@ -90,7 +90,7 @@ function createProxyServer(options = {}) {
     const host = separator > 0 ? req.url.slice(0, separator) : req.url;
     const port = separator > 0 ? parseInt(req.url.slice(separator + 1), 10) : 443;
     const conn = net.connect(port || 443, host, () => {
-      clientSocket.write("HTTP/1.1 200 Connection Established\\r\\n\\r\\n");
+      clientSocket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
       conn.pipe(clientSocket);
       clientSocket.pipe(conn);
     });
