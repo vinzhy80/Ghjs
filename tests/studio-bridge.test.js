@@ -168,14 +168,14 @@ test('proxy CONNECT tunnel rejects clients without local credentials', async () 
       socket.setEncoding('utf8');
       socket.on('connect', () => {
         socket.write(
-          'CONNECT example.com:443 HTTP/1.1\\r\\n' +
-          'Host: example.com:443\\r\\n' +
-          'Connection: keep-alive\\r\\n\\r\\n',
+          'CONNECT example.com:443 HTTP/1.1\r\n' +
+          'Host: example.com:443\r\n' +
+          'Connection: keep-alive\r\n\r\n',
         );
       });
       socket.on('data', (chunk) => {
         received += chunk;
-        if (received.includes('\\r\\n\\r\\n')) {
+        if (received.includes('\r\n\r\n')) {
           socket.end();
           resolve(received);
         }
@@ -187,7 +187,7 @@ test('proxy CONNECT tunnel rejects clients without local credentials', async () 
       });
     });
 
-    assert.match(response, /^HTTP\\/1\\.1 407 Proxy Authentication Required/);
+    assert.match(response, /^HTTP\/1\.1 407 Proxy Authentication Required/);
     assert.match(response, /Proxy-Authenticate: Basic/i);
   } finally {
     await new Promise((resolve) => server.close(resolve));
