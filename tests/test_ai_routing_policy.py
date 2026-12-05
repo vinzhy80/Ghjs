@@ -5,6 +5,7 @@ import os
 import io
 import tempfile
 import urllib.error
+from types import SimpleNamespace
 from datetime import datetime, timezone
 from email.utils import formatdate
 from unittest.mock import patch
@@ -143,6 +144,40 @@ class ProjectOperationTruthTests(unittest.TestCase):
         with open(os.path.join(project_dir, "project.json"), "w", encoding="utf-8") as f:
             f.write('{"scenes":[{"visual":null}],"audio":{}}')
         return project_dir
+
+    def test_media_assign_uses_project_file_response_and_requires_qa(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = os.path.join(tmp, "workspaces")
+            project_dir = self._project(root)
+            asset_dir = os.path.join(project_dir, "assets")
+            os.makedirs(asset_dir)
+            asset = os.path.join(asset_dir, "clip.mp4")
+            with open(asset, "wb") as f:
+                f.write(b"video")
+            success_payload = {
+                "status": "ok",
+                "projectFile": asset,
+                "qa": {"passed": True, "issues": []},
+            }
+            with patch.object(runtime, "get_workspaces_dir", return_value=root), patch.object(
+                studio_cli.subprocess, "run",
+                return_value=SimpleNamespace(returncode=0, stdout=json.dumps(success_payload), stderr="")
+            ):
+                result = studio_cli.cmd_media_assign("project-a", 0, "https://example.com/clip.mp4")
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(result["visual"], "assets/clip.mp4")
+
+            failed_payload = {
+                "status": "error",
+                "error": "Media gagal melewati QA",
+                "qa": {"passed": False, "issues": ["resolusi rendah"]},
+            }
+            with patch.object(runtime, "get_workspaces_dir", return_value=root), patch.object(
+                studio_cli.subprocess, "run",
+                return_value=SimpleNamespace(returncode=0, stdout=json.dumps(failed_payload), stderr="")
+            ):
+                failed = studio_cli.cmd_media_assign("project-a", 0, "https://example.com/clip.mp4")
+            self.assertEqual(failed["status"], "error")
 
     def test_render_uses_the_existing_workspace_render_route(self):
         with tempfile.TemporaryDirectory() as tmp:
