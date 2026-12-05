@@ -14,6 +14,7 @@ process.env.PORT = '0';
 process.env.BRIDGE_AUTH_TOKEN = 'contentstudio-test-token-only';
 
 const bridge = require('../android/app/src/main/assets/studio-bridge.js');
+const proxy = require('../android/app/src/main/assets/proxy.js');
 
 test('bridge rejects missing and incorrect local authentication tokens', () => {
   assert.equal(bridge.isBridgeRequestAuthorized({ headers: {} }), false);
@@ -25,6 +26,22 @@ test('bridge rejects missing and incorrect local authentication tokens', () => {
     bridge.isBridgeRequestAuthorized({
       headers: { 'x-contentstudio-token': 'contentstudio-test-token-only' },
     }),
+    true,
+  );
+});
+
+test('proxy requires Basic credentials derived from the local runtime token', () => {
+  const token = 'contentstudio-test-token-only';
+  const correct = Buffer.from(`contentstudio:${token}`).toString('base64');
+  const wrong = Buffer.from('contentstudio:wrong-token').toString('base64');
+
+  assert.equal(proxy.isProxyAuthorized({ headers: {} }, token), false);
+  assert.equal(
+    proxy.isProxyAuthorized({ headers: { 'proxy-authorization': `Basic ${wrong}` } }, token),
+    false,
+  );
+  assert.equal(
+    proxy.isProxyAuthorized({ headers: { 'proxy-authorization': `Basic ${correct}` } }, token),
     true,
   );
 });
