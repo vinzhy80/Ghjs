@@ -11,8 +11,23 @@ const { Readable } = require('node:stream');
 const testHome = fs.mkdtempSync(path.join(os.tmpdir(), 'contentstudio-bridge-test-'));
 process.env.HOME = testHome;
 process.env.PORT = '0';
+process.env.BRIDGE_AUTH_TOKEN = 'contentstudio-test-token-only';
 
 const bridge = require('../android/app/src/main/assets/studio-bridge.js');
+
+test('bridge rejects missing and incorrect local authentication tokens', () => {
+  assert.equal(bridge.isBridgeRequestAuthorized({ headers: {} }), false);
+  assert.equal(
+    bridge.isBridgeRequestAuthorized({ headers: { 'x-contentstudio-token': 'wrong-token' } }),
+    false,
+  );
+  assert.equal(
+    bridge.isBridgeRequestAuthorized({
+      headers: { 'x-contentstudio-token': 'contentstudio-test-token-only' },
+    }),
+    true,
+  );
+});
 
 test('global memory uses the ContentStudio cache directory and persists', () => {
   const item = {
