@@ -579,31 +579,37 @@ def _is_zero_price(value: Any) -> bool:
         return False
 
 
-def is_free_tier_model(provider: str, model_id: str) -> bool:
+def is_free_tier_model(provider: str, model_id: str,
+                       model_data: Optional[Dict[str, Any]] = None) -> bool:
     """Conservative eligibility for automatic free-only routing.
 
-    Groq's free tier depends on the account's billing tier and cannot be inferred
-    from the public model catalog; it remains manual until that tier is confirmed.
-    Antigravity, Cerebras promo credits, custom endpoints, and paid Groq accounts
-    are not treated as guaranteed-free dependencies.
+    Groq's free tier depends on the account billing tier, which cannot be inferred
+    from the model-list endpoint; it remains manual. OpenRouter requires explicit
+    zero prompt+completion pricing captured during the latest provider verification.
     """
     pid = str(provider or "").strip().lower()
     mid = str(model_id or "").strip()
+    evidence = model_data or {}
     if pid == "gemini":
         return mid in GEMINI_FREE_TIER_MODELS
     if pid == "openrouter":
-        return mid.lower().endswith(":free")
+        return (
+            mid.lower().endswith(":free")
+            and bool(evidence.get("free_tier_verified"))
+        )
     return False
 
 
 def _model(model_id: str, label: str, caps: Dict[str, Any],
-           context_window: Optional[int] = None, *, free: bool = False) -> Dict[str, Any]:
+           context_window: Optional[int] = None, *, free: bool = False,
+           free_tier_verified: bool = False) -> Dict[str, Any]:
     item: Dict[str, Any] = {
         "id": model_id,
         "label": label,
         "capabilities": caps,
         "free": bool(free),
         "free_tier": bool(free),
+        "free_tier_verified": bool(free_tier_verified),
     }
     if context_window:
         item["context_window"] = context_window
@@ -690,7 +696,7 @@ def _merge_defaults(data: Any) -> Dict[str, Any]:
             if not isinstance(row, dict):
                 continue
             item = dict(row)
-            free = is_free_tier_model(provider, item.get("id", ""))
+            free = is_free_tier_model(provider, item.get("id", ""), item)
             item["free"] = free
             item["free_tier"] = free
             normalized.append(item)
@@ -794,7 +800,7 @@ def provider_models(provider: str, config: Optional[Dict[str, Any]] = None) -> L
             if not isinstance(row, dict):
                 continue
             item = dict(row)
-            free = is_free_tier_model(provider, item.get("id", ""))
+            free = is_free_tier_model(provider, item.get("id", ""), item)
             item["free"] = free
             item["free_tier"] = free
             models.append(item)
@@ -1096,7 +1102,8 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                     caps = _caps(multimodal="image" in modality, tools=True,
                                  reasoning=False, speed="fast")
                     models.append(_model(
-                        mid, name, caps, m.get("context_length") or 128000, free=True
+                        mid, name, caps, m.get("context_length") or 128000,
+                        free=True, free_tier_verified=True,
                     ))
 
         elif provider == "custom":
