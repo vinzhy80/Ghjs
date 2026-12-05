@@ -58,6 +58,17 @@ GEMINI_RETIRED_PREFIXES = (
 # Model non-chat (embedding/TTS/vision-image) tidak pernah dipakai untuk chat.
 NON_CHAT_MODEL_HINTS = ("embedding", "aqa", "tts", "-image", "-live", "audio")
 
+# Model yang saat ini tercantum pada tabel Free Tier Gemini API.
+# Model baru tidak otomatis dianggap gratis hanya karena terdaftar di endpoint /models.
+GEMINI_FREE_TIER_MODELS = frozenset({
+    "gemini-3.8-flash",
+    "gemini-3.1-flash-lite",
+})
+
+LEGACY_FALLBACK_ORDER = [
+    "antigravity", "gemini", "groq", "cerebras", "openrouter", "custom",
+]
+
 
 def is_deprecated_model(model_id: str) -> bool:
     """True bila model sudah shutdown/pensiun atau bukan model chat."""
@@ -560,13 +571,39 @@ def _caps(multimodal: bool = False, tools: bool = False, reasoning: bool = False
         "coding": bool(coding),
     }
 
+def _is_zero_price(value: Any) -> bool:
+    """True only for an explicit numeric zero; missing/unknown prices are not free."""
+    try:
+        return float(value) == 0.0
+    except (TypeError, ValueError):
+        return False
+
+
+def is_free_tier_model(provider: str, model_id: str) -> bool:
+    """Conservative eligibility for automatic free-only routing.
+
+    Groq's free tier depends on the account's billing tier and cannot be inferred
+    from the public model catalog; it remains manual until that tier is confirmed.
+    Antigravity, Cerebras promo credits, custom endpoints, and paid Groq accounts
+    are not treated as guaranteed-free dependencies.
+    """
+    pid = str(provider or "").strip().lower()
+    mid = str(model_id or "").strip()
+    if pid == "gemini":
+        return mid in GEMINI_FREE_TIER_MODELS
+    if pid == "openrouter":
+        return mid.lower().endswith(":free")
+    return False
+
+
 def _model(model_id: str, label: str, caps: Dict[str, Any],
-           context_window: Optional[int] = None) -> Dict[str, Any]:
+           context_window: Optional[int] = None, *, free: bool = False) -> Dict[str, Any]:
     item: Dict[str, Any] = {
         "id": model_id,
         "label": label,
         "capabilities": caps,
-        "free": True,
+        "free": bool(free),
+        "free_tier": bool(free),
     }
     if context_window:
         item["context_window"] = context_window
@@ -586,19 +623,19 @@ PROVIDER_MODELS: Dict[str, List[Dict[str, Any]]] = {
 }
 
 DEFAULT_FALLBACK_ORDER = [
-    # Antigravity adalah mesin UTAMA untuk tugas berat; provider gratis/BYOK
-    # hanya tambahan/opsional saat API Key diisi.
-    "antigravity",
+    # Urutan tampilan fallback tidak menjadikan provider non-free sebagai
+    # kandidat Auto. Auto tetap difilter lagi oleh is_free_tier_model/free.
     "gemini",
+    "openrouter",
     "groq",
     "cerebras",
-    "openrouter",
+    "antigravity",
     "custom",
 ]
 
 def default_config() -> Dict[str, Any]:
     return {
-        "version": 2,
+        "version": 3,
         "active_provider": "auto",
         "active_model": "smart-auto",
         "reasoning_effort": "medium",
@@ -636,10 +673,28 @@ def _merge_defaults(data: Any) -> Dict[str, Any]:
         elif key in cfg:
             cfg[key] = val
     order = [str(p).lower() for p in (cfg.get("fallback_order") or []) if str(p).lower() in PROVIDER_IDS]
+    # Upgrade only the exact legacy default; preserve a user's custom ordering.
+    if order == LEGACY_FALLBACK_ORDER:
+        order = list(DEFAULT_FALLBACK_ORDER)
     for p in DEFAULT_FALLBACK_ORDER:
         if p not in order:
             order.append(p)
     cfg["fallback_order"] = order
+
+    # Recalculate flags from provider/model identity. Do not trust legacy
+    # verified_models entries that incorrectly stored every model as free=True.
+    for provider in PROVIDER_IDS:
+        rows = cfg["verified_models"].get(provider) or []
+        normalized = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            item = dict(row)
+            free = is_free_tier_model(provider, item.get("id", ""))
+            item["free"] = free
+            item["free_tier"] = free
+            normalized.append(item)
+        cfg["verified_models"][provider] = normalized
     return cfg
 
 def load_config() -> Dict[str, Any]:
@@ -730,11 +785,20 @@ def provider_models(provider: str, config: Optional[Dict[str, Any]] = None) -> L
         custom = cfg.get("custom") or {}
         mid = str(custom.get("model_id") or custom.get("model") or "").strip()
         if mid and resolve_base_url(provider, cfg):
-            return [_model(mid, mid, _caps(bool(custom.get("multimodal")), True, False, "fast"))]
+            return [_model(mid, mid, _caps(bool(custom.get("multimodal")), True, False, "fast"), free=False)]
         return []
     verified = (cfg.get("verified_models") or {}).get(provider)
     if isinstance(verified, list) and len(verified) > 0:
-        return [dict(m) for m in verified]
+        models = []
+        for row in verified:
+            if not isinstance(row, dict):
+                continue
+            item = dict(row)
+            free = is_free_tier_model(provider, item.get("id", ""))
+            item["free"] = free
+            item["free_tier"] = free
+            models.append(item)
+        return models
     return []
 
 def get_model(provider: str, model_id: Optional[str], config: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
@@ -746,7 +810,8 @@ def get_model(provider: str, model_id: Optional[str], config: Optional[Dict[str,
     for m in models:
         if m.get("id") == model_id:
             return m
-    return models[0]
+    # An explicit unknown model must not silently select a different model.
+    return None
 
 def list_providers(config: Optional[Dict[str, Any]] = None, include_keys: bool = False) -> List[Dict[str, Any]]:
     cfg = config or load_config()
@@ -948,7 +1013,10 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                     if is_deprecated_model(mid):
                         continue
                     caps = _caps(multimodal=True, tools=True, reasoning=False, speed="fast")
-                    models.append(_model(mid, display, caps, m.get("inputTokenLimit") or 1000000))
+                    models.append(_model(
+                        mid, display, caps, m.get("inputTokenLimit") or 1000000,
+                        free=is_free_tier_model("gemini", mid),
+                    ))
 
         elif provider == "groq":
             url = "https://api.groq.com/openai/v1/models"
@@ -1013,14 +1081,23 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
             for m in raw_models:
                 mid = str(m.get("id") or "")
                 pricing = m.get("pricing") or {}
-                prompt_price = str(pricing.get("prompt") or "")
-                # Hanya model 100% gratis
-                if prompt_price == "0" or ":free" in mid.lower():
+                prompt_price = pricing.get("prompt")
+                completion_price = pricing.get("completion")
+                # Hanya varian :free dengan nol harga pada INPUT dan OUTPUT.
+                # Model $0 yang tidak memakai :free dapat tetap mensyaratkan saldo.
+                is_free = (
+                    mid.lower().endswith(":free")
+                    and _is_zero_price(prompt_price)
+                    and _is_zero_price(completion_price)
+                )
+                if is_free:
                     name = str(m.get("name") or mid)
                     modality = str((m.get("architecture") or {}).get("modality") or "")
                     caps = _caps(multimodal="image" in modality, tools=True,
                                  reasoning=False, speed="fast")
-                    models.append(_model(mid, name, caps, m.get("context_length") or 128000))
+                    models.append(_model(
+                        mid, name, caps, m.get("context_length") or 128000, free=True
+                    ))
 
         elif provider == "custom":
             b_url = (base_url or resolve_base_url("custom", cfg)).strip().rstrip("/")
