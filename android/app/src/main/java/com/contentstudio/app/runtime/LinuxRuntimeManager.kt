@@ -1088,8 +1088,7 @@ object LinuxRuntimeManager {
         }
     }
 
-    fun ensureServerRunning(context: Context? = null): Boolean {
-        synchronized(serverLifecycleLock) {
+    fun ensureServerRunning(context: Context? = null): Boolean = synchronized(serverLifecycleLock) {
         val ctx = context ?: appContext ?: return@synchronized false
         setApplicationContext(ctx)
         isIntentionalShutdown = false
@@ -1118,7 +1117,6 @@ object LinuxRuntimeManager {
             }
         }
         return@synchronized false
-        }
     }
 
     fun restartServer(context: Context? = null) {
