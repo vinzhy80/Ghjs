@@ -33,7 +33,26 @@ const STATE_FILE = path.join(HOME_DIR, '.contentstudio', 'state.json');
 const CHANNELS_FILE = path.join(CONTENT_STUDIO_DIR, 'channels.json');
 const PATTERNS_FILE = path.join(CONTENT_STUDIO_DIR, 'patterns.json');
 const LIBRARY_DIR = path.join(CONTENT_STUDIO_DIR, 'library');
+
 const LIBRARY_CATEGORIES = ['video', 'audio', 'image', 'other'];
+
+// Workspace names are identifiers, never arbitrary filesystem paths.
+function safeWorkspaceName(rawName) {
+  const name = String(rawName || '').trim();
+  if (!name || name === '.' || name === '..' || name.includes('/') || name.includes('\\\\')) {
+    throw new Error('Nama workspace tidak valid');
+  }
+  const base = path.resolve(WORKSPACES_DIR);
+  const target = path.resolve(base, name);
+  if (target === base || !target.startsWith(base + path.sep)) {
+    throw new Error('Akses direktori di luar workspaces dilarang');
+  }
+  if (fs.existsSync(target) && fs.lstatSync(target).isSymbolicLink()) {
+    throw new Error('Workspace symlink tidak diizinkan');
+  }
+  return name;
+}
+
 
 const ANTIGRAVITY_BIN = path.join(PREFIX_DIR, 'bin', 'antigravity');
 const AUTH_MARKER_FILE = path.join(HOME_DIR, '.antigravity_auth_ok');
@@ -525,7 +544,7 @@ function createPattern(data) {
 
 function getMemoryFilePath(project) {
   if (project) {
-    const cleanP = path.basename(String(project).trim());
+    const cleanP = safeWorkspaceName(project);
     return path.join(WORKSPACES_DIR, cleanP, 'memory.json');
   }
   return path.join(CACHE_DIR, 'user_preferences.json');
@@ -563,7 +582,7 @@ function deletePattern(id) {
 }
 
 function saveWorkspaceAsPattern(wsName, body) {
-  const cleanWs = path.basename(wsName);
+  const cleanWs = safeWorkspaceName(wsName);
   const proj = readWorkspaceProject(cleanWs);
   const scenes = Array.isArray(proj.scenes) ? proj.scenes : [];
   if (scenes.length === 0) {
@@ -1153,7 +1172,7 @@ Kembalikan HANYA JSON murni tanpa markdown:
 // ── Workspace & Project Management ──────────────────────────────────────────
 
 function readWorkspaceProject(wsName) {
-  const cleanName = path.basename(String(wsName || ''));
+  const cleanName = safeWorkspaceName(wsName);
   const wsPath = path.join(WORKSPACES_DIR, cleanName);
   if (!cleanName || !fs.existsSync(wsPath)) {
     throw new Error(`Workspace "${wsName}" tidak ditemukan`);
@@ -1294,7 +1313,7 @@ function deleteLibraryAsset(category, fileName) {
 function copyLibraryAssetToWorkspace(category, fileName, wsName, targetDir = null) {
   const safeCat = path.basename(String(category || ''));
   const safeName = path.basename(String(fileName || ''));
-  const cleanWs = path.basename(String(wsName || ''));
+  const cleanWs = safeWorkspaceName(wsName);
 
   if (!safeCat || !LIBRARY_CATEGORIES.includes(safeCat)) throw new Error('Kategori library tidak valid');
   if (!safeName) throw new Error('Nama file library tidak valid');
@@ -1594,7 +1613,7 @@ const MEDIA_DELETE_ROOTS = ['workspaces', 'library', 'assets'];
 
 function scanMediaFiles(projectFilter) {
   const items = [];
-  const cleanProject = projectFilter ? path.basename(String(projectFilter).trim()) : '';
+  const cleanProject = projectFilter ? safeWorkspaceName(projectFilter) : '';
   const roots = [];
 
   // Global library/media
@@ -2234,7 +2253,7 @@ async function handleTts(req, res) {
     return sendJson(res, 400, { status: 'error', error: 'Teks naskah kosong' });
   }
 
-  const wsPath = path.join(WORKSPACES_DIR, workspace);
+  const wsPath = path.join(WORKSPACES_DIR, safeWorkspaceName(workspace));
   if (!fs.existsSync(wsPath)) {
     return sendJson(res, 404, { status: 'error', error: `Workspace "${workspace}" tidak ditemukan` });
   }
@@ -3337,7 +3356,7 @@ async function downloadMedia(body) {
 
   const args = [fetcherScript, 'download', '--url', url];
   if (body.filename) args.push('--filename', String(body.filename).trim());
-  if (body.project) args.push('--project', path.basename(String(body.project).trim()));
+  if (body.project) args.push('--project', safeWorkspaceName(body.project));
   if (body.audioOnly || body.audio_only) args.push('--audio-only');
   if (body.start) args.push('--start', String(body.start).trim());
   if (body.end) args.push('--end', String(body.end).trim());
@@ -3618,7 +3637,7 @@ const server = http.createServer(async (req, res) => {
   const wsRenderMatch = pathname.match(/^\/workspaces\/([^\/]+)\/render$/);
   if (req.method === 'POST' && wsRenderMatch) {
     const wsName = decodeURIComponent(wsRenderMatch[1]);
-    const cleanName = path.basename(wsName);
+    const cleanName = safeWorkspaceName(wsName);
     const wsPath = path.join(WORKSPACES_DIR, cleanName);
     if (!fs.existsSync(wsPath)) {
       return sendJson(res, 404, { status: 'error', error: `Workspace "${cleanName}" tidak ditemukan` });
@@ -4096,7 +4115,7 @@ const server = http.createServer(async (req, res) => {
 
   // ── Memory Endpoints (Cross-Session Project & Global) ─────────────────────
   if (req.method === 'GET' && pathname === '/memory') {
-    const qProject = query.project ? path.basename(String(query.project).trim()) : '';
+    const qProject = query.project ? safeWorkspaceName(query.project) : '';
     const globalMem = readMemory('');
     const projectMem = qProject ? readMemory(qProject) : [];
     return sendJson(res, 200, { status: 'ok', project: qProject, projectMemory: projectMem, globalMemory: globalMem });
@@ -4109,7 +4128,7 @@ const server = http.createServer(async (req, res) => {
     } catch (_) {
       return sendJson(res, 400, { status: 'error', error: 'JSON tidak valid' });
     }
-    const qProject = body.project ? path.basename(String(body.project).trim()) : '';
+    const qProject = body.project ? safeWorkspaceName(body.project) : '';
     const note = String(body.note || '').trim();
     if (!note) {
       return sendJson(res, 400, { status: 'error', error: 'Catatan memori kosong' });
@@ -4132,7 +4151,7 @@ const server = http.createServer(async (req, res) => {
     try {
       body = await readJsonBody(req);
     } catch (_) {}
-    const qProject = (body.project || query.project) ? path.basename(String(body.project || query.project).trim()) : '';
+    const qProject = (body.project || query.project) ? safeWorkspaceName(body.project || query.project) : '';
     const memId = String(body.id || query.id || '').trim();
     if (!memId) {
       return sendJson(res, 400, { status: 'error', error: 'ID memori kosong' });
