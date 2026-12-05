@@ -24,6 +24,7 @@ const HOME_DIR = process.env.HOME || '/tmp';
 const PREFIX_DIR = process.env.PREFIX || '/usr';
 
 const CONTENT_STUDIO_DIR = path.join(HOME_DIR, 'ContentStudio');
+const CACHE_DIR = path.join(CONTENT_STUDIO_DIR, '.cache');
 const WORKSPACES_DIR = path.join(CONTENT_STUDIO_DIR, 'workspaces');
 const SESSIONS_DIR = path.join(HOME_DIR, '.contentstudio', 'sessions');
 const STATE_FILE = path.join(HOME_DIR, '.contentstudio', 'state.json');
@@ -37,6 +38,7 @@ const AUTH_MARKER_FILE = path.join(HOME_DIR, '.antigravity_auth_ok');
 const PTY_BRIDGE_PATH = path.join(HOME_DIR, 'pty-bridge.py');
 const PTY_BRIDGE_FALLBACK = path.join(__dirname, 'pty-bridge.py');
 
+fs.mkdirSync(CACHE_DIR, { recursive: true });
 fs.mkdirSync(SESSIONS_DIR, { recursive: true });
 fs.mkdirSync(WORKSPACES_DIR, { recursive: true });
 for (const cat of LIBRARY_CATEGORIES) {
