@@ -136,6 +136,43 @@ class UsageTrackerAccuracyTests(unittest.TestCase):
 
 
 
+class ProjectOperationTruthTests(unittest.TestCase):
+    def _project(self, root):
+        project_dir = os.path.join(root, "project-a")
+        os.makedirs(project_dir)
+        with open(os.path.join(project_dir, "project.json"), "w", encoding="utf-8") as f:
+            f.write('{"scenes":[{"visual":null}],"audio":{}}')
+        return project_dir
+
+    def test_render_does_not_claim_success_when_worker_is_unavailable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = os.path.join(tmp, "workspaces")
+            self._project(root)
+            with patch.object(runtime, "get_workspaces_dir", return_value=root), patch.object(
+                studio_cli, "call_bridge", return_value=None
+            ):
+                result = studio_cli.cmd_render_start("project-a")
+            self.assertEqual(result["status"], "error")
+            self.assertIn("tidak dirender", result["message"])
+
+    def test_visual_and_bgm_assignment_require_real_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = os.path.join(tmp, "workspaces")
+            self._project(root)
+            with patch.object(runtime, "get_workspaces_dir", return_value=root):
+                visual = studio_cli.cmd_scene_set_visual("project-a", 0, os.path.join(tmp, "missing.png"))
+                bgm = studio_cli.cmd_audio_set_bgm("project-a", os.path.join(tmp, "missing.mp3"))
+            self.assertEqual(visual["status"], "error")
+            self.assertEqual(bgm["status"], "error")
+
+    def test_nonexistent_project_status_is_not_reported_as_success(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            runtime, "get_workspaces_dir", return_value=os.path.join(tmp, "workspaces")
+        ):
+            with self.assertRaises(FileNotFoundError):
+                studio_cli.cmd_project_status("missing-project")
+
+
 class RuntimeStoragePathTests(unittest.TestCase):
     def test_output_falls_back_when_shared_storage_is_not_writable(self):
         with patch.dict(os.environ, {"CONTENTSTUDIO_OUT_DIR": ""}), patch.object(
@@ -157,7 +194,7 @@ class RuntimeStoragePathTests(unittest.TestCase):
 class WorkspacePathSafetyTests(unittest.TestCase):
     def test_workspace_paths_reject_traversal_and_empty_names(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(
-            studio_cli, "get_workspaces_dir", return_value=os.path.join(tmp, "workspaces")
+            runtime, "get_workspaces_dir", return_value=os.path.join(tmp, "workspaces")
         ):
             for invalid in ("", ".", "..", "../outside", "nested/name", r"..\outside"):
                 with self.subTest(name=invalid):
@@ -166,7 +203,7 @@ class WorkspacePathSafetyTests(unittest.TestCase):
 
     def test_workspace_path_is_confined_to_workspace_root(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(
-            studio_cli, "get_workspaces_dir", return_value=os.path.join(tmp, "workspaces")
+            runtime, "get_workspaces_dir", return_value=os.path.join(tmp, "workspaces")
         ):
             target = studio_cli.get_workspace_dir("project-1")
             self.assertEqual(os.path.commonpath((os.path.realpath(os.path.join(tmp, "workspaces")), target)),
