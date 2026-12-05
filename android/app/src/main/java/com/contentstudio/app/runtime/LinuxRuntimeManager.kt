@@ -859,8 +859,8 @@ object LinuxRuntimeManager {
                 }
 
                 _isReady.value = true
-                _setupMessage.value = "Lingkungan Linux & Antigravity CLI siap."
-                appendLog("[OK] Setup selesai. Bridge aktif di 127.0.0.1:$BRIDGE_PORT")
+                _setupMessage.value = if (agyOk) "Runtime Linux dan Antigravity CLI siap." else "Runtime Linux siap; Antigravity CLI tidak tersedia."
+                appendLog("[OK] Runtime Linux siap. Bridge aktif di 127.0.0.1:$BRIDGE_PORT; Antigravity CLI=${if (agyOk) "siap" else "tidak tersedia"}.")
             } catch (e: Exception) {
                 val msg = e.message ?: "Terjadi kesalahan saat menyiapkan runtime."
                 appendLog("[ERR] $msg")
