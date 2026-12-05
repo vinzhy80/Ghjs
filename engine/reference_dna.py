@@ -27,7 +27,7 @@ if _root_dir not in sys.path:
 import json
 from typing import Any, Dict, List, Optional, Tuple
 
-from engine.runtime import get_workspaces_dir
+from engine.runtime import get_workspace_dir as resolve_workspace_dir
 
 DNA_FILENAME = "reference_dna.json"
 
@@ -180,7 +180,7 @@ def is_portrait(aspect_ratio: Any) -> bool:
 # ---------------------------------------------------------------------------
 
 def project_dir(project: str) -> str:
-    return os.path.join(get_workspaces_dir(), os.path.basename(str(project or "").strip()))
+    return resolve_workspace_dir(project)
 
 
 def dna_path(project: str) -> str:
