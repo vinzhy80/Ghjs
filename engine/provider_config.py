@@ -1106,9 +1106,6 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
             raw_models = data.get("data") or []
             for m in raw_models:
                 mid = str(m.get("id") or "")
-                pricing = m.get("pricing") or {}
-                prompt_price = pricing.get("prompt")
-                completion_price = pricing.get("completion")
                 # Hanya varian :free dengan nol harga pada INPUT dan OUTPUT.
                 # Model $0 yang tidak memakai :free dapat tetap mensyaratkan saldo.
                 if is_openrouter_free_variant(m):
