@@ -686,14 +686,14 @@ object LinuxRuntimeManager {
                 if (!isValidJsScript(npmCliFile)) {
                     throw RuntimeException("npm-cli.js tidak valid atau hilang setelah setup")
                 }
+                ensureNodeAndNpmWrappers(paths)
+                patchShebangs(File(prefix, "bin"), prefix)
+
                 val npmCheck = runInPrefix(context, "npm --version")
                 val pythonCheck = runInPrefix(context, "command -v python3 >/dev/null 2>&1 && python3 --version")
                 if (npmCheck != 0 || pythonCheck != 0) {
                     throw RuntimeException("npm atau Python 3 tidak dapat dijalankan setelah setup")
                 }
-
-                ensureNodeAndNpmWrappers(paths)
-                patchShebangs(File(prefix, "bin"), prefix)
 
                 // Pastikan binary ffmpeg tersedia untuk engine rendering video & VO
                 val ffmpegBin = File(prefix, "bin/ffmpeg")
