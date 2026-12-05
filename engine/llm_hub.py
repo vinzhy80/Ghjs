@@ -1238,47 +1238,59 @@ def _resolve_route(provider: str, model: Optional[str], effort: str,
                                    {"active_project": workspace, "aspect_ratio": cfg.get("active_model")})
         route = tr.select_best_route(profile, pc.catalog(cfg), usage_summary)
         if not route.get("provider"):
-            raise HubError(0, str(route.get("no_provider_reason") or
-                                "Belum ada provider AI aktif. Buka Pengaturan AI untuk mengisi API Key atau login CLI."), "auto")
-        if route.get("provider"):
-            _emit_think(
-                f"Mode Auto mendeteksi tugas {route.get('label')} -> memilih "
-                f"{route.get('provider')}/{route.get('model')} (terbaik & kuota aman)."
+            raise HubError(
+                0,
+                str(route.get("no_provider_reason") or
+                    "Tidak ada model free-tier terverifikasi untuk tugas ini. "
+                    "Auto tidak akan beralih ke provider berbayar."),
+                "auto",
             )
-            return route
-        provider = "antigravity"
-        model = "default"
+        _emit_think(
+            f"Mode Auto mendeteksi tugas {route.get('label')} -> memilih "
+            f"{route.get('provider')}/{route.get('model')} (free-tier terverifikasi)."
+        )
+        return route
+
+    # Pemilihan manual adalah tindakan eksplisit pengguna. Jangan mengganti
+    # provider atau model diam-diam karena dapat mengubah biaya dan perilaku.
+    if provider not in pc.PROVIDER_IDS:
+        raise HubError(0, f"Provider '{provider}' tidak dikenal", provider)
 
     configured = pc.is_configured(provider, cfg)
-    if not configured and provider != "antigravity":
-        provider = "antigravity"
-        chosen_model = "default"
-        configured = True
-    else:
-        chosen_model = model or (
-            cfg.get("active_model") if cfg.get("active_provider") == provider and cfg.get("active_model") != "smart-auto"
-            else None
+    if not configured:
+        raise HubError(
+            0,
+            f"Provider {provider} belum siap/terverifikasi. Pilih provider lain atau selesaikan koneksinya.",
+            provider,
         )
+
+    chosen_model = model or (
+        cfg.get("active_model") if cfg.get("active_provider") == provider
+        and cfg.get("active_model") != "smart-auto"
+        else None
+    )
     model_info = pc.get_model(provider, chosen_model, cfg)
     if not model_info:
-        if provider != "antigravity":
-            provider = "antigravity"
-            model_info = pc.get_model("antigravity", "default", cfg)
-            configured = True
-        if not model_info:
-            raise HubError(0, f"Model untuk {provider} tidak tersedia", provider)
+        requested = chosen_model or "model default"
+        raise HubError(
+            0,
+            f"Model '{requested}' tidak tersedia atau belum terverifikasi pada provider {provider}.",
+            provider,
+        )
+
     profile = tr.classify_task(user_prompt, attachments, {"active_project": workspace})
     return {
         "provider": provider,
         "model": model_info.get("id"),
         "kind": (pc.PROVIDER_META.get(provider) or {}).get("kind", "direct"),
         "configured": configured,
+        "free": bool(model_info.get("free_tier", model_info.get("free", False))),
+        "free_tier": bool(model_info.get("free_tier", model_info.get("free", False))),
         "task_type": profile["task_type"],
         "label": profile["label"],
         "profile": profile,
         "fallback_chain": [],
     }
-
 
 def _fallback_chain_for(route: Dict[str, Any], cfg: Dict[str, Any],
                         profile: Dict[str, Any]) -> List[Dict[str, Any]]:
