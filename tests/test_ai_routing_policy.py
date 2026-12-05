@@ -95,7 +95,7 @@ class WorkspacePathSafetyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(
             studio_cli, "get_workspaces_dir", return_value=os.path.join(tmp, "workspaces")
         ):
-            for invalid in ("", ".", "..", "../outside", "nested/name", r"..\\outside"):
+            for invalid in ("", ".", "..", "../outside", "nested/name", r"..\outside"):
                 with self.subTest(name=invalid):
                     with self.assertRaises(ValueError):
                         studio_cli.get_workspace_dir(invalid)
@@ -107,6 +107,33 @@ class WorkspacePathSafetyTests(unittest.TestCase):
             target = studio_cli.get_workspace_dir("project-1")
             self.assertEqual(os.path.commonpath((os.path.realpath(os.path.join(tmp, "workspaces")), target)),
                              os.path.realpath(os.path.join(tmp, "workspaces")))
+
+    def test_workspace_symlinks_are_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = os.path.join(tmp, "workspaces")
+            os.makedirs(base)
+            outside = os.path.join(tmp, "outside")
+            os.makedirs(outside)
+            os.symlink(outside, os.path.join(base, "linked"))
+            with patch.object(studio_cli, "get_workspaces_dir", return_value=base):
+                with self.assertRaises(ValueError):
+                    studio_cli.get_workspace_dir("linked")
+
+    def test_duplicate_project_create_does_not_overwrite_existing_workspace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = os.path.join(tmp, "workspaces")
+            project = os.path.join(base, "existing")
+            os.makedirs(project)
+            sentinel = os.path.join(project, "project.json")
+            with open(sentinel, "w", encoding="utf-8") as f:
+                f.write('{"title":"preserve"}')
+            with patch.object(studio_cli, "get_workspaces_dir", return_value=base), patch.object(
+                studio_cli, "call_bridge", return_value=None
+            ):
+                result = studio_cli.cmd_project_create("existing")
+            self.assertEqual(result["status"], "error")
+            with open(sentinel, "r", encoding="utf-8") as f:
+                self.assertEqual(f.read(), '{"title":"preserve"}')
 
 
 class ProviderCostPolicyTests(unittest.TestCase):
