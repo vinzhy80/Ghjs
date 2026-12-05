@@ -576,6 +576,10 @@ def download(args):
         if item.is_file() and item.suffix.lower() in media_exts and not item.name.endswith(".part")
     ]
     downloaded_file = max(new_files, key=lambda item: item.stat().st_mtime) if new_files else None
+    if downloaded_file is None:
+        json.dump({"status": "error", "error": "yt-dlp selesai tanpa menghasilkan file media"}, sys.stdout)
+        sys.stdout.write("\\n")
+        return
 
     # If a project was supplied, copy to appropriate workspace folder
     project_saved_path = None
@@ -594,14 +598,23 @@ def download(args):
     _log_step("Download completed")
 
     # Run Auto-QA
-    qa_res = None
-    if downloaded_file:
-        target_check = project_saved_path if project_saved_path else str(downloaded_file)
-        qa_res = run_qa(target_check)
+    target_check = project_saved_path if project_saved_path else str(downloaded_file)
+    qa_res = run_qa(target_check)
+    if not qa_res.get("passed", False):
+        if project_saved_path and os.path.isfile(project_saved_path):
+            os.remove(project_saved_path)
+        json.dump({
+            "status": "error",
+            "error": "Media gagal melewati QA",
+            "file": str(downloaded_file),
+            "qa": qa_res,
+        }, sys.stdout, ensure_ascii=False)
+        sys.stdout.write("\\n")
+        return
 
     res_out = {
         "status": "ok",
-        "file": str(downloaded_file) if downloaded_file else None,
+        "file": str(downloaded_file),
         "projectFile": project_saved_path,
         "project": opts.project,
         "qa": qa_res
