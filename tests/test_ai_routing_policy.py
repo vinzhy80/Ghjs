@@ -40,6 +40,33 @@ class ProviderCostPolicyTests(unittest.TestCase):
         self.assertFalse(pc._is_zero_price(""))
         self.assertFalse(pc._is_zero_price("0.00001"))
 
+    def test_openrouter_free_variant_requires_both_zero_prices(self):
+        self.assertTrue(pc.is_openrouter_free_variant({
+            "id": "vendor/model:free",
+            "pricing": {"prompt": "0", "completion": "0"},
+        }))
+        self.assertFalse(pc.is_openrouter_free_variant({
+            "id": "vendor/model:free",
+            "pricing": {"prompt": "0", "completion": "0.0001"},
+        }))
+        self.assertFalse(pc.is_openrouter_free_variant({
+            "id": "vendor/model",
+            "pricing": {"prompt": "0", "completion": "0"},
+        }))
+        self.assertFalse(pc.is_openrouter_free_variant({
+            "id": "vendor/model:free",
+            "pricing": {"prompt": "0", "completion": None},
+        }))
+
+    def test_openrouter_tool_support_comes_from_model_metadata(self):
+        self.assertTrue(pc.openrouter_supports_tools({
+            "supported_parameters": ["tools", "tool_choice"]
+        }))
+        self.assertFalse(pc.openrouter_supports_tools({
+            "supported_parameters": ["temperature", "top_p"]
+        }))
+        self.assertFalse(pc.openrouter_supports_tools({}))
+
     def test_legacy_cached_free_flags_are_recomputed(self):
         legacy = {
             "version": 2,
