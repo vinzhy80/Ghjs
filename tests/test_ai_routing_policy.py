@@ -15,6 +15,8 @@ from engine import llm_hub
 from engine import usage_tracker as ut
 from engine import studio_cli
 from engine import runtime
+from engine.assets import router as asset_router
+from engine import reference_dna
 
 
 
@@ -168,6 +170,17 @@ class WorkspacePathSafetyTests(unittest.TestCase):
             target = studio_cli.get_workspace_dir("project-1")
             self.assertEqual(os.path.commonpath((os.path.realpath(os.path.join(tmp, "workspaces")), target)),
                              os.path.realpath(os.path.join(tmp, "workspaces")))
+
+    def test_asset_and_reference_dna_paths_use_the_shared_workspace_guard(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            runtime, "get_workspaces_dir", return_value=os.path.join(tmp, "workspaces")
+        ):
+            for resolver in (asset_router.project_dir, reference_dna.project_dir):
+                with self.subTest(resolver=resolver.__module__):
+                    with self.assertRaises(ValueError):
+                        resolver("..")
+                    with self.assertRaises(ValueError):
+                        resolver("../outside")
 
     def test_workspace_symlinks_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
