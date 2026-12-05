@@ -579,6 +579,23 @@ def _is_zero_price(value: Any) -> bool:
         return False
 
 
+def is_openrouter_free_variant(model_data: Dict[str, Any]) -> bool:
+    """OpenRouter free variants must have :free ID and zero input/output prices."""
+    mid = str(model_data.get("id") or "").strip().lower()
+    pricing = model_data.get("pricing") or {}
+    return (
+        mid.endswith(":free")
+        and _is_zero_price(pricing.get("prompt"))
+        and _is_zero_price(pricing.get("completion"))
+    )
+
+
+def openrouter_supports_tools(model_data: Dict[str, Any]) -> bool:
+    """Use API capability metadata; never assume every OpenRouter model has tools."""
+    supported = model_data.get("supported_parameters") or []
+    return "tools" in supported or "tool_choice" in supported
+
+
 def is_free_tier_model(provider: str, model_id: str,
                        model_data: Optional[Dict[str, Any]] = None) -> bool:
     """Conservative eligibility for automatic free-only routing.
@@ -1094,16 +1111,15 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                 completion_price = pricing.get("completion")
                 # Hanya varian :free dengan nol harga pada INPUT dan OUTPUT.
                 # Model $0 yang tidak memakai :free dapat tetap mensyaratkan saldo.
-                is_free = (
-                    mid.lower().endswith(":free")
-                    and _is_zero_price(prompt_price)
-                    and _is_zero_price(completion_price)
-                )
-                if is_free:
+                if is_openrouter_free_variant(m):
                     name = str(m.get("name") or mid)
                     modality = str((m.get("architecture") or {}).get("modality") or "")
-                    caps = _caps(multimodal="image" in modality, tools=True,
-                                 reasoning=False, speed="fast")
+                    caps = _caps(
+                        multimodal="image" in modality,
+                        tools=openrouter_supports_tools(m),
+                        reasoning=False,
+                        speed="fast",
+                    )
                     models.append(_model(
                         mid, name, caps, m.get("context_length") or 128000,
                         free=True, free_tier_verified=True,
