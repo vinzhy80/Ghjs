@@ -71,9 +71,16 @@ def _ensure_cache_bin() -> Path:
     return cache_dir
 
 def _download_file(url: str, dest: Path, timeout: int = 30) -> None:
-    _log_step(f"Downloading {url} → {dest}")
-    with urllib.request.urlopen(url, timeout=timeout) as resp, open(dest, "wb") as out:
-        shutil.copyfileobj(resp, out)
+    parsed = urllib.parse.urlsplit(url)
+    safe_url = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
+    _log_step(f"Downloading {safe_url} → {dest}")
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp, open(dest, "wb") as out:
+            shutil.copyfileobj(resp, out)
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"Media download failed: HTTP {exc.code}") from None
+    except urllib.error.URLError:
+        raise RuntimeError("Media download failed: network or TLS error") from None
     _log_step(f"Saved {dest.name} ({dest.stat().st_size} bytes)")
 
 # ---------------------------------------------------------------------------
@@ -175,8 +182,13 @@ def _search_pixabay(query: str, limit: int, key: str):
     params = {"key": key, "q": query, "per_page": limit, "image_type": "photo"}
     url = "https://pixabay.com/api/?" + urllib.parse.urlencode(params)
     _log_step("Pixabay search")
-    with urllib.request.urlopen(url, timeout=15) as resp:
-        data = json.load(resp)
+    try:
+        with urllib.request.urlopen(url, timeout=15) as resp:
+            data = json.load(resp)
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"Pixabay API request failed: HTTP {exc.code}") from None
+    except urllib.error.URLError:
+        raise RuntimeError("Pixabay API request failed: network or TLS error") from None
     results = []
     for hit in data.get("hits", []):
         results.append({
