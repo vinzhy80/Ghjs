@@ -1122,18 +1122,22 @@ function readWorkspaceProject(wsName) {
   }
   const projPath = path.join(wsPath, 'project.json');
   if (fs.existsSync(projPath)) {
+    let parsed;
     try {
-      const parsed = JSON.parse(fs.readFileSync(projPath, 'utf8'));
-      if (parsed && typeof parsed === 'object') {
-        if (!parsed.version) parsed.version = 1;
-        if (!parsed.name && parsed.title) parsed.name = parsed.title;
-        if (!parsed.aspect_ratio) parsed.aspect_ratio = '9:16';
-        if (!parsed.stage) parsed.stage = 'script';
-        if (!Array.isArray(parsed.scenes)) parsed.scenes = [];
-        if (!parsed.audio) parsed.audio = { vo_file: null, bgm_file: null, bgm_volume: 0.18 };
-        return parsed;
-      }
-    } catch (_) {}
+      parsed = JSON.parse(fs.readFileSync(projPath, 'utf8'));
+    } catch (e) {
+      throw new Error(`project.json workspace "${cleanName}" tidak valid; file asli dipertahankan. Detail: ${e.message}`);
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error(`project.json workspace "${cleanName}" harus berupa objek JSON; file asli dipertahankan.`);
+    }
+    if (!parsed.version) parsed.version = 1;
+    if (!parsed.name && parsed.title) parsed.name = parsed.title;
+    if (!parsed.aspect_ratio) parsed.aspect_ratio = '9:16';
+    if (!parsed.stage) parsed.stage = 'script';
+    if (!Array.isArray(parsed.scenes)) parsed.scenes = [];
+    if (!parsed.audio) parsed.audio = { vo_file: null, bgm_file: null, bgm_volume: 0.18 };
+    return parsed;
   }
   const defProj = {
     version: 1,
@@ -1150,9 +1154,7 @@ function readWorkspaceProject(wsName) {
     output_file: null,
     updated_at: new Date().toISOString(),
   };
-  try {
-    fs.writeFileSync(projPath, JSON.stringify(defProj, null, 2));
-  } catch (_) {}
+  fs.writeFileSync(projPath, JSON.stringify(defProj, null, 2));
   return defProj;
 }
 
@@ -1162,10 +1164,20 @@ function writeWorkspaceProject(wsName, projectData) {
   if (!cleanName || !fs.existsSync(wsPath)) {
     throw new Error(`Workspace "${wsName}" tidak ditemukan`);
   }
+  if (!projectData || typeof projectData !== 'object' || Array.isArray(projectData)) {
+    throw new Error('Data proyek harus berupa objek');
+  }
   const projPath = path.join(wsPath, 'project.json');
   let current = {};
   if (fs.existsSync(projPath)) {
-    try { current = JSON.parse(fs.readFileSync(projPath, 'utf8')); } catch (_) {}
+    try {
+      current = JSON.parse(fs.readFileSync(projPath, 'utf8'));
+    } catch (e) {
+      throw new Error(`Tidak dapat menulis workspace "${cleanName}": project.json tidak valid dan dipertahankan. Detail: ${e.message}`);
+    }
+    if (!current || typeof current !== 'object' || Array.isArray(current)) {
+      throw new Error(`Tidak dapat menulis workspace "${cleanName}": project.json bukan objek JSON dan dipertahankan.`);
+    }
   }
 
   const merged = {
@@ -1182,7 +1194,14 @@ function writeWorkspaceProject(wsName, projectData) {
     name: cleanName,
     updated_at: new Date().toISOString(),
   };
-  fs.writeFileSync(projPath, JSON.stringify(merged, null, 2));
+  const tempPath = `${projPath}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tempPath, JSON.stringify(merged, null, 2));
+    fs.renameSync(tempPath, projPath);
+  } catch (e) {
+    try { fs.rmSync(tempPath, { force: true }); } catch (_) {}
+    throw new Error(`Gagal menyimpan project.json workspace "${cleanName}": ${e.message}`);
+  }
   return merged;
 }
 
@@ -1337,7 +1356,10 @@ function createWorkspace(rawName, channelId = null) {
   const wsPath = path.join(WORKSPACES_DIR, cleanName);
   const subdirs = ['scripts', 'assets', 'audio', 'output'];
 
-  fs.mkdirSync(wsPath, { recursive: true });
+  if (fs.existsSync(wsPath)) {
+    throw new Error(`Workspace "${cleanName}" sudah ada; data yang ada tidak diubah.`);
+  }
+  fs.mkdirSync(wsPath, { recursive: false });
   for (const sub of subdirs) {
     fs.mkdirSync(path.join(wsPath, sub), { recursive: true });
   }
@@ -1368,9 +1390,7 @@ function createWorkspace(rawName, channelId = null) {
     output_file: null,
     updated_at: new Date().toISOString(),
   };
-  try {
-    fs.writeFileSync(path.join(wsPath, 'project.json'), JSON.stringify(proj, null, 2));
-  } catch (_) {}
+  fs.writeFileSync(path.join(wsPath, 'project.json'), JSON.stringify(proj, null, 2));
 
   return {
     name: cleanName,
