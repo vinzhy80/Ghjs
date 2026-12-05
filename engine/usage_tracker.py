@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-ContentStudio Live Quota & Official Limits Tracker (V3.7)
+ContentStudio Usage Ledger & Live Limit Tracker (V3.8)
 
 Menyimpan ledger pemakaian di `config/usage_ledger.json`, menghitung batas
 harian/bulanan, membaca header rate limit nyata (`x-ratelimit-*`, `retry-after`),
@@ -32,32 +32,21 @@ from engine.runtime import get_root_dir
 
 LEDGER_REL_PATH = os.path.join("config", "usage_ledger.json")
 
-# Baseline resmi (konservatif) — bisa diperbarui otomatis dari header / endpoint /models.
+# Kuota provider tidak di-hardcode: batas akun/model berubah dan tidak dapat
+# dibuktikan hanya dari katalog model. Isi hanya dari header/API resmi saat runtime.
+# Nilai nol berarti batas belum diketahui, BUKAN kuota tak terbatas.
+SUPPORTED_PROVIDERS = ("antigravity", "gemini", "groq", "cerebras", "openrouter", "custom")
 BASELINE_LIMITS: Dict[str, Dict[str, Any]] = {
-    "antigravity": {"period": "dynamic", "rpm": 0, "requests_per_day": 0, "requests_per_month": 0,
-                    "tokens_per_day": 0, "unit": "CLI lokal", "note": "Mengikuti kuota CLI bawaan"},
-    "cline": {"period": "dynamic", "rpm": 0, "requests_per_day": 0, "requests_per_month": 0,
-              "tokens_per_day": 0, "unit": "CLI lokal", "note": "Headless agent lokal"},
-    "gemini": {"period": "dynamic", "rpm": 10, "requests_per_day": 250, "requests_per_month": 0,
-               "tokens_per_day": 0, "unit": "req/hari", "note": "AI Studio free tier"},
-    "groq": {"period": "dynamic", "rpm": 30, "requests_per_day": 1000, "requests_per_month": 0,
-             "tokens_per_day": 0, "unit": "req/hari", "note": "Free tier per model"},
-    "mistral": {"period": "monthly", "rpm": 60, "requests_per_day": 0, "requests_per_month": 1000,
-                "tokens_per_day": 0, "unit": "req/bulan", "note": "Free mode eksperimental"},
-    "zai": {"period": "dynamic", "rpm": 20, "requests_per_day": 500, "requests_per_month": 0,
-            "tokens_per_day": 0, "unit": "req/hari", "note": "GLM Flash free"},
-    "cohere": {"period": "monthly", "rpm": 20, "requests_per_day": 0, "requests_per_month": 1000,
-               "tokens_per_day": 0, "unit": "req/bulan", "note": "Trial key"},
-    "nvidia": {"period": "dynamic", "rpm": 40, "requests_per_day": 1000, "requests_per_month": 0,
-               "tokens_per_day": 0, "unit": "req/hari", "note": "NIM free credits"},
-    "sambanova": {"period": "dynamic", "rpm": 20, "requests_per_day": 500, "requests_per_month": 0,
-                  "tokens_per_day": 0, "unit": "req/hari", "note": "Cloud free tier"},
-    "cloudflare": {"period": "daily", "rpm": 0, "requests_per_day": 0, "requests_per_month": 0,
-                   "tokens_per_day": 10000, "unit": "Neurons/hari", "note": "Workers AI free neurons"},
-    "openrouter": {"period": "dynamic", "rpm": 20, "requests_per_day": 50, "requests_per_month": 0,
-                   "tokens_per_day": 0, "unit": "req/hari", "note": "Free model :free"},
-    "custom": {"period": "dynamic", "rpm": 0, "requests_per_day": 0, "requests_per_month": 0,
-               "tokens_per_day": 0, "unit": "custom", "note": "Mengikuti penyedia kustom"},
+    provider: {
+        "period": "dynamic",
+        "rpm": 0,
+        "requests_per_day": 0,
+        "requests_per_month": 0,
+        "tokens_per_day": 0,
+        "unit": "request",
+        "note": "Batas belum diketahui; mengikuti akun/provider dan header runtime",
+    }
+    for provider in SUPPORTED_PROVIDERS
 }
 
 
@@ -259,7 +248,7 @@ def update_from_headers(provider: str, headers: Any, model: str = "") -> Dict[st
 
     now = int(time.time())
     if target.get("retry_after"):
-        entry["retry_after_until"] = now + int(target["retry_after"])
+        retry_value = int(target["retry_after"])\n        entry["retry_after_until"] = retry_value if retry_value > now else now + max(1, retry_value)
     elif int(target.get("requests_remaining") if target.get("requests_remaining") is not None else 1) <= 0:
         reset_at = int(target.get("reset_at") or 0)
         entry["retry_after_until"] = reset_at if reset_at > now else now + 60
