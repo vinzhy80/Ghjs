@@ -309,6 +309,8 @@ object LinuxRuntimeManager {
     const val BRIDGE_BASE_URL = "http://127.0.0.1:$BRIDGE_PORT"
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    // Serialize process start/stop checks so concurrent lifecycle callbacks cannot spawn duplicate servers.
+    private val serverLifecycleLock = Any()
     private var setupInProgress = false
     private var proxyProcess: Process? = null
     private var bridgeProcess: Process? = null
@@ -912,6 +914,7 @@ object LinuxRuntimeManager {
     }
 
     private fun startBackgroundNodeServers(context: Context, paths: BootstrapInstaller.Paths) {
+        synchronized(serverLifecycleLock) {
         val env = buildEnvironment(paths)
         val nodeBin = "${paths.prefixDir}/bin/node"
 
@@ -957,7 +960,8 @@ object LinuxRuntimeManager {
             scope.launch(Dispatchers.IO) {
                 try {
                     val exitCode = proc.waitFor()
-                    if (!isIntentionalShutdown) {
+                    // Ignore an old process watcher after that process has been replaced.
+                    if (!isIntentionalShutdown && bridgeProcess === proc) {
                         appendLog("[watchdog] Bridge exited unexpectedly (code=$exitCode).")
                         _isServerRunning.value = false
                         val now = System.currentTimeMillis()
@@ -982,6 +986,7 @@ object LinuxRuntimeManager {
                     }
                 } catch (_: Exception) {}
             }
+        }
         }
     }
 
@@ -1050,6 +1055,7 @@ object LinuxRuntimeManager {
     }
 
     fun shutdownServerCleanly() {
+        synchronized(serverLifecycleLock) {
         isIntentionalShutdown = true
         try {
             bridgeProcess?.let { proc ->
@@ -1079,10 +1085,12 @@ object LinuxRuntimeManager {
 
         _isServerRunning.value = false
         appendLog("[runtime] Bridge server dihentikan dengan aman.")
+        }
     }
 
     fun ensureServerRunning(context: Context? = null): Boolean {
-        val ctx = context ?: appContext ?: return false
+        synchronized(serverLifecycleLock) {
+        val ctx = context ?: appContext ?: return@synchronized false
         setApplicationContext(ctx)
         isIntentionalShutdown = false
 
@@ -1090,7 +1098,7 @@ object LinuxRuntimeManager {
         val currentHealth = refreshHealth()
         if (currentHealth != null && currentHealth.optString("status") == "ok") {
             _isServerRunning.value = true
-            return true
+            return@synchronized true
         }
 
         // 2. Jika belum hidup atau mati, pastikan proses lama dibersihkan
@@ -1106,10 +1114,11 @@ object LinuxRuntimeManager {
             val h = refreshHealth()
             if (h != null && h.optString("status") == "ok") {
                 _isServerRunning.value = true
-                return true
+                return@synchronized true
             }
         }
-        return false
+        return@synchronized false
+        }
     }
 
     fun restartServer(context: Context? = null) {
