@@ -18,6 +18,7 @@ const crypto = require('crypto');
 const execFileAsync = util.promisify(execFile);
 
 const PORT = parseInt(process.env.PORT || '18950', 10);
+const PROXY_PORT = 18924;
 const HOST = '127.0.0.1';
 const BRIDGE_AUTH_TOKEN = String(process.env.BRIDGE_AUTH_TOKEN || '').trim();
 
@@ -96,6 +97,18 @@ function getAntigravityEnv(isAuthMode = false) {
     // Log sub-proses harus langsung terlihat di kartu thinking, tanpa tertahan buffer.
     PYTHONUNBUFFERED: '1',
   };
+
+  // Route outbound CLI traffic through the local proxy using a per-install token.
+  // Local bridge requests bypass the proxy to avoid an authentication loop.
+  if (BRIDGE_AUTH_TOKEN) {
+    const proxyUrl = `http://contentstudio:${encodeURIComponent(BRIDGE_AUTH_TOKEN)}@${HOST}:${PROXY_PORT}`;
+    env.HTTP_PROXY = proxyUrl;
+    env.HTTPS_PROXY = proxyUrl;
+    env.http_proxy = proxyUrl;
+    env.https_proxy = proxyUrl;
+    env.NO_PROXY = '127.0.0.1,localhost';
+    env.no_proxy = '127.0.0.1,localhost';
+  }
 
   // Jangan pasang ANTIGRAVITY_SAFECLIS_SOURCE saat auth mode
   if (isAuthMode) {
