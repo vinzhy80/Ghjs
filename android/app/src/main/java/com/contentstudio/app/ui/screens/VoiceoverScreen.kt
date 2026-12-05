@@ -129,11 +129,13 @@ fun VoiceoverScreen(
     // State TTS AI
     val ttsVoices = remember {
         listOf(
-            TtsVoiceOption("Brian", "en-US-BrianMultilingualNeural"),
-            TtsVoiceOption("Andrew", "en-US-AndrewMultilingualNeural"),
-            TtsVoiceOption("Remy", "fr-FR-RemyMultilingualNeural"),
-            TtsVoiceOption("Emma", "en-US-EmmaMultilingualNeural"),
-            TtsVoiceOption("Ava", "en-US-AvaMultilingualNeural")
+            TtsVoiceOption("Ardi (Indonesia)", "id-ID-ArdiNeural"),
+            TtsVoiceOption("Gadis (Indonesia)", "id-ID-GadisNeural"),
+            TtsVoiceOption("Brian (English)", "en-US-BrianMultilingualNeural"),
+            TtsVoiceOption("Andrew (English)", "en-US-AndrewMultilingualNeural"),
+            TtsVoiceOption("Remy (Français)", "fr-FR-RemyMultilingualNeural"),
+            TtsVoiceOption("Emma (English)", "en-US-EmmaMultilingualNeural"),
+            TtsVoiceOption("Ava (English)", "en-US-AvaMultilingualNeural")
         )
     }
     var selectedVoiceIndex by remember { mutableIntStateOf(0) }
