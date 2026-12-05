@@ -13,6 +13,7 @@ from engine import provider_config as pc
 from engine import task_router as tr
 from engine import llm_hub
 from engine import usage_tracker as ut
+from engine import studio_cli
 
 
 
@@ -86,6 +87,26 @@ class UsageTrackerAccuracyTests(unittest.TestCase):
             status = pc.cli_provider_status("antigravity", force=True)
         self.assertEqual(status["auth_status"], "connected")
         self.assertEqual(run.call_args_list[1].args[1], ["-p", "ping"])
+
+
+
+class WorkspacePathSafetyTests(unittest.TestCase):
+    def test_workspace_paths_reject_traversal_and_empty_names(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            studio_cli, "get_workspaces_dir", return_value=os.path.join(tmp, "workspaces")
+        ):
+            for invalid in ("", ".", "..", "../outside", "nested/name", r"..\\outside"):
+                with self.subTest(name=invalid):
+                    with self.assertRaises(ValueError):
+                        studio_cli.get_workspace_dir(invalid)
+
+    def test_workspace_path_is_confined_to_workspace_root(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            studio_cli, "get_workspaces_dir", return_value=os.path.join(tmp, "workspaces")
+        ):
+            target = studio_cli.get_workspace_dir("project-1")
+            self.assertEqual(os.path.commonpath((os.path.realpath(os.path.join(tmp, "workspaces")), target)),
+                             os.path.realpath(os.path.join(tmp, "workspaces")))
 
 
 class ProviderCostPolicyTests(unittest.TestCase):
