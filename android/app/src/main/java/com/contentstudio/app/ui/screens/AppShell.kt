@@ -55,6 +55,7 @@ import com.contentstudio.app.ui.theme.TextMuted
 import com.contentstudio.app.ui.theme.TextPrimary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** Kerangka aplikasi: navigasi tunggal, sticky workspace, dan hierarki tombol Back. */
@@ -232,7 +233,16 @@ fun AppShell(modifier: Modifier = Modifier) {
                             put("auto_fallback", true)
                         }
                         scope.launch(Dispatchers.IO) {
-                            LinuxRuntimeManager.saveHubSettings(hubSettings)
+                            val saved = LinuxRuntimeManager.saveHubSettings(hubSettings)
+                            if (saved.optString("status") != "ok") {
+                                withContext(Dispatchers.Main) {
+                                    Toast.makeText(
+                                        context,
+                                        "Pilihan AI aktif di sesi ini, tetapi gagal disimpan untuk sesi berikutnya",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
                         }
                         ChatController.requestNewSessionOnNextSend()
                         ChatController.setDraftPrompt(text, researchMode)
