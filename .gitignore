@@ -35,6 +35,9 @@ scratch/
 .toolchain/
 
 # User config & keys
+*.p12
+*.jks
+*.keystore
 config/providers.json
 
 # Generated workspaces, library & bundled core
