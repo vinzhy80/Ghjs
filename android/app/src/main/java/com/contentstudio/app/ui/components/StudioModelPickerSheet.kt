@@ -284,7 +284,7 @@ fun StudioModelPickerSheet(
                         }
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
-                            text = "Pilih model gratis terbaik otomatis sesuai tugas: Visual, Riset, Produksi, Cepat.",
+                            text = "Auto hanya memilih model OpenRouter :free; tugas produksi dapat berpindah ke model gratis lain bila model pertama gagal.",
                             fontSize = 11.sp,
                             color = PickerMuted
                         )
@@ -315,7 +315,7 @@ fun StudioModelPickerSheet(
                         color = PickerMuted
                     )
                     Text(
-                        text = "429 lalu provider cadangan",
+                        text = "429 lalu model :free alternatif",
                         fontSize = 9.sp,
                         color = PickerAccent
                     )
