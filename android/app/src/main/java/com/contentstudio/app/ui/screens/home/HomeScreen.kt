@@ -60,7 +60,7 @@ private enum class HomeSheet { RESEARCH, AUTO }
 fun HomeScreen(
     modifier: Modifier = Modifier,
     onOpenSettings: () -> Unit,
-    onSendPrompt: (String, String) -> Unit,
+    onSendPrompt: (String, String, String) -> Unit,
     onOpenWorkspace: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -93,7 +93,7 @@ fun HomeScreen(
             return
         }
         prompt = ""
-        onSendPrompt(text, researchMode)
+        onSendPrompt(text, researchMode, autoMode)
     }
 
     Column(
