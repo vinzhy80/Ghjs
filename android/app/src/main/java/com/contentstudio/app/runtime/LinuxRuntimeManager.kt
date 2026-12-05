@@ -436,6 +436,7 @@ object LinuxRuntimeManager {
             "TMP" to paths.tmpDir,
             "TEMP" to paths.tmpDir,
             "TERM" to "xterm-256color",
+            "AGY_CLI_DISABLE_AUTO_UPDATE" to "true",
             "BRIDGE_PORT" to BRIDGE_PORT.toString(),
             "BRIDGE_AUTH_TOKEN" to bridgeToken,
             "ANDROID_DATA" to "/data",
