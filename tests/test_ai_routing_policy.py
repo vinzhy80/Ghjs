@@ -1,11 +1,51 @@
 """Regression tests for free-tier-safe provider selection and fallback rules."""
 
 import unittest
+import os
+import tempfile
+from datetime import datetime, timezone
+from email.utils import formatdate
 from unittest.mock import patch
 
 from engine import provider_config as pc
 from engine import task_router as tr
 from engine import llm_hub
+from engine import usage_tracker as ut
+
+
+
+class UsageTrackerAccuracyTests(unittest.TestCase):
+    def test_only_integrated_providers_are_listed_and_limits_are_unknown_by_default(self):
+        self.assertEqual(
+            set(ut.BASELINE_LIMITS),
+            {"antigravity", "gemini", "groq", "cerebras", "openrouter", "custom"},
+        )
+        for limits in ut.BASELINE_LIMITS.values():
+            self.assertEqual(limits["requests_per_day"], 0)
+            self.assertEqual(limits["requests_per_month"], 0)
+            self.assertEqual(limits["tokens_per_day"], 0)
+
+    def test_http_date_retry_after_is_stored_as_absolute_deadline(self):
+        now = 1_800_000_000
+        retry_date = formatdate(now + 120, usegmt=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger_path = os.path.join(tmp, "usage.json")
+            with patch.object(ut, "get_ledger_path", return_value=ledger_path), patch.object(
+                ut.time, "time", return_value=now
+            ):
+                entry = ut.update_from_headers("gemini", {"Retry-After": retry_date})
+            self.assertEqual(entry["retry_after_until"], now + 120)
+
+    def test_cli_health_probe_does_not_disable_permission_checks(self):
+        with (
+            patch.object(pc, "cli_binary_path", return_value="/fake/agy"),
+            patch.object(pc, "_cli_run", side_effect=[(0, "agy version"), (0, "pong")]) as run,
+            patch.object(pc, "_load_cli_status_cache", return_value={}),
+            patch.object(pc, "_save_cli_status_cache"),
+        ):
+            status = pc.cli_provider_status("antigravity", force=True)
+        self.assertEqual(status["auth_status"], "connected")
+        self.assertEqual(run.call_args_list[1].args[1], ["-p", "ping"])
 
 
 class ProviderCostPolicyTests(unittest.TestCase):
