@@ -10,8 +10,7 @@ android {
     defaultConfig {
         applicationId = "com.contentstudio.app"
         minSdk = 24
-        // targetSdk 28 diperlukan agar binary Linux di $PREFIX/bin dapat dieksekusi
-        // tanpa terblokir oleh kebijakan SELinux W^X pada Android 10+ (sama seperti Termux & AnyClaw).
+        // Target SDK ditahan pada 28 sampai kompatibilitas binary Linux diuji pada Android lebih baru.
         targetSdk = 28
         versionCode = 2
         versionName = "2.0.0"
@@ -23,15 +22,8 @@ android {
         }
     }
 
-    signingConfigs {
-        getByName("debug") {
-            storeFile = file("studio-debug.p12")
-            storePassword = "contentstudio123"
-            keyAlias = "contentstudio"
-            keyPassword = "contentstudio123"
-            storeType = "PKCS12"
-        }
-    }
+    // Gunakan debug keystore standar lokal/CI dari Android Gradle Plugin.
+    // Jangan menyimpan private signing key atau password di repository.
 
     buildTypes {
         release {
@@ -43,7 +35,6 @@ android {
         }
         debug {
             isDebuggable = true
-            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
