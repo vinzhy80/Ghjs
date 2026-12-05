@@ -101,6 +101,18 @@ class UsageTrackerAccuracyTests(unittest.TestCase):
             )
         self.assertFalse(result["ok"])
 
+    def test_cli_agent_workspace_is_confined_to_project_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = os.path.join(tmp, "workspaces")
+            project = os.path.join(root, "project-a")
+            os.makedirs(project)
+            with patch.object(runtime, "get_workspaces_dir", return_value=root):
+                self.assertEqual(llm_hub._cli_workspace_dir("project-a"), project)
+                for invalid in ("..", "../outside", "nested/project"):
+                    with self.subTest(name=invalid):
+                        with self.assertRaises(llm_hub.HubError):
+                            llm_hub._cli_workspace_dir(invalid)
+
     def test_headless_cli_permission_denial_is_not_reported_as_success(self):
         denied = llm_hub._cli_permission_denial(
             "Tool write_file was soft-denied because approval was required."
