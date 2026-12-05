@@ -61,6 +61,9 @@ def call_bridge(method: str, path: str, payload: Optional[Dict[str, Any]] = None
     """Memanggil endpoint studio-bridge.js jika server aktif."""
     url = f"{get_bridge_url()}{path}"
     headers = {"Content-Type": "application/json"}
+    bridge_token = os.environ.get("BRIDGE_AUTH_TOKEN", "").strip()
+    if bridge_token:
+        headers["X-ContentStudio-Token"] = bridge_token
     data_bytes = json.dumps(payload).encode("utf-8") if payload is not None else None
     try:
         req = urllib.request.Request(url, data=data_bytes, headers=headers, method=method)
