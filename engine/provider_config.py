@@ -679,6 +679,9 @@ def _merge_defaults(data: Any) -> Dict[str, Any]:
         elif key in cfg:
             cfg[key] = val
     order = [str(p).lower() for p in (cfg.get("fallback_order") or []) if str(p).lower() in PROVIDER_IDS]
+    # Persist the current schema version after migrating legacy fields.
+    cfg["version"] = 3
+
     # Upgrade only the exact legacy default; preserve a user's custom ordering.
     if order == LEGACY_FALLBACK_ORDER:
         order = list(DEFAULT_FALLBACK_ORDER)
