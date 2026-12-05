@@ -62,8 +62,9 @@ def get_output_base_dir() -> str:
     env_out = os.environ.get("CONTENTSTUDIO_OUT_DIR")
     if env_out:
         return os.path.abspath(env_out)
-    if os.path.exists("/sdcard"):
-        return "/sdcard/ContentStudio/out"
+    external_out = "/sdcard/ContentStudio/out"
+    if os.path.isdir(external_out) and os.access(external_out, os.W_OK):
+        return external_out
     return os.path.join(get_root_dir(), "out")
 
 def get_inbox_dir() -> str:
@@ -71,8 +72,9 @@ def get_inbox_dir() -> str:
     env_inbox = os.environ.get("CONTENTSTUDIO_INBOX_DIR")
     if env_inbox:
         return os.path.abspath(env_inbox)
-    if os.path.exists("/sdcard"):
-        return "/sdcard/ContentStudio/inbox"
+    external_inbox = "/sdcard/ContentStudio/inbox"
+    if os.path.isdir(external_inbox) and os.access(external_inbox, os.R_OK | os.W_OK):
+        return external_inbox
     return os.path.join(get_root_dir(), "inbox")
 
 def get_fonts_dir() -> str:
