@@ -42,7 +42,7 @@ data class ChatSessionSummary(
 )
 
 data class VoiceProfile(
-    val voice: String = "en-US-BrianMultilingualNeural",
+    val voice: String = "id-ID-ArdiNeural",
     val rate: String = "+0%",
     val pitch: String = "+0Hz",
     val masterPreset: String = "natural",
@@ -1763,7 +1763,7 @@ object LinuxRuntimeManager {
     fun generateTts(
         workspace: String,
         text: String,
-        voice: String = "en-US-BrianMultilingualNeural",
+        voice: String = "id-ID-ArdiNeural",
         rate: String = "+0%",
         pitch: String = "+0Hz",
     ): JSONObject {
