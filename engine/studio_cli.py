@@ -603,7 +603,11 @@ def cmd_audio_set_bgm(project: str, file_path: str, volume: float = 0.18) -> Dic
 
 def cmd_media_assign(project: str, scene_idx: int, url: str, start: Optional[str] = None, end: Optional[str] = None) -> Dict[str, Any]:
     clean_p = str(project or '').strip()
-    require_workspace_dir(clean_p)
+    ws_dir = require_workspace_dir(clean_p)
+    pj = read_project_json(clean_p)
+    scenes = pj.get("scenes", [])
+    if not isinstance(scenes, list) or scene_idx < 0 or scene_idx >= len(scenes):
+        return {"status": "error", "message": f"Index adegan {scene_idx} di luar jumlah adegan ({len(scenes) if isinstance(scenes, list) else 0})"}
     emit_step(f"Mengunduh & menetapkan media untuk adegan {scene_idx+1} proyek '{clean_p}'...")
 
     # Panggil media_fetcher.py
@@ -622,22 +626,23 @@ def cmd_media_assign(project: str, scene_idx: int, url: str, start: Optional[str
 
     try:
         dl_res = json.loads(proc.stdout)
-        dest_path = dl_res.get("project_path") or dl_res.get("file_path")
-        if not dest_path:
-            return {"status": "error", "message": "Gagal memperoleh path hasil unduhan"}
+        if dl_res.get("status") != "ok":
+            return {"status": "error", "message": dl_res.get("error", "Unduhan media gagal melewati QA")}
+        dest_path = dl_res.get("projectFile")
+        qa = dl_res.get("qa") if isinstance(dl_res.get("qa"), dict) else {}
+        if not dest_path or not qa.get("passed", False):
+            return {"status": "error", "message": "Media belum memiliki file proyek yang valid atau gagal QA"}
 
-        ws_dir = get_workspace_dir(clean_p)
-        rel_visual = os.path.relpath(dest_path, ws_dir) if dest_path.startswith(ws_dir) else dest_path
+        resolved_dest = os.path.realpath(dest_path)
+        workspace_real = os.path.realpath(ws_dir)
+        if os.path.commonpath((workspace_real, resolved_dest)) != workspace_real or not os.path.isfile(resolved_dest):
+            return {"status": "error", "message": "File hasil unduhan berada di luar workspace atau tidak tersedia"}
 
-        pj = read_project_json(clean_p)
-        scenes = pj.get("scenes", [])
-        if 0 <= scene_idx < len(scenes):
-            scenes[scene_idx]["visual"] = rel_visual
-            write_project_json(clean_p, pj)
-            emit_ui_sync("project", clean_p)
-            return {"status": "ok", "scene_index": scene_idx, "visual": rel_visual}
-        else:
-            return {"status": "error", "message": f"Index {scene_idx} di luar jumlah adegan ({len(scenes)})"}
+        rel_visual = os.path.relpath(resolved_dest, workspace_real).replace(os.sep, "/")
+        scenes[scene_idx]["visual"] = rel_visual
+        write_project_json(clean_p, pj)
+        emit_ui_sync("project", clean_p)
+        return {"status": "ok", "scene_index": scene_idx, "visual": rel_visual, "qa": qa}
     except Exception as e:
         return {"status": "error", "message": str(e)}
 
