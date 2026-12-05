@@ -2756,11 +2756,25 @@ object LinuxRuntimeManager {
     }
 
     fun getFullMediaUrl(streamUrl: String): String {
-        return if (streamUrl.startsWith("http://") || streamUrl.startsWith("https://")) {
-            streamUrl
-        } else {
-            "$BRIDGE_BASE_URL$streamUrl"
+        if (streamUrl.startsWith("http://") || streamUrl.startsWith("https://")) {
+            return streamUrl
         }
+
+        val localUrl = "$BRIDGE_BASE_URL$streamUrl"
+        val route = streamUrl.substringBefore("?")
+        if (route != "/api/media/stream" && route != "/api/media/thumb") {
+            return localUrl
+        }
+
+        // Image/video loaders cannot attach the custom bridge header. Allow a
+        // query token only for these two read-only GET endpoints.
+        val token = bridgeTokenValue.ifBlank {
+            val context = appContext
+                ?: throw IllegalStateException("Runtime Android belum diinisialisasi")
+            ensureBridgeAuthToken(BootstrapInstaller.getPaths(context))
+        }
+        val separator = if (streamUrl.contains("?")) "&" else "?"
+        return "$localUrl${separator}__cs_token=$token"
     }
 
     fun getFullThumbUrl(media: StudioMediaFile): String {
