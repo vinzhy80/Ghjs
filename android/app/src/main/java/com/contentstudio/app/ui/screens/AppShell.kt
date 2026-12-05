@@ -203,9 +203,9 @@ fun AppShell(modifier: Modifier = Modifier) {
             when (route) {
                 is StudioRoute.Home -> HomeScreen(
                     onOpenSettings = { push(StudioRoute.Settings) },
-                    onSendPrompt = { text ->
+                    onSendPrompt = { text, researchMode ->
                         ChatController.requestNewSessionOnNextSend()
-                        ChatController.setDraftPrompt(text)
+                        ChatController.setDraftPrompt(text, researchMode)
                         push(StudioRoute.Chat)
                     },
                     onOpenWorkspace = { name -> openWorkspace(name) },
