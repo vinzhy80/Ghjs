@@ -100,6 +100,13 @@ class UsageTrackerAccuracyTests(unittest.TestCase):
             )
         self.assertFalse(result["ok"])
 
+    def test_headless_cli_permission_denial_is_not_reported_as_success(self):
+        denied = llm_hub._cli_permission_denial(
+            "Tool write_file was soft-denied because approval was required."
+        )
+        self.assertIn("soft-denied", denied)
+        self.assertEqual(llm_hub._cli_permission_denial("normal completion"), "")
+
     def test_cli_health_probe_does_not_disable_permission_checks(self):
         with (
             patch.object(pc, "cli_binary_path", return_value="/fake/agy"),
