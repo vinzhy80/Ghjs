@@ -4253,6 +4253,7 @@ if (require.main === module) {
 
 module.exports = {
   server,
+  safeWorkspaceFile,
   isBridgeRequestAuthorized,
   validateProbeOutput,
   readJsonBody,
