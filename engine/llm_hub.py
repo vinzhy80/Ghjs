@@ -1038,6 +1038,24 @@ def _cli_binary(provider: str) -> Optional[str]:
 CLI_HEARTBEAT_SECONDS = 10
 
 
+def _cli_permission_denial(stderr_text: str) -> str:
+    """Detect headless CLI tool denials that may still exit with status 0."""
+    raw = str(stderr_text or "").strip()
+    lowered = raw.lower()
+    markers = (
+        "soft-denied",
+        "soft denied",
+        "approval required",
+        "requires approval",
+        "permission denied",
+        "blocked by permission",
+        "tool call denied",
+    )
+    if any(marker in lowered for marker in markers):
+        return raw[-1200:]
+    return ""
+
+
 def run_cli_agent(provider: str, model: str, handoff_block: str, prompt: str,
                   effort: str = "medium", timeout: int = 900,
                   on_delta: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
@@ -1132,6 +1150,9 @@ def run_cli_agent(provider: str, model: str, handoff_block: str, prompt: str,
     stderr_text = "".join(err_chunks)
     if proc.returncode != 0:
         raise HubError(proc.returncode, (stderr_text or raw)[-400:], provider)
+    denied = _cli_permission_denial(stderr_text)
+    if denied:
+        raise HubError(403, f"{provider} tidak menjalankan tool karena kebijakan izin CLI: {denied}", provider)
     if provider == "cline":
         lines = [ln for ln in raw.splitlines() if ln.strip()]
         texts = []
