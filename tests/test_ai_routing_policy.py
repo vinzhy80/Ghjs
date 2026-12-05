@@ -211,7 +211,13 @@ class ProjectOperationTruthTests(unittest.TestCase):
                 f.write(b"image")
             with open(bgm_source, "wb") as f:
                 f.write(b"audio")
-            with patch.object(runtime, "get_workspaces_dir", return_value=root):
+            with patch.object(runtime, "get_workspaces_dir", return_value=root), patch(
+                "engine.media_fetcher.run_qa",
+                side_effect=[
+                    {"passed": True, "width": 640, "height": 480},
+                    {"passed": True, "hasAudio": True},
+                ],
+            ):
                 visual = studio_cli.cmd_scene_set_visual("project-a", 0, visual_source)
                 bgm = studio_cli.cmd_audio_set_bgm("project-a", bgm_source, 0.25)
             self.assertEqual(visual["status"], "ok")
