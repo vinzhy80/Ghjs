@@ -630,7 +630,7 @@ def cmd_media_assign(project: str, scene_idx: int, url: str, start: Optional[str
             return {"status": "error", "message": dl_res.get("error", "Unduhan media gagal melewati QA")}
         dest_path = dl_res.get("projectFile")
         qa = dl_res.get("qa") if isinstance(dl_res.get("qa"), dict) else {}
-        if not dest_path or not qa.get("passed", False):
+        if not dest_path or not qa.get("passed", False) or int(qa.get("width", 0) or 0) <= 0 or int(qa.get("height", 0) or 0) <= 0:
             return {"status": "error", "message": "Media belum memiliki file proyek yang valid atau gagal QA"}
 
         resolved_dest = os.path.realpath(dest_path)
