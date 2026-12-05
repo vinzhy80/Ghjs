@@ -258,8 +258,9 @@ def cmd_channel_create(name: str, dna_notes: str = "", aspect_ratio: str = "9:16
             "learned_traits": ["autonomous-v3"]
         }
     })
-    if res and res.get("status") == "ok":
-        emit_ui_sync("channel", "list")
+    if res:
+        if res.get("status") == "ok":
+            emit_ui_sync("channel", "list")
         return res
 
     channels = read_json_file(get_channels_path(), [])
@@ -302,8 +303,9 @@ def cmd_template_apply(project: str, template_id: str) -> Dict[str, Any]:
     require_workspace_dir(clean_p)
     emit_step(f"Menerapkan pola ritme template '{template_id}' ke proyek '{clean_p}'...")
     res = call_bridge("POST", f"/workspaces/{clean_p}/apply-pattern", {"pattern_id": template_id})
-    if res and res.get("status") == "ok":
-        emit_ui_sync("project", clean_p)
+    if res:
+        if res.get("status") == "ok":
+            emit_ui_sync("project", clean_p)
         return res
 
     patterns = read_json_file(get_patterns_path(), [])
@@ -512,6 +514,8 @@ def cmd_voice_generate(project: str, voice: str = "id-ID-ArdiNeural", text: Opti
 
 def cmd_voice_master(project: str, preset: str = "podcast") -> Dict[str, Any]:
     clean_p = str(project or '').strip()
+    if preset not in {"podcast", "cinematic", "clean"}:
+        return {"status": "error", "message": "Preset harus podcast, cinematic, atau clean"}
     emit_step(f"Melakukan Audio Mastering (preset: {preset}) untuk proyek '{clean_p}'...")
     ws_dir = get_workspace_dir(clean_p)
     in_vo = os.path.join(ws_dir, "audio", "vo.mp3")
@@ -700,27 +704,34 @@ def cmd_memory_add(note: str, project: Optional[str] = None, category: str = "de
 
 def cmd_memory_remove(id: str, project: Optional[str] = None) -> Dict[str, Any]:
     target_id = id.strip()
+    if not target_id:
+        return {"status": "error", "message": "ID memori wajib diisi"}
     if project:
         clean_p = str(project or '').strip()
         emit_step(f"Menghapus memori '{target_id}' dari proyek '{clean_p}'...")
         p_path = get_project_memory_path(clean_p)
         items = read_json_file(p_path, [])
-        if isinstance(items, list):
-            items = [m for m in items if m.get("id") != target_id]
-            if not write_json_file(p_path, items):
-                return {"status": "error", "message": "Gagal memperbarui memori proyek"}
+        if not isinstance(items, list):
+            return {"status": "error", "message": "Data memori proyek tidak valid"}
+        filtered = [m for m in items if m.get("id") != target_id]
+        if len(filtered) == len(items):
+            return {"status": "error", "message": "ID memori tidak ditemukan"}
+        if not write_json_file(p_path, filtered):
+            return {"status": "error", "message": "Gagal memperbarui memori proyek"}
         emit_ui_sync("memory", clean_p)
         return {"status": "ok", "scope": "project", "project": clean_p, "removed_id": target_id}
-    else:
-        emit_step(f"Menghapus memori '{target_id}' dari preferensi global...")
-        g_path = get_global_memory_path()
-        items = read_json_file(g_path, [])
-        if isinstance(items, list):
-            items = [m for m in items if m.get("id") != target_id]
-            if not write_json_file(g_path, items):
-                return {"status": "error", "message": "Gagal memperbarui preferensi global"}
-        emit_ui_sync("memory", "global")
-        return {"status": "ok", "scope": "global", "removed_id": target_id}
+    emit_step(f"Menghapus memori '{target_id}' dari preferensi global...")
+    g_path = get_global_memory_path()
+    items = read_json_file(g_path, [])
+    if not isinstance(items, list):
+        return {"status": "error", "message": "Data preferensi global tidak valid"}
+    filtered = [m for m in items if m.get("id") != target_id]
+    if len(filtered) == len(items):
+        return {"status": "error", "message": "ID memori tidak ditemukan"}
+    if not write_json_file(g_path, filtered):
+        return {"status": "error", "message": "Gagal memperbarui preferensi global"}
+    emit_ui_sync("memory", "global")
+    return {"status": "ok", "scope": "global", "removed_id": target_id}
 
 # ─── REFERENCE DNA, ASSET ROUTER, GRAPHIC & TOPIC HISTORY (V3.6) ─────────────
 
