@@ -93,6 +93,29 @@ def get_workspaces_dir() -> str:
         return "/sdcard/ContentStudio/workspaces"
     return os.path.join(get_root_dir(), "workspaces")
 
+def get_workspace_dir(project: str) -> str:
+    """Resolve one workspace and reject traversal or symlink escapes."""
+    raw_name = str(project or "").strip()
+    if (
+        not raw_name
+        or raw_name in {".", ".."}
+        or os.path.basename(raw_name) != raw_name
+        or "/" in raw_name
+        or chr(92) in raw_name
+        or any(ord(ch) < 32 for ch in raw_name)
+    ):
+        raise ValueError("Nama workspace tidak valid")
+
+    base_dir = os.path.realpath(get_workspaces_dir())
+    candidate_dir = os.path.join(base_dir, raw_name)
+    if os.path.islink(candidate_dir):
+        raise ValueError("Workspace symlink tidak diizinkan")
+    target_dir = os.path.realpath(candidate_dir)
+    if os.path.commonpath((base_dir, target_dir)) != base_dir or target_dir == base_dir:
+        raise ValueError("Akses direktori di luar workspaces dilarang")
+    return target_dir
+
+
 def get_skills_dir() -> str:
     """Membaca direktori skills ContentStudio (memprioritaskan persistent storage jika ada)."""
     if os.path.exists("/sdcard/ContentStudio/skills") and os.access("/sdcard/ContentStudio/skills", os.W_OK):
