@@ -276,7 +276,8 @@ def cmd_channel_create(name: str, dna_notes: str = "", aspect_ratio: str = "9:16
         }
     }
     channels.append(new_c)
-    write_json_file(get_channels_path(), channels)
+    if not write_json_file(get_channels_path(), channels):
+        return {"status": "error", "message": "Gagal menyimpan Channel DNA"}
     emit_ui_sync("channel", "list")
     return {"status": "ok", "channel": new_c}
 
@@ -407,11 +408,14 @@ def cmd_scene_set_visual(project: str, index: int, file_path: str) -> Dict[str, 
     if index < 0 or index >= len(scenes):
         return {"status": "error", "message": f"Index adegan {index} di luar batas (0-{len(scenes)-1})"}
 
+    resolved_file = resolve_path(file_path)
+    if not resolved_file or not os.path.isfile(resolved_file):
+        return {"status": "error", "message": "File visual tidak ditemukan atau bukan file"}
     emit_step(f"Menetapkan aset visual untuk adegan {index+1} proyek '{clean_p}'...")
-    scenes[index]["visual"] = file_path
+    scenes[index]["visual"] = resolved_file
     write_project_json(clean_p, pj)
     emit_ui_sync("project", clean_p)
-    return {"status": "ok", "scene_index": index, "visual": file_path}
+    return {"status": "ok", "scene_index": index, "visual": resolved_file}
 
 def cmd_scene_set_prompt(project: str, index: int, prompt: str) -> Dict[str, Any]:
     clean_p = str(project or '').strip()
@@ -536,13 +540,18 @@ def cmd_voice_master(project: str, preset: str = "podcast") -> Dict[str, Any]:
 
 def cmd_audio_set_bgm(project: str, file_path: str, volume: float = 0.18) -> Dict[str, Any]:
     clean_p = str(project or '').strip()
+    resolved_file = resolve_path(file_path)
+    if not resolved_file or not os.path.isfile(resolved_file):
+        return {"status": "error", "message": "File BGM tidak ditemukan atau bukan file"}
+    if not 0.0 <= float(volume) <= 1.0:
+        return {"status": "error", "message": "Volume BGM harus berada pada rentang 0.0–1.0"}
     emit_step(f"Menetapkan background music (volume: {volume}) untuk '{clean_p}'...")
     pj = read_project_json(clean_p)
-    pj.setdefault("audio", {})["bgm_file"] = file_path
+    pj.setdefault("audio", {})["bgm_file"] = resolved_file
     pj["audio"]["bgm_volume"] = volume
     write_project_json(clean_p, pj)
     emit_ui_sync("project", clean_p)
-    return {"status": "ok", "project": clean_p, "bgm_file": file_path, "bgm_volume": volume}
+    return {"status": "ok", "project": clean_p, "bgm_file": resolved_file, "bgm_volume": volume}
 
 # ─── MEDIA INTEGRATION DELEGATION ─────────────────────────────────────────────
 
@@ -599,15 +608,16 @@ def cmd_render_start(project: str, safe_zone: bool = True) -> Dict[str, Any]:
         "long_form": pj_ratio.get("format_scale") == "long",
     })
     if res:
-        emit_ui_sync("project", clean_p)
+        if res.get("status") == "ok":
+            emit_ui_sync("project", clean_p)
         return res
 
-    # Fallback lokal: tandai project siap render
-    pj = read_project_json(clean_p)
-    pj["stage"] = "render"
-    write_project_json(clean_p, pj)
-    emit_ui_sync("project", clean_p)
-    return {"status": "ok", "project": clean_p, "stage": "render"}
+    # Tidak ada fallback palsu: tanpa worker render aktif, pekerjaan belum dilakukan.
+    return {
+        "status": "error",
+        "message": "Render worker tidak tersedia. Tidak ada video yang dirender.",
+        "project": clean_p,
+    }
 
 def cmd_publish_set(project: str, title: str, description: str, tags: str) -> Dict[str, Any]:
     clean_p = str(project or '').strip()
@@ -672,7 +682,8 @@ def cmd_memory_add(note: str, project: Optional[str] = None, category: str = "de
         if not isinstance(items, list):
             items = []
         items.append(entry)
-        write_json_file(p_path, items)
+        if not write_json_file(p_path, items):
+            return {"status": "error", "message": "Gagal menyimpan memori proyek"}
         emit_ui_sync("memory", clean_p)
         return {"status": "ok", "scope": "project", "project": clean_p, "entry": entry}
     else:
@@ -682,7 +693,8 @@ def cmd_memory_add(note: str, project: Optional[str] = None, category: str = "de
         if not isinstance(items, list):
             items = []
         items.append(entry)
-        write_json_file(g_path, items)
+        if not write_json_file(g_path, items):
+            return {"status": "error", "message": "Gagal menyimpan preferensi global"}
         emit_ui_sync("memory", "global")
         return {"status": "ok", "scope": "global", "entry": entry}
 
@@ -695,7 +707,8 @@ def cmd_memory_remove(id: str, project: Optional[str] = None) -> Dict[str, Any]:
         items = read_json_file(p_path, [])
         if isinstance(items, list):
             items = [m for m in items if m.get("id") != target_id]
-            write_json_file(p_path, items)
+            if not write_json_file(p_path, items):
+                return {"status": "error", "message": "Gagal memperbarui memori proyek"}
         emit_ui_sync("memory", clean_p)
         return {"status": "ok", "scope": "project", "project": clean_p, "removed_id": target_id}
     else:
@@ -704,7 +717,8 @@ def cmd_memory_remove(id: str, project: Optional[str] = None) -> Dict[str, Any]:
         items = read_json_file(g_path, [])
         if isinstance(items, list):
             items = [m for m in items if m.get("id") != target_id]
-            write_json_file(g_path, items)
+            if not write_json_file(g_path, items):
+                return {"status": "error", "message": "Gagal memperbarui preferensi global"}
         emit_ui_sync("memory", "global")
         return {"status": "ok", "scope": "global", "removed_id": target_id}
 
