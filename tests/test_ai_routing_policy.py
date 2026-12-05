@@ -264,6 +264,27 @@ class AutomaticRouteTests(unittest.TestCase):
                 )
         self.assertIn("tidak tersedia", str(ctx.exception).lower())
 
+    def test_manual_paid_provider_remains_available_when_explicitly_selected(self):
+        paid_model = {
+            "id": "openai/gpt-oss-20b",
+            "free": False,
+            "free_tier": False,
+            "capabilities": {"tools": True, "multimodal": False},
+        }
+        with (
+            patch.object(llm_hub.ut, "summary", return_value={}),
+            patch.object(llm_hub.pc, "is_configured", return_value=True),
+            patch.object(llm_hub.pc, "get_model", return_value=paid_model),
+        ):
+            route = llm_hub._resolve_route(
+                "groq", "openai/gpt-oss-20b", "medium", "buat script", [], "", {}
+            )
+
+        self.assertEqual(route["provider"], "groq")
+        self.assertEqual(route["model"], "openai/gpt-oss-20b")
+        self.assertFalse(route["free_tier"])
+        self.assertEqual(route["fallback_chain"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
