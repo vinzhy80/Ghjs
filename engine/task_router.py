@@ -41,53 +41,29 @@ TASK_LABELS = {
     "fast_chat": "Chat Cepat",
 }
 
-# Prioritas per profil (provider, model-preference). Model kosong = pilih model
-# pertama yang memenuhi kapabilitas.
-#
-# Aturan hemat kredit:
-# - Tugas RINGAN/MENENGAH (fast_chat, multimodal_visual) memakai provider GRATIS
-#   lebih dulu (Groq / Cerebras / Gemini AI Studio / OpenRouter ":free").
-# - Antigravity (CLI bawaan berbasis kredit) hanya untuk tugas BERAT, dan hanya
-#   dipakai setelah provider gratis bila Antigravity belum login/kena limit.
+# Prioritas Auto hanya menyebut provider yang memiliki kandidat free-tier
+# yang dapat diverifikasi. Provider lain tetap tersedia lewat pemilihan manual.
+# Model tetap harus lolos filter free + kapabilitas pada _route_for().
 TASK_PRIORITIES: Dict[str, List[Dict[str, Any]]] = {
     "multimodal_visual": [
         {"provider": "gemini", "models": []},
         {"provider": "openrouter", "models": []},
-        {"provider": "antigravity", "models": ["default"]},
-        {"provider": "groq", "models": []},
-        {"provider": "custom", "models": []},
     ],
     "deep_creative": [
-        {"provider": "antigravity", "models": ["default"]},
         {"provider": "gemini", "models": []},
-        {"provider": "groq", "models": []},
-        {"provider": "cerebras", "models": []},
         {"provider": "openrouter", "models": []},
-        {"provider": "custom", "models": []},
     ],
     "pipeline_execution": [
-        {"provider": "antigravity", "models": ["default"]},
         {"provider": "gemini", "models": []},
-        {"provider": "groq", "models": []},
-        {"provider": "cerebras", "models": []},
         {"provider": "openrouter", "models": []},
-        {"provider": "custom", "models": []},
     ],
     "complex_agent": [
-        {"provider": "antigravity", "models": ["default"]},
         {"provider": "gemini", "models": []},
-        {"provider": "groq", "models": []},
-        {"provider": "cerebras", "models": []},
         {"provider": "openrouter", "models": []},
-        {"provider": "custom", "models": []},
     ],
     "fast_chat": [
-        {"provider": "groq", "models": []},
-        {"provider": "cerebras", "models": []},
         {"provider": "gemini", "models": []},
         {"provider": "openrouter", "models": []},
-        {"provider": "antigravity", "models": ["default"]},
-        {"provider": "custom", "models": []},
     ],
 }
 
@@ -222,29 +198,30 @@ def _quota_ok(provider: str, usage_tracker: Any) -> bool:
         return True
 
 
-def _model_matches(model: Dict[str, Any], profile: Dict[str, Any]) -> bool:
+def _model_matches(model: Dict[str, Any], profile: Dict[str, Any],
+                    free_only: bool = True) -> bool:
     caps = model.get("capabilities") or {}
+    is_free = bool(model.get("free_tier", model.get("free", False)))
+    if free_only and not is_free:
+        return False
     if profile.get("requires_multimodal") and not caps.get("multimodal"):
         return False
     return True
 
 
 def _route_for(provider: Dict[str, Any], preferred_models: List[str],
-               profile: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+               profile: Dict[str, Any], free_only: bool = True) -> Optional[Dict[str, Any]]:
     if not provider.get("configured"):
         return None
     is_cli = str(provider.get("kind") or "") == "cli"
-    if profile.get("requires_multimodal") and is_cli:
-        # CLI tetap boleh, tetapi hanya model multimodal yang dipilih.
-        pass
     models = provider.get("models") or []
     ordered: List[Dict[str, Any]] = []
     for mid in preferred_models:
         for m in models:
-            if m.get("id") == mid and _model_matches(m, profile):
+            if m.get("id") == mid and _model_matches(m, profile, free_only):
                 ordered.append(m)
     for m in models:
-        if m not in ordered and _model_matches(m, profile):
+        if m not in ordered and _model_matches(m, profile, free_only):
             ordered.append(m)
     if not ordered:
         return None
@@ -254,6 +231,7 @@ def _route_for(provider: Dict[str, Any], preferred_models: List[str],
             return None
         ordered = with_tools
     chosen = ordered[0]
+    free_flag = bool(chosen.get("free_tier", chosen.get("free", False)))
     return {
         "provider": provider.get("id"),
         "provider_label": provider.get("label"),
@@ -261,12 +239,14 @@ def _route_for(provider: Dict[str, Any], preferred_models: List[str],
         "model": chosen.get("id"),
         "model_label": chosen.get("label"),
         "capabilities": chosen.get("capabilities") or {},
+        "free": free_flag,
+        "free_tier": free_flag,
     }
 
 
 def select_best_route(task_profile: Dict[str, Any], catalog: Dict[str, Any],
                       usage_tracker: Any = None) -> Dict[str, Any]:
-    """Pilih rute terbaik + fallback_chain yang memenuhi kunci kapabilitas & kuota."""
+    """Choose only verified free-tier routes; never silently cross into paid providers."""
     task_type = task_profile.get("task_type") or "fast_chat"
     providers = _provider_lookup(catalog)
     priorities = TASK_PRIORITIES.get(task_type, TASK_PRIORITIES["fast_chat"])
@@ -274,69 +254,44 @@ def select_best_route(task_profile: Dict[str, Any], catalog: Dict[str, Any],
     candidates: List[Dict[str, Any]] = []
     seen = set()
     for pref in priorities:
-        pid = pref.get("provider")
+        pid = str(pref.get("provider") or "").lower()
         provider = providers.get(pid) or {}
-        route = _route_for(provider, pref.get("models") or [], task_profile)
+        route = _route_for(provider, pref.get("models") or [], task_profile, free_only=True)
         if route and route["provider"] not in seen and _quota_ok(pid, usage_tracker):
             candidates.append(route)
             seen.add(pid)
 
-    # Cadangan universal: provider terkonfigurasi yang memenuhi kapabilitas.
+    # Fallback order remains configurable, but paid/non-verified models are
+    # rejected by free_only=True in every path.
     fallback_order = catalog.get("fallback_order") or list(providers.keys())
-    for pid in fallback_order:
-        pid = str(pid).lower()
+    for raw_pid in fallback_order:
+        pid = str(raw_pid).lower()
         if pid in seen:
             continue
         provider = providers.get(pid) or {}
-        route = _route_for(provider, [], task_profile)
+        route = _route_for(provider, [], task_profile, free_only=True)
         if route and _quota_ok(pid, usage_tracker):
             candidates.append(route)
             seen.add(pid)
 
     if not candidates:
-        for pid, provider in providers.items():
-            route = _route_for(provider, [], task_profile)
-            if route:
-                candidates.append(route)
-                break
-
-    if not candidates:
-        # Jangan pernah memilih CLI yang belum login/binernya tidak ada: itu memicu
-        # pencarian model tanpa akhir. Cek autentikasi nyata lebih dulu.
-        try:
-            from engine.provider_config import is_configured as _is_configured
-            antigravity_ready = bool(_is_configured("antigravity"))
-            readiness_error = "" if antigravity_ready else (
-                "Belum ada provider AI aktif. Isi API Key valid (Gemini/Groq/OpenRouter) "
-                "atau login Antigravity CLI di Pengaturan -> Model AI & API."
-            )
-        except Exception as exc:
-            antigravity_ready = False
-            readiness_error = f"Gagal memeriksa status provider: {exc}"
-        if not antigravity_ready:
-            return {
-                "provider": "",
-                "provider_label": "",
-                "kind": "",
-                "model": "",
-                "model_label": "",
-                "capabilities": {},
-                "fallback_chain": [],
-                "task_type": task_type,
-                "label": task_profile.get("label") or TASK_LABELS.get(task_type),
-                "profile": task_profile,
-                "no_provider_reason": readiness_error,
-            }
-        antigravity_provider = providers.get("antigravity") or {"id": "antigravity", "label": "Antigravity (Bawaan)", "kind": "cli", "configured": True, "models": [{"id": "default", "label": "Antigravity (Bawaan)", "capabilities": {"multimodal": True, "tools": True, "reasoning": False, "speed": "fast"}}]}
-        route = _route_for(antigravity_provider, ["default"], task_profile) or {
-            "provider": "antigravity",
-            "provider_label": "Antigravity (Bawaan)",
-            "kind": "cli",
-            "model": "default",
-            "model_label": "Antigravity (Bawaan)",
-            "capabilities": {"multimodal": True, "tools": True, "reasoning": False, "speed": "fast"},
+        return {
+            "provider": "",
+            "provider_label": "",
+            "kind": "",
+            "model": "",
+            "model_label": "",
+            "capabilities": {},
+            "fallback_chain": [],
+            "task_type": task_type,
+            "label": task_profile.get("label") or TASK_LABELS.get(task_type),
+            "profile": task_profile,
+            "no_provider_reason": (
+                "Tidak ada model free-tier terverifikasi yang sesuai untuk tugas ini. "
+                "Auto tidak akan memakai Antigravity, Cerebras, Groq, atau endpoint custom "
+                "secara otomatis. Tambahkan/tes model free-tier yang didukung atau pilih provider manual."
+            ),
         }
-        candidates.append(route)
 
     best = candidates[0]
     return {
@@ -346,6 +301,8 @@ def select_best_route(task_profile: Dict[str, Any], catalog: Dict[str, Any],
         "model": best["model"],
         "model_label": best.get("model_label"),
         "capabilities": best.get("capabilities") or {},
+        "free": best.get("free", False),
+        "free_tier": best.get("free_tier", False),
         "fallback_chain": candidates[1:],
         "task_type": task_type,
         "label": task_profile.get("label") or TASK_LABELS.get(task_type),
