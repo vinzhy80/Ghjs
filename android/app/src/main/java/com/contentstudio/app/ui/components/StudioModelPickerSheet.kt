@@ -299,7 +299,7 @@ fun StudioModelPickerSheet(
                         }
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
-                            text = "Auto hanya memilih model OpenRouter :free; tugas produksi dapat berpindah ke model gratis lain bila model pertama gagal.",
+                            text = "Auto hanya memakai model OpenRouter :free yang harga input dan output-nya terverifikasi nol. Provider lain harus dipilih manual; kuota akun mengikuti kebijakan provider.",
                             fontSize = 11.sp,
                             color = PickerMuted
                         )
