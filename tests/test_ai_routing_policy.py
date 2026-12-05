@@ -157,7 +157,7 @@ class ProjectOperationTruthTests(unittest.TestCase):
             success_payload = {
                 "status": "ok",
                 "projectFile": asset,
-                "qa": {"passed": True, "issues": []},
+                "qa": {"passed": True, "issues": [], "width": 1920, "height": 1080},
             }
             with patch.object(runtime, "get_workspaces_dir", return_value=root), patch.object(
                 studio_cli.subprocess, "run",
