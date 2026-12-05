@@ -290,8 +290,14 @@ fun ChatScreen(
         if (draftPrompt.isBlank()) return@LaunchedEffect
         val consumed = ChatController.consumeDraftPrompt()
         if (consumed.isBlank()) return@LaunchedEffect
+        val researchSettings = ChatController.consumeDraftResearchSettings()
         ChatController.updateDraft("")
-        ChatController.sendMessage(consumed, activeWorkspace)
+        ChatController.sendMessage(
+            consumed,
+            activeWorkspace,
+            modeOverride = researchSettings?.first,
+            effortOverride = researchSettings?.second,
+        )
     }
 
     LaunchedEffect(scriptSavedToast) {
