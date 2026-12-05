@@ -104,6 +104,9 @@ object ChatController {
     private val _chatMode = MutableStateFlow("director")
     val chatMode: StateFlow<String> = _chatMode.asStateFlow()
 
+    // A deliberate user selection must not be overwritten by a late settings snapshot.
+    @Volatile private var hasExplicitHubSelection = false
+
     private val _hubProvider = MutableStateFlow("auto")
     val hubProvider: StateFlow<String> = _hubProvider.asStateFlow()
 
@@ -234,6 +237,7 @@ object ChatController {
     }
 
     fun setHubSelection(provider: String, model: String = "smart-auto", effort: String = "medium") {
+        hasExplicitHubSelection = true
         _hubProvider.value = provider.ifBlank { "auto" }.lowercase()
         _hubModel.value = model.ifBlank { "smart-auto" }
         _hubEffort.value = effort.ifBlank { "medium" }.lowercase()
@@ -244,6 +248,7 @@ object ChatController {
     }
 
     fun applyHubSnapshot(provider: String, model: String, effort: String) {
+        if (hasExplicitHubSelection) return
         _hubProvider.value = provider.ifBlank { "auto" }
         _hubModel.value = model.ifBlank { "smart-auto" }
         _hubEffort.value = effort.ifBlank { "medium" }
