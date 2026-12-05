@@ -216,8 +216,9 @@ class AutomaticRouteTests(unittest.TestCase):
         self.assertEqual(route["provider"], "gemini")
 
     def test_manual_unconfigured_provider_does_not_silently_switch(self):
-        with patch.object(llm_hub.ut, "summary", return_value={}), \\
-             patch.object(llm_hub.pc, "is_configured", return_value=False):
+        with patch.object(llm_hub.ut, "summary", return_value={}), patch.object(
+            llm_hub.pc, "is_configured", return_value=False
+        ):
             with self.assertRaises(llm_hub.HubError) as ctx:
                 llm_hub._resolve_route(
                     "groq", "openai/gpt-oss-20b", "medium", "buat script", [], "", {}
@@ -225,9 +226,11 @@ class AutomaticRouteTests(unittest.TestCase):
         self.assertIn("belum siap", str(ctx.exception).lower())
 
     def test_manual_unknown_model_does_not_silently_switch(self):
-        with patch.object(llm_hub.ut, "summary", return_value={}), \\
-             patch.object(llm_hub.pc, "is_configured", return_value=True), \\
-             patch.object(llm_hub.pc, "get_model", return_value=None):
+        with (
+            patch.object(llm_hub.ut, "summary", return_value={}),
+            patch.object(llm_hub.pc, "is_configured", return_value=True),
+            patch.object(llm_hub.pc, "get_model", return_value=None),
+        ):
             with self.assertRaises(llm_hub.HubError) as ctx:
                 llm_hub._resolve_route(
                     "groq", "nonexistent-model", "medium", "buat script", [], "", {}
