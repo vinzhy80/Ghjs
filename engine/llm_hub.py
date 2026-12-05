@@ -1056,7 +1056,31 @@ def _cli_permission_denial(stderr_text: str) -> str:
     return ""
 
 
+def _cli_workspace_dir(workspace: str = "") -> str:
+    """Confine the CLI agent working directory to one project workspace."""
+    if workspace:
+        from engine.runtime import get_workspaces_dir
+        name = str(workspace).strip()
+        if (not name or name in {".", ".."} or os.path.basename(name) != name
+                or "/" in name or chr(92) in name):
+            raise HubError(0, "Nama workspace untuk CLI tidak valid")
+        base = os.path.realpath(get_workspaces_dir())
+        candidate = os.path.join(base, name)
+        if os.path.islink(candidate) or not os.path.isdir(candidate):
+            raise HubError(0, f"Workspace CLI '{name}' tidak ditemukan atau tidak aman")
+        resolved = os.path.realpath(candidate)
+        if os.path.commonpath((base, resolved)) != base or resolved == base:
+            raise HubError(0, "Workspace CLI berada di luar direktori yang diizinkan")
+        return resolved
+    temp_root = os.path.join(tempfile.gettempdir(), "contentstudio-agent-workspaces")
+    os.makedirs(temp_root, exist_ok=True)
+    return tempfile.mkdtemp(prefix="session-", dir=temp_root)
+
+
 def run_cli_agent(provider: str, model: str, handoff_block: str, prompt: str,
+                  effort: str = "medium", timeout: int = 900,
+                  on_delta: Optional[Callable[[str], None]] = None,
+                  workspace: str = "") -> Dict[str, Any]:
                   effort: str = "medium", timeout: int = 900,
                   on_delta: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
     """Jalankan Antigravity/Cline headless dengan blok handoff dari context_manager.
@@ -1071,6 +1095,7 @@ def run_cli_agent(provider: str, model: str, handoff_block: str, prompt: str,
     if not binary:
         raise HubError(0, f"CLI {provider} tidak ditemukan", provider)
     full_prompt = handoff_block + "\n\n" + prompt if handoff_block else prompt
+    cli_cwd = _cli_workspace_dir(workspace)
     if provider == "antigravity":
         args = [binary]
         if model and model not in ("default", "smart-auto"):
@@ -1091,7 +1116,7 @@ def run_cli_agent(provider: str, model: str, handoff_block: str, prompt: str,
             stderr=subprocess.PIPE,
             text=True,
             bufsize=1,
-            cwd=_ROOT_DIR,
+            cwd=cli_cwd,
             env={**os.environ, "PYTHONUNBUFFERED": "1"},
         )
     except FileNotFoundError:
@@ -1446,7 +1471,8 @@ def run_agent_turn(
             if pid in pc.CLI_PROVIDERS:
                 result = run_cli_agent(pid, mid, handoff.get("handoff_block", ""),
                                        user_prompt, effort,
-                                       on_delta=_tracked_delta if on_delta else None)
+                                       on_delta=_tracked_delta if on_delta else None,
+                                       workspace=workspace)
             else:
                 result = direct_chat(pid, mid, handoff, user_prompt, attachments, effort,
                                      on_delta=_tracked_delta if on_delta else None,
