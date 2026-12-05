@@ -710,17 +710,26 @@ object LinuxRuntimeManager {
                     appendLog("[2/4] ffmpeg ($prefix/bin/ffmpeg) terverifikasi dan siap.")
                 }
 
-                // Pastikan edge-tts terpasang untuk fitur TTS AI
+                // Pastikan edge-tts benar-benar dapat diimpor; jangan menandai siap jika pip gagal.
                 appendLog("[2/4] Memeriksa modul edge-tts...")
                 try {
                     val installEdgeTtsCmd = """
-                        python3 -m pip --version >/dev/null 2>&1 || python3 -m ensurepip >/dev/null 2>&1 || true;
-                        python3 -c "import edge_tts" >/dev/null 2>&1 || python3 -m pip install --no-cache-dir --break-system-packages edge-tts 2>&1 || python3 -m pip install --no-cache-dir edge-tts 2>&1 || true
+                        python3 -m pip --version >/dev/null 2>&1 || python3 -m ensurepip >/dev/null 2>&1 || true
+                        if ! python3 -c "import edge_tts" >/dev/null 2>&1; then
+                            python3 -m pip install --no-cache-dir --break-system-packages edge-tts 2>&1 ||
+                            python3 -m pip install --no-cache-dir edge-tts 2>&1
+                        fi
+                        python3 -c "import edge_tts"
                     """.trimIndent()
-                    runInPrefix(context, installEdgeTtsCmd)
-                    appendLog("[2/4] edge-tts terverifikasi.")
+                    val installExitCode = runInPrefix(context, installEdgeTtsCmd)
+                    val verifyExitCode = runInPrefix(context, "python3 -c 'import edge_tts'")
+                    if (installExitCode == 0 && verifyExitCode == 0) {
+                        appendLog("[2/4] edge-tts terverifikasi dan siap.")
+                    } else {
+                        appendLog("[2/4] TTS belum siap: edge-tts gagal dipasang atau diimpor (exit=$verifyExitCode).")
+                    }
                 } catch (e: Exception) {
-                    appendLog("[2/4] Catatan instalasi edge-tts: ${e.message}")
+                    appendLog("[2/4] TTS belum siap: ${e.message}")
                 }
 
                 // TAHAP 3: Unduh Antigravity CLI (ARM64)
