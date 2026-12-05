@@ -604,7 +604,7 @@ function saveWorkspaceAsPattern(wsName, body) {
 }
 
 function applyPatternToWorkspace(wsName, body) {
-  const cleanWs = path.basename(wsName);
+  const cleanWs = safeWorkspaceName(wsName);
   const proj = readWorkspaceProject(cleanWs);
   let targetBeats = [];
 
@@ -903,7 +903,7 @@ ${text.slice(0, 2000)}`;
 }
 
 function promoteWorkspaceDna(wsName) {
-  const cleanWs = path.basename(wsName);
+  const cleanWs = safeWorkspaceName(wsName);
   const proj = readWorkspaceProject(cleanWs);
   if (!proj) throw new Error(`Workspace "${cleanWs}" tidak ditemukan`);
 
@@ -937,7 +937,7 @@ function promoteWorkspaceDna(wsName) {
 }
 
 async function syncVoDuration(wsName) {
-  const cleanWs = path.basename(wsName);
+  const cleanWs = safeWorkspaceName(wsName);
   const proj = readWorkspaceProject(cleanWs);
   if (!proj) throw new Error(`Workspace "${cleanWs}" tidak ditemukan`);
 
@@ -1084,7 +1084,7 @@ function buildLocalPublishKitFallback(cleanWs, proj, scriptContent, chan) {
 }
 
 async function generatePublishKit(wsName) {
-  const cleanWs = path.basename(wsName);
+  const cleanWs = safeWorkspaceName(wsName);
   const wsPath = path.join(WORKSPACES_DIR, cleanWs);
   const proj = readWorkspaceProject(cleanWs);
   if (!proj) throw new Error(`Workspace "${cleanWs}" tidak ditemukan`);
@@ -1216,7 +1216,7 @@ function readWorkspaceProject(wsName) {
 }
 
 function writeWorkspaceProject(wsName, projectData) {
-  const cleanName = path.basename(String(wsName || ''));
+  const cleanName = safeWorkspaceName(wsName);
   const wsPath = path.join(WORKSPACES_DIR, cleanName);
   if (!cleanName || !fs.existsSync(wsPath)) {
     throw new Error(`Workspace "${wsName}" tidak ditemukan`);
@@ -1512,7 +1512,7 @@ function deleteWorkspace(rawName) {
 }
 
 function scanWorkspaceFiles(wsName) {
-  const cleanName = path.basename(String(wsName || ''));
+  const cleanName = safeWorkspaceName(wsName);
   const wsPath = path.join(WORKSPACES_DIR, cleanName);
 
   if (!cleanName || !fs.existsSync(wsPath) || !fs.statSync(wsPath).isDirectory()) {
@@ -2357,7 +2357,7 @@ async function handleAudioMaster(req, res) {
     return sendJson(res, 400, { status: 'error', error: 'Parameter file audio kosong' });
   }
 
-  const wsPath = path.join(WORKSPACES_DIR, workspace);
+  const wsPath = path.join(WORKSPACES_DIR, safeWorkspaceName(workspace));
   if (!fs.existsSync(wsPath)) {
     return sendJson(res, 404, { status: 'error', error: `Workspace "${workspace}" tidak ditemukan` });
   }
@@ -3687,7 +3687,7 @@ const server = http.createServer(async (req, res) => {
   const wsRenderStatusMatch = pathname.match(/^\/workspaces\/([^\/]+)\/render\/status$/);
   if (req.method === 'GET' && wsRenderStatusMatch) {
     const wsName = decodeURIComponent(wsRenderStatusMatch[1]);
-    const cleanName = path.basename(wsName);
+    const cleanName = safeWorkspaceName(wsName);
     const job = renderJobs.get(cleanName);
     if (!job) {
       return sendJson(res, 200, {
