@@ -25,11 +25,13 @@ if _ROOT_DIR not in sys.path:
     sys.path.append(_ROOT_DIR)
 
 import json
+import ipaddress
 import shutil
 import subprocess
 import time
 import urllib.request
 import urllib.error
+import urllib.parse
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -980,6 +982,29 @@ def sanitized_settings(cfg: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
 
 # ── Live Connection Verification & Model Fetching (V3.8) ────────────────────
 
+def validate_custom_base_url(value: str) -> str:
+    """Require TLS for remote custom endpoints; permit HTTP only on loopback."""
+    raw = str(value or "").strip()
+    try:
+        parsed = urllib.parse.urlsplit(raw)
+        host = (parsed.hostname or "").lower()
+        port = parsed.port  # Force validation of malformed ports.
+    except ValueError as exc:
+        raise ValueError(f"Base URL custom tidak valid: {exc}") from exc
+    if parsed.scheme not in ("https", "http") or not host:
+        raise ValueError("Base URL custom harus berupa URL HTTP(S) yang valid")
+    if parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise ValueError("Base URL custom tidak boleh memuat kredensial, query, atau fragment")
+    loopback = host == "localhost"
+    try:
+        loopback = loopback or ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        pass
+    if parsed.scheme == "http" and not loopback:
+        raise ValueError("Endpoint custom jarak jauh wajib HTTPS; HTTP hanya diizinkan untuk localhost")
+    return raw.rstrip("/")
+
+
 def verify_and_fetch_models(provider: str, api_key: str = "",
                             base_url: Optional[str] = None,
                             model_id: Optional[str] = None) -> Dict[str, Any]:
@@ -1118,7 +1143,7 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                     ))
 
         elif provider == "custom":
-            b_url = (base_url or resolve_base_url("custom", cfg)).strip().rstrip("/")
+            b_url = validate_custom_base_url(base_url or resolve_base_url("custom", cfg))
             m_id = (model_id or (cfg.get("custom") or {}).get("model_id") or "").strip()
             if not b_url:
                 raise Exception("Base URL custom kosong")
