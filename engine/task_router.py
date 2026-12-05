@@ -204,40 +204,48 @@ def _model_matches(model: Dict[str, Any], profile: Dict[str, Any],
     return True
 
 
-def _route_for(provider: Dict[str, Any], preferred_models: List[str],
-               profile: Dict[str, Any], free_only: bool = True) -> Optional[Dict[str, Any]]:
+def _routes_for(provider: Dict[str, Any], preferred_models: List[str],
+                profile: Dict[str, Any], free_only: bool = True,
+                limit: int = 4) -> List[Dict[str, Any]]:
+    """Return an ordered set of eligible models for same-provider fallback."""
     if not provider.get("configured"):
-        return None
+        return []
     is_cli = str(provider.get("kind") or "") == "cli"
     models = provider.get("models") or []
     ordered: List[Dict[str, Any]] = []
     for mid in preferred_models:
-        for m in models:
-            if m.get("id") == mid and _model_matches(m, profile, free_only):
-                ordered.append(m)
-    for m in models:
-        if m not in ordered and _model_matches(m, profile, free_only):
-            ordered.append(m)
-    if not ordered:
-        return None
-    if profile.get("requires_tools") and not is_cli:
-        with_tools = [m for m in ordered if (m.get("capabilities") or {}).get("tools")]
-        if not with_tools:
-            return None
-        ordered = with_tools
-    chosen = ordered[0]
-    free_flag = bool(chosen.get("free_tier", chosen.get("free", False)))
-    return {
-        "provider": provider.get("id"),
-        "provider_label": provider.get("label"),
-        "kind": provider.get("kind"),
-        "model": chosen.get("id"),
-        "model_label": chosen.get("label"),
-        "capabilities": chosen.get("capabilities") or {},
-        "free": free_flag,
-        "free_tier": free_flag,
-    }
+        for model in models:
+            if model.get("id") == mid and _model_matches(model, profile, free_only):
+                ordered.append(model)
+    for model in models:
+        if model not in ordered and _model_matches(model, profile, free_only):
+            ordered.append(model)
 
+    if profile.get("requires_tools") and not is_cli:
+        ordered = [
+            model for model in ordered
+            if (model.get("capabilities") or {}).get("tools")
+        ]
+    routes: List[Dict[str, Any]] = []
+    for chosen in ordered[:max(1, int(limit or 1))]:
+        free_flag = bool(chosen.get("free_tier", chosen.get("free", False)))
+        routes.append({
+            "provider": provider.get("id"),
+            "provider_label": provider.get("label"),
+            "kind": provider.get("kind"),
+            "model": chosen.get("id"),
+            "model_label": chosen.get("label"),
+            "capabilities": chosen.get("capabilities") or {},
+            "free": free_flag,
+            "free_tier": free_flag,
+        })
+    return routes
+
+
+def _route_for(provider: Dict[str, Any], preferred_models: List[str],
+               profile: Dict[str, Any], free_only: bool = True) -> Optional[Dict[str, Any]]:
+    routes = _routes_for(provider, preferred_models, profile, free_only, limit=1)
+    return routes[0] if routes else None
 
 def select_best_route(task_profile: Dict[str, Any], catalog: Dict[str, Any],
                       usage_tracker: Any = None) -> Dict[str, Any]:
@@ -251,23 +259,28 @@ def select_best_route(task_profile: Dict[str, Any], catalog: Dict[str, Any],
     for pref in priorities:
         pid = str(pref.get("provider") or "").lower()
         provider = providers.get(pid) or {}
-        route = _route_for(provider, pref.get("models") or [], task_profile, free_only=True)
-        if route and route["provider"] not in seen and _quota_ok(pid, usage_tracker):
-            candidates.append(route)
-            seen.add(pid)
+        routes = _routes_for(provider, pref.get("models") or [], task_profile, free_only=True)
+        if _quota_ok(pid, usage_tracker):
+            for route in routes:
+                key = (route["provider"], route["model"])
+                if key not in seen:
+                    candidates.append(route)
+                    seen.add(key)
 
     # Fallback order remains configurable, but paid/non-verified models are
-    # rejected by free_only=True in every path.
+    # rejected by free_only=True in every path. Multiple free models from one
+    # provider are retained as fallbacks rather than being collapsed by provider.
     fallback_order = catalog.get("fallback_order") or list(providers.keys())
     for raw_pid in fallback_order:
         pid = str(raw_pid).lower()
-        if pid in seen:
-            continue
         provider = providers.get(pid) or {}
-        route = _route_for(provider, [], task_profile, free_only=True)
-        if route and _quota_ok(pid, usage_tracker):
-            candidates.append(route)
-            seen.add(pid)
+        routes = _routes_for(provider, [], task_profile, free_only=True)
+        if _quota_ok(pid, usage_tracker):
+            for route in routes:
+                key = (route["provider"], route["model"])
+                if key not in seen:
+                    candidates.append(route)
+                    seen.add(key)
 
     if not candidates:
         return {
