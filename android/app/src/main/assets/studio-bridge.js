@@ -2817,23 +2817,11 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
           '-shortest',
           finalOutPath,
         ], { cwd: wsPath });
-      } catch (_) {
-        const fallbackFilter = `[2:a]volume=${bgmVol}[bgm];[1:a][bgm]amix=inputs=2:duration=first:dropout_transition=2[aout]`;
-        await execFileAsync(ffmpegBin, [
-          '-y',
-          '-i', currentVideoPath,
-          '-i', voPath,
-          '-stream_loop', '-1',
-          '-i', bgmPath,
-          '-filter_complex', fallbackFilter,
-          '-map', '0:v',
-          '-map', '[aout]',
-          '-c:v', 'copy',
-          '-c:a', 'aac',
-          '-b:a', '192k',
-          '-shortest',
-          finalOutPath,
-        ], { cwd: wsPath });
+      } catch (audioErr) {
+        const detail = audioErr && audioErr.message ? audioErr.message : 'FFmpeg error';
+        throw new Error(autoDuck
+          ? `Audio mixing dengan auto-ducking gagal: ${detail}`
+          : `Audio mixing VO dan BGM gagal: ${detail}`);
       }
     } else if (voPath) {
       await execFileAsync(ffmpegBin, [
