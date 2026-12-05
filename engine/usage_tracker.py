@@ -394,8 +394,8 @@ def refresh_live_catalog_and_limits() -> Dict[str, Any]:
             continue
         headers = {"Authorization": f"Bearer {key}", "Accept": "application/json"}
         if provider == "gemini":
-            url_with_key = f"{url}?key={key}"
-            headers = {"Accept": "application/json"}
+            url_with_key = url
+            headers = {"Accept": "application/json", "x-goog-api-key": key}
         else:
             url_with_key = url
         try:
