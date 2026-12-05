@@ -40,7 +40,13 @@ from engine.skills import get_skill_index, load_skill, install_skill, list_skill
 from engine.mcp_client import get_all_mcp_tools, is_mcp_tool, call_mcp_tool, list_mcp_servers
 from engine.fetch import hunt_media
 from engine.assets import load_library, scan_assets_library
-from engine.reference_dna import load_reference_dna
+from engine.reference_dna import (
+    dna_path,
+    load_reference_dna,
+    normalize_aspect_ratio,
+    resolution_for,
+    resolution_matches_aspect,
+)
 from engine.topic_history import get_variation_context, sync_statuses
 
 GLOBAL_SESSION_FILE = "operator_session.json"
@@ -377,6 +383,27 @@ CORE_TOOLS: List[Dict[str, Any]] = [
 # TOOL HANDLERS EXECUTION
 # ==============================================================================
 
+def describe_plan_output(plan_path: str) -> str:
+    """Ringkasan output plan (WxH, rasio, fps) tanpa mengunci ke 9:16/1080p."""
+    root_d = get_root_dir()
+    raw = str(plan_path or "").strip()
+    target = os.path.abspath(os.path.join(root_d, raw)) if raw and not os.path.isabs(raw) else raw
+    try:
+        with open(target, "r", encoding="utf-8") as f:
+            out_cfg = (json.load(f) or {}).get("output", {}) or {}
+    except Exception:
+        return "Resolusi mengikuti kontrak proyek, 30fps"
+    ratio = normalize_aspect_ratio(out_cfg.get("aspect"), "16:9")
+    res = str(out_cfg.get("resolution") or "").strip().lower()
+    if "x" not in res:
+        res = resolution_for(ratio, "1080p")
+    try:
+        fps = int(out_cfg.get("fps") or 30)
+    except Exception:
+        fps = 30
+    return f"{res} ({ratio}) {fps}fps"
+
+
 def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any]) -> str:
     """Mengeksekusi tool lokal bawaan secara in-process."""
     root_d = get_root_dir()
@@ -517,10 +544,33 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
         except Exception as e:
             return f"[ERR] Format JSON salah: {e}"
 
-        # Hard Guardrail 1080p
+        # Hard Guardrail: fps tetap 30, tapi rasio & resolusi mengikuti kontrak
+        # proyek (Reference DNA / project.json), bukan dikunci ke 9:16.
         out_cfg = plan_dict.setdefault("output", {})
-        out_cfg["resolution"] = "1080p"
-        out_cfg["aspect"] = "9:16"
+        dna: Dict[str, Any] = {}
+        ws_name = str(session.get("active_workspace") or "").strip()
+        # Plan bisa milik proyek lain: kontrak proyek pemilik plan yang menang.
+        try:
+            rel_plan = os.path.relpath(target_p, get_workspaces_dir())
+            if rel_plan and not rel_plan.startswith("..") and os.sep in rel_plan:
+                ws_name = rel_plan.split(os.sep, 1)[0]
+        except Exception:
+            pass
+        if ws_name and os.path.exists(dna_path(ws_name)):
+            try:
+                dna = load_reference_dna(ws_name) or {}
+            except Exception:
+                dna = {}
+        ratio = normalize_aspect_ratio(
+            dna.get("aspect_ratio") or plan_dict.get("aspect_ratio") or out_cfg.get("aspect"),
+            "16:9",
+        )
+        dna_res = str(dna.get("resolution") or "").strip().lower()
+        if "x" in dna_res and resolution_matches_aspect(dna_res, ratio):
+            out_cfg["resolution"] = dna_res
+        else:
+            out_cfg["resolution"] = resolution_for(ratio, "1080p")
+        out_cfg["aspect"] = ratio
         out_cfg["fps"] = 30
 
         try:
@@ -821,7 +871,7 @@ PERILAKU & ATURAN KERAS EKSEKUTOR (KONSTITUSI AGENTS.MD V3.6):
                 action_cards.append({
                     "type": "render",
                     "title": f"ACC PRODUKSI: {os.path.basename(p_path)}",
-                    "hook": "Full HD 1080p (1080x1920) 30fps",
+                    "hook": describe_plan_output(t_args.get("plan_path", "")),
                     "plan_path": p_path,
                     "primary_cmd": f"/render {p_path}"
                 })
@@ -1000,7 +1050,7 @@ Kesiapan Provider AI:
                 save_session(session)
                 return {
                     "status": "ok", "mode": "cli", "active_workspace": session.get("active_workspace"),
-                    "reply": f"[SUKSES] Video Full HD 1080p berhasil dirender:\n{v_out}",
+                    "reply": f"[SUKSES] Video ({render_res.get('resolution')}) berhasil dirender:\n{v_out}",
                     "steps": [{"tool": "render_project", "status": "done", "detail": os.path.basename(v_out)}],
                     "action_cards": [{
                         "type": "video_ready",

@@ -156,6 +156,47 @@ function cleanStderr(rawStderr) {
   return kept.join('\n').trim();
 }
 
+// Nama berkas di dalam workspace ditampilkan relatif (audio/vo.mp3); path lain
+// cukup nama berkasnya, agar tidak ada path absolut yang bocor dan tidak ada
+// potongan yang salah dibaca sebagai path relatif.
+function redactAbsolutePaths(message, wsPath) {
+  let out = String(message || '');
+  const root = typeof wsPath === 'string' ? wsPath.replace(/\/+$/, '') : '';
+  if (root.length > 1 && root.startsWith('/')) {
+    out = out.split(`${root}/`).join('');
+  }
+  return out.replace(/(^|[\s('"=:])\/(?:[^\s'"():,]+\/)*([^\s'"():,]+)/g, '$1…/$2');
+}
+
+// Stderr FFmpeg penuh banner build + dump metadata. Klien (kartu error Android)
+// hanya butuh penyebab gagalnya, jadi banner dan dump dibuang lalu dipotong.
+function cleanFfmpegError(rawStderr, code, wsPath) {
+  const clean = stripAnsi(rawStderr || '');
+  const noisePatterns = [
+    /^ffmpeg version /i,
+    /^built with /i,
+    /^configuration:/i,
+    /^lib(av|sw|post)\w*\s+/i,
+    /^(Input|Output) #\d/i,
+    /^Stream #\d/i,
+    /^(Metadata|Duration|major_brand|minor_version|compatible_brands|handler_name|vendor_id)\s*:/i,
+    /^encoder\s*:/i,
+  ];
+
+  const kept = [];
+  for (const line of clean.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (noisePatterns.some((re) => re.test(trimmed))) continue;
+    kept.push(trimmed);
+  }
+
+  let message = kept.join('\n').trim();
+  if (!message) message = `FFmpeg selesai dengan kode ${code}`;
+  if (message.length > 600) message = `${message.slice(0, 600)}...`;
+  return redactAbsolutePaths(message, wsPath);
+}
+
 function readState() {
   try {
     if (fs.existsSync(STATE_FILE)) {
@@ -2188,7 +2229,6 @@ async function handleTts(req, res) {
           name: outName,
           rel_path: `audio/${outName}`,
           size: st.size,
-          path: outMp3,
         },
       });
     } else {
@@ -2238,8 +2278,19 @@ async function handleAudioMaster(req, res) {
   const baseName = path.basename(inputPath, ext);
   // Hindari nama ganda _master_master.m4a
   const cleanBase = baseName.replace(/(_master)+$/, '');
-  const outName = `${cleanBase}_master.m4a`;
-  const outputPath = path.join(path.dirname(inputPath), outName);
+  const inputDir = path.dirname(inputPath);
+  // FFmpeg menolak menulis ke file yang sedang dibaca, jadi bila nama output
+  // bertabrakan dengan input (mis. input sudah *_master.m4a) pakai _v2, _v3, dst.
+  let outName = `${cleanBase}_master.m4a`;
+  let outputPath = path.join(inputDir, outName);
+  if (path.resolve(outputPath) === path.resolve(inputPath)) {
+    let version = 2;
+    while (fs.existsSync(path.join(inputDir, `${cleanBase}_master_v${version}.m4a`))) {
+      version += 1;
+    }
+    outName = `${cleanBase}_master_v${version}.m4a`;
+    outputPath = path.join(inputDir, outName);
+  }
 
   const ffmpegBin = path.join(PREFIX_DIR, 'bin', 'ffmpeg');
   const targetFfmpeg = fs.existsSync(ffmpegBin) ? ffmpegBin : 'ffmpeg';
@@ -2280,17 +2331,17 @@ async function handleAudioMaster(req, res) {
           name: outName,
           rel_path: relOut,
           size: st.size,
-          path: outputPath,
         },
       });
     } else {
-      const errClean = cleanStderr(procErr) || `FFmpeg selesai dengan kode ${code}`;
+      const errClean = cleanFfmpegError(procErr, code, wsPath);
       return sendJson(res, 500, { status: 'error', error: `Gagal mastering audio: ${errClean}` });
     }
   });
 
   proc.on('error', (err) => {
-    return sendJson(res, 500, { status: 'error', error: `Gagal menjalankan FFmpeg: ${err.message}` });
+    const errClean = redactAbsolutePaths(err.message, wsPath);
+    return sendJson(res, 500, { status: 'error', error: `Gagal menjalankan FFmpeg: ${errClean}` });
   });
 }
 
@@ -4007,6 +4058,21 @@ const server = http.createServer(async (req, res) => {
     } catch (e) {
       return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal menghapus proyek' });
     }
+  }
+
+  // ── TTS & Audio Mastering (dipakai LinuxRuntimeManager) ─────────────────────
+  if (req.method === 'POST' && pathname === '/tts') {
+    handleTts(req, res).catch((err) => {
+      try { sendJson(res, 500, { status: 'error', error: `TTS gagal: ${err && err.message ? err.message : err}` }); } catch (_) {}
+    });
+    return;
+  }
+
+  if (req.method === 'POST' && pathname === '/audio/master') {
+    handleAudioMaster(req, res).catch((err) => {
+      try { sendJson(res, 500, { status: 'error', error: `Mastering gagal: ${err && err.message ? err.message : err}` }); } catch (_) {}
+    });
+    return;
   }
 
   return sendJson(res, 404, { status: 'error', error: 'Endpoint tidak ditemukan' });

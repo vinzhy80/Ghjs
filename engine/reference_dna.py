@@ -141,6 +141,24 @@ def dimensions_for(aspect_ratio: Any, quality: str = "1080p") -> Tuple[int, int]
     return int(w_str), int(h_str)
 
 
+def resolution_matches_aspect(resolution: Any, aspect_ratio: Any) -> bool:
+    """True bila string 'WxH' memang berorientasi sesuai rasio target.
+
+    Dipakai agar resolusi warisan (mis. '1920x1080' dari DNA lama) tidak
+    dipertahankan ketika rasio proyek berubah.
+    """
+    try:
+        w_str, h_str = str(resolution or "").strip().lower().split("x", 1)
+        width, height = int(w_str), int(h_str)
+    except Exception:
+        return False
+    if width <= 0 or height <= 0:
+        return False
+    target_w, target_h = dimensions_for(aspect_ratio)
+    target = float(target_w) / float(target_h)
+    return abs((float(width) / float(height)) - target) <= 0.01 * target
+
+
 def generation_size(aspect_ratio: Any) -> Tuple[int, int]:
     """Ukuran kanvas AI generator untuk rasio target."""
     ratio = normalize_aspect_ratio(aspect_ratio)
@@ -234,21 +252,27 @@ def validate_dna(payload: Any, fallback_aspect: str = "16:9") -> Tuple[Dict[str,
     dna = default_dna(ratio, scale)
 
     quality = str(payload.get("resolution_quality") or "").strip().lower()
+    if quality not in ("720p", "1080p", "preview"):
+        quality = ""
     res_value = str(payload.get("resolution") or "").strip().lower()
+    # Rasio selalu menang: resolusi hanya dipakai bila orientasinya cocok.
+    dna["resolution"] = resolution_for(ratio, quality or "1080p")
     if "x" in res_value:
-        try:
-            w_str, h_str = res_value.split("x", 1)
-            width, height = int(w_str), int(h_str)
+        if not resolution_matches_aspect(res_value, ratio):
+            warnings.append(
+                "resolution '%s' tidak sesuai rasio %s, dihitung ulang ke '%s'."
+                % (res_value, ratio, dna["resolution"])
+            )
+        else:
+            try:
+                w_str, h_str = res_value.split("x", 1)
+                width, height = int(w_str), int(h_str)
+            except Exception:
+                width, height = 0, 0
             if width >= 256 and height >= 256:
                 dna["resolution"] = "%dx%d" % (width - width % 2, height - height % 2)
             else:
                 warnings.append("resolution terlalu kecil, memakai preset rasio.")
-        except Exception:
-            warnings.append("resolution tidak valid, memakai preset rasio.")
-    elif quality in ("720p", "1080p", "preview"):
-        dna["resolution"] = resolution_for(ratio, quality)
-    else:
-        dna["resolution"] = resolution_for(ratio, "1080p")
 
     priorities = payload.get("sources_priority")
     if isinstance(priorities, list) and priorities:
