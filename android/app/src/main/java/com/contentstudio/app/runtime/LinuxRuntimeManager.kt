@@ -764,7 +764,8 @@ object LinuxRuntimeManager {
                 }
 
                 if (!agyOk) {
-                    _setupMessage.value = "Mengunduh Antigravity CLI (ARM64)..."
+                    try {
+                        _setupMessage.value = "Mengunduh Antigravity CLI (ARM64)..."
                     appendLog("[3/4] Mengunduh Antigravity CLI (ARM64)...")
 
                     val manifestUrl = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/android_arm64.json"
@@ -826,6 +827,11 @@ object LinuxRuntimeManager {
                         throw RuntimeException("Verifikasi binary Antigravity CLI gagal (exit=$verifyCode)")
                     }
                     appendLog("[3/4] Antigravity CLI berhasil dipasang dan diverifikasi.")
+                        agyOk = true
+                    } catch (e: Exception) {
+                        agyOk = false
+                        appendLog("[3/4] Antigravity CLI tidak tersedia: ${e.message}. Provider API lain tetap dapat digunakan.")
+                    }
                 } else {
                     appendLog("[3/4] Antigravity CLI ($prefix/bin/antigravity) sudah terpasang dan siap.")
                 }
