@@ -171,7 +171,7 @@ def cmd_project_list() -> List[Dict[str, Any]]:
     return projects
 
 def cmd_project_create(name: str, ratio: str = "9:16", channel: Optional[str] = None) -> Dict[str, Any]:
-    clean_name = os.path.basename(name.strip())
+    clean_name = str(name or '').strip()
     emit_step(f"Membuat proyek baru '{clean_name}' (rasio {ratio})...")
     ws_dir = get_workspace_dir(clean_name)
     if os.path.exists(ws_dir):
@@ -198,7 +198,7 @@ def cmd_project_create(name: str, ratio: str = "9:16", channel: Optional[str] = 
     return {"status": "ok", "project": clean_name, "aspect_ratio": pj["aspect_ratio"], "path": ws_dir}
 
 def cmd_project_delete(name: str) -> Dict[str, Any]:
-    clean_name = os.path.basename(name.strip())
+    clean_name = str(name or '').strip()
     emit_step(f"Menghapus proyek '{clean_name}'...")
     ws_dir = get_workspace_dir(clean_name)
     res = call_bridge("DELETE", f"/workspaces/{clean_name}")
@@ -218,7 +218,7 @@ def cmd_project_delete(name: str) -> Dict[str, Any]:
     return {"status": "ok", "deleted": clean_name}
 
 def cmd_project_status(name: str) -> Dict[str, Any]:
-    clean_name = os.path.basename(name.strip())
+    clean_name = str(name or '').strip()
     pj = read_project_json(clean_name)
     ws_dir = get_workspace_dir(clean_name)
     script_file = os.path.join(ws_dir, "scripts", "main.txt")
