@@ -562,18 +562,36 @@ def cmd_voice_master(project: str, preset: str = "podcast") -> Dict[str, Any]:
 
 def cmd_audio_set_bgm(project: str, file_path: str, volume: float = 0.18) -> Dict[str, Any]:
     clean_p = str(project or '').strip()
+    ws_dir = require_workspace_dir(clean_p)
     resolved_file = resolve_path(file_path)
     if not resolved_file or not os.path.isfile(resolved_file):
         return {"status": "error", "message": "File BGM tidak ditemukan atau bukan file"}
     if not 0.0 <= float(volume) <= 1.0:
         return {"status": "error", "message": "Volume BGM harus berada pada rentang 0.0–1.0"}
+    audio_dir = os.path.join(ws_dir, "audio")
+    os.makedirs(audio_dir, exist_ok=True)
+    source_real = os.path.realpath(resolved_file)
+    workspace_real = os.path.realpath(ws_dir)
+    if os.path.commonpath((workspace_real, source_real)) == workspace_real:
+        stored_path = os.path.relpath(source_real, workspace_real)
+    else:
+        filename = os.path.basename(source_real)
+        if not filename:
+            return {"status": "error", "message": "Nama file BGM tidak valid"}
+        destination = os.path.join(audio_dir, filename)
+        if os.path.exists(destination) and not os.path.samefile(source_real, destination):
+            stem, ext = os.path.splitext(filename)
+            destination = os.path.join(audio_dir, f"{stem}_{int(datetime.now().timestamp() * 1000)}{ext}")
+        shutil.copy2(source_real, destination)
+        stored_path = os.path.relpath(destination, workspace_real)
+    stored_path = stored_path.replace(os.sep, "/")
     emit_step(f"Menetapkan background music (volume: {volume}) untuk '{clean_p}'...")
     pj = read_project_json(clean_p)
-    pj.setdefault("audio", {})["bgm_file"] = resolved_file
+    pj.setdefault("audio", {})["bgm_file"] = stored_path
     pj["audio"]["bgm_volume"] = volume
     write_project_json(clean_p, pj)
     emit_ui_sync("project", clean_p)
-    return {"status": "ok", "project": clean_p, "bgm_file": resolved_file, "bgm_volume": volume}
+    return {"status": "ok", "project": clean_p, "bgm_file": stored_path, "bgm_volume": volume}
 
 # ─── MEDIA INTEGRATION DELEGATION ─────────────────────────────────────────────
 
