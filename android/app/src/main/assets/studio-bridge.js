@@ -2754,7 +2754,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
           currentVideoPath = subbedVideoPath;
         }
       } catch (subErr) {
-        job.step = 'Burn-in subtitle dilewati, melanjutkan mixing audio...';
+        throw new Error(`Burn-in subtitle gagal: ${subErr.message || 'FFmpeg error'}`);
       }
     }
 
@@ -2787,6 +2787,9 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
     }
 
     const bgmVol = (proj.audio && proj.audio.bgm_volume != null) ? Number(proj.audio.bgm_volume) : 0.18;
+    if (!Number.isFinite(bgmVol) || bgmVol < 0 || bgmVol > 1) {
+      throw new Error('Volume BGM harus berada pada rentang 0.0–1.0');
+    }
     const autoDuck = !!(proj.audio && proj.audio.auto_duck);
 
     const timestamp = Date.now();
