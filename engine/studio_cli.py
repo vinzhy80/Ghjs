@@ -605,7 +605,7 @@ def cmd_render_start(project: str, safe_zone: bool = True) -> Dict[str, Any]:
     clean_p = str(project or '').strip()
     emit_step(f"Memulai proses render video proyek '{clean_p}'...")
     pj_ratio = read_project_json(clean_p)
-    res = call_bridge("POST", f"/render/{clean_p}", {
+    res = call_bridge("POST", f"/workspaces/{clean_p}/render", {
         "safe_zone": safe_zone,
         "aspect_ratio": pj_ratio.get("aspect_ratio", "9:16"),
         "resolution": pj_ratio.get("resolution"),
