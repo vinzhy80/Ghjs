@@ -5,6 +5,10 @@ on:
     branches: [ main, master, 'codex/**' ]
   workflow_dispatch:
 
+concurrency:
+  group: contentstudio-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-apk:
     name: Build ContentStudio Embedded Linux APK
