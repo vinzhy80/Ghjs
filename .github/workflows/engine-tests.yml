@@ -10,6 +10,7 @@ on:
   pull_request:
     paths:
       - "engine/**"
+      - "android/app/src/main/**"
       - "tests/**"
       - ".github/workflows/engine-tests.yml"
   workflow_dispatch:
