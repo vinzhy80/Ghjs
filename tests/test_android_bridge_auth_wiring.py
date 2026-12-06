@@ -1,0 +1,26 @@
+import unittest
+from pathlib import Path
+
+
+class AndroidBridgeAuthenticationWiringTests(unittest.TestCase):
+    def test_all_android_bridge_connections_use_authenticated_factory(self):
+        source = Path("android/app/src/main/java/com/contentstudio/app/runtime/LinuxRuntimeManager.kt").read_text(encoding="utf-8")
+        direct = [
+            (index + 1, line.strip())
+            for index, line in enumerate(source.splitlines())
+            if "BRIDGE_BASE_URL" in line and "openConnection()" in line
+        ]
+        self.assertEqual(len(direct), 1, f"Unexpected unauthenticated bridge connections: {direct}")
+        self.assertIn("X-ContentStudio-Token", source)
+        self.assertIn("openBridgeConnection(path)", source)
+
+    def test_bridge_token_is_derived_from_android_keystore_not_plaintext_preferences(self):
+        source = Path("android/app/src/main/java/com/contentstudio/app/data/StudioSettings.kt").read_text(encoding="utf-8")
+        self.assertIn('"AndroidKeyStore"', source)
+        self.assertIn("HmacSHA256", source)
+        self.assertIn("KeyGenParameterSpec", source)
+        self.assertNotIn("putString(KEY_BRIDGE_TOKEN", source)
+
+
+if __name__ == "__main__":
+    unittest.main()
