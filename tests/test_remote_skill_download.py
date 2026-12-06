@@ -72,6 +72,36 @@ class RemoteSkillDownloadTests(unittest.TestCase):
             with self.assertRaises(urllib.error.URLError):
                 skills._fetch_remote_bytes("https://example.com/SKILL.md", 100)
 
+    def test_remote_zip_download_streams_to_file(self):
+        body = b"zip-data" * 100
+        response = FakeResponse(body, chunk_size=11)
+        with tempfile.NamedTemporaryFile(delete=False) as output:
+            destination = output.name
+        self.addCleanup(lambda: os.path.exists(destination) and os.remove(destination))
+        with patch("engine.skills.validate_public_url"), patch(
+            "engine.skills.open_request", return_value=response
+        ):
+            written = skills._download_remote_file(
+                "https://example.com/skill.zip", destination, 4096
+            )
+        self.assertEqual(written, len(body))
+        with open(destination, "rb") as stream:
+            self.assertEqual(stream.read(), body)
+
+    def test_remote_zip_download_rejects_size_limit(self):
+        response = FakeResponse(b"small", content_length=5000)
+        with tempfile.NamedTemporaryFile(delete=False) as output:
+            destination = output.name
+        self.addCleanup(lambda: os.path.exists(destination) and os.remove(destination))
+        with patch("engine.skills.validate_public_url"), patch(
+            "engine.skills.open_request", return_value=response
+        ):
+            with self.assertRaises(urllib.error.URLError):
+                skills._download_remote_file(
+                    "https://example.com/skill.zip", destination, 10
+                )
+        self.assertEqual(os.path.getsize(destination), 0)
+
     def test_safe_slug_never_returns_empty_or_path_segments(self):
         self.assertEqual(skills._safe_skill_slug("../"), "custom-skill")
         self.assertEqual(skills._safe_skill_slug("My Skill"), "my-skill")
