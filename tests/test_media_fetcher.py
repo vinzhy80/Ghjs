@@ -29,6 +29,13 @@ class FakeResponse:
 
 
 class MediaFetcherIntegrityTests(unittest.TestCase):
+    def test_ytdlp_pin_matches_published_stable_release(self):
+        self.assertEqual(media_fetcher.YTDLP_VERSION, "2026.11.23")
+        self.assertEqual(
+            media_fetcher.YTDLP_SHA256,
+            "e8665ed64d6b9172773e812f891fb707a0cb1ee8d9ef4fc1acb00cabee4c5256",
+        )
+
     def test_verified_download_is_written_atomically(self):
         payload = b"verified-binary-payload"
         expected = hashlib.sha256(payload).hexdigest()
