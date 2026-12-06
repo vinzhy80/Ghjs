@@ -112,7 +112,7 @@ test("corrupt render history is preserved and surfaced instead of overwritten", 
   });
   const port = bridge.server.address().port;
   try {
-    const response = await fetch(`http://127.0.0.1:${port}/workspaces/wildlife_test/render/status`, {
+    const response = await fetch(`http://127.0.0.1:${port}/workspaces/render_history_corrupt_status_test/render/status`, {
       headers: { "X-ContentStudio-Token": process.env.CONTENTSTUDIO_BRIDGE_TOKEN },
     });
     const status = await response.json();
