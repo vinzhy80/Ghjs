@@ -96,6 +96,16 @@ test('workspace and library asset resolvers reject traversal and external symlin
   assert.throws(() => bridge.resolveLibraryInputFile('video/external.mp4'));
 });
 
+test('media stream only exposes approved media roots and blocks symlink escapes', () => {
+  assert.equal(
+    bridge.resolveSafeMediaPath('workspaces/safe-project/audio/voice.mp3'),
+    fs.realpathSync(audioFile),
+  );
+  assert.equal(bridge.resolveSafeMediaPath('config/providers.json'), null);
+  assert.equal(bridge.resolveSafeMediaPath('state/render-jobs.json'), null);
+  assert.equal(bridge.resolveSafeMediaPath('workspaces/safe-project/audio/outside.mp3'), null);
+});
+
 test('running render jobs are recovered as interrupted after bridge restart', () => {
   const workspaceName = 'recovery-workspace';
   bridge.renderJobs.set(workspaceName, {
