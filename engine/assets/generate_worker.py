@@ -319,6 +319,8 @@ def worker_contract() -> Dict[str, Any]:
     return {
         "source": "generate",
         "providers": ["pollinations"],
+        "provider_status": "legacy_best_effort",
+        "known_limitations": ["Pollinations classic image endpoint is deprecated and may be unavailable."],
         "optional_paid_providers": ["gemini", "openai"],
         "requires_paid_opt_in": True,
         "kind": "image",
