@@ -1175,8 +1175,8 @@ def _sync_working_memory(workspace: str, session_id: Optional[str]) -> None:
                 if isinstance(data, dict):
                     patch["aspect_ratio"] = data.get("aspect_ratio") or data.get("ratio") or ""
                     patch["format_scale"] = data.get("format_scale") or ("long" if data.get("long_form") else "")
-            except Exception:
-                pass
+            except Exception as exc:
+                raise HubError(500, f"Metadata project tidak dapat dibaca; chat dihentikan agar konteks tidak salah: {exc}")
         try:
             from engine.reference_dna import load_reference_dna
             dna = load_reference_dna(project)
@@ -1193,8 +1193,8 @@ def _sync_working_memory(workspace: str, session_id: Optional[str]) -> None:
                 if isinstance(mem, list):
                     decisions = [str(m.get("note") or "") for m in mem if isinstance(m, dict)
                                  and str(m.get("category") or "") in ("decision", "rejected", "style")]
-            except Exception:
-                pass
+            except Exception as exc:
+                raise HubError(500, f"Memory workspace tidak dapat dibaca; konteks tidak boleh diabaikan: {exc}")
         # Suntikkan Panduan Workspace (3 blok) agar ikut jadi konteks aktif
         guide_file = os.path.join(ws_dir, "guide.json")
         if os.path.exists(guide_file):
@@ -1216,8 +1216,8 @@ def _sync_working_memory(workspace: str, session_id: Optional[str]) -> None:
                         val = str(g.get(key) or "").strip()
                         if val:
                             decisions.append(f"Panduan {label}: {val}")
-            except Exception:
-                pass
+            except Exception as exc:
+                raise HubError(500, f"Panduan workspace tidak dapat dibaca; konteks tidak boleh diabaikan: {exc}")
         if decisions:
             patch["locked_decisions"] = decisions[-16:]
         report = os.path.join(ws_dir, "assets", "resolve_report.json")
