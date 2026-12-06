@@ -209,16 +209,20 @@ fun ProjectBoardScreen(
     fun deleteProjectMedia(paths: List<String>) {
         if (paths.isEmpty()) return
         scope.launch(Dispatchers.IO) {
-            val ok = LinuxRuntimeManager.deleteStudioMediaFiles(paths)
-            val refreshed = LinuxRuntimeManager.fetchStudioMediaIndex(project = workspaceName)
+            val deleteResult = runCatching { LinuxRuntimeManager.deleteStudioMediaFiles(paths) }
+            val refreshResult = runCatching { LinuxRuntimeManager.fetchStudioMediaIndex(project = workspaceName) }
             withContext(Dispatchers.Main) {
-                projectMedia.clear()
-                projectMedia.addAll(refreshed)
+                refreshResult.onSuccess { refreshed ->
+                    projectMedia.clear()
+                    projectMedia.addAll(refreshed)
+                }.onFailure { err ->
+                    errorMessage = "Gagal memuat ulang Library: ${err.message ?: "kesalahan tidak diketahui"}"
+                }
                 exitMediaSelection()
-                if (ok) {
+                if (deleteResult.getOrDefault(false)) {
                     statusMessage = "${paths.size} file dihapus"
                 } else {
-                    errorMessage = "Sebagian file gagal dihapus"
+                    errorMessage = "Gagal menghapus file: ${deleteResult.exceptionOrNull()?.message ?: "bridge menolak operasi"}"
                 }
             }
         }
@@ -614,10 +618,17 @@ fun ProjectBoardScreen(
             loadProject()
         }
     }
-    LaunchedEffect(selectedBoardTab) {
+    LaunchedEffect(selectedBoardTab, workspaceName) {
         if (selectedBoardTab == BOARD_ASSETS) {
-            projectMedia.clear()
-            projectMedia.addAll(LinuxRuntimeManager.fetchStudioMediaIndex(project = workspaceName))
+            runCatching { LinuxRuntimeManager.fetchStudioMediaIndex(project = workspaceName) }
+                .onSuccess { media ->
+                    projectMedia.clear()
+                    projectMedia.addAll(media)
+                    if (errorMessage?.startsWith("Gagal memuat Library") == true) errorMessage = null
+                }
+                .onFailure { err ->
+                    errorMessage = "Gagal memuat Library: ${err.message ?: "kesalahan tidak diketahui"}"
+                }
         }
     }
 
