@@ -175,7 +175,7 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
                 }
 
                 val billingNote = when (id) {
-                    "gemini" -> "Auto hanya memakai model Gemini Free Tier yang diizinkan; kuota mengikuti akun Google."
+                    "gemini" -> "Auto hanya memakai model Gemini Free Tier; pastikan project API tetap di Free Tier agar tidak ditagih."
                     "openrouter" -> "Auto hanya memakai varian :free atau Free Router; batas pemakaian provider tetap berlaku."
                     "groq", "cerebras" -> "BYOK opsional. Tier akun tidak dapat dideteksi; pemilihan manual dapat dikenai biaya."
                     "custom" -> "Biaya endpoint pihak ketiga tidak dapat diverifikasi; tidak dipakai oleh Auto Router."
