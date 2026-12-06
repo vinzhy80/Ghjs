@@ -2055,6 +2055,31 @@ private fun AgentMessageView(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (media.licenseName.isNotBlank()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "License: ${media.licenseName}",
+                                    fontSize = 8.sp,
+                                    color = TextMuted,
+                                    maxLines = 2,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (media.licenseUrl.startsWith("https://") || media.licenseUrl.startsWith("http://")) {
+                                    Text(
+                                        text = "Terms",
+                                        fontSize = 8.sp,
+                                        color = StudioAccent,
+                                        modifier = Modifier.clickable {
+                                            runCatching { uriHandler.openUri(media.licenseUrl) }
+                                        }
+                                    )
+                                }
+                            }
+                        }
                         if (media.author.isNotBlank() || media.sourceUrl.isNotBlank()) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
