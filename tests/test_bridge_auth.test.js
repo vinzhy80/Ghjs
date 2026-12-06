@@ -2,15 +2,23 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { isBridgeRequestAuthorized } = require('../android/app/src/main/assets/studio-bridge');
 
 const TOKEN = 'a'.repeat(43);
+process.env.CONTENT_STUDIO_BRIDGE_TOKEN = TOKEN;
+const { BRIDGE_AUTH_TOKEN, isBridgeRequestAuthorized } = require('../android/app/src/main/assets/bridge-auth');
+
 function request(method, authorization = '') {
   return { method, headers: authorization ? { authorization } : {} };
 }
 function url(path, query = '') {
   return new URL(`http://127.0.0.1:18950${path}${query}`);
 }
+
+test('captures the bridge credential without leaving it in inherited process environment', () => {
+  assert.equal(process.env.CONTENT_STUDIO_BRIDGE_TOKEN, undefined);
+  assert.equal(BRIDGE_AUTH_TOKEN, TOKEN);
+  assert.equal(isBridgeRequestAuthorized(request('GET', `Bearer ${TOKEN}`), url('/health')), true);
+});
 
 test('rejects requests when the bridge token is not configured', () => {
   assert.equal(isBridgeRequestAuthorized(request('GET', `Bearer ${TOKEN}`), url('/health'), ''), false);
