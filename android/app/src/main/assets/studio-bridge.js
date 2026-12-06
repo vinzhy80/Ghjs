@@ -2243,29 +2243,62 @@ async function handleMediaDelete(req, res) {
 
 // ── Audio Studio (TTS & Mastering) ─────────────────────────────────────────
 
-function ensureEdgeTts() {
+let edgeTtsReadyPromise = null;
+
+function runTtsSetupCommand(pythonBin, args, timeoutMs) {
   return new Promise((resolve) => {
-    const pythonBin = resolvePythonBin();
-    const checkProc = spawn(pythonBin, ['-c', 'import edge_tts'], {
-      env: getAntigravityEnv(false),
-    });
-    checkProc.on('close', (code) => {
-      if (code === 0) return resolve(true);
-      console.log('[studio-bridge] edge_tts tidak ditemukan, mencoba auto-install via pip...');
-      const pipProc = spawn(pythonBin, ['-m', 'pip', 'install', '--no-cache-dir', '--break-system-packages', 'edge-tts'], {
+    let settled = false;
+    let killTimer = null;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      if (killTimer) clearTimeout(killTimer);
+      resolve(ok);
+    };
+    let proc;
+    try {
+      proc = spawn(pythonBin, args, {
         env: getAntigravityEnv(false),
+        stdio: 'ignore',
       });
-      pipProc.on('close', (pipCode) => {
-        if (pipCode === 0) return resolve(true);
-        const pipProc2 = spawn(pythonBin, ['-m', 'pip', 'install', '--no-cache-dir', 'edge-tts'], {
-          env: getAntigravityEnv(false),
-        });
-        pipProc2.on('close', (pipCode2) => resolve(pipCode2 === 0));
-        pipProc2.on('error', () => resolve(false));
-      });
-      pipProc.on('error', () => resolve(false));
-    });
-    checkProc.on('error', () => resolve(false));
+    } catch (_) {
+      return finish(false);
+    }
+    const timeout = setTimeout(() => {
+      if (proc.exitCode == null && proc.signalCode == null) {
+        try { proc.kill('SIGTERM'); } catch (_) {}
+        killTimer = setTimeout(() => {
+          if (proc.exitCode == null && proc.signalCode == null) {
+            try { proc.kill('SIGKILL'); } catch (_) {}
+          }
+        }, 1500);
+      }
+    }, timeoutMs);
+    proc.once('close', (code) => finish(code === 0));
+    proc.once('error', () => finish(false));
+  });
+}
+
+function ensureEdgeTts() {
+  if (edgeTtsReadyPromise) return edgeTtsReadyPromise;
+  edgeTtsReadyPromise = (async () => {
+    const pythonBin = resolvePythonBin();
+    if (await runTtsSetupCommand(pythonBin, ['-c', 'import edge_tts'], 15000)) return true;
+    console.log('[studio-bridge] edge_tts tidak ditemukan, mencoba instalasi terkontrol via pip...');
+    if (await runTtsSetupCommand(pythonBin, [
+      '-m', 'pip', 'install', '--no-cache-dir', '--break-system-packages', 'edge-tts'
+    ], 180000)) return true;
+    return runTtsSetupCommand(pythonBin, [
+      '-m', 'pip', 'install', '--no-cache-dir', 'edge-tts'
+    ], 180000);
+  })();
+  return edgeTtsReadyPromise.then((ready) => {
+    if (!ready) edgeTtsReadyPromise = null;
+    return ready;
+  }, (err) => {
+    edgeTtsReadyPromise = null;
+    throw err;
   });
 }
 
@@ -2315,7 +2348,13 @@ async function handleTts(req, res) {
   const rate = String(body.rate || '+0%').trim();
   const pitch = String(body.pitch || '+0Hz').trim();
 
-  await ensureEdgeTts();
+  let ttsReady = false;
+  try { ttsReady = await ensureEdgeTts(); } catch (err) {
+    return sendJson(res, 503, { status: 'error', error: 'Persiapan Edge TTS gagal: ' + (err.message || err) });
+  }
+  if (!ttsReady) {
+    return sendJson(res, 503, { status: 'error', error: 'Edge TTS tidak dapat dipasang atau dijalankan. Periksa koneksi dan dependensi Python.' });
+  }
 
   const tmpDir = path.join(CONTENT_STUDIO_DIR, 'tmp');
   fs.mkdirSync(tmpDir, { recursive: true });
