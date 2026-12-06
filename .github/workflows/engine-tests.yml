@@ -4,7 +4,7 @@ on:
   push:
     paths:
       - "engine/**"
-      - "android/app/src/main/**"
+      - "android/**"
       - "tests/**"
       - ".github/workflows/engine-tests.yml"
   pull_request:
@@ -41,3 +41,28 @@ jobs:
         run: |
           node --check android/app/src/main/assets/studio-bridge.js
           node --test tests/test_bridge_auth.test.js
+
+  android-kotlin-compile:
+    name: Android Kotlin compile (no APK packaging)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Set up Python for core sync
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compile Android Kotlin sources only
+        working-directory: android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :app:compileDebugKotlin
