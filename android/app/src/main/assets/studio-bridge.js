@@ -3358,7 +3358,7 @@ async function handleHubChat(req, res, body, userMsg) {
   });
 
   function emit(obj) {
-    if (!res.writableEnded) {
+    if (!res.writableEnded && !res.destroyed) {
       res.write(`data: ${JSON.stringify(obj)}\n\n`);
     }
   }
@@ -3371,7 +3371,7 @@ async function handleHubChat(req, res, body, userMsg) {
   emitStatus('Menyiapkan Agent Hub');
 
   const heartbeatTimer = setInterval(() => {
-    if (!res.writableEnded) {
+    if (!res.writableEnded && !res.destroyed) {
       try { res.write(': keep-alive\n\n'); } catch (_) {}
     }
   }, 15000);
@@ -3465,7 +3465,7 @@ async function handleHubChat(req, res, body, userMsg) {
       try {
         const meta = JSON.parse(rawJson);
         metaSent = meta;
-        if (!res.writableEnded) {
+        if (!res.writableEnded && !res.destroyed) {
           res.write(`event: meta\ndata: ${JSON.stringify(meta)}\n\n`);
         }
         emit({ type: 'meta', ...meta });
@@ -3519,7 +3519,7 @@ async function handleHubChat(req, res, body, userMsg) {
       if (before) emitHubDelta(before);
       // Buang teks parsial kandidat yang gagal/timeout dari jawaban final.
       stdoutText = '';
-      if (!res.writableEnded) {
+      if (!res.writableEnded && !res.destroyed) {
         res.write(`event: reset\ndata: ${JSON.stringify({ type: 'reset', session_id: session.id })}\n\n`);
       }
       emit({ type: 'reset', session_id: session.id, text: '' });
@@ -3561,12 +3561,15 @@ async function handleHubChat(req, res, body, userMsg) {
   req.once('close', onClose);
   res.once('close', onClose);
 
-  proc.on('exit', (code) => {
+  // 'close' fires after stdout/stderr have fully closed; 'exit' can arrive
+  // while buffered final output is still unread from the child pipes.
+  proc.on('close', (code, signal) => {
+    if (finished) return;
     finished = true;
     cleanup();
     if (stallErrorEmitted) {
       // Error hang sudah dikirim; jangan tampilkan jawaban sukses palsu.
-      if (!res.writableEnded) res.end();
+      if (!res.writableEnded && !res.destroyed) res.end();
       return;
     }
     if (stderrBuffer) handleStderrLine(stderrBuffer);
@@ -3590,7 +3593,7 @@ async function handleHubChat(req, res, body, userMsg) {
       saveSession(session);
       emit({ type: 'done', text: finalReply, session_id: session.id, meta: metaSent });
     } else {
-      const fallback = String(finalReply || errTail || `Agent Hub keluar dengan kode ${code}`)
+      const fallback = String(finalReply || errTail || `Agent Hub keluar dengan ${code == null ? `signal ${signal || 'unknown'}` : `kode ${code}`}`)
         .replace(/^\[ERR\]\s*/i, '')
         .trim();
       session.messages.push({ role: 'assistant', content: fallback, timestamp: Date.now() });
@@ -3598,16 +3601,17 @@ async function handleHubChat(req, res, body, userMsg) {
       saveSession(session);
       emit({ type: 'error', text: fallback, session_id: session.id });
     }
-    if (!res.writableEnded) res.end();
+    if (!res.writableEnded && !res.destroyed) res.end();
   });
 
   proc.on('error', (err) => {
+    if (finished) return;
     finished = true;
     cleanup();
     if (!stallErrorEmitted) {
       emit({ type: 'error', text: `Gagal menjalankan Agent Hub: ${stripAnsi(err.message)}` });
     }
-    if (!res.writableEnded) res.end();
+    if (!res.writableEnded && !res.destroyed) res.end();
   });
 }
 
