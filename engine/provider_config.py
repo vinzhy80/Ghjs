@@ -49,8 +49,21 @@ CLI_STATUS_CACHE_TTL_SECONDS = 24 * 3600
 GEMINI_FAST_MODEL = "gemini-3.5-flash-lite"
 GEMINI_FAST_FALLBACK = "gemini-3.1-flash-lite"
 GEMINI_VISION_MODEL = "gemini-3.8-flash"
-GEMINI_VISION_FALLBACKS = ("gemini-4-hydrogen", "gemini-omni-1.2-flash")
-GEMINI_DEEP_MODELS = ("gemini-4-hydrogen", "gemini-4-carbon")
+GEMINI_VISION_FALLBACKS = ("gemini-4-hydrogen", "gemini-3.8-flash")
+GEMINI_DEEP_MODELS = ("gemini-4-hydrogen", "gemini-3.8-flash")
+# Allowlist eksplisit untuk model Gemini yang tercantum memiliki Free Tier.
+# Model lain (termasuk Gemini 4 Carbon dan Gemini Omni) tidak boleh masuk Auto Router.
+GEMINI_FREE_MODEL_IDS = frozenset({
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-4-hydrogen",
+})
+GROQ_FREE_MODEL_IDS = frozenset({
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b",
+})
 GEMINI_RETIRED_PREFIXES = (
     "gemini-1.0", "gemini-1.5", "gemini-2.0-flash", "gemini-3-pro-preview",
     "text-embedding-004",
@@ -561,12 +574,12 @@ def _caps(multimodal: bool = False, tools: bool = False, reasoning: bool = False
     }
 
 def _model(model_id: str, label: str, caps: Dict[str, Any],
-           context_window: Optional[int] = None) -> Dict[str, Any]:
+           context_window: Optional[int] = None, free: bool = False) -> Dict[str, Any]:
     item: Dict[str, Any] = {
         "id": model_id,
         "label": label,
         "capabilities": caps,
-        "free": True,
+        "free": bool(free),
     }
     if context_window:
         item["context_window"] = context_window
@@ -576,7 +589,7 @@ def _model(model_id: str, label: str, caps: Dict[str, Any],
 # Provider BYOK (gemini, groq, openrouter, custom) awalnya KOSONG ([]).
 PROVIDER_MODELS: Dict[str, List[Dict[str, Any]]] = {
     "antigravity": [
-        _model("default", "Antigravity (Bawaan)", _caps(True, True, False, "fast"), 200000),
+        _model("default", "Antigravity (Bawaan)", _caps(True, True, False, "fast"), 200000, free=False),
     ],
     "gemini": [],
     "groq": [],
@@ -586,14 +599,10 @@ PROVIDER_MODELS: Dict[str, List[Dict[str, Any]]] = {
 }
 
 DEFAULT_FALLBACK_ORDER = [
-    # Antigravity adalah mesin UTAMA untuk tugas berat; provider gratis/BYOK
-    # hanya tambahan/opsional saat API Key diisi.
-    "antigravity",
+    # Hanya provider yang memiliki jalur free-tier permanen dan model gratis terverifikasi.
     "gemini",
     "groq",
-    "cerebras",
     "openrouter",
-    "custom",
 ]
 
 def default_config() -> Dict[str, Any]:
@@ -730,11 +739,26 @@ def provider_models(provider: str, config: Optional[Dict[str, Any]] = None) -> L
         custom = cfg.get("custom") or {}
         mid = str(custom.get("model_id") or custom.get("model") or "").strip()
         if mid and resolve_base_url(provider, cfg):
-            return [_model(mid, mid, _caps(bool(custom.get("multimodal")), True, False, "fast"))]
+            return [_model(mid, mid, _caps(bool(custom.get("multimodal")), True, False, "fast"), free=False)]
         return []
     verified = (cfg.get("verified_models") or {}).get(provider)
     if isinstance(verified, list) and len(verified) > 0:
-        return [dict(m) for m in verified]
+        models = []
+        for item in verified:
+            if not isinstance(item, dict):
+                continue
+            model = dict(item)
+            model_id = str(model.get("id") or "")
+            if provider == "gemini":
+                model["free"] = model_id in GEMINI_FREE_MODEL_IDS
+            elif provider == "groq":
+                model["free"] = model_id in GROQ_FREE_MODEL_IDS
+            elif provider == "openrouter":
+                model["free"] = model_id == "openrouter/free" or model_id.endswith(":free")
+            else:
+                model["free"] = False
+            models.append(model)
+        return models
     return []
 
 def get_model(provider: str, model_id: Optional[str], config: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
@@ -948,10 +972,10 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                     mid = str(m.get("name") or "").replace("models/", "")
                     display = str(m.get("displayName") or mid)
                     # Filter dinamis: model pensiun, embedding, AQA, TTS, image/live.
-                    if is_deprecated_model(mid):
+                    if is_deprecated_model(mid) or mid not in GEMINI_FREE_MODEL_IDS:
                         continue
                     caps = _caps(multimodal=True, tools=True, reasoning=False, speed="fast")
-                    models.append(_model(mid, display, caps, m.get("inputTokenLimit") or 1000000))
+                    models.append(_model(mid, display, caps, m.get("inputTokenLimit") or 1000000, free=True))
 
         elif provider == "groq":
             url = "https://api.groq.com/openai/v1/models"
@@ -968,10 +992,10 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
             discard = ("whisper", "tts", "guard", "safeguard", "audio", "distil")
             for m in raw_models:
                 mid = str(m.get("id") or "")
-                if not mid or any(d in mid.lower() for d in discard):
+                if not mid or any(d in mid.lower() for d in discard) or mid not in GROQ_FREE_MODEL_IDS:
                     continue
                 caps = _caps(multimodal=False, tools=True, reasoning=False, speed="ultra")
-                models.append(_model(mid, mid, caps, m.get("context_window") or 131072))
+                models.append(_model(mid, mid, caps, m.get("context_window") or 131072, free=True))
 
         elif provider == "cerebras":
             url = "https://api.cerebras.ai/v1/models"
@@ -991,7 +1015,8 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                 if not mid or any(d in mid.lower() for d in discard):
                     continue
                 caps = _caps(multimodal=False, tools=True, reasoning=False, speed="ultra")
-                models.append(_model(mid, mid, caps, m.get("context_window") or 131072))
+                # Cerebras kini hanya memberi kredit trial satu kali, bukan free tier permanen.
+                models.append(_model(mid, mid, caps, m.get("context_window") or 131072, free=False))
 
         elif provider == "openrouter":
             # 1. Cek autentikasi key
@@ -1017,13 +1042,22 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                 mid = str(m.get("id") or "")
                 pricing = m.get("pricing") or {}
                 prompt_price = str(pricing.get("prompt") or "")
-                # Hanya model 100% gratis
-                if prompt_price == "0" or ":free" in mid.lower():
+                completion_price = str(pricing.get("completion") or "")
+                # Hanya varian :free dengan harga input DAN output nol.
+                if mid.lower().endswith(":free") and prompt_price == "0" and completion_price == "0":
                     name = str(m.get("name") or mid)
                     modality = str((m.get("architecture") or {}).get("modality") or "")
-                    caps = _caps(multimodal="image" in modality, tools=True,
+                    supported = set(m.get("supported_parameters") or [])
+                    caps = _caps(multimodal="image" in modality, tools="tools" in supported,
                                  reasoning=False, speed="fast")
-                    models.append(_model(mid, name, caps, m.get("context_length") or 128000))
+                    models.append(_model(mid, name, caps, m.get("context_length") or 128000, free=True))
+            # Router gratis resmi: memilih model :free yang mendukung kapabilitas request.
+            if not any(m.get("id") == "openrouter/free" for m in models):
+                models.append(_model(
+                    "openrouter/free", "OpenRouter Free Router",
+                    _caps(multimodal=True, tools=True, reasoning=False, speed="fast"),
+                    200000, free=True,
+                ))
 
         elif provider == "custom":
             b_url = (base_url or resolve_base_url("custom", cfg)).strip().rstrip("/")
