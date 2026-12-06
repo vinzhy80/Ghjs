@@ -4,10 +4,11 @@ ContentStudio Generate Worker (engine/assets/generate_worker.py)
 
 Menghasilkan gambar AI dengan rasio dinamis (16:9, 9:16, 1:1, 4:5).
 
-Prioritas provider:
-  1. BYOK `GEMINI_API_KEY` (bila aktif)
-  2. BYOK `OPENAI_API_KEY` (bila aktif)
-  3. Fallback zero-cost Pollinations Flux (selalu tersedia tanpa key)
+Kebijakan biaya:
+  - Default hanya mencoba endpoint Pollinations legacy tanpa API key (best effort).
+  - Gemini/OpenAI tidak pernah dipilih otomatis hanya karena key tersedia.
+  - Provider berbayar hanya boleh dipanggil melalui pilihan eksplisit dan
+    ALLOW_PAID_IMAGE_PROVIDERS=1.
 
 Saat `visual_continuity == "strict_consistent"`, `style_anchor` + seed dasar
 proyek digabung agar seluruh scene/bab seragam gayanya.
