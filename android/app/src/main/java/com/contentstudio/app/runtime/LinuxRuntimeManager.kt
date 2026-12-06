@@ -378,6 +378,8 @@ object LinuxRuntimeManager {
         return mapOf(
             "PREFIX" to paths.prefixDir,
             "HOME" to paths.homeDir,
+            // Python CLI dan Node bridge harus memakai direktori workspace yang sama.
+            "CONTENTSTUDIO_WORKSPACES_DIR" to "${paths.homeDir}/ContentStudio/workspaces",
             "PATH" to "${paths.prefixDir}/bin:${paths.prefixDir}/bin/applets:/system/bin",
             "LD_LIBRARY_PATH" to "${paths.prefixDir}/lib",
             "LD_PRELOAD" to "${paths.prefixDir}/lib/libtermux-exec.so",
