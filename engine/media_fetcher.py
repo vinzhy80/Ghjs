@@ -22,6 +22,7 @@ if _root_dir not in sys.path:
     sys.path.append(_root_dir)
 
 import json
+import hashlib
 import subprocess
 import shutil
 import argparse
@@ -33,6 +34,10 @@ import re
 from pathlib import Path
 
 from engine.runtime import get_root_dir, get_workspace_dir as resolve_workspace_dir
+
+YTDLP_VERSION = "2026.12.06"
+YTDLP_SHA256 = "72dc239eb5d7706361f166198753981d5353ef2d44672d0a5034a57ce595b26d"
+YTDLP_MAX_BYTES = 10 * 1024 * 1024
 
 def _get_ffmpeg_bin() -> str:
     cache_bin = _ensure_cache_bin() / "ffmpeg"
@@ -71,18 +76,66 @@ def _ensure_cache_bin() -> Path:
     cache_dir.mkdir(parents=True, exist_ok=True)
     return cache_dir
 
-def _download_file(url: str, dest: Path, timeout: int = 30) -> None:
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _download_file(
+    url: str,
+    dest: Path,
+    timeout: int = 30,
+    expected_sha256: str = "",
+    max_bytes: int = YTDLP_MAX_BYTES,
+) -> None:
     parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        raise RuntimeError("Binary download requires a valid HTTPS URL")
     safe_url = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
-    _log_step(f"Downloading {safe_url} → {dest}")
+    part_path = dest.with_name(dest.name + ".part")
+    _log_step(f"Downloading verified binary from {safe_url}")
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as resp, open(dest, "wb") as out:
-            shutil.copyfileobj(resp, out)
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            final_url = urllib.parse.urlsplit(resp.geturl())
+            if final_url.scheme != "https":
+                raise RuntimeError("Binary download redirected away from HTTPS")
+            content_length = resp.headers.get("Content-Length")
+            if content_length:
+                try:
+                    if int(content_length) > max_bytes:
+                        raise RuntimeError("Downloaded binary exceeds the size limit")
+                except ValueError:
+                    pass
+            total = 0
+            with open(part_path, "wb") as out:
+                while True:
+                    chunk = resp.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise RuntimeError("Downloaded binary exceeds the size limit")
+                    out.write(chunk)
+        if not expected_sha256:
+            raise RuntimeError("A pinned SHA-256 digest is required for binary downloads")
+        actual_sha256 = _sha256_file(part_path)
+        if actual_sha256.lower() != expected_sha256.lower():
+            raise RuntimeError("Downloaded binary SHA-256 verification failed")
+        os.replace(part_path, dest)
     except urllib.error.HTTPError as exc:
-        raise RuntimeError(f"Media download failed: HTTP {exc.code}") from None
+        raise RuntimeError(f"Binary download failed: HTTP {exc.code}") from None
     except urllib.error.URLError:
-        raise RuntimeError("Media download failed: network or TLS error") from None
-    _log_step(f"Saved {dest.name} ({dest.stat().st_size} bytes)")
+        raise RuntimeError("Binary download failed: network or TLS error") from None
+    finally:
+        try:
+            if part_path.exists():
+                part_path.unlink()
+        except OSError:
+            pass
+    _log_step(f"SHA-256 verified; saved {dest.name} ({dest.stat().st_size} bytes)")
 
 # ---------------------------------------------------------------------------
 # yt‑dlp setup
@@ -91,13 +144,21 @@ def _download_file(url: str, dest: Path, timeout: int = 30) -> None:
 def update_ytdlp() -> None:
     cache_bin = _ensure_cache_bin()
     ytdlp_path = cache_bin / "yt-dlp"
-    if ytdlp_path.exists():
-        _log_step("Removing old yt‑dlp binary")
-        ytdlp_path.unlink()
-    url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
-    _download_file(url, ytdlp_path)
+    if ytdlp_path.is_file():
+        try:
+            if _sha256_file(ytdlp_path) == YTDLP_SHA256:
+                ytdlp_path.chmod(0o755)
+                _log_step(f"yt-dlp {YTDLP_VERSION} already verified")
+                return
+        except OSError:
+            pass
+
+    url = f"https://github.com/yt-dlp/yt-dlp/releases/download/{YTDLP_VERSION}/yt-dlp"
+    # Download to a temporary file, verify the pinned digest, then atomically replace.
+    # A failed update never deletes or overwrites the last working binary.
+    _download_file(url, ytdlp_path, expected_sha256=YTDLP_SHA256, max_bytes=YTDLP_MAX_BYTES)
     ytdlp_path.chmod(0o755)
-    _log_step("yt‑dlp updated and executable")
+    _log_step(f"yt-dlp {YTDLP_VERSION} verified and executable")
 
     # FFmpeg shim – look for libffmpeg.so / ffmpeg in PATH
     ffmpeg_shim_dir = cache_bin
@@ -449,6 +510,10 @@ def run_qa(file_path: str, expected_ratio: str = None) -> dict:
         elif exp == "16:9" and orientation == "vertical":
             issues.append("Orientasi vertical bertolak belakang dengan expected ratio 16:9")
 
+    # Audio-only downloads must contain a decodable audio stream.
+    if p.suffix.lower() in {".mp3", ".wav", ".aac", ".m4a", ".ogg", ".flac"} and not has_audio:
+        issues.append("Stream audio tidak ditemukan atau tidak dapat diverifikasi")
+
     # 6. Extract 3 keyframes
     qa_frames = []
     qa_dir = Path(os.getenv("HOME", "~")) / ".cache" / "qa_frames"
@@ -527,8 +592,12 @@ def download(args):
 
     cache_bin = _ensure_cache_bin()
     ytdlp = cache_bin / "yt-dlp"
-    if not ytdlp.exists():
-        _log_step("yt‑dlp not found – updating first")
+    try:
+        installed_ytdlp_sha256 = _sha256_file(ytdlp) if ytdlp.is_file() else ""
+    except OSError:
+        installed_ytdlp_sha256 = ""
+    if installed_ytdlp_sha256 != YTDLP_SHA256:
+        _log_step("yt-dlp is missing or does not match the pinned release – verifying installation")
         update_ytdlp()
 
     parsed_url = urllib.parse.urlsplit(opts.url)
@@ -552,7 +621,9 @@ def download(args):
     lib_media_dir.mkdir(parents=True, exist_ok=True)
     before_files = set(lib_media_dir.iterdir()) if lib_media_dir.exists() else set()
 
-    cmd = [str(ytdlp), opts.url, "--no-playlist", "-o", str(lib_media_dir / out_template),
+    cmd = [str(ytdlp), opts.url, "--no-playlist", "--socket-timeout", "30",
+           "--retries", "3", "--fragment-retries", "3",
+           "-o", str(lib_media_dir / out_template),
            "--no-write-thumbnail", "--no-write-subs", "--no-write-auto-subs",
            "--no-write-description", "--no-write-info-json"]
     if opts.audio_only:
@@ -565,7 +636,14 @@ def download(args):
         (parsed_url.scheme, parsed_url.netloc, parsed_url.path, "", "")
     )
     _log_step(f"Running yt-dlp download for {safe_url}")
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    try:
+        timeout_seconds = max(60, min(int(os.getenv("CONTENTSTUDIO_MEDIA_DOWNLOAD_TIMEOUT", "1800")), 7200))
+    except (TypeError, ValueError):
+        timeout_seconds = 1800
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_seconds)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"Media download timed out after {timeout_seconds} seconds") from None
     if proc.returncode != 0:
         raise RuntimeError(f"yt-dlp download failed (exit {proc.returncode})")
 
