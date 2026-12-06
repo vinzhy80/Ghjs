@@ -10,6 +10,11 @@ from unittest.mock import patch
 from engine.assets import clip_worker
 
 
+class FakeHttpResponse(io.BytesIO):
+    def getheader(self, name):
+        return None
+
+
 class FakeClipYoutubeDL:
     instances = []
 
@@ -68,7 +73,7 @@ class ClipWorkerEgressTests(unittest.TestCase):
             self.assertEqual(options["download_ranges"]["ranges"], [(1.0, 8.0)])
 
     def test_thumbnail_metadata_and_download_use_authenticated_proxy(self):
-        fake_response = io.BytesIO(b"x" * 2048)
+        fake_response = FakeHttpResponse(b"x" * 2048)
         with tempfile.TemporaryDirectory() as root:
             out_path = os.path.join(root, "still.png")
             with (
@@ -83,7 +88,7 @@ class ClipWorkerEgressTests(unittest.TestCase):
                     out_path,
                     "16:9",
                 )
-            self.assertEqual(result["status"], "ok")
+            self.assertEqual(result["status"], "ok", result)
             self.assertTrue(Path(result["file"]).is_file())
             options = FakeClipYoutubeDL.instances[0].options
             self.assertEqual(options["proxy"], "http://contentstudio:token@127.0.0.1:18924")
