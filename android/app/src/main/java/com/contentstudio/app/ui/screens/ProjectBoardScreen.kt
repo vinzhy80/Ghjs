@@ -1118,7 +1118,10 @@ fun ProjectBoardScreen(
                             )
                             StudioSmallButton(
                                 text = "Save as Pattern",
-                                enabled = scenesList.isNotEmpty(),
+                                enabled = scenesList.isNotEmpty() && renderWarnings.none {
+                                    it.contains("Penyimpanan status render gagal", ignoreCase = true) ||
+                                        it.contains("Data riwayat render rusak", ignoreCase = true)
+                                },
                                 onClick = {
                                     newPatternNameInput = "$workspaceName Pattern"
                                     showSavePatternDialog = true
