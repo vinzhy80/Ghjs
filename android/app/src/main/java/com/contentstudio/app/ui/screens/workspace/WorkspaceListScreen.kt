@@ -222,6 +222,15 @@ private fun WorkspaceCard(workspace: WorkspaceSummary, onClick: () -> Unit) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            workspace.error?.let { message ->
+                Text(
+                    text = message,
+                    fontSize = 10.sp,
+                    color = colors.dangerText,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
 
         Box(
