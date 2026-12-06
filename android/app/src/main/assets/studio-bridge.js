@@ -119,6 +119,20 @@ function restoreRenderJobs() {
         job.status = 'interrupted';
         job.error = 'Runtime berhenti sebelum render selesai. Jalankan ulang untuk mencoba kembali.';
         job.step = 'Render terputus — hasil parsial tidak dianggap selesai';
+        // Tidak ada output parsial yang boleh dianggap hasil render setelah restart.
+        const workspacePath = path.join(WORKSPACES_DIR, workspace);
+        try { fs.rmSync(path.join(workspacePath, '.tmp_render'), { recursive: true, force: true }); } catch (_) {}
+        try {
+          const rendersPath = path.join(workspacePath, 'renders');
+          if (fs.existsSync(rendersPath)) {
+            for (const name of fs.readdirSync(rendersPath)) {
+              if (name.startsWith('final_') && name.endsWith('.mp4.part') &&
+                  Number.isFinite(Number(name.slice(6, -9)))) {
+                fs.rmSync(path.join(rendersPath, name), { force: true });
+              }
+            }
+          }
+        } catch (_) {}
       }
       renderJobs.set(workspace, trackedRenderJob(job));
     }
@@ -137,7 +151,7 @@ function runRenderCommand(job, file, args, options = {}) {
   return new Promise((resolve, reject) => {
     let child;
     try {
-      child = execFile(file, args, options, (error, stdout, stderr) => {
+      child = execFile(file, args, { maxBuffer: 8 * 1024 * 1024, ...options }, (error, stdout, stderr) => {
         if (renderProcesses.get(job.id) === child) renderProcesses.delete(job.id);
         if (error) {
           error.stderr = stderr;
