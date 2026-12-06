@@ -33,6 +33,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,8 +50,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.contentstudio.app.data.StudioSettings
 import com.contentstudio.app.runtime.ChatController
+import com.contentstudio.app.runtime.LinuxRuntimeManager
 import com.contentstudio.app.runtime.StudioRepository
 import com.contentstudio.app.ui.theme.StudioPalette
 
@@ -68,6 +73,8 @@ fun HomeScreen(
 
     var prompt by remember { mutableStateOf("") }
     var sheet by remember { mutableStateOf<HomeSheet?>(null) }
+    var attachmentBusy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     val researchMode by StudioSettings.researchMode.collectAsState()
     val autoMode by StudioSettings.autoMode.collectAsState()
@@ -75,10 +82,31 @@ fun HomeScreen(
     val workspaces by StudioRepository.workspaces.collectAsState()
 
     val pickAttachment = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
+        ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            ChatController.addAttachment(uri.toString())
+            if (attachmentBusy) {
+                Toast.makeText(context, "Lampiran lain sedang diproses", Toast.LENGTH_SHORT).show()
+            } else {
+                scope.launch {
+                    attachmentBusy = true
+                    val localPath = withContext(Dispatchers.IO) {
+                        runCatching {
+                            runCatching {
+                                LinuxRuntimeManager.uploadHubAttachment(context, uri)
+                            }.getOrNull()?.takeIf { it.isNotBlank() }
+                                ?: LinuxRuntimeManager.copyUriToAttachmentCache(context, uri)
+                        }.getOrNull()
+                    }
+                    if (!localPath.isNullOrBlank()) {
+                        ChatController.addAttachment(localPath)
+                        Toast.makeText(context, "Lampiran berhasil ditambahkan", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "Gagal menambahkan lampiran. Periksa format dan ukuran file (maks. 25 MB).", Toast.LENGTH_LONG).show()
+                    }
+                    attachmentBusy = false
+                }
+            }
         }
     }
 
@@ -196,7 +224,7 @@ fun HomeScreen(
                                 .size(32.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .border(1.dp, colors.border, RoundedCornerShape(10.dp))
-                                .clickable { pickAttachment.launch("*/*") },
+                                .clickable(enabled = !attachmentBusy) { pickAttachment.launch(arrayOf("image/*", "video/*")) },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
