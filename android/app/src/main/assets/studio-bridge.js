@@ -4814,6 +4814,8 @@ module.exports = {
   createSession,
   loadSession,
   saveSession,
+  RENDER_JOBS_FILE,
+  getRenderRestoreError: () => renderRestoreError,
   renderJobs,
   persistRenderJobs,
   restoreRenderJobs,
