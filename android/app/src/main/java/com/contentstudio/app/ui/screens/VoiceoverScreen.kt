@@ -129,11 +129,14 @@ fun VoiceoverScreen(
     // State TTS AI
     val ttsVoices = remember {
         listOf(
-            TtsVoiceOption("Brian", "en-US-BrianMultilingualNeural"),
-            TtsVoiceOption("Andrew", "en-US-AndrewMultilingualNeural"),
-            TtsVoiceOption("Remy", "fr-FR-RemyMultilingualNeural"),
-            TtsVoiceOption("Emma", "en-US-EmmaMultilingualNeural"),
-            TtsVoiceOption("Ava", "en-US-AvaMultilingualNeural")
+            TtsVoiceOption("Gadis · ID", "id-ID-GadisNeural"),
+            TtsVoiceOption("Ardi · ID", "id-ID-ArdiNeural"),
+            TtsVoiceOption("Andrew · EN", "en-US-AndrewNeural"),
+            TtsVoiceOption("Andrew Multi", "en-US-AndrewMultilingualNeural"),
+            TtsVoiceOption("Brian · EN", "en-US-BrianMultilingualNeural"),
+            TtsVoiceOption("Remy · FR", "fr-FR-RemyMultilingualNeural"),
+            TtsVoiceOption("Emma · EN", "en-US-EmmaMultilingualNeural"),
+            TtsVoiceOption("Ava · EN", "en-US-AvaMultilingualNeural")
         )
     }
     var selectedVoiceIndex by remember { mutableIntStateOf(0) }
@@ -691,7 +694,7 @@ fun VoiceoverScreen(
                             letterSpacing = 1.sp
                         )
 
-                        // Pills Suara (Brian, Andrew, Remy, Emma, Ava)
+                        // Pills Suara (Gadis, Ardi, Andrew, Brian, Remy, Emma, Ava)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
