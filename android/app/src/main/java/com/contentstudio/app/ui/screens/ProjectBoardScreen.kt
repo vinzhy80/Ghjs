@@ -277,14 +277,15 @@ fun ProjectBoardScreen(
         stopAudio()
         var player: MediaPlayer? = null
         try {
-            player = MediaPlayer()
-            player.setOnCompletionListener {
-                if (mediaPlayer === player) stopAudio()
+            val mp = MediaPlayer()
+            player = mp
+            mp.setOnCompletionListener {
+                if (mediaPlayer === mp) stopAudio()
             }
-            player.setDataSource(file.absolutePath)
-            player.prepare()
-            player.start()
-            mediaPlayer = player
+            mp.setDataSource(file.absolutePath)
+            mp.prepare()
+            mp.start()
+            mediaPlayer = mp
             playingAudioPath = file.absolutePath
         } catch (err: Exception) {
             player?.let { runCatching { it.release() } }
