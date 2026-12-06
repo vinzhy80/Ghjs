@@ -33,9 +33,10 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from engine.runtime import get_ffmpeg_bin
 from engine.net import open_request, read_limited, validate_public_url
+from engine.egress import get_ytdlp_proxy_url, redact_egress_secret
 from engine.reference_dna import dimensions_for, normalize_aspect_ratio, scene_contract
 
-MAX_CLIP_BYTES = "90M"
+MAX_CLIP_BYTES = 90 * 1024 * 1024
 
 
 def _emit_step(message: str) -> None:
@@ -48,26 +49,13 @@ def _emit_think(message: str) -> None:
     sys.stderr.flush()
 
 
-def resolve_ytdlp() -> Optional[str]:
-    """Cari binary yt-dlp di cache, PATH, atau folder Android."""
+def resolve_ytdlp():
+    """Return the runtime-managed Python yt-dlp module; never execute an unverified binary."""
     try:
-        from engine.media_fetcher import _ensure_cache_bin
-        cached = _ensure_cache_bin() / "yt-dlp"
-        if cached.exists():
-            return str(cached)
-    except Exception:
-        pass
-    which = shutil.which("yt-dlp")
-    if which:
-        return which
-    for candidate in (
-        os.path.join(os.environ.get("HOME", ""), ".cache", "bin", "yt-dlp"),
-        "/data/user/0/com.agy/files/usr/bin/yt-dlp",
-        "/data/data/com.agy/files/usr/bin/yt-dlp",
-    ):
-        if candidate and os.path.exists(candidate):
-            return candidate
-    return None
+        import yt_dlp
+        return yt_dlp
+    except ImportError:
+        return None
 
 
 def _run(cmd: List[str], timeout: int = 300) -> subprocess.CompletedProcess:
@@ -120,28 +108,37 @@ def build_queries(contract: Dict[str, Any]) -> List[str]:
 def _download_section(target: str, raw_path: str, start: float, end: float) -> Tuple[bool, str]:
     ytdlp = resolve_ytdlp()
     if not ytdlp:
-        return False, "yt-dlp tidak tersedia"
-    section = "*%s-%s" % (_format_ts(start), _format_ts(end))
-    cmd = [
-        ytdlp, target,
-        "-f", "bv*[height<=1080]+ba/b[height<=1080]/b",
-        "--no-playlist", "--no-warnings", "--no-progress",
-        "--retries", "2", "--fragment-retries", "2",
-        "--max-filesize", MAX_CLIP_BYTES,
-        "--download-sections", section,
-        "--force-keyframes-at-cuts",
-        "--merge-output-format", "mp4",
-        "-o", raw_path,
-    ]
+        return False, "Pustaka yt-dlp belum terpasang"
     try:
-        proc = _run(cmd, timeout=420)
+        if not target.startswith("ytsearch"):
+            target = validate_public_url(target)
+        proxy_url = get_ytdlp_proxy_url()
+        from yt_dlp.utils import download_range_func
+        options = {
+            "format": "bv*[height<=1080]+ba/b[height<=1080]/b",
+            "noplaylist": True,
+            "quiet": True,
+            "no_warnings": True,
+            "no_progress": True,
+            "retries": 2,
+            "fragment_retries": 2,
+            "max_filesize": MAX_CLIP_BYTES,
+            "download_ranges": download_range_func(None, [(max(0.0, start), max(start + 0.1, end))]),
+            "force_keyframes_at_cuts": True,
+            "merge_output_format": "mp4",
+            "outtmpl": raw_path,
+            "socket_timeout": 30,
+            "proxy": proxy_url,
+            "enable_file_urls": False,
+        }
+        with ytdlp.YoutubeDL(options) as downloader:
+            result = downloader.download([target])
+        if result not in (None, 0):
+            return False, "yt-dlp mengembalikan exit code " + str(result)
     except Exception as exc:
-        return False, "yt-dlp error: " + str(exc)[:120]
-    if proc.returncode != 0:
-        tail = (proc.stderr or "").strip().splitlines()[-1:] or ["gagal tanpa detail"]
-        return False, "yt-dlp gagal: " + str(tail[0])[:160]
+        return False, "yt-dlp gagal: " + redact_egress_secret(exc)[:160]
+
     if not os.path.exists(raw_path):
-        # yt-dlp bisa menambahkan ekstensi lain.
         for ext in (".mp4", ".mkv", ".webm", ".m4a"):
             candidate = os.path.splitext(raw_path)[0] + ext
             if os.path.exists(candidate):
@@ -211,16 +208,31 @@ def _normalize_clip(raw_path: str, out_path: str, aspect_ratio: str, duration: f
 
 
 def fetch_still_from_url(url: str, out_path: str, aspect_ratio: str) -> Dict[str, Any]:
-    """Ambil thumbnail sumber sebagai still image (fallback sebelum graphic)."""
+    """Ambil thumbnail sumber melalui yt-dlp dan authenticated public-egress proxy."""
     ytdlp = resolve_ytdlp()
+    if not ytdlp:
+        return {"status": "error", "message": "Pustaka yt-dlp belum terpasang"}
     thumb_url = ""
-    if ytdlp:
-        try:
-            proc = _run([ytdlp, url, "--get-thumbnail", "--no-warnings", "--skip-download"], timeout=90)
-            if proc.returncode == 0:
-                thumb_url = (proc.stdout or "").strip().splitlines()[0] if proc.stdout.strip() else ""
-        except Exception:
-            thumb_url = ""
+    try:
+        public_url = validate_public_url(url, allowed_schemes=("https",))
+        options = {
+            "quiet": True,
+            "no_warnings": True,
+            "skip_download": True,
+            "socket_timeout": 20,
+            "proxy": get_ytdlp_proxy_url(),
+            "enable_file_urls": False,
+        }
+        with ytdlp.YoutubeDL(options) as downloader:
+            info = downloader.extract_info(public_url, download=False)
+        if isinstance(info, dict):
+            thumb_url = str(info.get("thumbnail") or "")
+            if not thumb_url:
+                thumbnails = info.get("thumbnails") or []
+                if thumbnails:
+                    thumb_url = str(thumbnails[-1].get("url") or "")
+    except Exception as exc:
+        return {"status": "error", "message": "Metadata thumbnail gagal: " + redact_egress_secret(exc)[:120]}
     if not thumb_url:
         return {"status": "error", "message": "Thumbnail sumber tidak tersedia"}
     try:
