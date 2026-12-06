@@ -94,7 +94,7 @@ test("render job state is atomically persisted and restored", () => {
   assert.equal(fs.existsSync(path.join(rendersPath, "final_123.part.mp4")), false);
 });
 
-test("corrupt render history is preserved and surfaced instead of overwritten", () => {
+test("corrupt render history is preserved and surfaced instead of overwritten", async () => {
   const file = bridge.RENDER_JOBS_FILE;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const corrupt = "{ broken render history";
@@ -105,6 +105,22 @@ test("corrupt render history is preserved and surfaced instead of overwritten", 
   assert.match(bridge.getRenderRestoreError(), /Data riwayat render rusak/);
   assert.equal(bridge.persistRenderJobs(), false);
   assert.equal(fs.readFileSync(file, "utf8"), corrupt);
+
+  await new Promise((resolve, reject) => {
+    bridge.server.once("error", reject);
+    bridge.server.listen(0, "127.0.0.1", resolve);
+  });
+  const port = bridge.server.address().port;
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/workspaces/wildlife_test/render/status`, {
+      headers: { "X-ContentStudio-Token": process.env.CONTENTSTUDIO_BRIDGE_TOKEN },
+    });
+    const status = await response.json();
+    assert.equal(status.status, "idle");
+    assert.match(status.restore_error, /Data riwayat render rusak/);
+  } finally {
+    await new Promise((resolve) => bridge.server.close(resolve));
+  }
 
   fs.unlinkSync(file);
   bridge.restoreRenderJobs();
