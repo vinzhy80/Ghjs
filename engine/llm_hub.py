@@ -1162,11 +1162,11 @@ def _sync_working_memory(workspace: str, session_id: Optional[str]) -> None:
     project = workspace or ""
     patch: Dict[str, Any] = {"active_project": project}
     if project:
+        from engine.runtime import resolve_workspace_dir
         try:
-            from engine.runtime import get_workspaces_dir
-            ws_dir = os.path.join(get_workspaces_dir(), project)
-        except Exception:
-            ws_dir = os.path.join(_ROOT_DIR, "workspaces", project)
+            ws_dir = resolve_workspace_dir(project)
+        except (ValueError, FileNotFoundError) as exc:
+            raise HubError(400, f"Workspace chat tidak valid atau tidak ditemukan: {exc}")
         project_file = os.path.join(ws_dir, "project.json")
         if os.path.exists(project_file):
             try:
