@@ -2554,7 +2554,6 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
               ], { cwd: wsPath });
             } catch (motionError) {
               addRenderWarning(job, 'Efek gerak gagal; adegan ini dirender sebagai gambar statis: ' + (motionError.message || motionError));
-              const fallbackVf =
               const fallbackVf = `scale=${targetW}:${targetH}:force_original_aspect_ratio=increase,crop=${targetW}:${targetH},setsar=1`;
               await runRenderCommand(job, ffmpegBin, [
                 '-y',
