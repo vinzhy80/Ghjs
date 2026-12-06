@@ -50,6 +50,22 @@ class OperatorWorkspaceIsolationTests(unittest.TestCase):
         self.assertIn("Workspace tidak valid", result["reply"])
         run_agent_turn.assert_not_called()
 
+    def test_agent_tools_receive_workspace_override_without_global_persistence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace_dir = Path(tmp) / "alpha"
+            workspace_dir.mkdir()
+            with (
+                patch("engine.runtime.get_workspace_dir", return_value=str(workspace_dir)),
+                patch("engine.operator.load_session", return_value={"active_workspace": "global-workspace"}),
+                patch("engine.operator.execute_local_tool", return_value="[OK]") as local_tool,
+            ):
+                from engine import llm_hub
+                result = llm_hub._execute_tool("list_assets", {}, workspace="alpha")
+
+        self.assertEqual(result, "[OK]")
+        self.assertEqual(local_tool.call_args.args[2]["active_workspace"], "alpha")
+        self.assertFalse(local_tool.call_args.kwargs["persist_session"])
+
     def test_bridge_slash_command_cannot_change_global_workspace(self):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "beta").mkdir()
