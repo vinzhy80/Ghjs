@@ -426,14 +426,14 @@ object LinuxRuntimeManager {
         _logs.value = current
     }
 
-    fun buildEnvironment(paths: BootstrapInstaller.Paths, context: Context? = appContext): Map<String, String> {
+    fun buildEnvironment(paths: BootstrapInstaller.Paths, context: Context? = appContext, includeBridgeToken: Boolean = false): Map<String, String> {
         val bridgeToken = bridgeAuthToken(context ?: throw IllegalStateException("Application context belum tersedia"))
         val bionicCompat = "${paths.homeDir}/bionic-compat.js"
         val bionicOpt = if (File(bionicCompat).exists()) " -r $bionicCompat" else ""
         val opensslConf = "${paths.prefixDir}/etc/tls/openssl.cnf"
         val opensslOpt = if (File(opensslConf).exists()) "--openssl-config=$opensslConf " else ""
 
-        return mapOf(
+        val environment = mutableMapOf(
             "PREFIX" to paths.prefixDir,
             "HOME" to paths.homeDir,
             "PATH" to "${paths.prefixDir}/bin:${paths.prefixDir}/bin/applets:/system/bin",
@@ -460,8 +460,9 @@ object LinuxRuntimeManager {
             "npm_config_prefix" to paths.prefixDir,
             "NO_BROWSER" to "true",
             "CONTAINER" to "1",
-            "CONTENT_STUDIO_BRIDGE_TOKEN" to bridgeToken,
         )
+        if (includeBridgeToken) environment["CONTENT_STUDIO_BRIDGE_TOKEN"] = bridgeToken
+        return environment
     }
 
     fun runInPrefix(
@@ -495,7 +496,7 @@ object LinuxRuntimeManager {
         args: List<String>,
     ): Int {
         val paths = BootstrapInstaller.getPaths(context)
-        val env = buildEnvironment(paths)
+        val env = buildEnvironment(paths, context)
         val cmdList = mutableListOf(executable)
         cmdList.addAll(args)
         val pb = ProcessBuilder(cmdList)
@@ -970,7 +971,7 @@ object LinuxRuntimeManager {
     }
 
     private fun startBackgroundNodeServers(context: Context, paths: BootstrapInstaller.Paths) {
-        val env = buildEnvironment(paths, context)
+        val env = buildEnvironment(paths, context, includeBridgeToken = true)
         val nodeBin = "${paths.prefixDir}/bin/node"
 
         try {
