@@ -78,6 +78,110 @@ function killChatProc(proc) {
   try { proc.once('exit', () => clearTimeout(timer)); } catch (_) {}
 }
 const renderJobs = new Map();
+const renderProcesses = new Map();
+const RENDER_JOBS_FILE = path.join(HOME_DIR, '.contentstudio', 'render_jobs.json');
+
+function persistRenderJobs() {
+  try {
+    fs.mkdirSync(path.dirname(RENDER_JOBS_FILE), { recursive: true });
+    const temp = RENDER_JOBS_FILE + '.tmp';
+    const rows = Array.from(renderJobs.entries()).map(([workspace, job]) => [workspace, { ...job }]);
+    fs.writeFileSync(temp, JSON.stringify(rows, null, 2), { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(temp, RENDER_JOBS_FILE);
+    return true;
+  } catch (err) {
+    console.error('[RENDER_PERSISTENCE_ERROR]', err && err.message ? err.message : err);
+    return false;
+  }
+}
+
+function trackedRenderJob(data) {
+  return new Proxy(data, {
+    set(target, key, value) {
+      target[key] = value;
+      persistRenderJobs();
+      return true;
+    },
+  });
+}
+
+function restoreRenderJobs() {
+  if (!fs.existsSync(RENDER_JOBS_FILE)) return;
+  try {
+    const rows = JSON.parse(fs.readFileSync(RENDER_JOBS_FILE, 'utf8'));
+    if (!Array.isArray(rows)) throw new Error('Format penyimpanan render tidak valid');
+    for (const row of rows) {
+      if (!Array.isArray(row) || row.length !== 2 || !row[1] || typeof row[1] !== 'object') continue;
+      const workspace = String(row[0] || '');
+      if (!workspace || path.basename(workspace) !== workspace) continue;
+      const job = { ...row[1], cancelRequested: false };
+      if (['running', 'cancelling'].includes(job.status)) {
+        job.status = 'interrupted';
+        job.error = 'Runtime berhenti sebelum render selesai. Jalankan ulang untuk mencoba kembali.';
+        job.step = 'Render terputus — hasil parsial tidak dianggap selesai';
+      }
+      renderJobs.set(workspace, trackedRenderJob(job));
+    }
+    persistRenderJobs();
+  } catch (err) {
+    console.error('[RENDER_RESTORE_ERROR]', err && err.message ? err.message : err);
+  }
+}
+
+function runRenderCommand(job, file, args, options = {}) {
+  if (job.cancelRequested) {
+    const err = new Error('Render dibatalkan oleh pengguna');
+    err.code = 'RENDER_CANCELLED';
+    return Promise.reject(err);
+  }
+  return new Promise((resolve, reject) => {
+    let child;
+    try {
+      child = execFile(file, args, options, (error, stdout, stderr) => {
+        if (renderProcesses.get(job.id) === child) renderProcesses.delete(job.id);
+        if (error) {
+          error.stderr = stderr;
+          if (job.cancelRequested) error.code = 'RENDER_CANCELLED';
+          reject(error);
+        } else if (job.cancelRequested) {
+          const cancelled = new Error('Render dibatalkan oleh pengguna');
+          cancelled.code = 'RENDER_CANCELLED';
+          reject(cancelled);
+        } else {
+          resolve({ stdout, stderr });
+        }
+      });
+      renderProcesses.set(job.id, child);
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
+function requestRenderCancellation(workspace) {
+  const job = renderJobs.get(workspace);
+  if (!job) return { httpStatus: 404, body: { status: 'error', error: 'Render job tidak ditemukan' } };
+  if (!['running', 'cancelling'].includes(job.status)) {
+    return { httpStatus: 409, body: { status: 'error', error: `Render tidak dapat dibatalkan pada status ${job.status}` } };
+  }
+  job.cancelRequested = true;
+  job.status = 'cancelling';
+  job.step = 'Menghentikan proses render...';
+  const child = renderProcesses.get(job.id);
+  if (child && !child.killed) {
+    try { child.kill('SIGTERM'); } catch (_) {}
+    const killTimer = setTimeout(() => {
+      const current = renderProcesses.get(job.id);
+      if (current === child && !child.killed) {
+        try { child.kill('SIGKILL'); } catch (_) {}
+      }
+    }, 2000);
+    if (typeof killTimer.unref === 'function') killTimer.unref();
+  }
+  return { httpStatus: 202, body: { status: 'ok', job_id: job.id, cancel_requested: true } };
+}
+
+restoreRenderJobs();
 
 function getAntigravityEnv(isAuthMode = false) {
   const env = {
@@ -2430,7 +2534,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
             const numFrames = Math.max(1, Math.round(duration * 30));
             const vf = `zoompan=z='min(zoom+0.0015,1.15)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${numFrames}:s=${targetW}x${targetH}:fps=30,setsar=1`;
             try {
-              await execFileAsync(ffmpegBin, [
+              await runRenderCommand(job, ffmpegBin, [
                 '-y',
                 '-loop', '1',
                 '-i', visualPath,
@@ -2446,7 +2550,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
             } catch (_) {
               // Fallback to static scale/crop if zoompan fails
               const fallbackVf = `scale=${targetW}:${targetH}:force_original_aspect_ratio=increase,crop=${targetW}:${targetH},setsar=1`;
-              await execFileAsync(ffmpegBin, [
+              await runRenderCommand(job, ffmpegBin, [
                 '-y',
                 '-loop', '1',
                 '-i', visualPath,
@@ -2463,7 +2567,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
             }
           } else {
             const vf = `scale=${targetW}:${targetH}:force_original_aspect_ratio=increase,crop=${targetW}:${targetH},setsar=1`;
-            await execFileAsync(ffmpegBin, [
+            await runRenderCommand(job, ffmpegBin, [
               '-y',
               '-loop', '1',
               '-i', visualPath,
@@ -2481,7 +2585,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         } else {
           // Video input
           const vf = `scale=${targetW}:${targetH}:force_original_aspect_ratio=increase,crop=${targetW}:${targetH},setsar=1`;
-          await execFileAsync(ffmpegBin, [
+          await runRenderCommand(job, ffmpegBin, [
             '-y',
             '-stream_loop', '-1',
             '-i', visualPath,
@@ -2498,7 +2602,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         }
       } else {
         // Dark canvas for empty visual
-        await execFileAsync(ffmpegBin, [
+        await runRenderCommand(job, ffmpegBin, [
           '-y',
           '-f', 'lavfi',
           '-i', `color=c=0x101014:s=${targetW}x${targetH}:d=${duration}:r=30`,
@@ -2522,7 +2626,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
 
     const mergedVideoPath = path.join(tmpDir, 'merged.mp4');
     try {
-      await execFileAsync(ffmpegBin, [
+      await runRenderCommand(job, ffmpegBin, [
         '-y',
         '-f', 'concat',
         '-safe', '0',
@@ -2531,7 +2635,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         mergedVideoPath,
       ], { cwd: wsPath });
     } catch (_) {
-      await execFileAsync(ffmpegBin, [
+      await runRenderCommand(job, ffmpegBin, [
         '-y',
         '-f', 'concat',
         '-safe', '0',
@@ -2583,7 +2687,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
       }
       const subVf = `subtitles='${escapedSrt}':force_style='${subStyle}'`;
       try {
-        await execFileAsync(ffmpegBin, [
+        await runRenderCommand(job, ffmpegBin, [
           '-y',
           '-i', currentVideoPath,
           '-vf', subVf,
@@ -2636,7 +2740,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         : `[2:a]volume=${bgmVol}[bgm];[1:a][bgm]amix=inputs=2:duration=first:dropout_transition=2[aout]`;
 
       try {
-        await execFileAsync(ffmpegBin, [
+        await runRenderCommand(job, ffmpegBin, [
           '-y',
           '-i', currentVideoPath,
           '-i', voPath,
@@ -2653,7 +2757,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         ], { cwd: wsPath });
       } catch (_) {
         const fallbackFilter = `[2:a]volume=${bgmVol}[bgm];[1:a][bgm]amix=inputs=2:duration=first:dropout_transition=2[aout]`;
-        await execFileAsync(ffmpegBin, [
+        await runRenderCommand(job, ffmpegBin, [
           '-y',
           '-i', currentVideoPath,
           '-i', voPath,
@@ -2670,7 +2774,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         ], { cwd: wsPath });
       }
     } else if (voPath) {
-      await execFileAsync(ffmpegBin, [
+      await runRenderCommand(job, ffmpegBin, [
         '-y',
         '-i', currentVideoPath,
         '-i', voPath,
@@ -2683,7 +2787,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         finalOutPath,
       ], { cwd: wsPath });
     } else if (bgmPath) {
-      await execFileAsync(ffmpegBin, [
+      await runRenderCommand(job, ffmpegBin, [
         '-y',
         '-i', currentVideoPath,
         '-stream_loop', '-1',
@@ -2698,7 +2802,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         finalOutPath,
       ], { cwd: wsPath });
     } else {
-      await execFileAsync(ffmpegBin, [
+      await runRenderCommand(job, ffmpegBin, [
         '-y',
         '-i', currentVideoPath,
         '-f', 'lavfi',
@@ -2713,8 +2817,31 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
       ], { cwd: wsPath });
     }
 
+    if (job.cancelRequested) {
+      const cancelled = new Error('Render dibatalkan oleh pengguna');
+      cancelled.code = 'RENDER_CANCELLED';
+      throw cancelled;
+    }
     if (!fs.existsSync(finalOutPath) || fs.statSync(finalOutPath).size === 0) {
       throw new Error('File output video akhir tidak terbuat');
+    }
+
+    const ffprobeBin = fs.existsSync(path.join(PREFIX_DIR, 'bin', 'ffprobe'))
+      ? path.join(PREFIX_DIR, 'bin', 'ffprobe') : 'ffprobe';
+    const probe = await runRenderCommand(job, ffprobeBin, [
+      '-v', 'error', '-show_entries', 'format=duration:stream=codec_type,width,height',
+      '-of', 'json', finalOutPath,
+    ], { cwd: wsPath });
+    let probeData;
+    try { probeData = JSON.parse(probe.stdout || '{}'); } catch (_) {
+      throw new Error('FFprobe mengembalikan metadata video yang tidak valid');
+    }
+    const videoStream = Array.isArray(probeData.streams)
+      ? probeData.streams.find((stream) => stream.codec_type === 'video') : null;
+    const durationSeconds = Number(probeData.format && probeData.format.duration);
+    if (!videoStream || !(durationSeconds > 0) ||
+        Number(videoStream.width) !== targetW || Number(videoStream.height) !== targetH) {
+      throw new Error('Validasi output gagal: stream video, durasi, atau resolusi tidak sesuai');
     }
 
     const st = fs.statSync(finalOutPath);
@@ -2733,9 +2860,15 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
     job.error = null;
   } catch (err) {
     fs.rmSync(tmpDir, { recursive: true, force: true });
-    job.status = 'error';
-    job.error = err.message || 'Render gagal';
-    job.step = 'Gagal: ' + (err.message || 'Render error');
+    if (job.cancelRequested || err.code === 'RENDER_CANCELLED' || err.signal === 'SIGTERM' || err.signal === 'SIGKILL') {
+      job.status = 'cancelled';
+      job.error = null;
+      job.step = 'Render dibatalkan';
+    } else {
+      job.status = 'error';
+      job.error = err.message || 'Render gagal';
+      job.step = 'Gagal: ' + (err.message || 'Render error');
+    }
   }
 }
 
@@ -3500,16 +3633,17 @@ const server = http.createServer(async (req, res) => {
     }
 
     const existingJob = renderJobs.get(cleanName);
-    if (existingJob && existingJob.status === 'running') {
-      return sendJson(res, 200, { status: 'ok', job_id: existingJob.id, message: 'Render job already running' });
+    if (existingJob && ['running', 'cancelling'].includes(existingJob.status)) {
+      return sendJson(res, 409, { status: 'error', job_id: existingJob.id, message: 'Render masih berjalan' });
     }
 
     let body = {};
     try { body = await readJsonBody(req); } catch (_) {}
 
-    const job = {
+    const job = trackedRenderJob({
       id: `render_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       workspace: cleanName,
+      cancelRequested: false,
       status: 'running',
       progress: 5,
       step: 'Memulai pipeline render...',
@@ -3517,8 +3651,12 @@ const server = http.createServer(async (req, res) => {
       size: 0,
       error: null,
       created_at: new Date().toISOString(),
-    };
+    });
     renderJobs.set(cleanName, job);
+    if (!persistRenderJobs()) {
+      renderJobs.delete(cleanName);
+      return sendJson(res, 500, { status: 'error', error: 'Tidak dapat menyimpan status render ke penyimpanan persisten' });
+    }
 
     executeRenderPipeline(cleanName, proj, body, job).catch((err) => {
       job.status = 'error';
@@ -3527,6 +3665,14 @@ const server = http.createServer(async (req, res) => {
     });
 
     return sendJson(res, 200, { status: 'ok', job_id: job.id, message: 'Render job started' });
+  }
+
+  const wsRenderCancelMatch = pathname.match(/^\/workspaces\/([^\/]+)\/render\/cancel$/);
+  if (req.method === 'POST' && wsRenderCancelMatch) {
+    const wsName = decodeURIComponent(wsRenderCancelMatch[1]);
+    const cleanName = path.basename(wsName);
+    const result = requestRenderCancellation(cleanName);
+    return sendJson(res, result.httpStatus, result.body);
   }
 
   const wsRenderStatusMatch = pathname.match(/^\/workspaces\/([^\/]+)\/render\/status$/);
@@ -4127,4 +4273,8 @@ module.exports = {
   updateYtdlp,
   readMemory,
   writeMemory,
+  renderJobs,
+  persistRenderJobs,
+  restoreRenderJobs,
+  requestRenderCancellation,
 };
