@@ -363,8 +363,12 @@ object LinuxRuntimeManager {
 
     /** Membuka koneksi ke bridge dengan autentikasi wajib. */
     fun openBridgeConnection(url: String): HttpURLConnection {
+        val parsed = URL(url)
+        require(parsed.protocol == "http" && parsed.host == "127.0.0.1" && parsed.port == BRIDGE_PORT) {
+            "Permintaan ditolak: URL bukan bridge lokal Content Studio"
+        }
         val token = bridgeAuthToken()
-        return (URL(url).openConnection() as HttpURLConnection).apply {
+        return (parsed.openConnection() as HttpURLConnection).apply {
             setRequestProperty("Authorization", "Bearer $token")
         }
     }
@@ -373,7 +377,7 @@ object LinuxRuntimeManager {
     fun authenticatedMediaUrl(url: String): String {
         val absolute = if (url.startsWith("http://") || url.startsWith("https://")) url else "$BRIDGE_BASE_URL$url"
         val parsed = URL(absolute)
-        if (parsed.host != "127.0.0.1" || parsed.port != BRIDGE_PORT ||
+        if (parsed.protocol != "http" || parsed.host != "127.0.0.1" || parsed.port != BRIDGE_PORT ||
             (parsed.path != "/api/media/stream" && parsed.path != "/api/media/thumb")) return absolute
         if (parsed.query?.split("&")?.any { it.startsWith("access_token=") } == true) return absolute
         val separator = if (parsed.query.isNullOrEmpty()) "?" else "&"
