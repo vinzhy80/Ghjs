@@ -43,6 +43,7 @@ try:
     import yt_dlp
     HAS_YT_DLP = True
 except ImportError:
+    yt_dlp = None
     HAS_YT_DLP = False
 
 def resolve_url(url: str, timeout: float = 8.0) -> str:
