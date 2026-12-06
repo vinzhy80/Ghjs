@@ -1241,7 +1241,10 @@ def _sync_working_memory(workspace: str, session_id: Optional[str]) -> None:
                     patch["completed_steps"] = steps
             except Exception as exc:
                 raise HubError(500, f"Laporan resolusi aset tidak dapat dibaca: {exc}")
-    cm.refresh_working_memory(session_id, project, patch)
+    try:
+        cm.refresh_working_memory(session_id, project, patch)
+    except Exception as exc:
+        raise HubError(500, f"State konteks workspace tidak dapat dibaca atau disimpan: {exc}") from exc
 
 
 def _resolve_route(provider: str, model: Optional[str], effort: str,
