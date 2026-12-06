@@ -45,6 +45,22 @@ class GenerateWorkerPolicyTests(unittest.TestCase):
             gemini.assert_not_called()
             openai.assert_not_called()
 
+    def test_pollinations_failure_does_not_trigger_paid_provider_fallback(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = os.path.join(temp, "image.png")
+            with patch.dict(os.environ, {
+                "GEMINI_API_KEY": "gemini-key",
+                "OPENAI_API_KEY": "openai-key",
+            }, clear=False), \
+                 patch.object(worker, "_pollinations", side_effect=RuntimeError("legacy endpoint unavailable")), \
+                 patch.object(worker, "_gemini") as gemini, \
+                 patch.object(worker, "_openai") as openai:
+                result = worker.generate_image(output, "a wildlife scene")
+            self.assertEqual(result["status"], "error")
+            self.assertIn("Pollinations", result["message"])
+            gemini.assert_not_called()
+            openai.assert_not_called()
+
     def test_paid_image_provider_requires_explicit_opt_in(self):
         with tempfile.TemporaryDirectory() as temp:
             output = os.path.join(temp, "image.png")
