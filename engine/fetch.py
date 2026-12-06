@@ -24,11 +24,11 @@ import re
 import json
 import shutil
 import argparse
-import subprocess
 import urllib.request
 import urllib.parse
 import urllib.error
 from engine.net import open_request, validate_public_url
+from engine.egress import get_ytdlp_proxy_url, redact_egress_secret
 from datetime import datetime
 from typing import Dict, Any, List, Optional, Tuple, Callable
 
@@ -149,11 +149,7 @@ def youtube_url_kind(url: str) -> str:
 
 def analyze_youtube_url(url: str, limit: int = 8, sort_mode: str = "latest",
                         max_duration: float = 0.0, timeout: float = 20.0) -> Dict[str, Any]:
-    """
-    Ekstraksi metadata channel/playlist/video YouTube TANPA mengunduh video
-    (0 byte), memakai proses `yt-dlp` dengan timeout tegas (maks 20 detik).
-    Dipakai Tier 0 oleh otak chat sebelum LLM menebak isi channel/video.
-    """
+    """Extract flat YouTube metadata through the authenticated local egress proxy."""
     result: Dict[str, Any] = {
         "status": "error", "kind": youtube_url_kind(url), "url": url,
         "title": "", "author": "", "items": [], "count": 0, "error": "",
@@ -162,43 +158,30 @@ def analyze_youtube_url(url: str, limit: int = 8, sort_mode: str = "latest",
     if not clean_url:
         result["error"] = "URL kosong"
         return result
-    if not clean_url.startswith(("http://", "https://")):
-        result["error"] = "URL bukan http(s) yang valid"
-        return result
 
     try:
-        clean_url = resolve_url(clean_url, timeout=min(8.0, timeout / 2))
-    except Exception:
-        pass
-    result["url"] = clean_url
-    result["kind"] = youtube_url_kind(clean_url)
+        clean_url = validate_public_url(resolve_url(clean_url, timeout=min(8.0, timeout / 2)))
+        result["url"] = clean_url
+        result["kind"] = youtube_url_kind(clean_url)
+        if not HAS_YT_DLP:
+            raise RuntimeError("Pustaka yt-dlp belum terpasang pada runtime.")
 
-    fetch_count = max(int(limit or 8) * 3, 20)
-    binary = shutil.which("yt-dlp") or ""
-    if not binary:
-        result["error"] = "Binary yt-dlp tidak tersedia di environment"
-        return result
-
-    cmd = [binary, "--flat-playlist", "--dump-single-json",
-           "--playlist-end", str(fetch_count), "--no-warnings",
-           "--socket-timeout", str(int(max(5, timeout / 2))), clean_url]
-    try:
-        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              text=True, timeout=max(5.0, min(20.0, timeout)))
-    except subprocess.TimeoutExpired:
-        result["error"] = f"yt-dlp timeout {int(max(5.0, min(20.0, timeout)))} detik"
-        return result
+        fetch_count = max(int(limit or 8) * 3, 20)
+        ydl_opts = {
+            "extract_flat": "in_playlist",
+            "playlistend": fetch_count,
+            "quiet": True,
+            "no_warnings": True,
+            "socket_timeout": max(5, int(timeout / 2)),
+            "proxy": get_ytdlp_proxy_url(),
+            "enable_file_urls": False,
+        }
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            raw_data = ydl.extract_info(clean_url, download=False)
+        if not isinstance(raw_data, dict):
+            raise RuntimeError("yt-dlp tidak mengembalikan metadata yang valid.")
     except Exception as exc:
-        result["error"] = f"Gagal menjalankan yt-dlp: {exc}"[:200]
-        return result
-    if proc.returncode != 0 or not (proc.stdout or "").strip():
-        result["error"] = ((proc.stderr or proc.stdout or "").strip()[-240:] or
-                           f"yt-dlp keluar dengan kode {proc.returncode}")
-        return result
-    try:
-        raw_data = json.loads(proc.stdout)
-    except Exception as exc:
-        result["error"] = f"JSON yt-dlp tidak valid: {exc}"[:200]
+        result["error"] = redact_egress_secret(exc)[:240]
         return result
 
     result["title"] = str(raw_data.get("title") or raw_data.get("channel") or "")
@@ -281,7 +264,11 @@ def fetch_web_article(url: str, timeout: float = 20.0, max_chars: int = 12000) -
 # 1. CHANNEL SUBCOMMAND (METADATA FLAT-PLAYLIST ZERO-STORAGE)
 # ==============================================================================
 def cmd_channel(args):
-    url = args.url
+    try:
+        url = validate_public_url(resolve_url(args.url))
+    except Exception as exc:
+        print("[!] URL channel ditolak: " + redact_egress_secret(exc), file=sys.stderr)
+        return 1
     out_file = resolve_path(args.out)
     limit = int(args.limit or 8)
     sort_mode = (args.sort or "latest").lower()
@@ -290,96 +277,71 @@ def cmd_channel(args):
     print(f"[*] Mengekstrak metadata channel/playlist: {url}")
     print(f"  - Limit: {limit} item | Sort: {sort_mode} | Max Dur: {max_dur or 'unlimited'}s")
 
+    if not HAS_YT_DLP:
+        print("[!] Pustaka yt-dlp belum terpasang pada runtime.", file=sys.stderr)
+        return 1
+
     fetch_count = max(limit * 3, 20)
-    raw_data = None
-
-    if HAS_YT_DLP:
-        ydl_opts = {
-            "extract_flat": True,
-            "playlist_items": f"1-{fetch_count}",
-            "quiet": True,
-            "no_warnings": True,
-        }
-        try:
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                raw_data = ydl.extract_info(url, download=False)
-        except Exception:
-            raw_data = None
-
-    if raw_data is None:
-        cmd = [
-            "yt-dlp",
-            "--flat-playlist",
-            "--dump-single-json",
-            "--playlist-end", str(fetch_count),
-            "--no-warnings",
-            url
-        ]
-        try:
-            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True)
-            raw_data = json.loads(res.stdout)
-        except subprocess.CalledProcessError as e:
-            print(f"[!] yt-dlp gagal mengambil metadata: {e.stderr}", file=sys.stderr)
-            return 1
-        except Exception as e:
-            print(f"[!] Gagal mengurai JSON metadata: {e}", file=sys.stderr)
-            return 1
+    ydl_opts = {
+        "extract_flat": "in_playlist",
+        "playlistend": fetch_count,
+        "quiet": True,
+        "no_warnings": True,
+        "socket_timeout": 20,
+        "proxy": get_ytdlp_proxy_url(),
+        "enable_file_urls": False,
+    }
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            raw_data = ydl.extract_info(url, download=False)
+        if not isinstance(raw_data, dict):
+            raise RuntimeError("yt-dlp tidak mengembalikan metadata yang valid.")
+    except Exception as exc:
+        print("[!] yt-dlp gagal mengambil metadata: " + redact_egress_secret(exc), file=sys.stderr)
+        return 1
 
     entries = raw_data.get("entries", [])
     if not entries and raw_data.get("id"):
-        # Single video URL
         entries = [raw_data]
 
     parsed_items = []
     for entry in entries:
         if not entry:
             continue
-        v_id = entry.get("id") or ""
-        v_title = entry.get("title") or "Untitled"
-        v_dur = entry.get("duration")
-        v_views = entry.get("view_count")
-        v_url = entry.get("url") or entry.get("webpage_url") or f"https://www.youtube.com/watch?v={v_id}"
-        v_ts = entry.get("timestamp") or 0
-
-        # Filter durasi (berguna untuk filter Shorts/Reels)
-        if max_dur > 0 and v_dur is not None and v_dur > max_dur:
+        duration = entry.get("duration")
+        if max_dur and duration is not None and duration > max_dur:
             continue
-
         parsed_items.append({
-            "id": v_id,
-            "title": v_title,
-            "duration": v_dur,
-            "duration_str": format_duration(v_dur),
-            "view_count": v_views,
-            "view_count_str": format_views(v_views),
-            "url": v_url,
-            "timestamp": v_ts
+            "id": str(entry.get("id") or ""),
+            "title": str(entry.get("title") or "Untitled"),
+            "duration": duration,
+            "duration_str": format_duration(duration),
+            "view_count": entry.get("view_count"),
+            "view_count_str": format_views(entry.get("view_count")),
+            "url": entry.get("url") or entry.get("webpage_url") or "",
+            "timestamp": entry.get("timestamp") or 0,
         })
 
-    # Sorting
     if sort_mode == "popular":
-        parsed_items.sort(key=lambda x: (x["view_count"] or 0), reverse=True)
-    else:
-        # Default latest: pertahankan urutan atau sort timestamp jika ada
-        if any(x["timestamp"] for x in parsed_items):
-            parsed_items.sort(key=lambda x: (x["timestamp"] or 0), reverse=True)
+        parsed_items.sort(key=lambda item: item.get("view_count") or 0, reverse=True)
+    elif any(item.get("timestamp") for item in parsed_items):
+        parsed_items.sort(key=lambda item: item.get("timestamp") or 0, reverse=True)
 
-    result_items = parsed_items[:limit]
-
-    # Simpan hasil ke JSON
-    os.makedirs(os.path.dirname(out_file), exist_ok=True)
-    with open(out_file, "w", encoding="utf-8") as f:
-        json.dump(result_items, f, indent=2, ensure_ascii=False)
-
-    print(f"\n[*] Metadata tersimpan di: {out_file}")
-    print(f"\n{'#':<4} {'DURASI':<9} {'VIEWS':<9} {'JUDUL':<45} {'URL'}")
-    print("-" * 95)
-    for idx, item in enumerate(result_items, 1):
-        t_trunc = item["title"][:42] + "..." if len(item["title"]) > 45 else item["title"]
-        print(f"#{idx:<3} {item['duration_str']:<9} {item['view_count_str']:<9} {t_trunc:<45} {item['url']}")
-    print("-" * 95)
-    print(f"Total: {len(result_items)} video terdaftar (0 byte video diunduh).\n")
+    result = {
+        "status": "ok",
+        "url": url,
+        "title": str(raw_data.get("title") or raw_data.get("channel") or ""),
+        "author": str(raw_data.get("uploader") or raw_data.get("channel") or ""),
+        "items": parsed_items[:max(1, limit)],
+        "count": min(len(parsed_items), max(1, limit)),
+    }
+    os.makedirs(os.path.dirname(out_file) or ".", exist_ok=True)
+    with open(out_file, "w", encoding="utf-8") as stream:
+        json.dump(result, stream, indent=2, ensure_ascii=False)
+    json.dump(result, sys.stdout, indent=2, ensure_ascii=False)
+    sys.stdout.write("\n")
     return 0
+
 
 def parse_time_spec(t_str: str) -> float:
     """Parse string waktu ke detik (mendukung '70', '01:10', '00:01:10')."""
@@ -440,11 +402,10 @@ def download_media(
         s_raw, e_raw, s_sec, e_sec = parse_section_arg(section)
         print(f"  - Memotong section spesifik: {s_raw} s/d {e_raw} ({e_sec - s_sec:.1f} detik)")
 
-    download_success = False
-    err_message = ""
+    if not HAS_YT_DLP:
+        raise RuntimeError("Pustaka yt-dlp belum terpasang pada runtime.")
 
-    if HAS_YT_DLP:
-        print("[*] Menggunakan pustaka in-process yt_dlp...")
+    print("[*] Menggunakan pustaka in-process yt_dlp...")
         ffmpeg_loc = get_ffmpeg_bin()
         if os.path.isfile(ffmpeg_loc):
             ffmpeg_loc = os.path.dirname(ffmpeg_loc)
@@ -453,6 +414,9 @@ def download_media(
             "outtmpl": out_pattern,
             "no_warnings": True,
             "ffmpeg_location": ffmpeg_loc,
+            "proxy": get_ytdlp_proxy_url(),
+            "socket_timeout": 30,
+            "enable_file_urls": False,
         }
 
         if section and s_sec is not None and e_sec is not None:
@@ -490,43 +454,10 @@ def download_media(
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 ydl.download([url])
-            download_success = True
-        except Exception as e:
-            err_message = str(e)
-            print(f"[!] in-process yt_dlp gagal ({e}), mencoba fallback CLI...")
-
-    if not download_success:
-        print("[*] Menggunakan binary CLI yt-dlp fallback...")
-        cmd = ["yt-dlp", "--no-warnings", "-o", out_pattern, "--ffmpeg-location", ffmpeg_loc]
-
-        if section and s_raw and e_raw:
-            cmd.extend([
-                "--download-sections", f"*{s_raw}-{e_raw}",
-                "--force-keyframes-at-cuts"
-            ])
-
-        if audio_only:
-            print(f"[*] Mengunduh audio murni dari: {url}")
-            cmd.extend([
-                "-x",
-                "--audio-format", "mp3",
-                "--audio-quality", "192K"
-            ])
-        else:
-            print(f"[*] Mengunduh video referensi hemat storage (max-height: {max_height}p) dari: {url}")
-            format_spec = f"bestvideo[height<={max_height}]+bestaudio/best[height<={max_height}]/best"
-            cmd.extend([
-                "-f", format_spec,
-                "--merge-output-format", "mp4"
-            ])
-
-        cmd.append(url)
-
-        try:
-            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True)
-            download_success = True
-        except subprocess.CalledProcessError as e:
-            raise RuntimeError(f"Gagal mengunduh media via CLI: {e.stderr or err_message}")
+        except Exception as exc:
+            raise RuntimeError(
+                "Unduhan media gagal: " + redact_egress_secret(exc)[:300]
+            ) from None
 
     # Cari file yang baru diunduh di out_dir
     files_in_dir = [
@@ -843,14 +774,17 @@ def hunt_media(
         "no_warnings": True,
         "extract_flat": False,
         "skip_download": True,
-        "ffmpeg_location": get_ffmpeg_bin()
+        "ffmpeg_location": get_ffmpeg_bin(),
+        "proxy": get_ytdlp_proxy_url(),
+        "socket_timeout": 30,
+        "enable_file_urls": False,
     }
 
     with yt_dlp.YoutubeDL(search_opts) as ydl:
         try:
             info = ydl.extract_info(search_term, download=False)
         except Exception as e:
-            return {"status": "error", "message": f"Pencarian media gagal: {e}"}
+            return {"status": "error", "message": "Pencarian media gagal: " + redact_egress_secret(e)[:240]}
 
     entries = info.get("entries") or []
     if not entries:
