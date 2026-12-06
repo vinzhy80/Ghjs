@@ -28,9 +28,11 @@ import json
 import shutil
 import subprocess
 import urllib.request
+import tempfile
 from typing import Any, Dict, List, Optional
 
-from engine.runtime import get_ffmpeg_bin, get_workspaces_dir
+from engine.runtime import get_ffmpeg_bin
+from engine.net import open_request, stream_limited, validate_public_url, get_workspaces_dir
 from engine.reference_dna import dimensions_for, normalize_aspect_ratio, stock_orientation
 
 USED_FILENAME = "used_assets.json"
@@ -134,14 +136,23 @@ def _filter_orientation(results: List[Dict[str, Any]], orientation: str) -> List
 
 
 def _download(url: str, dest: str, timeout: int = 90) -> None:
+    validate_public_url(url, allowed_schemes=("https",))
     req = urllib.request.Request(url, headers={"User-Agent": "ContentStudio/3.6"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        data = resp.read()
-    if len(data) < 1024:
-        raise RuntimeError("Ukuran unduhan terlalu kecil")
-    os.makedirs(os.path.dirname(os.path.abspath(dest)) or ".", exist_ok=True)
-    with open(dest, "wb") as f:
-        f.write(data)
+    parent = os.path.dirname(os.path.abspath(dest)) or "."
+    os.makedirs(parent, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".stock-download-", suffix=".part", dir=parent)
+    try:
+        with os.fdopen(fd, "wb") as output:
+            with open_request(req, timeout=timeout) as resp:
+                size = stream_limited(resp, output, 200 * 1024 * 1024)
+            output.flush()
+            os.fsync(output.fileno())
+        if size < 1024:
+            raise RuntimeError("Ukuran unduhan terlalu kecil")
+        os.replace(temporary, dest)
+    finally:
+        if os.path.exists(temporary):
+            os.remove(temporary)
 
 
 def _normalize_image(file_path: str, aspect_ratio: str) -> None:
