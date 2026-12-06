@@ -1,4 +1,5 @@
 import unittest
+import os
 from unittest.mock import patch
 
 from engine import router
@@ -27,6 +28,11 @@ class RouterSecretHandlingTests(unittest.TestCase):
         self.assertFalse(provider_config.is_free_model_for_auto("openrouter", "nvidia/nemotron"))
         self.assertFalse(provider_config.is_free_model_for_auto("cerebras", "gpt-oss-120b"))
         self.assertFalse(provider_config.is_free_model_for_auto("custom", "my-model"))
+
+    def test_unsandboxed_cli_agents_are_disabled_by_default(self):
+        with patch.dict(os.environ, {"CONTENTSTUDIO_ENABLE_UNSANDBOXED_CLI": "0"}):
+            with self.assertRaises(router.HubError if hasattr(router, "HubError") else llm_hub.HubError):
+                llm_hub.run_cli_agent("antigravity", "default", "", "test", workspace="test-workspace")
 
     def test_explicit_empty_environment_is_respected(self):
         self.assertEqual(router.parse_keys_for_provider("gemini", env_vars={}), [])
