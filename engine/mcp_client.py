@@ -25,6 +25,7 @@ import urllib.parse
 import urllib.error
 from typing import Dict, Any, List, Optional, Tuple
 from engine.runtime import get_root_dir
+from engine.net import open_request, read_limited, validate_public_url
 
 def get_mcp_config_path() -> str:
     """Membaca path file mcp.json (memprioritaskan /sdcard/ContentStudio/mcp.json jika writable)."""
@@ -76,6 +77,18 @@ def save_mcp_server(name: str, url: str, headers: Optional[Dict[str, str]] = Non
         return {"status": "error", "message": "Nama server tidak boleh kosong."}
     if not url.strip():
         return {"status": "error", "message": "URL server tidak boleh kosong."}
+    try:
+        parsed = urllib.parse.urlsplit(url.strip())
+        if (
+            parsed.scheme.lower() != "https"
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+        ):
+            return {"status": "error", "message": "Server MCP jarak jauh harus menggunakan URL HTTPS publik tanpa kredensial di URL."}
+        parsed.port  # Validate malformed or out-of-range ports.
+    except ValueError:
+        return {"status": "error", "message": "URL server MCP tidak valid."}
 
     cfg = load_mcp_config()
     cfg.setdefault("servers", {})[clean_name] = {
@@ -128,8 +141,9 @@ def _send_jsonrpc(url: str, headers: Dict[str, str], method: str, params: Option
         method="POST"
     )
 
-    with urllib.request.urlopen(req, timeout=8) as resp:
-        resp_bytes = resp.read()
+    validate_public_url(url, allowed_schemes=("https",))
+    with open_request(req, timeout=8) as resp:
+        resp_bytes = read_limited(resp, 8 * 1024 * 1024)
         resp_text = resp_bytes.decode("utf-8")
 
         # Jika server merespons dalam format SSE (data: {...})
