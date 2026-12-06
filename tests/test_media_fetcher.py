@@ -41,7 +41,7 @@ class MediaFetcherIntegrityTests(unittest.TestCase):
         expected = hashlib.sha256(payload).hexdigest()
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / "yt-dlp"
-            with patch("engine.media_fetcher.urllib.request.urlopen", return_value=io.BytesIO(payload)):
+            with patch("engine.media_fetcher.urllib.request.urlopen", return_value=FakeResponse(payload)):
                 media_fetcher._download_file(
                     "https://github.com/yt-dlp/yt-dlp/releases/download/test/yt-dlp",
                     dest,
@@ -55,7 +55,7 @@ class MediaFetcherIntegrityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / "yt-dlp"
             dest.write_bytes(b"previous-working-binary")
-            with patch("engine.media_fetcher.urllib.request.urlopen", return_value=io.BytesIO(payload)):
+            with patch("engine.media_fetcher.urllib.request.urlopen", return_value=FakeResponse(payload)):
                 with self.assertRaisesRegex(RuntimeError, "SHA-256"):
                     media_fetcher._download_file(
                         "https://github.com/yt-dlp/yt-dlp/releases/download/test/yt-dlp",
