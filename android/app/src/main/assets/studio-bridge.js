@@ -1260,6 +1260,26 @@ Kembalikan HANYA JSON murni tanpa markdown:
 
 // ── Workspace & Project Management ──────────────────────────────────────────
 
+function atomicWriteJsonFile(filePath, data) {
+  const tempPath = filePath + '.tmp';
+  let fd = null;
+  try {
+    fd = fs.openSync(tempPath, 'w', 0o600);
+    fs.writeFileSync(fd, JSON.stringify(data, null, 2), 'utf8');
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = null;
+    fs.chmodSync(tempPath, 0o600);
+    fs.renameSync(tempPath, filePath);
+  } catch (err) {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch (_) {}
+    }
+    try { fs.rmSync(tempPath, { force: true }); } catch (_) {}
+    throw err;
+  }
+}
+
 function readWorkspaceProject(wsName) {
   const cleanName = String(wsName || '').trim();
   let wsPath;
@@ -1268,18 +1288,22 @@ function readWorkspaceProject(wsName) {
   }
   const projPath = resolveSafeWorkspaceChildPath(wsPath, 'project.json');
   if (fs.existsSync(projPath)) {
+    let parsed;
     try {
-      const parsed = JSON.parse(fs.readFileSync(projPath, 'utf8'));
-      if (parsed && typeof parsed === 'object') {
-        if (!parsed.version) parsed.version = 1;
-        if (!parsed.name && parsed.title) parsed.name = parsed.title;
-        if (!parsed.aspect_ratio) parsed.aspect_ratio = '9:16';
-        if (!parsed.stage) parsed.stage = 'script';
-        if (!Array.isArray(parsed.scenes)) parsed.scenes = [];
-        if (!parsed.audio) parsed.audio = { vo_file: null, bgm_file: null, bgm_volume: 0.18 };
-        return parsed;
-      }
-    } catch (_) {}
+      parsed = JSON.parse(fs.readFileSync(projPath, 'utf8'));
+    } catch (err) {
+      throw new Error(`project.json rusak dan tidak akan ditimpa otomatis: ${err.message || err}`);
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('project.json tidak berisi objek proyek yang valid; data tidak ditimpa');
+    }
+    if (!parsed.version) parsed.version = 1;
+    if (!parsed.name && parsed.title) parsed.name = parsed.title;
+    if (!parsed.aspect_ratio) parsed.aspect_ratio = '9:16';
+    if (!parsed.stage) parsed.stage = 'script';
+    if (!Array.isArray(parsed.scenes)) parsed.scenes = [];
+    if (!parsed.audio) parsed.audio = { vo_file: null, bgm_file: null, bgm_volume: 0.18 };
+    return parsed;
   }
   const defProj = {
     version: 1,
@@ -1297,8 +1321,11 @@ function readWorkspaceProject(wsName) {
     updated_at: new Date().toISOString(),
   };
   try {
-    fs.writeFileSync(projPath, JSON.stringify(defProj, null, 2));
-  } catch (_) {}
+    resolveSafeWorkspaceChildPath(wsPath, 'project.json.tmp');
+    atomicWriteJsonFile(projPath, defProj);
+  } catch (err) {
+    throw new Error(`Gagal membuat project.json: ${err.message || err}`);
+  }
   return defProj;
 }
 
@@ -1311,7 +1338,17 @@ function writeWorkspaceProject(wsName, projectData) {
   const projPath = resolveSafeWorkspaceChildPath(wsPath, 'project.json');
   let current = {};
   if (fs.existsSync(projPath)) {
-    try { current = JSON.parse(fs.readFileSync(projPath, 'utf8')); } catch (_) {}
+    try {
+      current = JSON.parse(fs.readFileSync(projPath, 'utf8'));
+    } catch (err) {
+      throw new Error(`project.json rusak; penyimpanan dibatalkan agar data lama tidak tertimpa: ${err.message || err}`);
+    }
+    if (!current || typeof current !== 'object' || Array.isArray(current)) {
+      throw new Error('project.json tidak valid; penyimpanan dibatalkan agar data lama tidak tertimpa');
+    }
+  }
+  if (!projectData || typeof projectData !== 'object' || Array.isArray(projectData)) {
+    throw new Error('Data proyek harus berupa objek');
   }
 
   const merged = {
@@ -1328,7 +1365,8 @@ function writeWorkspaceProject(wsName, projectData) {
     name: cleanName,
     updated_at: new Date().toISOString(),
   };
-  fs.writeFileSync(projPath, JSON.stringify(merged, null, 2));
+  resolveSafeWorkspaceChildPath(wsPath, 'project.json.tmp');
+  atomicWriteJsonFile(projPath, merged);
   return merged;
 }
 
