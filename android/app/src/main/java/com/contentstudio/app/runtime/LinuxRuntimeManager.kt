@@ -1752,33 +1752,65 @@ object LinuxRuntimeManager {
 
     fun listWorkspaceFiles(workspace: String): JSONObject = getWorkspaceFiles(workspace)
 
+    private fun validatedWorkspaceName(workspaceName: String): String {
+        val clean = workspaceName.trim()
+        require(clean.isNotBlank() && clean != "." && clean != ".." &&
+            !clean.contains('/') && !clean.contains('\\\\') && File(clean).name == clean) {
+            "Nama workspace tidak valid"
+        }
+        return clean
+    }
+
+    private fun resolveWorkspaceFile(root: File, relPath: String): File {
+        require(relPath.isNotBlank() && !File(relPath).isAbsolute) {
+            "Path file harus relatif terhadap workspace"
+        }
+        val canonicalRoot = root.canonicalFile
+        val target = File(canonicalRoot, relPath).canonicalFile
+        require(target.path.startsWith(canonicalRoot.path + File.separator)) {
+            "Akses file di luar workspace dilarang"
+        }
+        return target
+    }
+
+    private fun workspaceSubdir(context: Context, workspaceName: String, subdir: String): File {
+        val root = getWorkspaceDir(context, workspaceName).canonicalFile
+        require(root.exists() && root.isDirectory) { "Workspace tidak ditemukan" }
+        val target = File(root, subdir).canonicalFile
+        require(target.path.startsWith(root.path + File.separator)) {
+            "Subdirektori workspace berada di luar root"
+        }
+        if (!target.exists() && !target.mkdirs()) error("Gagal membuat direktori workspace")
+        require(target.isDirectory) { "Path workspace bukan direktori" }
+        return target
+    }
+
     fun getWorkspaceDir(workspaceName: String): File {
+        val clean = validatedWorkspaceName(workspaceName)
         val homeDir = appContext?.let { BootstrapInstaller.getPaths(it).homeDir }
             ?: (System.getenv("HOME") ?: "/data/user/0/com.agy/files")
-        return File(homeDir, "ContentStudio/workspaces/$workspaceName")
+        return File(homeDir, "ContentStudio/workspaces/$clean")
     }
 
     fun getWorkspaceDir(context: Context, workspaceName: String): File {
         setApplicationContext(context)
+        val clean = validatedWorkspaceName(workspaceName)
         val paths = BootstrapInstaller.getPaths(context)
-        return File(paths.homeDir, "ContentStudio/workspaces/$workspaceName")
+        return File(paths.homeDir, "ContentStudio/workspaces/$clean")
     }
 
     fun getWorkspaceFile(workspaceName: String, relPath: String): File {
-        return File(getWorkspaceDir(workspaceName), relPath)
+        return resolveWorkspaceFile(getWorkspaceDir(workspaceName), relPath)
     }
 
     fun getWorkspaceFile(context: Context, workspaceName: String, relPath: String): File {
-        return File(getWorkspaceDir(context, workspaceName), relPath)
+        return resolveWorkspaceFile(getWorkspaceDir(context, workspaceName), relPath)
     }
 
     fun readWorkspaceTextFile(workspace: String, relPath: String): Result<String> {
         return runCatching {
             val wsDir = getWorkspaceDir(workspace).canonicalFile
-            val targetFile = File(wsDir, relPath).canonicalFile
-            if (!targetFile.path.startsWith(wsDir.path)) {
-                error("Akses file di luar workspace dilarang")
-            }
+            val targetFile = resolveWorkspaceFile(wsDir, relPath)
             if (!targetFile.exists() || !targetFile.isFile) {
                 error("File tidak ditemukan")
             }
@@ -1794,10 +1826,7 @@ object LinuxRuntimeManager {
     fun deleteWorkspaceFile(workspace: String, relPath: String): Boolean {
         return try {
             val wsDir = getWorkspaceDir(workspace).canonicalFile
-            val targetFile = File(wsDir, relPath).canonicalFile
-            if (!targetFile.path.startsWith(wsDir.path)) {
-                return false
-            }
+            val targetFile = resolveWorkspaceFile(wsDir, relPath)
             if (targetFile.exists() && targetFile.isFile) {
                 targetFile.delete()
             } else {
@@ -1893,22 +1922,19 @@ object LinuxRuntimeManager {
     }
 
     fun getWorkspaceAudioDir(context: Context, workspaceName: String): File {
-        val dir = File(getWorkspaceDir(context, workspaceName), "audio")
-        if (!dir.exists()) dir.mkdirs()
-        return dir
+        return workspaceSubdir(context, workspaceName, "audio")
     }
 
     fun getWorkspaceAssetsDir(context: Context, workspaceName: String): File {
-        val dir = File(getWorkspaceDir(context, workspaceName), "assets")
-        if (!dir.exists()) dir.mkdirs()
-        return dir
+        return workspaceSubdir(context, workspaceName, "assets")
     }
 
     /** Persist Panduan (3 blok) ke file guide.json di workspace agar engine bisa menyuntikkannya. */
     fun saveWorkspaceGuide(context: Context, workspaceName: String, guide: StudioGuide) {
         setApplicationContext(context)
-        val dir = getWorkspaceDir(context, workspaceName)
-        if (!dir.exists()) dir.mkdirs()
+        val dir = getWorkspaceDir(context, workspaceName).canonicalFile
+        require(dir.exists() && dir.isDirectory) { "Workspace tidak ditemukan" }
+        val guideFile = resolveWorkspaceFile(dir, "guide.json")
         val json = JSONObject().apply {
             put("niche", guide.niche)
             put("audience", guide.audience)
@@ -1919,13 +1945,11 @@ object LinuxRuntimeManager {
             put("referenceAssets", guide.referenceAssets)
             put("agentPresets", guide.agentPresets)
         }
-        File(dir, "guide.json").writeText(json.toString(2))
+        guideFile.writeText(json.toString(2))
     }
 
     fun getWorkspaceScriptsDir(context: Context, workspaceName: String): File {
-        val dir = File(getWorkspaceDir(context, workspaceName), "scripts")
-        if (!dir.exists()) dir.mkdirs()
-        return dir
+        return workspaceSubdir(context, workspaceName, "scripts")
     }
 
     fun importAssetToWorkspace(context: Context, workspaceName: String, uri: Uri): Result<File> {
