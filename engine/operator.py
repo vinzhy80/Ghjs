@@ -109,6 +109,85 @@ def save_session(session: Dict[str, Any]) -> None:
             try: os.remove(tmp)
             except Exception: pass
 
+
+def _workspace_operator_state_path(workspace: str) -> Tuple[str, str]:
+    from engine.runtime import get_workspace_dir
+    workspace_root = os.path.realpath(get_workspace_dir(workspace))
+    cache_root = os.path.join(get_cache_dir(), "workspace_operator_sessions")
+    os.makedirs(cache_root, exist_ok=True)
+    safe_name = os.path.basename(workspace_root)
+    return os.path.join(cache_root, f"{safe_name}.json"), workspace_root
+
+
+def _confined_session_path(value: Any, allowed_roots: List[str], workspace_root: str) -> Optional[str]:
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    candidate = raw if os.path.isabs(raw) else os.path.join(workspace_root, raw)
+    target = os.path.realpath(candidate)
+    for root in allowed_roots:
+        root_real = os.path.realpath(root)
+        try:
+            if os.path.commonpath((root_real, target)) == root_real:
+                return target
+        except ValueError:
+            continue
+    return None
+
+
+def load_workspace_operator_session(workspace: str) -> Dict[str, Any]:
+    """Load operator state isolated to one workspace; never read global session state."""
+    path, workspace_root = _workspace_operator_state_path(workspace)
+    state = {
+        "active_workspace": workspace,
+        "last_plan_path": None,
+        "last_output_video": None,
+    }
+    if os.path.isfile(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                stored = json.load(f)
+            if isinstance(stored, dict):
+                state.update(stored)
+        except Exception:
+            pass
+    state["active_workspace"] = workspace
+    from engine.runtime import get_output_base_dir
+    output_root = os.path.realpath(get_output_base_dir())
+    state["last_plan_path"] = _confined_session_path(
+        state.get("last_plan_path"), [workspace_root], workspace_root
+    )
+    state["last_output_video"] = _confined_session_path(
+        state.get("last_output_video"), [workspace_root, output_root], workspace_root
+    )
+    return state
+
+
+def save_workspace_operator_session(session: Dict[str, Any], workspace: str) -> None:
+    """Atomically persist render state without modifying the global operator session."""
+    path, workspace_root = _workspace_operator_state_path(workspace)
+    from engine.runtime import get_output_base_dir
+    output_root = os.path.realpath(get_output_base_dir())
+    state = dict(session)
+    state["active_workspace"] = workspace
+    state["last_plan_path"] = _confined_session_path(
+        state.get("last_plan_path"), [workspace_root], workspace_root
+    )
+    state["last_output_video"] = _confined_session_path(
+        state.get("last_output_video"), [workspace_root, output_root], workspace_root
+    )
+    tmp = path + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(state, f, indent=2, ensure_ascii=False)
+        os.replace(tmp, path)
+    except Exception:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except Exception:
+                pass
+
 def load_chat_history(workspace: str) -> List[Dict[str, Any]]:
     """Membaca riwayat percakapan terisolasi untuk suatu workspace (maks 20 pesan terakhir)."""
     p = get_workspace_session_path(workspace)
@@ -591,7 +670,7 @@ def execute_local_tool(
             if is_valid:
                 session["last_plan_path"] = target_p
                 if persist_session:
-                    save_session(session)
+                    save_current_session(session)
                 return "[OK] Preflight validation SUKSES 100%. File plan.json siap dirender."
             return "[ERR] Preflight validation gagal. Periksa kembali segmen sumber, durasi, atau framing."
         except Exception as e:
@@ -937,12 +1016,15 @@ def handle_slash_command(
     session: Dict[str, Any],
     event_callback: Optional[Callable] = None,
     persist_session: bool = True,
+    workspace_locked: bool = False,
+    session_saver: Optional[Callable[[Dict[str, Any]], None]] = None,
 ) -> Dict[str, Any]:
     """Menangani perintah cepat diawali '/' secara instan (0 Token AI)."""
     parts = cmd_text.strip().split()
     cmd = parts[0].lower()
     args = parts[1:]
     root_d = get_root_dir()
+    save_current_session = session_saver or save_session
 
     if cmd in {"/use", "/switch"}:
         if not args:
@@ -959,14 +1041,15 @@ def handle_slash_command(
                 "reply": f"[ERR] Workspace '{target_ws}' tidak ditemukan di {ws_path}",
                 "steps": [], "action_cards": []
             }
-        if not persist_session:
+        if workspace_locked or not persist_session:
             return {
                 "status": "error", "mode": "cli", "active_workspace": session.get("active_workspace", "default"),
                 "reply": "Workspace chat ini terikat pada pilihan workspace di aplikasi. Ubah workspace melalui pemilih proyek, bukan perintah /use.",
                 "steps": [], "action_cards": []
             }
         session["active_workspace"] = target_ws
-        save_session(session)
+        if persist_session:
+            save_current_session(session)
         return {
             "status": "ok", "mode": "cli", "active_workspace": target_ws,
             "reply": f"[OK] Beralih ke workspace '{target_ws}'.",
@@ -1138,11 +1221,13 @@ def execute_command(
     - Instruksi natural language didelegasikan ke Unified Agent Hub V3.7
       (smart router, context handoff, quota tracker, auto-fallback).
     """
-    session = load_session()
+    global_session = load_session()
     text = (input_text or "").strip()
-    active_workspace = str(session.get("active_workspace") or "default")
+    active_workspace = str(global_session.get("active_workspace") or "default")
+    workspace_override = workspace is not None and bool(str(workspace).strip())
+    session = global_session
 
-    if workspace is not None and str(workspace).strip():
+    if workspace_override:
         active_workspace = str(workspace).strip()
         try:
             from engine.runtime import get_workspace_dir
@@ -1159,6 +1244,7 @@ def execute_command(
                 "action_cards": [],
                 "logs": ["[ERR] Workspace validation failed."],
             }
+        session = load_workspace_operator_session(active_workspace)
         session["active_workspace"] = active_workspace
         last_plan = str(session.get("last_plan_path") or "").strip()
         if last_plan:
@@ -1173,7 +1259,12 @@ def execute_command(
     if text.startswith("/"):
         return handle_slash_command(
             text, session, event_callback,
-            persist_session=not (workspace is not None and bool(str(workspace).strip())),
+            persist_session=True,
+            workspace_locked=workspace_override,
+            session_saver=(
+                (lambda state: save_workspace_operator_session(state, active_workspace))
+                if workspace_override else None
+            ),
         )
 
     from engine.llm_hub import run_agent_turn
