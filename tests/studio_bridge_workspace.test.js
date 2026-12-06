@@ -307,6 +307,35 @@ test("render pipeline rejects invalid FFprobe output and never publishes it", as
 });
 
 
+test("chat rejects an unsafe workspace stored in a persisted session before starting AI", async () => {
+  const session = bridge.createSession("Unsafe workspace session");
+  session.workspace = "../outside";
+  const sessionFile = path.join(home, ".contentstudio", "sessions", `${session.id}.json`);
+  fs.writeFileSync(sessionFile, JSON.stringify(session));
+
+  await new Promise((resolve, reject) => {
+    bridge.server.once("error", reject);
+    bridge.server.listen(0, "127.0.0.1", resolve);
+  });
+  const port = bridge.server.address().port;
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/chat`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "X-ContentStudio-Token": process.env.CONTENTSTUDIO_BRIDGE_TOKEN,
+        connection: "close",
+      },
+      body: JSON.stringify({ message: "test", session_id: session.id }),
+    });
+    const body = await response.json();
+    assert.equal(response.status, 400);
+    assert.match(body.error, /Workspace sesi tidak valid/);
+  } finally {
+    await new Promise((resolve) => bridge.server.close(resolve));
+  }
+});
+
 test("workspace symlinks cannot alias or access another workspace", () => {
   const target = bridge.createWorkspace("workspace_isolation_target");
   const workspacesDir = path.join(home, "ContentStudio", "workspaces");
