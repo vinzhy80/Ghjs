@@ -36,8 +36,9 @@ Dokumen ini mencatat temuan yang sudah diverifikasi dari source code dan perubah
 6. **Workspace Android dapat terpecah antara direktori internal dan `/sdcard`.** Python runtime kini menerima `CONTENTSTUDIO_WORKSPACES_DIR` yang sama dengan direktori bridge Android.
 7. **Bridge dapat mengembalikan sukses walau `project.json` gagal ditulis.** Kegagalan tulis sekarang dilempar sebagai error, bukan diabaikan.
 8. **Autentikasi Gemini tidak konsisten dan secret masuk URL.** Adapter hub, router lama, dan discovery katalog sekarang memakai header `x-goog-api-key`; key tidak lagi ditempelkan ke URL.
-9. **Auto-routing belum menjamin provider gratis.** Router otomatis kini hanya memilih Gemini dan OpenRouter free. Groq, Cerebras, Antigravity, dan custom endpoint tidak lagi menjadi fallback otomatis; provider tersebut tetap dapat dipilih secara eksplisit.
-10. **Keystore debug statis di repositori.** Konfigurasi signing statis dan file keystore dihapus dari branch. Penghapusan file tidak menghapus blob dari riwayat Git; riwayat lama tetap harus dianggap pernah terekspos.
+9. **Auto-routing belum menjamin provider gratis.** Router otomatis kini hanya memilih Gemini dan OpenRouter free. Model Gemini dibatasi ke allowlist Free Tier; OpenRouter dibatasi ke varian `:free` dan `openrouter/free`. Groq, Cerebras, Antigravity, dan custom endpoint tidak lagi menjadi fallback otomatis; provider tersebut tetap dapat dipilih secara eksplisit.
+10. **Kredensial dapat ikut Android backup.** API key disimpan di `config/providers.json` dan `.env` pada direktori privat aplikasi. Manifest kini memakai backup rules yang mengecualikan kedua file dari cloud backup dan device transfer. Enkripsi berbasis Android Keystore masih menjadi pekerjaan lanjutan.
+11. **Keystore debug statis di repositori.** Konfigurasi signing statis dan file keystore dihapus dari branch. Penghapusan file tidak menghapus blob dari riwayat Git; riwayat lama tetap harus dianggap pernah terekspos.
 
 ## Blocker yang masih terbuka
 
@@ -48,6 +49,10 @@ Dokumen ini mencatat temuan yang sudah diverifikasi dari source code dan perubah
 ### P0 — Pemulihan runtime setelah aplikasi ditutup
 
 Foreground service memakai `START_NOT_STICKY`; `onTaskRemoved` menghentikan bridge/runtime secara bersih. Belum ada mekanisme durable queue/recovery untuk melanjutkan atau menandai job yang terputus setelah aplikasi dihapus dari recent apps atau proses dibunuh sistem.
+
+### P1 — Keamanan penyimpanan kredensial belum selesai
+
+API key masih disimpan sebagai teks di file konfigurasi privat aplikasi. Backup rules sudah mengecualikan file tersebut, tetapi enkripsi at-rest berbasis Android Keystore dan rotasi/pembersihan riwayat Git belum selesai. File signing debug lama juga masih dapat diambil dari riwayat Git.
 
 ### P1 — Keamanan bridge lokal belum selesai diaudit
 
