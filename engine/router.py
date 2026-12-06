@@ -272,7 +272,7 @@ def enforce_pacing(provider: str, pace: float, cache_dir: Optional[str] = None):
 def call_gemini_api(key: str, prompt: str, image_path: Optional[str] = None,
                     is_json: bool = False, model: str = DEFAULT_MODELS["gemini"]) -> str:
     """Panggilan native Google Gemini REST API via urllib."""
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
     parts: List[Dict[str, Any]] = []
     if image_path and os.path.exists(image_path):
@@ -301,7 +301,7 @@ def call_gemini_api(key: str, prompt: str, image_path: Optional[str] = None,
     req = urllib.request.Request(
         url,
         data=body_bytes,
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", "x-goog-api-key": key},
         method="POST"
     )
 
