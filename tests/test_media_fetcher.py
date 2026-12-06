@@ -119,6 +119,7 @@ class MediaFetcherIntegrityTests(unittest.TestCase):
         self.assertEqual(results[0]["height"], 1920)
         self.assertEqual(results[0]["downloadUrl"], "https://videos.pexels.com/hd.mp4")
         self.assertEqual(results[0]["author"], "Wildlife Creator")
+        self.assertEqual(results[0]["sourceUrl"], "https://www.pexels.com/video/forest-42/")
 
     def test_pixabay_video_search_selects_medium_video_and_thumbnail(self):
         payload = {
@@ -145,6 +146,7 @@ class MediaFetcherIntegrityTests(unittest.TestCase):
         self.assertEqual(results[0]["height"], 1080)
         self.assertEqual(results[0]["downloadUrl"], "https://cdn.pixabay.com/medium.mp4")
         self.assertEqual(results[0]["thumbnailUrl"], "https://cdn.pixabay.com/medium.jpg")
+        self.assertEqual(results[0]["sourceUrl"], "https://pixabay.com/videos/id-73/")
 
     def test_auto_video_search_prioritizes_free_stock_sources_before_ytdlp(self):
         with (
