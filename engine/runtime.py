@@ -19,43 +19,38 @@ def get_root_dir() -> str:
     current_dir = os.path.dirname(os.path.abspath(__file__))
     return os.path.abspath(os.path.dirname(current_dir))
 
-def get_ffmpeg_bin() -> str:
-    """Membaca binary ffmpeg dari FFMPEG_BIN, shutil.which('ffmpeg'), atau fallback Android."""
-    env_bin = os.environ.get("FFMPEG_BIN")
-    if env_bin and os.path.exists(env_bin):
-        return env_bin
+def _resolve_media_binary(name: str, env_name: str) -> str:
+    """Resolve a media binary only from an explicit executable or the runtime PATH."""
     import shutil
-    which_bin = shutil.which("ffmpeg")
-    if which_bin:
-        return which_bin
-    known_paths = [
-        "/data/user/0/com.agy/files/usr/bin/ffmpeg",
-        "/data/data/com.agy/files/usr/bin/ffmpeg",
-        "/system/bin/ffmpeg"
-    ]
-    for p in known_paths:
-        if os.path.exists(p):
-            return p
-    return "ffmpeg"
+
+    env_bin = os.environ.get(env_name, "").strip()
+    if env_bin and os.path.isfile(env_bin) and os.access(env_bin, os.X_OK):
+        return os.path.realpath(env_bin)
+
+    located = shutil.which(name)
+    if located and os.path.isfile(located) and os.access(located, os.X_OK):
+        return os.path.realpath(located)
+
+    prefix = (os.environ.get("PREFIX") or os.environ.get("TERMUX_PREFIX") or "").strip()
+    if prefix:
+        candidate = os.path.join(prefix, "bin", name)
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return os.path.realpath(candidate)
+
+    system_candidate = os.path.join("/system/bin", name)
+    if os.path.isfile(system_candidate) and os.access(system_candidate, os.X_OK):
+        return os.path.realpath(system_candidate)
+    return name
+
+
+def get_ffmpeg_bin() -> str:
+    """Resolve FFmpeg from the active runtime instead of a stale package-specific path."""
+    return _resolve_media_binary("ffmpeg", "FFMPEG_BIN")
+
 
 def get_ffprobe_bin() -> str:
-    """Membaca binary ffprobe dari FFPROBE_BIN, shutil.which('ffprobe'), atau fallback Android."""
-    env_bin = os.environ.get("FFPROBE_BIN")
-    if env_bin and os.path.exists(env_bin):
-        return env_bin
-    import shutil
-    which_bin = shutil.which("ffprobe")
-    if which_bin:
-        return which_bin
-    known_paths = [
-        "/data/user/0/com.agy/files/usr/bin/ffprobe",
-        "/data/data/com.agy/files/usr/bin/ffprobe",
-        "/system/bin/ffprobe"
-    ]
-    for p in known_paths:
-        if os.path.exists(p):
-            return p
-    return "ffprobe"
+    """Resolve FFprobe from the active runtime instead of a stale package-specific path."""
+    return _resolve_media_binary("ffprobe", "FFPROBE_BIN")
 
 def get_output_base_dir() -> str:
     """Membaca base output direktori dari CONTENTSTUDIO_OUT_DIR atau fallback Android-safe."""
