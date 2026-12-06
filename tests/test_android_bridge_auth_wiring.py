@@ -14,6 +14,13 @@ class AndroidBridgeAuthenticationWiringTests(unittest.TestCase):
         self.assertIn("X-ContentStudio-Token", source)
         self.assertIn("openBridgeConnection(path)", source)
 
+
+    def test_explicit_runtime_stop_is_not_undone_by_connection_recovery(self):
+        source = Path("android/app/src/main/java/com/contentstudio/app/runtime/LinuxRuntimeManager.kt").read_text(encoding="utf-8")
+        self.assertIn("!StudioSettings.isRuntimeUserStopped()", source)
+        self.assertIn("Start dibatalkan: runtime dihentikan secara manual", source)
+        self.assertIn("@Synchronized\n    fun shutdownServerCleanly()", source)
+
     def test_bridge_token_is_derived_from_android_keystore_not_plaintext_preferences(self):
         source = Path("android/app/src/main/java/com/contentstudio/app/data/StudioSettings.kt").read_text(encoding="utf-8")
         self.assertIn('"AndroidKeyStore"', source)
