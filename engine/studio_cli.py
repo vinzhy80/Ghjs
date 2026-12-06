@@ -101,7 +101,7 @@ def write_json_file(file_path: str, data: Any) -> bool:
         return False
 
 def get_workspace_dir(ws_name: str) -> str:
-    return resolve_workspace_dir(ws_name, must_exist=False)
+    return resolve_workspace_dir(ws_name, must_exist=True)
 
 def read_project_json(ws_name: str) -> Dict[str, Any]:
     ws_dir = get_workspace_dir(ws_name)
