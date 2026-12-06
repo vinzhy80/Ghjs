@@ -39,10 +39,8 @@ from engine.runtime import get_root_dir, get_cache_dir, load_runtime_env
 from engine.net import open_request
 
 # Provider definitions & priority chains
-# Same-Tier Routing:
-# - vision: Gemini -> OpenRouter free vision (Groq DIBLOKIR / dilarang fallback ke teks)
-# - dna / script: OpenRouter free large -> Gemini -> Groq
-# - json: Groq -> Gemini -> OpenRouter free
+# Auto routing hanya memakai Gemini Free Tier dan varian OpenRouter :free.
+# Groq tetap dapat dipilih eksplisit, tetapi tidak menjadi fallback otomatis.
 TASK_CHAINS = {
     "vision": ["gemini", "openrouter"],
     "dna": ["openrouter", "gemini"],
