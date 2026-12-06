@@ -2605,7 +2605,7 @@ private fun InlineMediaPreviewDialog(
                             text = playbackError ?: if (isPrepared) {
                                 if (isPlaying) "Sedang diputar" else "Audio siap diputar"
                             } else "Memuat audio…",
-                            color = if (playbackError != null) StudioPalette.current.danger else TextSecondary,
+                            color = if (playbackError != null) StudioPalette.current.dangerText else TextSecondary,
                             fontSize = 11.sp
                         )
                         Spacer(modifier = Modifier.height(8.dp))
