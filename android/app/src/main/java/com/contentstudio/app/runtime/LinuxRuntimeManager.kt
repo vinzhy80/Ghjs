@@ -440,7 +440,7 @@ object LinuxRuntimeManager {
         args: List<String>,
     ): Int {
         val paths = BootstrapInstaller.getPaths(context)
-        val env = buildEnvironment(paths)
+        val env = buildEnvironment(paths, context)
         val cmdList = mutableListOf(executable)
         cmdList.addAll(args)
         val pb = ProcessBuilder(cmdList)
@@ -917,7 +917,7 @@ object LinuxRuntimeManager {
 
     @Synchronized
     private fun startBackgroundNodeServers(context: Context, paths: BootstrapInstaller.Paths) {
-        val env = buildEnvironment(paths)
+        val env = buildEnvironment(paths, context)
         val nodeBin = "${paths.prefixDir}/bin/node"
 
         try {
