@@ -303,6 +303,22 @@ data class StockMediaItem(
     val author: String
 )
 
+data class MediaSearchResponse(
+    val items: List<StockMediaItem> = emptyList(),
+    val errors: List<String> = emptyList(),
+    val warnings: List<String> = emptyList(),
+    val error: String? = null,
+)
+
+data class MediaDownloadResult(
+    val success: Boolean,
+    val status: String = "error",
+    val projectFile: String? = null,
+    val file: String? = null,
+    val warnings: List<String> = emptyList(),
+    val error: String? = null,
+)
+
 object LinuxRuntimeManager {
 
     private const val TAG = "LinuxRuntimeManager"
@@ -2571,21 +2587,32 @@ object LinuxRuntimeManager {
         }
     }
 
-    suspend fun updateYtdlp(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun updateYtdlpDetailed(): MediaDownloadResult = withContext(Dispatchers.IO) {
         try {
             val conn = (URL("$BRIDGE_BASE_URL/media/update-ytdlp").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 5000
+                connectTimeout = 10000
                 readTimeout = 120000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
             conn.outputStream.close()
-            conn.responseCode == 200
+            val code = conn.responseCode
+            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val obj = JSONObject(text.ifBlank { "{}" })
+            val ok = code in 200..299 && obj.optString("status") == "ok"
+            MediaDownloadResult(
+                success = ok,
+                status = obj.optString("status", if (ok) "ok" else "error"),
+                error = if (ok) null else obj.optString("error", "Update yt-dlp gagal (HTTP $code)"),
+            )
         } catch (e: Exception) {
-            false
+            MediaDownloadResult(success = false, error = e.message ?: "Update yt-dlp gagal")
         }
     }
+
+    suspend fun updateYtdlp(): Boolean = updateYtdlpDetailed().success
 
     suspend fun searchMedia(
         query: String,
@@ -2593,12 +2620,12 @@ object LinuxRuntimeManager {
         type: String = "video",
         orientation: String = "all",
         limit: Int = 8
-    ): List<StockMediaItem> = withContext(Dispatchers.IO) {
+    ): MediaSearchResponse = withContext(Dispatchers.IO) {
         try {
             val conn = (URL("$BRIDGE_BASE_URL/media/search").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 8000
-                readTimeout = 50000
+                connectTimeout = 10000
+                readTimeout = 65000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
@@ -2607,37 +2634,51 @@ object LinuxRuntimeManager {
                 put("source", source)
                 put("type", type)
                 put("orientation", orientation)
-                put("limit", limit)
+                put("limit", limit.coerceIn(1, 20))
             }.toString()
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body) }
-            if (conn.responseCode == 200) {
-                val txt = conn.inputStream.bufferedReader().use { it.readText() }
-                val obj = JSONObject(txt)
-                val itemsArr = obj.optJSONArray("items") ?: JSONArray()
-                val list = mutableListOf<StockMediaItem>()
-                for (i in 0 until itemsArr.length()) {
-                    val it = itemsArr.optJSONObject(i) ?: continue
-                    list.add(
-                        StockMediaItem(
-                            id = it.optString("id"),
-                            provider = it.optString("provider"),
-                            type = it.optString("type"),
-                            title = it.optString("title"),
-                            thumbnailUrl = it.optString("thumbnailUrl"),
-                            downloadUrl = it.optString("downloadUrl"),
-                            width = it.optInt("width", 1080),
-                            height = it.optInt("height", 1920),
-                            durationSec = it.optInt("durationSec", 0),
-                            author = it.optString("author")
-                        )
+            val code = conn.responseCode
+            val txt = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val obj = JSONObject(txt.ifBlank { "{}" })
+            val itemsArr = obj.optJSONArray("items") ?: JSONArray()
+            val list = mutableListOf<StockMediaItem>()
+            for (i in 0 until itemsArr.length()) {
+                val item = itemsArr.optJSONObject(i) ?: continue
+                list.add(
+                    StockMediaItem(
+                        id = item.optString("id"),
+                        provider = item.optString("provider"),
+                        type = item.optString("type"),
+                        title = item.optString("title"),
+                        thumbnailUrl = item.optString("thumbnailUrl"),
+                        downloadUrl = item.optString("downloadUrl"),
+                        width = item.optInt("width", 0),
+                        height = item.optInt("height", 0),
+                        durationSec = item.optInt("durationSec", 0),
+                        author = item.optString("author"),
                     )
-                }
-                list
-            } else {
-                emptyList()
+                )
             }
+            fun readStrings(key: String): List<String> {
+                val array = obj.optJSONArray(key) ?: JSONArray()
+                return (0 until array.length()).mapNotNull { idx ->
+                    array.optString(idx).takeIf { it.isNotBlank() }
+                }
+            }
+            val errors = readStrings("errors")
+            val warnings = readStrings("warnings")
+            val status = obj.optString("status", if (code in 200..299) "ok" else "error")
+            MediaSearchResponse(
+                items = list,
+                errors = errors,
+                warnings = warnings,
+                error = if (code !in 200..299 || status == "error") {
+                    errors.joinToString("; ").ifBlank { obj.optString("error", "Pencarian media gagal (HTTP $code)") }
+                } else null,
+            )
         } catch (e: Exception) {
-            emptyList()
+            MediaSearchResponse(error = e.message ?: "Pencarian media gagal")
         }
     }
 
@@ -2648,7 +2689,7 @@ object LinuxRuntimeManager {
         audioOnly: Boolean = false,
         start: String = "",
         end: String = ""
-    ): Boolean = withContext(Dispatchers.IO) {
+    ): MediaDownloadResult = withContext(Dispatchers.IO) {
         try {
             val conn = (URL("$BRIDGE_BASE_URL/media/download").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -2666,9 +2707,26 @@ object LinuxRuntimeManager {
                 if (end.isNotBlank()) put("end", end)
             }.toString()
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body) }
-            conn.responseCode == 200
+            val code = conn.responseCode
+            val txt = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val obj = JSONObject(txt.ifBlank { "{}" })
+            val status = obj.optString("status", "error")
+            val warningsArray = obj.optJSONArray("warnings") ?: JSONArray()
+            val warnings = (0 until warningsArray.length()).mapNotNull { idx ->
+                warningsArray.optString(idx).takeIf { it.isNotBlank() }
+            }
+            val ok = code in 200..299 && status in listOf("ok", "warning")
+            MediaDownloadResult(
+                success = ok,
+                status = status,
+                projectFile = obj.optString("projectFile").takeIf { it.isNotBlank() && it != "null" },
+                file = obj.optString("file").takeIf { it.isNotBlank() && it != "null" },
+                warnings = warnings,
+                error = if (ok) null else obj.optString("error", "Unduhan media gagal (HTTP $code)"),
+            )
         } catch (e: Exception) {
-            false
+            MediaDownloadResult(success = false, error = e.message ?: "Unduhan media gagal")
         }
     }
 
