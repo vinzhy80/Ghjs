@@ -64,12 +64,12 @@ def is_openrouter_free_model(model_id: str) -> bool:
     mid = str(model_id or "").strip().lower()
     return mid == "openrouter/free" or mid.endswith(":free")
 
-GEMINI_FAST_MODEL = "gemini-3.8-flash"
-GEMINI_FAST_FALLBACK = "gemini-3.5-flash-lite"
-GEMINI_VISION_MODEL = "gemini-3.8-flash"
-GEMINI_VISION_FALLBACKS = ("gemini-3.6-flash", "gemini-3.5-flash-lite")
-# Reasoning-capable free-tier fallback; no paid-only Gemini 4 Argon/Carbon.
-GEMINI_DEEP_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash")
+GEMINI_FAST_MODEL = "gemini-3.5-flash-lite"
+GEMINI_FAST_FALLBACK = "gemini-3.1-flash-lite"
+GEMINI_VISION_MODEL = "gemini-2.5-flash"
+GEMINI_VISION_FALLBACKS = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite")
+# Stable free-tier Flash models only; never route deep tasks to Pro/paid SKUs.
+GEMINI_DEEP_MODELS = ("gemini-2.5-flash", "gemini-3.5-flash-lite")
 GEMINI_RETIRED_PREFIXES = (
     "gemini-1.0", "gemini-1.5", "gemini-2.0-flash", "gemini-3-pro-preview",
     "text-embedding-004",
