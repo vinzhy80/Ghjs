@@ -2118,8 +2118,9 @@ function isPathWithin(rootPath, targetPath) {
 }
 
 function resolveWorkspaceRoot(workspace) {
-  const name = path.basename(String(workspace || '').trim());
-  if (!name || name === '.' || name === '..') {
+  const rawName = String(workspace || '').trim();
+  const name = path.basename(rawName);
+  if (!name || name !== rawName || name === '.' || name === '..') {
     const err = new Error('Nama workspace tidak valid');
     err.statusCode = 400;
     throw err;
@@ -2251,12 +2252,19 @@ async function handleTts(req, res) {
   const rate = String(body.rate || '+0%').trim();
   const pitch = String(body.pitch || '+0Hz').trim();
 
-  await ensureEdgeTts();
+  const ttsReady = await ensureEdgeTts();
+  if (!ttsReady) {
+    return sendJson(res, 503, {
+      status: 'error',
+      error: 'Layanan TTS belum tersedia. Instalasi Edge TTS gagal; tidak ada audio yang dibuat.',
+    });
+  }
 
   const tmpDir = path.join(CONTENT_STUDIO_DIR, 'tmp');
   fs.mkdirSync(tmpDir, { recursive: true });
-  const tmpTxt = path.join(tmpDir, `tmp_tts_${Date.now()}_${crypto.randomBytes(3).toString('hex')}.txt`);
-  const outName = `tts_${Date.now()}.mp3`;
+  const requestId = `${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+  const tmpTxt = path.join(tmpDir, `tmp_tts_${requestId}.txt`);
+  const outName = `tts_${requestId}.mp3`;
   const outMp3 = path.join(audioDir, outName);
 
   try {
@@ -4168,6 +4176,9 @@ module.exports = {
   copyLibraryAssetToWorkspace,
   handleTts,
   handleAudioMaster,
+  isPathWithin,
+  resolveWorkspaceRoot,
+  resolveWorkspaceInputFile,
   readPatterns,
   writePatterns,
   createPattern,
