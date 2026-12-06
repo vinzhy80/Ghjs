@@ -1,7 +1,8 @@
+import io
 import unittest
 from unittest.mock import patch
 
-from engine import llm_hub
+from engine import llm_hub, router
 
 
 class GeminiAuthenticationTests(unittest.TestCase):
@@ -14,6 +15,22 @@ class GeminiAuthenticationTests(unittest.TestCase):
         self.assertIn("x-goog-api-key", headers)
         self.assertEqual(headers["x-goog-api-key"], secret)
         self.assertNotIn("Authorization", headers)
+
+
+    def test_legacy_router_uses_header_not_query_for_gemini_key(self):
+        secret = "router-secret-do-not-leak"
+        captured = {}
+
+        def fake_open_request(request, **kwargs):
+            captured["url"] = request.full_url
+            captured["headers"] = dict(request.header_items())
+            return io.BytesIO(b'{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}')
+
+        with patch.object(router, "open_request", side_effect=fake_open_request):
+            result = router.call_gemini_api(secret, "Say OK")
+        self.assertEqual(result, "ok")
+        self.assertNotIn(secret, captured["url"])
+        self.assertEqual(captured["headers"].get("X-goog-api-key"), secret)
 
     def test_non_gemini_provider_keeps_bearer_auth(self):
         secret = "test-provider-secret"
