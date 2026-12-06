@@ -108,10 +108,11 @@ def _ffmpeg_bin() -> Optional[str]:
     found = shutil.which("ffmpeg")
     if found:
         return found
-    candidates = [
-        os.path.join(os.path.expanduser("~"), ".cache", "bin", "ffmpeg"),
-        "/data/user/0/com.agy/files/usr/bin/ffmpeg",
-    ]
+    prefix = os.environ.get("PREFIX", "").strip()
+    candidates = [os.path.join(os.path.expanduser("~"), ".cache", "bin", "ffmpeg")]
+    if prefix:
+        candidates.append(os.path.join(prefix, "bin", "ffmpeg"))
+    candidates.append("/system/bin/ffmpeg")
     for c in candidates:
         if os.path.exists(c):
             return c
