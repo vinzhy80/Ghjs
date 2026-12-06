@@ -721,7 +721,14 @@ def _execute_tool(name: str, args: Dict[str, Any], workspace: str = "") -> str:
             content = args.get("content")
             if not rel:
                 return "[ERR] path artefak kosong"
-            target = os.path.join(_tool_workspace_dir(workspace), rel)
+            workspace_root = os.path.realpath(_tool_workspace_dir(workspace))
+            target = os.path.realpath(os.path.join(workspace_root, rel))
+            try:
+                confined = os.path.commonpath((workspace_root, target)) == workspace_root
+            except ValueError:
+                confined = False
+            if not confined or target == workspace_root:
+                return "[ERR] Path artefak harus berada di dalam workspace aktif"
             if content is None or not str(content):
                 if not os.path.exists(target):
                     return f"[ERR] Artefak belum ada: {rel}"
