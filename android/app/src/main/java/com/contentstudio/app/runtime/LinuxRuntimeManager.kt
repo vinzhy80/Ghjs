@@ -1746,10 +1746,14 @@ object LinuxRuntimeManager {
         }
     }
 
+    private fun resolveAppHomeDir(): String {
+        appContext?.let { return BootstrapInstaller.getPaths(it).homeDir }
+        return System.getenv("HOME")?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Application context belum diinisialisasi")
+    }
+
     fun getLibraryDir(): File {
-        val homeDir = appContext?.let { BootstrapInstaller.getPaths(it).homeDir }
-            ?: (System.getenv("HOME") ?: "/data/user/0/com.agy/files")
-        return File(homeDir, "ContentStudio/library")
+        return File(resolveAppHomeDir(), "ContentStudio/library")
     }
 
     fun detectCategory(mimeType: String?, fileName: String): String {
@@ -1868,9 +1872,7 @@ object LinuxRuntimeManager {
     fun listWorkspaceFiles(workspace: String): JSONObject = getWorkspaceFiles(workspace)
 
     fun getWorkspaceDir(workspaceName: String): File {
-        val homeDir = appContext?.let { BootstrapInstaller.getPaths(it).homeDir }
-            ?: (System.getenv("HOME") ?: "/data/user/0/com.agy/files")
-        return File(homeDir, "ContentStudio/workspaces/$workspaceName")
+        return File(resolveAppHomeDir(), "ContentStudio/workspaces/$workspaceName")
     }
 
     fun getWorkspaceDir(context: Context, workspaceName: String): File {
