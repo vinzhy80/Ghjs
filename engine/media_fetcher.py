@@ -31,6 +31,8 @@ import time
 import re
 import ipaddress
 import socket
+import hashlib
+import hmac
 from pathlib import Path
 
 def _get_ffmpeg_bin() -> str:
@@ -72,7 +74,22 @@ def update_ytdlp() -> None:
     try:
         if temp_path.exists():
             temp_path.unlink()
+        checksum_url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS"
+        request = urllib.request.Request(checksum_url, headers={"User-Agent": "ContentStudio/1.0"})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            checksum_text = response.read(1024 * 1024).decode("utf-8", errors="strict")
+        expected = None
+        for line in checksum_text.splitlines():
+            fields = line.strip().split()
+            if len(fields) >= 2 and fields[-1].lstrip("*") == "yt-dlp":
+                expected = fields[0].lower()
+                break
+        if not expected or not re.fullmatch(r"[a-f0-9]{64}", expected):
+            raise RuntimeError("Checksum SHA2-256 untuk yt-dlp tidak ditemukan.")
         _download_file(url, temp_path, timeout=60)
+        actual = hashlib.sha256(temp_path.read_bytes()).hexdigest().lower()
+        if not hmac.compare_digest(actual, expected):
+            raise RuntimeError("Checksum yt-dlp tidak cocok; file ditolak.")
         temp_path.chmod(0o755)
         check = subprocess.run(
             [str(temp_path), "--version"],
