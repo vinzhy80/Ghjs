@@ -1110,9 +1110,32 @@ Kesiapan Provider AI:
                 }
             plan_path = last_p
         else:
-            plan_path = resolve_path(args[0])
+            if workspace_locked:
+                from engine.runtime import get_workspace_dir
+                workspace_root = os.path.realpath(get_workspace_dir(session.get("active_workspace", "")))
+                raw_plan = args[0]
+                candidate = raw_plan if os.path.isabs(raw_plan) else os.path.join(workspace_root, raw_plan)
+                plan_path = os.path.realpath(candidate)
+            else:
+                plan_path = resolve_path(args[0])
 
-        if not os.path.exists(plan_path):
+        if workspace_locked:
+            from engine.runtime import get_workspace_dir
+            workspace_root = os.path.realpath(get_workspace_dir(session.get("active_workspace", "")))
+            plan_real = os.path.realpath(plan_path)
+            try:
+                plan_confined = os.path.commonpath((workspace_root, plan_real)) == workspace_root
+            except ValueError:
+                plan_confined = False
+            if not plan_confined:
+                return {
+                    "status": "error", "mode": "cli", "active_workspace": session.get("active_workspace"),
+                    "reply": "[ERR] File plan harus berada di dalam workspace aktif.",
+                    "steps": [], "action_cards": []
+                }
+            plan_path = plan_real
+
+        if not os.path.isfile(plan_path):
             return {
                 "status": "error", "mode": "cli", "active_workspace": session.get("active_workspace"),
                 "reply": f"[ERR] File plan tidak ditemukan: {plan_path}",
