@@ -209,6 +209,7 @@ data class HubModelOption(
     val reasoning: Boolean = false,
     val coding: Boolean = false,
     val speed: String = "fast",
+    val free: Boolean = false,
 )
 
 data class HubProviderInfo(
@@ -1998,6 +1999,7 @@ object LinuxRuntimeManager {
             reasoning = caps.optBoolean("reasoning", false),
             coding = caps.optBoolean("coding", false),
             speed = caps.optString("speed", "fast"),
+            free = obj.optBoolean("free", false),
         )
     }
 
