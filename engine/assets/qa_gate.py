@@ -241,18 +241,18 @@ def verify_asset(
     probe = probe_media(file_path) if kind in ("video", "audio") else None
     if kind in ("video", "audio"):
         if probe is None:
-            if kind == "video":
-                return False, "ffprobe tidak tersedia, durasi video tidak bisa diverifikasi"
-        else:
-            if not probe.get("streams"):
-                return False, "ffprobe tidak menemukan stream yang valid"
-            if probe["duration"] <= 0:
-                return False, "Durasi media 0 detik"
-            if kind == "video":
-                if not probe.get("video"):
-                    return False, "Tidak ada stream video"
-                if probe["width"] < 160 or probe["height"] < 160:
-                    return False, "Resolusi video terlalu kecil (%dx%d)" % (probe["width"], probe["height"])
+            return False, "ffprobe tidak tersedia atau media %s tidak dapat diverifikasi" % kind
+        if not probe.get("streams"):
+            return False, "ffprobe tidak menemukan stream yang valid"
+        if probe["duration"] <= 0:
+            return False, "Durasi media 0 detik"
+        if kind == "video":
+            if not probe.get("video"):
+                return False, "Tidak ada stream video"
+            if probe["width"] < 160 or probe["height"] < 160:
+                return False, "Resolusi video terlalu kecil (%dx%d)" % (probe["width"], probe["height"])
+        elif not probe.get("audio"):
+            return False, "Tidak ada stream audio"
     elif kind == "image":
         try:
             from PIL import Image  # type: ignore
