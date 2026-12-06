@@ -1,0 +1,64 @@
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from engine import studio_cli
+
+
+class WorkspaceMutationTests(unittest.TestCase):
+    def test_create_does_not_report_success_when_bridge_is_unavailable(self):
+        with tempfile.TemporaryDirectory() as root:
+            with patch.object(studio_cli, "call_bridge", return_value=None), \
+                 patch.object(studio_cli, "get_workspace_dir", side_effect=lambda name: os.path.join(root, name)), \
+                 patch.object(studio_cli, "emit_step"), \
+                 patch.object(studio_cli, "emit_ui_sync"):
+                result = studio_cli.cmd_project_create("test-project")
+            self.assertEqual(result["status"], "error")
+            self.assertFalse(os.path.exists(os.path.join(root, "test-project")))
+
+    def test_delete_preserves_workspace_when_bridge_rejects_request(self):
+        with tempfile.TemporaryDirectory() as root:
+            workspace = os.path.join(root, "keep-me")
+            os.makedirs(workspace)
+            marker = os.path.join(workspace, "project.json")
+            with open(marker, "w", encoding="utf-8") as stream:
+                stream.write("{}")
+            with patch.object(studio_cli, "call_bridge", return_value=None), \
+                 patch.object(studio_cli, "get_workspace_dir", return_value=workspace), \
+                 patch.object(studio_cli, "emit_step"), \
+                 patch.object(studio_cli, "emit_ui_sync"):
+                result = studio_cli.cmd_project_delete("keep-me")
+            self.assertEqual(result["status"], "error")
+            self.assertTrue(os.path.isfile(marker))
+
+    def test_create_uses_bridge_canonical_name_and_channel(self):
+        with tempfile.TemporaryDirectory() as root:
+            bridge = {"status": "ok", "workspace": {"name": "wildlife_project"}}
+            with patch.object(studio_cli, "call_bridge", return_value=bridge) as call, \
+                 patch.object(studio_cli, "get_workspace_dir", side_effect=lambda name: os.path.join(root, name)), \
+                 patch.object(studio_cli, "read_project_json", return_value={"scenes": []}), \
+                 patch.object(studio_cli, "write_project_json", return_value=True), \
+                 patch.object(studio_cli, "emit_step"), \
+                 patch.object(studio_cli, "emit_ui_sync"):
+                result = studio_cli.cmd_project_create("wildlife project", channel="channel-1")
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(result["project"], "wildlife_project")
+            self.assertEqual(call.call_args.args[2]["channel_id"], "channel-1")
+            self.assertTrue(os.path.isdir(os.path.join(root, "wildlife_project", "renders")))
+
+    def test_delete_removes_local_workspace_only_after_bridge_success(self):
+        with tempfile.TemporaryDirectory() as root:
+            workspace = os.path.join(root, "remove-me")
+            os.makedirs(workspace)
+            with patch.object(studio_cli, "call_bridge", return_value={"status": "ok"}), \
+                 patch.object(studio_cli, "get_workspace_dir", return_value=workspace), \
+                 patch.object(studio_cli, "emit_step"), \
+                 patch.object(studio_cli, "emit_ui_sync"):
+                result = studio_cli.cmd_project_delete("remove-me")
+            self.assertEqual(result["status"], "ok")
+            self.assertFalse(os.path.exists(workspace))
+
+
+if __name__ == "__main__":
+    unittest.main()
