@@ -58,6 +58,9 @@ class AndroidBridgeAuthenticationWiringTests(unittest.TestCase):
         source = Path("android/app/src/main/java/com/contentstudio/app/ui/screens/ChatScreen.kt").read_text(encoding="utf-8")
         self.assertIn("setOnErrorListener", source)
         self.assertIn("Video gagal diputar", source)
+        self.assertIn('endsWith(".mkv", ignoreCase = true)', source)
+        self.assertIn('endsWith(".avi", ignoreCase = true)', source)
+        self.assertIn('endsWith(".m4v", ignoreCase = true)', source)
 
     def test_project_board_displays_render_history_recovery_errors(self):
         source = Path("android/app/src/main/java/com/contentstudio/app/ui/screens/ProjectBoardScreen.kt").read_text(encoding="utf-8")
