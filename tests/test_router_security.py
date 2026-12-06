@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from engine import router
+from engine import llm_hub
 
 
 class DummyResponse:
@@ -24,6 +25,15 @@ class RouterSecretHandlingTests(unittest.TestCase):
         key_id = router.get_key_id(secret, 0)
         self.assertNotIn(secret[-4:], key_id)
         self.assertTrue(key_id.startswith("key_1_"))
+
+
+    def test_llm_hub_gemini_endpoint_uses_header_authentication(self):
+        with patch.object(llm_hub.pc, "resolve_key", return_value="hub-secret"), \
+             patch.object(llm_hub.pc, "resolve_base_url", return_value="https://generativelanguage.googleapis.com/v1beta"):
+            url, headers = llm_hub._endpoint("gemini", "test-model", {}, stream=True)
+        self.assertNotIn("key=", url)
+        self.assertEqual(headers.get("x-goog-api-key"), "hub-secret")
+        self.assertIn("alt=sse", url)
 
     def test_gemini_key_is_sent_in_header_not_url(self):
         captured = {}
