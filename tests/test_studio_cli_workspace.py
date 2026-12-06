@@ -102,5 +102,32 @@ class WorkspaceMutationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     runtime.resolve_workspace_child(resolved, "../outside/secret.txt")
 
+
+    def test_cli_preserves_corrupt_project_json(self):
+        with tempfile.TemporaryDirectory() as root:
+            workspaces = os.path.join(root, "workspaces")
+            workspace = os.path.join(workspaces, "demo")
+            os.makedirs(workspace)
+            project_path = os.path.join(workspace, "project.json")
+            corrupt = "{ broken project"
+            with open(project_path, "w", encoding="utf-8") as stream:
+                stream.write(corrupt)
+            with patch.dict(os.environ, {"CONTENTSTUDIO_WORKSPACES_DIR": workspaces}):
+                with self.assertRaisesRegex(ValueError, "tidak akan direset"):
+                    studio_cli.read_project_json("demo")
+                with self.assertRaisesRegex(ValueError, "penyimpanan dibatalkan"):
+                    studio_cli.write_project_json("demo", {"scenes": []})
+            with open(project_path, "r", encoding="utf-8") as stream:
+                self.assertEqual(stream.read(), corrupt)
+
+    def test_cli_rejects_workspace_path_traversal(self):
+        with tempfile.TemporaryDirectory() as root:
+            workspaces = os.path.join(root, "workspaces")
+            os.makedirs(os.path.join(workspaces, "demo"))
+            with patch.dict(os.environ, {"CONTENTSTUDIO_WORKSPACES_DIR": workspaces}):
+                for invalid in ("../demo", "demo/../demo", ".."):
+                    with self.assertRaises(ValueError):
+                        studio_cli.get_workspace_dir(invalid)
+
 if __name__ == "__main__":
     unittest.main()
