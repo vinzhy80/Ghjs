@@ -1528,18 +1528,27 @@ function listWorkspaces() {
     } catch (_) {}
 
     let project = null;
-    try {
-      const projPath = path.join(wsPath, 'project.json');
-      if (fs.existsSync(projPath)) {
-        project = JSON.parse(fs.readFileSync(projPath, 'utf8'));
+    let projectError = null;
+    const projPath = path.join(wsPath, 'project.json');
+    if (fs.existsSync(projPath)) {
+      try {
+        if (fs.lstatSync(projPath).isSymbolicLink()) throw new Error('project.json symlink tidak diizinkan');
+        const parsed = JSON.parse(fs.readFileSync(projPath, 'utf8'));
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('project.json bukan objek JSON');
+        }
+        project = parsed;
+      } catch (err) {
+        projectError = `Metadata proyek rusak dan tidak akan diganti otomatis: ${err.message || err}`;
       }
-    } catch (_) {}
+    }
 
     list.push({
       name: wsName,
       path: wsPath,
       files_count: count,
       updated_at: Math.max(dirMtime, latestMtime),
+      project_error: projectError,
       project: project || {
         version: 1,
         name: wsName,
