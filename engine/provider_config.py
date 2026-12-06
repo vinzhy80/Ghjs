@@ -934,8 +934,11 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
         models: List[Dict[str, Any]] = []
 
         if provider == "gemini":
-            url = f"https://generativelanguage.googleapis.com/v1beta/models?key={key}"
-            req = urllib.request.Request(url, headers={"User-Agent": "ContentStudio/3.8"})
+            url = "https://generativelanguage.googleapis.com/v1beta/models"
+            req = urllib.request.Request(url, headers={
+                "User-Agent": "ContentStudio/3.8",
+                "x-goog-api-key": key,
+            })
             with urllib.request.urlopen(req, timeout=15) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             raw_models = data.get("models") or []
