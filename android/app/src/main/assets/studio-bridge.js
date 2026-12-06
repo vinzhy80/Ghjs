@@ -3401,13 +3401,45 @@ async function handleChat(req, res) {
 
 const MEDIA_KEYS_FILE = path.join(CONTENT_STUDIO_DIR, '.cache', 'media_keys.json');
 
+function readMediaKeysFile() {
+  if (!fs.existsSync(MEDIA_KEYS_FILE)) return { pexelsKey: '', pixabayKey: '' };
+  const root = fs.realpathSync(CONTENT_STUDIO_DIR);
+  const realFile = fs.realpathSync(MEDIA_KEYS_FILE);
+  if (!isPathWithin(root, realFile) || !fs.statSync(realFile).isFile()) {
+    throw new Error('File konfigurasi media berada di luar root ContentStudio.');
+  }
+  const parsed = JSON.parse(fs.readFileSync(realFile, 'utf8'));
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Format konfigurasi media tidak valid.');
+  }
+  return parsed;
+}
+
+function writePrivateJson(filePath, value) {
+  const root = fs.realpathSync(CONTENT_STUDIO_DIR);
+  const dir = path.dirname(filePath);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const realDir = fs.realpathSync(dir);
+  if (!isPathWithin(root, realDir)) throw new Error('Direktori konfigurasi berada di luar root ContentStudio.');
+  const temp = path.join(realDir, `.media-config.${crypto.randomBytes(6).toString('hex')}.part`);
+  try {
+    fs.writeFileSync(temp, JSON.stringify(value, null, 2), { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+    fs.renameSync(temp, filePath);
+    try { fs.chmodSync(filePath, 0o600); } catch (_) {}
+  } catch (err) {
+    try { if (fs.existsSync(temp)) fs.unlinkSync(temp); } catch (_) {}
+    throw err;
+  }
+}
+
 function getMediaConfig() {
   let keys = { pexelsKey: '', pixabayKey: '' };
+  let error = null;
   try {
-    if (fs.existsSync(MEDIA_KEYS_FILE)) {
-      keys = JSON.parse(fs.readFileSync(MEDIA_KEYS_FILE, 'utf8'));
-    }
-  } catch (_) {}
+    keys = readMediaKeysFile();
+  } catch (err) {
+    error = `Konfigurasi media gagal dibaca: ${err.message || err}`;
+  }
 
   const binDir = path.join(CONTENT_STUDIO_DIR, '.cache', 'bin');
   const ytdlpFile = path.join(binDir, 'yt-dlp');
@@ -3415,29 +3447,33 @@ function getMediaConfig() {
     fs.existsSync(path.join(PREFIX_DIR, 'bin', 'yt-dlp'));
 
   return {
-    pexelsConfigured: !!(keys && keys.pexelsKey && keys.pexelsKey.trim()),
-    pixabayConfigured: !!(keys && keys.pixabayKey && keys.pixabayKey.trim()),
+    pexelsConfigured: !!(keys && keys.pexelsKey && String(keys.pexelsKey).trim()),
+    pixabayConfigured: !!(keys && keys.pixabayKey && String(keys.pixabayKey).trim()),
     ytdlpReady: !!ytdlpReady,
     wikimediaActive: true,
     active: true,
+    error,
   };
 }
 
 function saveMediaConfig(data) {
-  fs.mkdirSync(path.dirname(MEDIA_KEYS_FILE), { recursive: true });
-  let existing = {};
-  try {
-    if (fs.existsSync(MEDIA_KEYS_FILE)) {
-      existing = JSON.parse(fs.readFileSync(MEDIA_KEYS_FILE, 'utf8'));
-    }
-  } catch (_) {}
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Data konfigurasi media tidak valid.');
+  const existing = readMediaKeysFile();
+  const validateKey = (value, label) => {
+    if (typeof value !== 'string') throw new Error(`API key ${label} harus berupa teks.`);
+    const clean = value.trim();
+    if (clean.length > 512 || /[\r\n\0]/.test(clean)) throw new Error(`API key ${label} tidak valid.`);
+    return clean;
+  };
   const merged = {
     ...existing,
-    pexelsKey: typeof data.pexelsKey === 'string' ? data.pexelsKey.trim() : (existing.pexelsKey || ''),
-    pixabayKey: typeof data.pixabayKey === 'string' ? data.pixabayKey.trim() : (existing.pixabayKey || ''),
+    pexelsKey: data.clearPexels === true ? '' :
+      (typeof data.pexelsKey === 'string' ? validateKey(data.pexelsKey, 'Pexels') || existing.pexelsKey || '' : (existing.pexelsKey || '')),
+    pixabayKey: data.clearPixabay === true ? '' :
+      (typeof data.pixabayKey === 'string' ? validateKey(data.pixabayKey, 'Pixabay') || existing.pixabayKey || '' : (existing.pixabayKey || '')),
     updated_at: new Date().toISOString(),
   };
-  fs.writeFileSync(MEDIA_KEYS_FILE, JSON.stringify(merged, null, 2));
+  writePrivateJson(MEDIA_KEYS_FILE, merged);
   return getMediaConfig();
 }
 
