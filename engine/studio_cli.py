@@ -151,9 +151,22 @@ def cmd_project_list() -> List[Dict[str, Any]]:
     return projects
 
 def cmd_project_create(name: str, ratio: str = "9:16", channel: Optional[str] = None) -> Dict[str, Any]:
-    clean_name = os.path.basename(name.strip())
+    # Samakan normalisasi nama dengan bridge agar UI, API, dan disk menunjuk
+    # workspace yang identik. Jangan membuat direktori lokal jika API gagal.
+    clean_name = re.sub(r"[^a-zA-Z0-9_-]", "_", os.path.basename(str(name or "").strip()))
+    if not clean_name or clean_name in {".", ".."}:
+        return {"status": "error", "message": "Nama proyek tidak valid"}
     emit_step(f"Membuat proyek baru '{clean_name}' (rasio {ratio})...")
-    res = call_bridge("POST", "/workspaces", {"name": clean_name})
+    payload = {"name": clean_name}
+    if channel:
+        payload["channel_id"] = channel.strip()
+    res = call_bridge("POST", "/workspaces", payload)
+    if not isinstance(res, dict) or res.get("status") != "ok":
+        detail = res.get("error") if isinstance(res, dict) else None
+        return {"status": "error", "message": detail or "Bridge gagal membuat workspace; tidak ada perubahan lokal"}
+
+    created = res.get("workspace") if isinstance(res.get("workspace"), dict) else {}
+    clean_name = str(created.get("name") or clean_name)
     ws_dir = get_workspace_dir(clean_name)
     os.makedirs(os.path.join(ws_dir, "scripts"), exist_ok=True)
     os.makedirs(os.path.join(ws_dir, "assets"), exist_ok=True)
@@ -166,19 +179,27 @@ def cmd_project_create(name: str, ratio: str = "9:16", channel: Optional[str] = 
     pj["resolution"] = resolution_for(pj["aspect_ratio"], "1080p")
     if channel:
         pj["channel_id"] = channel.strip()
-    write_project_json(clean_name, pj)
-
+    if not write_project_json(clean_name, pj):
+        return {"status": "error", "message": "Workspace dibuat oleh bridge, tetapi project.json gagal disimpan"}
     emit_ui_sync("project", clean_name)
     emit_ui_sync("workspace", "list")
     return {"status": "ok", "project": clean_name, "aspect_ratio": pj["aspect_ratio"], "path": ws_dir}
 
 def cmd_project_delete(name: str) -> Dict[str, Any]:
-    clean_name = os.path.basename(name.strip())
+    clean_name = os.path.basename(str(name or "").strip())
+    if not clean_name or clean_name in {".", ".."}:
+        return {"status": "error", "message": "Nama proyek tidak valid"}
     emit_step(f"Menghapus proyek '{clean_name}'...")
-    res = call_bridge("DELETE", f"/workspaces/{clean_name}")
+    res = call_bridge("DELETE", f"/workspaces/{urllib.parse.quote(clean_name, safe='')}")
+    if not isinstance(res, dict) or res.get("status") != "ok":
+        detail = res.get("error") if isinstance(res, dict) else None
+        return {"status": "error", "message": detail or "Bridge gagal menghapus workspace; data lokal dipertahankan"}
     ws_dir = get_workspace_dir(clean_name)
     if os.path.exists(ws_dir):
-        shutil.rmtree(ws_dir, ignore_errors=True)
+        try:
+            shutil.rmtree(ws_dir)
+        except OSError as exc:
+            return {"status": "error", "message": f"Workspace di bridge terhapus, tetapi pembersihan lokal gagal: {exc}"}
     emit_ui_sync("workspace", "list")
     return {"status": "ok", "deleted": clean_name}
 
