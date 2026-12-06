@@ -1172,7 +1172,7 @@ def execute_command(
     try:
         hub_res = run_agent_turn(
             user_prompt=text,
-            workspace=workspace,
+            workspace=active_workspace,
             session_id=session_id,
             attachments=attached_files,
             provider=provider or "auto",
@@ -1185,7 +1185,7 @@ def execute_command(
         return {
             "status": "ok",
             "mode": "agent",
-            "active_workspace": workspace,
+            "active_workspace": active_workspace,
             "reply": hub_res.get("reply") or "Instruksi telah diproses sepenuhnya.",
             "steps": hub_res.get("steps") or [],
             "action_cards": [],
@@ -1198,7 +1198,7 @@ def execute_command(
         return {
             "status": "error",
             "mode": "agent",
-            "active_workspace": workspace,
+            "active_workspace": active_workspace,
             "reply": f"[ERR] Agent Hub gagal: {exc}",
             "steps": [],
             "action_cards": [],
