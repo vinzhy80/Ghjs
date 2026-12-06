@@ -33,6 +33,10 @@ from typing import Any, Dict, List, Optional
 VISUAL_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic",
                      ".mp4", ".mov", ".mkv", ".webm", ".avi")
 
+# Auto-routing must never silently invoke providers with unverified/paid pricing.
+# Paid or account-metered providers remain available only by explicit selection.
+FREE_AUTO_PROVIDERS = frozenset({"gemini", "openrouter"})
+
 TASK_LABELS = {
     "multimodal_visual": "Visual Multimodal",
     "deep_creative": "Riset Kreatif Mendalam",
@@ -274,7 +278,9 @@ def select_best_route(task_profile: Dict[str, Any], catalog: Dict[str, Any],
     candidates: List[Dict[str, Any]] = []
     seen = set()
     for pref in priorities:
-        pid = pref.get("provider")
+        pid = str(pref.get("provider") or "").lower()
+        if pid not in FREE_AUTO_PROVIDERS:
+            continue
         provider = providers.get(pid) or {}
         route = _route_for(provider, pref.get("models") or [], task_profile)
         if route and route["provider"] not in seen and _quota_ok(pid, usage_tracker):
@@ -285,6 +291,8 @@ def select_best_route(task_profile: Dict[str, Any], catalog: Dict[str, Any],
     fallback_order = catalog.get("fallback_order") or list(providers.keys())
     for pid in fallback_order:
         pid = str(pid).lower()
+        if pid not in FREE_AUTO_PROVIDERS:
+            continue
         if pid in seen:
             continue
         provider = providers.get(pid) or {}
@@ -295,6 +303,8 @@ def select_best_route(task_profile: Dict[str, Any], catalog: Dict[str, Any],
 
     if not candidates:
         for pid, provider in providers.items():
+            if str(pid).lower() not in FREE_AUTO_PROVIDERS:
+                continue
             route = _route_for(provider, [], task_profile)
             if route:
                 candidates.append(route)
@@ -307,8 +317,8 @@ def select_best_route(task_profile: Dict[str, Any], catalog: Dict[str, Any],
             from engine.provider_config import is_configured as _is_configured
             antigravity_ready = bool(_is_configured("antigravity"))
             readiness_error = "" if antigravity_ready else (
-                "Belum ada provider AI aktif. Isi API Key valid (Gemini/Groq/OpenRouter) "
-                "atau login Antigravity CLI di Pengaturan -> Model AI & API."
+                "Belum ada provider AI gratis yang terverifikasi. Hubungkan Gemini API Free Tier "
+                "atau OpenRouter free model di Pengaturan -> Model AI & API."
             )
         except Exception as exc:
             antigravity_ready = False
