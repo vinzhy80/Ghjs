@@ -1571,6 +1571,19 @@ object LinuxRuntimeManager {
         }
     }
 
+    fun cancelRender(workspace: String): Result<JSONObject> {
+        return try {
+            val res = httpRequest("POST", "/workspaces/$workspace/render/cancel", "{}")
+            if (res.optString("status") == "ok") {
+                Result.success(res)
+            } else {
+                Result.failure(Exception(res.optString("error", "Gagal membatalkan render")))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     // ── Asset Library API ────────────────────────────────────────────────────
 
     fun listLibraryAssets(category: String? = null): JSONObject {
