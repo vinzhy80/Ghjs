@@ -114,17 +114,22 @@ function resolveSafeWorkspacePath(rawName) {
 const renderJobs = new Map();
 const renderProcesses = new Map();
 const RENDER_JOBS_FILE = path.join(HOME_DIR, '.contentstudio', 'render_jobs.json');
+let renderRestoreError = null;
 
 function persistRenderJobs() {
+  if (renderRestoreError) return false;
+  let temp = null;
   try {
     fs.mkdirSync(path.dirname(RENDER_JOBS_FILE), { recursive: true });
-    const temp = RENDER_JOBS_FILE + '.tmp';
+    temp = `${RENDER_JOBS_FILE}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
     const rows = Array.from(renderJobs.entries()).map(([workspace, job]) => [workspace, { ...job }]);
-    fs.writeFileSync(temp, JSON.stringify(rows, null, 2), { encoding: 'utf8', mode: 0o600 });
+    fs.writeFileSync(temp, JSON.stringify(rows, null, 2), { encoding: 'utf8', flag: 'wx', mode: 0o600 });
     fs.chmodSync(temp, 0o600);
     fs.renameSync(temp, RENDER_JOBS_FILE);
+    temp = null;
     return true;
   } catch (err) {
+    if (temp) try { fs.unlinkSync(temp); } catch (_) {}
     console.error('[RENDER_PERSISTENCE_ERROR]', err && err.message ? err.message : err);
     return false;
   }
@@ -145,6 +150,7 @@ function trackedRenderJob(data) {
 }
 
 function restoreRenderJobs() {
+  renderRestoreError = null;
   if (!fs.existsSync(RENDER_JOBS_FILE)) return;
   try {
     const rows = JSON.parse(fs.readFileSync(RENDER_JOBS_FILE, 'utf8'));
@@ -180,7 +186,9 @@ function restoreRenderJobs() {
     }
     persistRenderJobs();
   } catch (err) {
-    console.error('[RENDER_RESTORE_ERROR]', err && err.message ? err.message : err);
+    renderRestoreError = 'Data riwayat render rusak atau tidak dapat dibaca; file dipertahankan dan tidak akan ditimpa otomatis: ' +
+      (err && err.message ? err.message : String(err));
+    console.error('[RENDER_RESTORE_ERROR]', renderRestoreError);
   }
 }
 
@@ -4151,6 +4159,7 @@ async function handleHttpRequest(req, res) {
         output_file: null,
         size: 0,
         error: null,
+        restore_error: renderRestoreError,
       });
     }
     return sendJson(res, 200, job);
