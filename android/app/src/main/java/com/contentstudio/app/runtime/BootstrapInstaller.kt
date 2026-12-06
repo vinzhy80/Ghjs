@@ -186,7 +186,7 @@ object BootstrapInstaller {
         for ((target, linkPath) in symlinks) {
             val linkFile = File(linkPath)
             if (linkFile.exists() || isSymbolicLink(linkFile)) {
-                deleteRecursive(linkFile)
+                throw RuntimeException("Path symlink bootstrap bertabrakan dengan file hasil ekstraksi: " + linkPath)
             }
             Os.symlink(target, linkPath)
         }
