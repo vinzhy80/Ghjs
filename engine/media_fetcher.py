@@ -552,7 +552,7 @@ def download(args):
     lib_media_dir.mkdir(parents=True, exist_ok=True)
     before_files = set(lib_media_dir.iterdir()) if lib_media_dir.exists() else set()
 
-    cmd = [str(ytdlp), opts.url, "-o", str(lib_media_dir / out_template),
+    cmd = [str(ytdlp), opts.url, "--no-playlist", "-o", str(lib_media_dir / out_template),
            "--no-write-thumbnail", "--no-write-subs", "--no-write-auto-subs",
            "--no-write-description", "--no-write-info-json"]
     if opts.audio_only:
