@@ -24,6 +24,7 @@ object ChatController {
      */
     data class SessionChatState(
         val messages: List<ChatMessageItem> = emptyList(),
+        val workspace: String = "",
         val isStreaming: Boolean = false,
         val liveStatus: String = "",
         val thinkingStartTimeMs: Long? = null,
@@ -34,14 +35,13 @@ object ChatController {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val sendLock = Any()
-    private val creationLock = Any()
 
     private val sessionStates = ConcurrentHashMap<String, SessionChatState>()
+    private val creationDeferredBySession = ConcurrentHashMap<String, CompletableDeferred<String>>()
     private val sessionJobs = ConcurrentHashMap<String, Job>()
     private val sessionConnections = ConcurrentHashMap<String, java.net.HttpURLConnection>()
     private val sessionFailedPrompts = ConcurrentHashMap<String, String>()
 
-    private var creationDeferred: CompletableDeferred<String>? = null
     private var forceNewSessionOnNextSend = false
     private var isInitialized = false
 
@@ -188,8 +188,12 @@ object ChatController {
     private fun migrateSessionState(from: String, to: String) {
         if (from == to) return
         synchronized(sessionStates) {
-            val moved = sessionStates.remove(from) ?: SessionChatState()
-            sessionStates[to] = moved
+            val moved = sessionStates.remove(from)
+            if (moved != null) {
+                sessionStates[to] = moved
+            } else if (!sessionStates.containsKey(to)) {
+                sessionStates[to] = SessionChatState()
+            }
         }
         sessionJobs.remove(from)?.let { job -> if (job.isActive) sessionJobs[to] = job }
         sessionConnections.remove(from)?.let { conn -> sessionConnections[to] = conn }
@@ -216,8 +220,8 @@ object ChatController {
         updateRunningSessions()
     }
 
-    private suspend fun resolveServerSessionId(workspace: String): String {
-        val pending = synchronized(creationLock) { creationDeferred }
+    private suspend fun resolveServerSessionId(workspace: String, localSessionKey: String): String {
+        val pending = creationDeferredBySession[localSessionKey]
         if (pending != null) {
             val id = pending.await()
             if (id.isNotBlank()) return id
@@ -431,12 +435,19 @@ object ChatController {
                                         title = item.optString("title", "Sesi Baru"),
                                         updatedAt = item.optLong("updated_at", 0L),
                                         messageCount = count,
+                                        workspace = item.optString("workspace", ""),
                                     )
                                 )
                             }
                         }
                     }
                     _sessions.value = list
+                    synchronized(sessionStates) {
+                        list.forEach { item ->
+                            val existing = sessionStates[item.id]
+                            sessionStates[item.id] = (existing ?: SessionChatState()).copy(workspace = item.workspace)
+                        }
+                    }
                     val currentActive = _activeSessionId.value
                     if (currentActive.isBlank()) {
                         val activeFromRes = res.optString("active_session_id", "")
@@ -494,6 +505,7 @@ object ChatController {
                             if (existing == null || !isSessionRunning(sid)) {
                                 sessionStates[sid] = (existing ?: SessionChatState()).copy(
                                     messages = list,
+                                    workspace = sessionObj.optString("workspace", ""),
                                     error = null,
                                 )
                             }
@@ -516,9 +528,9 @@ object ChatController {
     fun startNewSession(workspace: String = "") {
         val key = newLocalSessionKey()
         val deferred = CompletableDeferred<String>()
-        synchronized(creationLock) {
-            creationDeferred = deferred
-            sessionStates[key] = SessionChatState()
+        creationDeferredBySession[key] = deferred
+        synchronized(sendLock) {
+            sessionStates[key] = SessionChatState(workspace = workspace)
             _activeSessionId.value = key
         }
         publishToActiveFlow(key)
@@ -530,11 +542,9 @@ object ChatController {
                     sid = res.optJSONObject("session")?.optString("id", "") ?: ""
                 }
             } catch (_: Exception) {}
-            synchronized(creationLock) {
-                if (creationDeferred === deferred) creationDeferred = null
-            }
             if (sid.isNotBlank()) migrateSessionState(key, sid)
             deferred.complete(sid)
+            creationDeferredBySession.remove(key, deferred)
             refreshSessions()
         }
     }
@@ -706,14 +716,24 @@ object ChatController {
             val forceNew = forceNewSessionOnNextSend
             forceNewSessionOnNextSend = false
             val targetRunning = isSessionRunning(activeBefore)
+            val activeSessionWorkspace = stateFor(activeBefore).workspace.ifBlank {
+                _sessions.value.firstOrNull { it.id == activeBefore }?.workspace.orEmpty()
+            }
             targetKey = when {
                 forceNew -> newLocalSessionKey()
                 activeBefore.isBlank() -> newLocalSessionKey()
+                workspace.isNotBlank() && activeSessionWorkspace != workspace -> newLocalSessionKey()
                 isLocalSessionKey(activeBefore) && targetRunning -> newLocalSessionKey()
                 targetRunning -> newLocalSessionKey()
                 else -> activeBefore
             }
-            sessionStates.putIfAbsent(targetKey, SessionChatState())
+            sessionStates.putIfAbsent(targetKey, SessionChatState(workspace = workspace))
+            synchronized(sessionStates) {
+                val existing = sessionStates[targetKey] ?: SessionChatState()
+                if (existing.workspace.isBlank() && workspace.isNotBlank()) {
+                    sessionStates[targetKey] = existing.copy(workspace = workspace)
+                }
+            }
             if (_activeSessionId.value != targetKey) {
                 _activeSessionId.value = targetKey
             }
@@ -793,7 +813,7 @@ object ChatController {
 
             var sid = targetKey
             if (isLocalSessionKey(targetKey)) {
-                val resolved = resolveServerSessionId(workspace)
+                val resolved = resolveServerSessionId(workspace, targetKey)
                 if (resolved.isBlank()) {
                     failSend(targetKey, "Gagal membuat sesi chat baru. Silakan coba lagi.")
                     return@launch
