@@ -52,12 +52,12 @@ TASK_CHAINS = {
 
 DEFAULT_MODELS = {
     # Gemini aktif Desember 2026: utility cepat vs vision/long-context.
-    "gemini": "gemini-3.8-flash",
+    "gemini": "gemini-2.5-flash",
     "gemini_fast": "gemini-3.5-flash-lite",
     "gemini_fast_fallback": "gemini-3.1-flash-lite",
-    "gemini_vision": "gemini-3.8-flash",
-    "gemini_vision_fallback": "gemini-3.6-flash",
-    "gemini_deep": "gemini-3.8-flash",
+    "gemini_vision": "gemini-2.5-flash",
+    "gemini_vision_fallback": "gemini-3.5-flash-lite",
+    "gemini_deep": "gemini-2.5-flash",
     "groq": "openai/gpt-oss-120b",
     "openrouter_text": "openrouter/free",
     "openrouter_vision": "openrouter/free"
