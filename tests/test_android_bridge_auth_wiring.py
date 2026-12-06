@@ -55,6 +55,10 @@ class AndroidBridgeAuthenticationWiringTests(unittest.TestCase):
         self.assertIn("setOnErrorListener", source)
         self.assertIn("Video gagal diputar", source)
 
+    def test_project_board_displays_render_history_recovery_errors(self):
+        source = Path("android/app/src/main/java/com/contentstudio/app/ui/screens/ProjectBoardScreen.kt").read_text(encoding="utf-8")
+        self.assertIn('optString("restore_error")', source)
+
     def test_bridge_token_is_derived_from_android_keystore_not_plaintext_preferences(self):
         source = Path("android/app/src/main/java/com/contentstudio/app/data/StudioSettings.kt").read_text(encoding="utf-8")
         self.assertIn('"AndroidKeyStore"', source)
