@@ -2566,7 +2566,7 @@ async function handleAudioMaster(req, res) {
   // bertabrakan dengan input (mis. input sudah *_master.m4a) pakai _v2, _v3, dst.
   let outName = `${cleanBase}_master.m4a`;
   let outputPath = path.join(inputDir, outName);
-  if (path.resolve(outputPath) === path.resolve(inputPath)) {
+  if (path.resolve(outputPath) === path.resolve(inputPath) || fs.existsSync(outputPath)) {
     let version = 2;
     while (fs.existsSync(path.join(inputDir, `${cleanBase}_master_v${version}.m4a`))) {
       version += 1;
@@ -2574,6 +2574,7 @@ async function handleAudioMaster(req, res) {
     outName = `${cleanBase}_master_v${version}.m4a`;
     outputPath = path.join(inputDir, outName);
   }
+  const outputPartPath = outputPath.slice(0, -4) + '.part.m4a';
 
   const ffmpegBin = path.join(PREFIX_DIR, 'bin', 'ffmpeg');
   const targetFfmpeg = fs.existsSync(ffmpegBin) ? ffmpegBin : 'ffmpeg';
@@ -2596,38 +2597,99 @@ async function handleAudioMaster(req, res) {
     '-af', filterChain,
     '-c:a', 'aac',
     '-b:a', '192k',
-    outputPath,
+    outputPartPath,
   ];
 
-  const proc = spawn(targetFfmpeg, args, {
-    env: getAntigravityEnv(false),
-    cwd: wsPath,
-  });
+  let proc;
+  try {
+    proc = spawn(targetFfmpeg, args, {
+      env: getAntigravityEnv(false),
+      cwd: wsPath,
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+  } catch (err) {
+    return sendJson(res, 500, { status: 'error', error: `Gagal menjalankan FFmpeg: ${redactAbsolutePaths(err.message, wsPath)}` });
+  }
 
   let procErr = '';
-  proc.stderr.on('data', (d) => { procErr += d.toString('utf8'); });
+  let clientGone = false;
+  let timedOut = false;
+  let responded = false;
+  let killTimer = null;
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    if (proc.exitCode == null && proc.signalCode == null) {
+      try { proc.kill('SIGTERM'); } catch (_) {}
+      killTimer = setTimeout(() => {
+        if (proc.exitCode == null && proc.signalCode == null) {
+          try { proc.kill('SIGKILL'); } catch (_) {}
+        }
+      }, 2000);
+      if (typeof killTimer.unref === 'function') killTimer.unref();
+    }
+  }, 180000);
+  const cleanup = () => {
+    clearTimeout(timeout);
+    if (killTimer) clearTimeout(killTimer);
+  };
+  const respond = (status, payload) => {
+    if (responded || clientGone || res.writableEnded) return;
+    responded = true;
+    sendJson(res, status, payload);
+  };
 
-  proc.on('close', (code) => {
-    if (code === 0 && fs.existsSync(outputPath) && fs.statSync(outputPath).size > 0) {
-      const st = fs.statSync(outputPath);
-      const relOut = path.relative(wsPath, outputPath);
-      return sendJson(res, 200, {
-        status: 'ok',
-        file: {
-          name: outName,
-          rel_path: relOut,
-          size: st.size,
-        },
-      });
-    } else {
-      const errClean = cleanFfmpegError(procErr, code, wsPath);
-      return sendJson(res, 500, { status: 'error', error: `Gagal mastering audio: ${errClean}` });
+  proc.stderr.on('data', (d) => {
+    procErr = (procErr + d.toString('utf8')).slice(-12000);
+  });
+  res.once('close', () => {
+    if (!res.writableEnded) {
+      clientGone = true;
+      if (proc.exitCode == null && proc.signalCode == null) {
+        try { proc.kill('SIGTERM'); } catch (_) {}
+        const abortTimer = setTimeout(() => {
+          if (proc.exitCode == null && proc.signalCode == null) {
+            try { proc.kill('SIGKILL'); } catch (_) {}
+          }
+        }, 1500);
+        if (typeof abortTimer.unref === 'function') abortTimer.unref();
+      }
     }
   });
 
-  proc.on('error', (err) => {
+  proc.once('close', (code) => {
+    cleanup();
+    if (clientGone) {
+      try { fs.unlinkSync(outputPartPath); } catch (_) {}
+      return;
+    }
+    if (timedOut) {
+      try { fs.unlinkSync(outputPartPath); } catch (_) {}
+      return respond(504, { status: 'error', error: 'Audio mastering melewati batas waktu 180 detik dan dihentikan' });
+    }
+    if (code === 0 && fs.existsSync(outputPartPath) && fs.statSync(outputPartPath).size > 0) {
+      try {
+        fs.renameSync(outputPartPath, outputPath);
+        const st = fs.statSync(outputPath);
+        const relOut = path.relative(wsPath, outputPath);
+        return respond(200, {
+          status: 'ok',
+          file: { name: outName, rel_path: relOut, size: st.size },
+        });
+      } catch (err) {
+        try { fs.unlinkSync(outputPartPath); } catch (_) {}
+        return respond(500, { status: 'error', error: `Gagal menyimpan hasil mastering: ${err.message}` });
+      }
+    }
+    try { fs.unlinkSync(outputPartPath); } catch (_) {}
+    const errClean = cleanFfmpegError(procErr, code, wsPath);
+    return respond(500, { status: 'error', error: `Gagal mastering audio: ${errClean}` });
+  });
+
+  proc.once('error', (err) => {
+    cleanup();
+    try { fs.unlinkSync(outputPartPath); } catch (_) {}
     const errClean = redactAbsolutePaths(err.message, wsPath);
-    return sendJson(res, 500, { status: 'error', error: `Gagal menjalankan FFmpeg: ${errClean}` });
+    respond(500, { status: 'error', error: `Gagal menjalankan FFmpeg: ${errClean}` });
   });
 }
 
