@@ -66,6 +66,13 @@ class AndroidBridgeAuthenticationWiringTests(unittest.TestCase):
         self.assertNotIn("proc.on('exit', (code)", handler)
         self.assertIn("!res.writableEnded && !res.destroyed", handler)
 
+    def test_agent_chat_reports_session_persistence_failure_without_uncaught_throw(self):
+        source = Path("android/app/src/main/assets/studio-bridge.js").read_text(encoding="utf-8")
+        handler = source.split("async function handleHubChat(", 1)[1].split("\\nasync function handleChat(", 1)[0]
+        self.assertIn("function saveAssistantReply(content, type, meta = null)", handler)
+        self.assertIn("Jawaban tidak dapat disimpan ke riwayat sesi:", handler)
+        self.assertIn("saveAssistantReply(finalReply, 'done', metaSent)", handler)
+
     def test_bridge_token_is_derived_from_android_keystore_not_plaintext_preferences(self):
         source = Path("android/app/src/main/java/com/contentstudio/app/data/StudioSettings.kt").read_text(encoding="utf-8")
         self.assertIn('"AndroidKeyStore"', source)
