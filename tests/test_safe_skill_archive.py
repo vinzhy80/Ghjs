@@ -116,7 +116,7 @@ class SafeSkillArchiveTests(unittest.TestCase):
 
     def test_installer_installs_valid_skill(self):
         path = self.make_zip([
-            ("package/SKILL.md", "---\nname: Safe Demo\ndescription: demo\n---\n"),
+            ("package/SKILL.md", "---\nname: Safe Demo\ndescription: demo\n---\nSkill instructions."),
             ("package/notes.md", "hello"),
         ])
         target = os.path.join(self.root, "installed")
