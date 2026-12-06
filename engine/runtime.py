@@ -85,6 +85,27 @@ def get_assets_dir() -> str:
         return "/sdcard/ContentStudio/assets"
     return os.path.join(get_root_dir(), "assets")
 
+def resolve_workspace_dir(name: str, must_exist: bool = True) -> str:
+    """Resolve one direct workspace child; reject traversal and symlink aliases."""
+    value = str(name or "").strip()
+    if (
+        not value
+        or value in (".", "..")
+        or os.path.basename(value) != value
+        or "/" in value
+        or "\\" in value
+    ):
+        raise ValueError("Nama workspace tidak valid")
+    root = os.path.realpath(get_workspaces_dir())
+    candidate = os.path.join(root, value)
+    resolved = os.path.realpath(candidate)
+    if resolved != candidate or os.path.commonpath((root, resolved)) != root:
+        raise ValueError("Workspace symlink atau path di luar workspace ditolak")
+    if must_exist and not os.path.isdir(resolved):
+        raise FileNotFoundError(f'Workspace "{value}" tidak ditemukan')
+    return resolved
+
+
 def get_workspaces_dir() -> str:
     """Resolusi tunggal direktori workspace; override runtime mengalahkan fallback."""
     configured = os.environ.get("CONTENTSTUDIO_WORKSPACES_DIR", "").strip()
