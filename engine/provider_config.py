@@ -50,8 +50,11 @@ CLI_STATUS_CACHE_TTL_SECONDS = 24 * 3600
 # API discovery tetap memeriksa model tersebut benar-benar tersedia untuk key ini.
 GEMINI_FREE_CHAT_MODELS = frozenset({
     "gemini-3.8-flash",
+    "gemini-3.7-flash",
+    "gemini-3.6-flash",
     "gemini-3.5-flash",
     "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
     "gemini-3-flash-preview",
     "gemini-2.5-flash",
     "gemini-2.5-flash-lite",
@@ -64,11 +67,12 @@ def is_openrouter_free_model(model_id: str) -> bool:
     mid = str(model_id or "").strip().lower()
     return mid == "openrouter/free" or mid.endswith(":free")
 
-GEMINI_FAST_MODEL = "gemini-3.5-flash-lite"
-GEMINI_FAST_FALLBACK = "gemini-3.1-flash-lite"
+GEMINI_FAST_MODEL = "gemini-3.8-flash"
+GEMINI_FAST_FALLBACK = "gemini-3.5-flash-lite"
 GEMINI_VISION_MODEL = "gemini-3.8-flash"
-GEMINI_VISION_FALLBACKS = ("gemini-4-hydrogen", "gemini-omni-1.2-flash")
-GEMINI_DEEP_MODELS = ("gemini-4-hydrogen", "gemini-4-carbon")
+GEMINI_VISION_FALLBACKS = ("gemini-3.6-flash", "gemini-3.5-flash-lite")
+# Reasoning-capable free-tier fallback; no paid-only Gemini 4 Argon/Carbon.
+GEMINI_DEEP_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash")
 GEMINI_RETIRED_PREFIXES = (
     "gemini-1.0", "gemini-1.5", "gemini-2.0-flash", "gemini-3-pro-preview",
     "text-embedding-004",
