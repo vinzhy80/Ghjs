@@ -584,6 +584,32 @@ def download(args):
     if downloaded_file is None:
         raise RuntimeError("yt-dlp tidak menghasilkan file baru; tidak ada hasil lama yang akan dilaporkan sebagai unduhan sukses")
 
+    # Move from staging into a category the Android Library screen actually lists.
+    suffix = downloaded_file.suffix.lower()
+    if suffix in {".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg", ".opus"}:
+        library_category = "audio"
+    elif suffix in {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".svg"}:
+        library_category = "image"
+    elif suffix in {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi", ".ts"}:
+        library_category = "video"
+    else:
+        library_category = "other"
+    category_dir = Path("library") / library_category
+    if category_dir.is_symlink():
+        raise RuntimeError(f"Direktori library/{library_category} tidak boleh berupa symlink")
+    category_dir.mkdir(parents=True, exist_ok=True)
+    if category_dir.resolve().parent != Path("library").resolve():
+        raise RuntimeError("Tujuan kategori library keluar dari direktori library")
+    categorized_file = category_dir / downloaded_file.name
+    if categorized_file.exists():
+        stem, ext = downloaded_file.stem, downloaded_file.suffix
+        version = 2
+        while (category_dir / f"{stem}_{version}{ext}").exists():
+            version += 1
+        categorized_file = category_dir / f"{stem}_{version}{ext}"
+    shutil.move(str(downloaded_file), str(categorized_file))
+    downloaded_file = categorized_file
+
     # If a project was supplied, copy to the validated workspace folder
     project_saved_path = None
     if project_dir is not None and downloaded_file:
