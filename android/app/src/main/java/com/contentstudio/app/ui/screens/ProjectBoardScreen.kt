@@ -185,6 +185,7 @@ fun ProjectBoardScreen(
     val resolutionOptions = listOf("720p Fast", "1080p HD")
 
     var isRendering by remember { mutableStateOf(false) }
+    var isCancellingRender by remember { mutableStateOf(false) }
     var renderProgress by remember { mutableIntStateOf(0) }
     var renderStep by remember { mutableStateOf("Idle") }
     var outputFile by remember { mutableStateOf<String?>(null) }
@@ -377,6 +378,36 @@ fun ProjectBoardScreen(
 
     LaunchedEffect(workspaceName) {
         loadProject()
+        val savedRender = withContext(Dispatchers.IO) { LinuxRuntimeManager.getRenderStatus(workspaceName) }
+        savedRender.onSuccess { statusObj ->
+            val savedStatus = statusObj.optString("status", "idle")
+            renderProgress = statusObj.optInt("progress", 0)
+            renderStep = statusObj.optString("step", "")
+            when (savedStatus) {
+                "running" -> {
+                    isRendering = true
+                    renderError = null
+                }
+                "done" -> {
+                    isRendering = false
+                    outputFile = statusObj.optString("output_file").takeIf { it.isNotBlank() }
+                    outputFileSize = statusObj.optLong("size", 0L)
+                    renderProgress = 100
+                }
+                "interrupted", "error" -> {
+                    isRendering = false
+                    renderError = statusObj.optString("error", "Render tidak selesai.")
+                    errorMessage = renderError
+                }
+                "cancelled" -> {
+                    isRendering = false
+                    isCancellingRender = false
+                    statusMessage = "Render sebelumnya dibatalkan"
+                }
+            }
+        }.onFailure { err ->
+            errorMessage = "Status render tidak dapat dipulihkan: ${err.message}"
+        }
     }
 
     fun saveProjectData(onDone: (() -> Unit)? = null) {
@@ -532,32 +563,48 @@ fun ProjectBoardScreen(
 
     // Polling render status
     LaunchedEffect(isRendering) {
+        var consecutiveFailures = 0
         while (isRendering) {
             delay(1000)
-            val res = LinuxRuntimeManager.getRenderStatus(workspaceName)
+            val res = withContext(Dispatchers.IO) { LinuxRuntimeManager.getRenderStatus(workspaceName) }
             res.onSuccess { statusObj ->
+                consecutiveFailures = 0
                 val st = statusObj.optString("status", "idle")
                 renderProgress = statusObj.optInt("progress", 0)
                 renderStep = statusObj.optString("step", "")
 
-                if (st == "done") {
+                when (st) {
+                    "done" -> {
+                        isRendering = false
+                        isCancellingRender = false
+                        outputFile = statusObj.optString("output_file", "")
+                        outputFileSize = statusObj.optLong("size", 0L)
+                        renderProgress = 100
+                        statusMessage = "Render selesai dan tervalidasi"
+                        loadProject()
+                    }
+                    "cancelled" -> {
+                        isRendering = false
+                        isCancellingRender = false
+                        statusMessage = "Render dibatalkan"
+                    }
+                    "interrupted", "error" -> {
+                        isRendering = false
+                        isCancellingRender = false
+                        renderError = statusObj.optString("error", "Render gagal atau terputus")
+                        errorMessage = renderError
+                    }
+                }
+            }.onFailure { err ->
+                consecutiveFailures++
+                if (consecutiveFailures >= 3) {
                     isRendering = false
-                    outputFile = statusObj.optString("output_file", "")
-                    outputFileSize = statusObj.optLong("size", 0L)
-                    renderProgress = 100
-                    statusMessage = "Render completed successfully"
-                    loadProject()
-                } else if (st == "error") {
-                    isRendering = false
-                    renderError = statusObj.optString("error", "Render failed")
+                    isCancellingRender = false
+                    renderError = "Koneksi status render gagal setelah 3 percobaan: ${err.message}"
                     errorMessage = renderError
                 }
             }
         }
-    }
-
-    LaunchedEffect(Unit) {
-        loadProject()
     }
 
     val uiSyncVersion by LinuxRuntimeManager.uiSyncVersion.collectAsState()
@@ -1841,6 +1888,26 @@ fun ProjectBoardScreen(
                                         color = StudioAccent
                                     )
                                 }
+                                Spacer(modifier = Modifier.height(10.dp))
+                                StudioSecondaryButton(
+                                    text = if (isCancellingRender) "Membatalkan..." else "Batalkan Render",
+                                    enabled = !isCancellingRender,
+                                    onClick = {
+                                        isCancellingRender = true
+                                        scope.launch(Dispatchers.IO) {
+                                            val cancelRes = LinuxRuntimeManager.cancelRender(workspaceName)
+                                            withContext(Dispatchers.Main) {
+                                                cancelRes.onSuccess {
+                                                    renderStep = "Permintaan pembatalan dikirim..."
+                                                }.onFailure { err ->
+                                                    isCancellingRender = false
+                                                    errorMessage = err.message ?: "Gagal membatalkan render"
+                                                }
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                             }
                         } else {
                             StudioPrimaryButton(
