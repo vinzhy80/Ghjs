@@ -32,6 +32,12 @@ class GeminiAuthenticationTests(unittest.TestCase):
         self.assertNotIn(secret, captured["url"])
         self.assertEqual(captured["headers"].get("X-goog-api-key"), secret)
 
+    def test_retry_policy_covers_transient_and_quota_failures_only(self):
+        for status in (0, 402, 408, 409, 429, 500, 502, 503, 504):
+            self.assertTrue(llm_hub._is_retryable(llm_hub.HubError(status, "temporary")))
+        for status in (400, 401, 403, 404):
+            self.assertFalse(llm_hub._is_retryable(llm_hub.HubError(status, "permanent")))
+
     def test_non_gemini_provider_keeps_bearer_auth(self):
         secret = "test-provider-secret"
         headers = llm_hub._headers_for("groq", secret, "openai/gpt-oss-120b")
