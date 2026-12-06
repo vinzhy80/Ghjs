@@ -32,7 +32,7 @@ import time
 import re
 from pathlib import Path
 
-from engine.runtime import get_workspace_dir as resolve_workspace_dir
+from engine.runtime import get_root_dir, get_workspace_dir as resolve_workspace_dir
 
 def _get_ffmpeg_bin() -> str:
     cache_bin = _ensure_cache_bin() / "ffmpeg"
@@ -548,7 +548,7 @@ def download(args):
         out_template = "%(title)s.%(ext)s"
 
     # Destination directory
-    lib_media_dir = Path("library/media")
+    lib_media_dir = Path(get_root_dir()) / "library" / "media"
     lib_media_dir.mkdir(parents=True, exist_ok=True)
     before_files = set(lib_media_dir.iterdir()) if lib_media_dir.exists() else set()
 
