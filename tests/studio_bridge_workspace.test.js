@@ -92,6 +92,26 @@ test("render command refuses to start after cancellation was requested", async (
   );
 });
 
+
+test("render cancellation terminates the active child process", async () => {
+  const job = {
+    id: "render_live_cancel_test",
+    workspace: "wildlife_test",
+    status: "running",
+    cancelRequested: false,
+  };
+  bridge.renderJobs.set("wildlife_test", job);
+  const running = bridge.runRenderCommand(job, process.execPath, [
+    "-e", "setTimeout(() => process.exit(0), 30000)"
+  ]);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(bridge.renderProcesses.has(job.id), true);
+  const cancelled = bridge.requestRenderCancellation("wildlife_test");
+  assert.equal(cancelled.httpStatus, 202);
+  await assert.rejects(running, (err) => err.code === "RENDER_CANCELLED");
+  assert.equal(bridge.renderProcesses.has(job.id), false);
+});
+
 test.after(() => {
   fs.rmSync(home, { recursive: true, force: true });
 });
