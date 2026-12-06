@@ -696,8 +696,8 @@ def execute_autonomous_agent(
         ws_dir = resolve_workspace_dir(active_ws, must_exist=False)
     except ValueError:
         ws_dir = ""
-    mem_proj_file = os.path.join(ws_dir, "memory.json")
-    if os.path.exists(mem_proj_file):
+    mem_proj_file = os.path.join(ws_dir, "memory.json") if ws_dir else ""
+    if mem_proj_file and os.path.exists(mem_proj_file):
         try:
             with open(mem_proj_file, "r", encoding="utf-8") as f:
                 p_mems = json.load(f)
