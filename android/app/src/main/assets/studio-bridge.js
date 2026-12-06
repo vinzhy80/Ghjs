@@ -85,8 +85,9 @@ function resolveSafeWorkspacePath(rawName) {
   const workspacesRoot = fs.realpathSync(WORKSPACES_DIR);
   const candidate = path.join(workspacesRoot, name);
   const realPath = fs.realpathSync(candidate);
-  if (realPath === workspacesRoot || !realPath.startsWith(workspacesRoot + path.sep)) {
-    throw new Error('Akses direktori di luar workspace ditolak');
+  if (realPath !== candidate || realPath === workspacesRoot ||
+      !realPath.startsWith(workspacesRoot + path.sep)) {
+    throw new Error('Workspace symlink atau akses direktori di luar workspace ditolak');
   }
   return realPath;
 }
@@ -139,11 +140,14 @@ function restoreRenderJobs() {
         job.error = 'Runtime berhenti sebelum render selesai. Jalankan ulang untuk mencoba kembali.';
         job.step = 'Render terputus — hasil parsial tidak dianggap selesai';
         // Tidak ada output parsial yang boleh dianggap hasil render setelah restart.
-        const workspacePath = path.join(WORKSPACES_DIR, workspace);
-        try { fs.rmSync(path.join(workspacePath, '.tmp_render'), { recursive: true, force: true }); } catch (_) {}
+        let workspacePath = null;
+        try { workspacePath = resolveSafeWorkspacePath(workspace); } catch (_) {}
         try {
-          const rendersPath = path.join(workspacePath, 'renders');
-          if (fs.existsSync(rendersPath)) {
+          if (workspacePath) fs.rmSync(path.join(workspacePath, '.tmp_render'), { recursive: true, force: true });
+        } catch (_) {}
+        try {
+          const rendersPath = workspacePath ? path.join(workspacePath, 'renders') : null;
+          if (rendersPath && fs.existsSync(rendersPath)) {
             for (const name of fs.readdirSync(rendersPath)) {
               if (name.startsWith('final_') && name.endsWith('.mp4.part') &&
                   Number.isFinite(Number(name.slice(6, -9)))) {
@@ -1460,7 +1464,11 @@ function createWorkspace(rawName, channelId = null) {
   const wsPath = path.join(WORKSPACES_DIR, cleanName);
   const subdirs = ['scripts', 'assets', 'audio', 'output'];
 
+  if (fs.existsSync(wsPath) && fs.lstatSync(wsPath).isSymbolicLink()) {
+    throw new Error('Workspace symlink tidak diizinkan');
+  }
   fs.mkdirSync(wsPath, { recursive: true });
+  resolveSafeWorkspacePath(cleanName);
   for (const sub of subdirs) {
     fs.mkdirSync(path.join(wsPath, sub), { recursive: true });
   }
