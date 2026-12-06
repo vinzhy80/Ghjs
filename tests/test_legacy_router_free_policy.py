@@ -1,0 +1,92 @@
+import json
+import unittest
+from unittest.mock import patch
+
+from engine import router
+
+
+class _FakeResponse:
+    def __init__(self, payload):
+        self.payload = json.dumps(payload).encode("utf-8")
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def read(self):
+        return self.payload
+
+
+class LegacyRouterFreePolicyTests(unittest.TestCase):
+    def test_task_chains_do_not_auto_route_to_groq(self):
+        for task, chain in router.TASK_CHAINS.items():
+            self.assertNotIn("groq", chain, task)
+            self.assertTrue(set(chain).issubset({"gemini", "openrouter"}))
+
+    def test_default_openrouter_models_are_free_variants(self):
+        self.assertTrue(router.DEFAULT_MODELS["openrouter_text"].endswith(":free"))
+        self.assertTrue(router.DEFAULT_MODELS["openrouter_vision"].endswith(":free"))
+
+    def test_gemini_generation_uses_header_not_url_key(self):
+        captured = []
+        response = _FakeResponse({
+            "candidates": [{"content": {"parts": [{"text": "ok"}]}}]
+        })
+
+        def fake_open_request(request, **_kwargs):
+            captured.append(request)
+            return response
+
+        with patch("engine.router.open_request", side_effect=fake_open_request):
+            result = router.call_gemini_api("secret-gemini", "prompt")
+
+        self.assertEqual(result, "ok")
+        request = captured[0]
+        self.assertNotIn("secret-gemini", request.full_url)
+        headers = {key.lower(): value for key, value in request.header_items()}
+        self.assertEqual(headers.get("x-goog-api-key"), "secret-gemini")
+
+    def test_gemini_tool_calling_uses_header_not_url_key(self):
+        captured = []
+        response = _FakeResponse({
+            "candidates": [{"content": {"parts": [{"text": "tool result"}]}}]
+        })
+
+        def fake_open_request(request, **_kwargs):
+            captured.append(request)
+            return response
+
+        with patch("engine.router.open_request", side_effect=fake_open_request):
+            result = router.call_gemini_tools(
+                "secret-gemini", [{"role": "user", "content": "hello"}], []
+            )
+
+        self.assertEqual(result["content"], "tool result")
+        request = captured[0]
+        self.assertNotIn("secret-gemini", request.full_url)
+        headers = {key.lower(): value for key, value in request.header_items()}
+        self.assertEqual(headers.get("x-goog-api-key"), "secret-gemini")
+
+    def test_auto_tool_calling_never_tries_groq(self):
+        env = {
+            "GEMINI_API_KEY": "gemini-key",
+            "GROQ_API_KEY": "groq-key",
+            "OPENROUTER_API_KEY": "openrouter-key",
+        }
+        with patch("engine.router.load_env", return_value=env), \
+             patch("engine.router.enforce_pacing"), \
+             patch("engine.router.mark_key_cooldown"), \
+             patch("engine.router.call_gemini_tools", side_effect=RuntimeError("temporary")), \
+             patch("engine.router.call_openrouter_tools", return_value={"provider": "openrouter"}) as openrouter, \
+             patch("engine.router.call_groq_tools") as groq:
+            result = router.chat_with_tools([], [], provider=None)
+
+        self.assertEqual(result["provider"], "openrouter")
+        openrouter.assert_called_once()
+        groq.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
