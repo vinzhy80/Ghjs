@@ -21,9 +21,11 @@ READ_TIMEOUT_SECONDS = 45.0
 class _SplitResponse:
     """Response wrapper compatible with the urllib-style context manager API."""
 
-    def __init__(self, resp: http.client.HTTPResponse, conn: http.client.HTTPConnection):
+    def __init__(self, resp: http.client.HTTPResponse, conn: http.client.HTTPConnection,
+                 url: str):
         self._resp = resp
         self._conn = conn
+        self._url = url
 
     @property
     def status(self) -> int:
@@ -35,6 +37,12 @@ class _SplitResponse:
 
     def read(self, amt=None) -> bytes:
         return self._resp.read(amt)
+
+    def geturl(self) -> str:
+        return self._url
+
+    def getheader(self, name, default=None):
+        return self._resp.getheader(name, default)
 
     def close(self) -> None:
         try:
@@ -117,7 +125,8 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
 
 
 def open_request(req, connect_timeout: float = CONNECT_TIMEOUT_SECONDS,
-                 read_timeout: float = READ_TIMEOUT_SECONDS) -> _SplitResponse:
+                 read_timeout: float = READ_TIMEOUT_SECONDS,
+                 _redirect_count: int = 0) -> _SplitResponse:
     """
     Open a urllib.request.Request with split timeouts and DNS-rebinding
     protection. Each redirect must be validated by the caller before opening
@@ -177,7 +186,34 @@ def open_request(req, connect_timeout: float = CONNECT_TIMEOUT_SECONDS,
             raise
         raise urllib.error.URLError(exc) from exc
 
-    if int(getattr(resp, "status", 0) or 0) >= 400:
+    status = int(getattr(resp, "status", 0) or 0)
+    if status in (301, 302, 303, 307, 308):
+        location = resp.getheader("Location")
+        if location:
+            conn.close()
+            if _redirect_count >= 5:
+                raise urllib.error.URLError("Too many HTTP redirects")
+            next_url = urllib.parse.urljoin(url, location)
+            next_parsed = urllib.parse.urlsplit(next_url)
+            if parsed.scheme == "https" and next_parsed.scheme != "https":
+                raise urllib.error.URLError("HTTPS-to-HTTP redirects are blocked")
+            if next_parsed.scheme not in ("http", "https"):
+                raise urllib.error.URLError("Redirect to a non-HTTP URL is blocked")
+            headers = {str(k): str(v) for k, v in req.header_items()}
+            old_origin = (parsed.scheme, parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80))
+            new_origin = (next_parsed.scheme, next_parsed.hostname,
+                          next_parsed.port or (443 if next_parsed.scheme == "https" else 80))
+            if old_origin != new_origin:
+                headers = {k: v for k, v in headers.items()
+                           if k.lower() not in ("authorization", "cookie", "proxy-authorization")}
+            method = req.get_method() if hasattr(req, "get_method") else "GET"
+            data = getattr(req, "data", None)
+            if status == 303 and method.upper() != "HEAD":
+                method, data = "GET", None
+            redirected = urllib.request.Request(next_url, data=data, headers=headers, method=method)
+            return open_request(redirected, connect_timeout, read_timeout, _redirect_count + 1)
+
+    if status >= 400:
         try:
             body = resp.read()
         except Exception:
@@ -188,4 +224,4 @@ def open_request(req, connect_timeout: float = CONNECT_TIMEOUT_SECONDS,
             pass
         raise urllib.error.HTTPError(url, resp.status, resp.reason, resp.headers,
                                      io.BytesIO(body))
-    return _SplitResponse(resp, conn)
+    return _SplitResponse(resp, conn, url)
