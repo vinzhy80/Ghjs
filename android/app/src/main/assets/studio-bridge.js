@@ -568,38 +568,39 @@ const DEFAULT_PATTERNS = [
 ];
 
 function readPatterns() {
-  try {
-    if (fs.existsSync(PATTERNS_FILE)) {
-      const data = JSON.parse(fs.readFileSync(PATTERNS_FILE, 'utf8'));
-      if (Array.isArray(data)) {
-        return data.map((p) => {
-          const beats = Array.isArray(p.beats) ? p.beats : [];
-          const totalDur = beats.reduce((sum, b) => sum + (parseFloat(b.duration) || 0), 0);
-          return {
-            id: p.id,
-            name: p.name || 'Pola Ritme',
-            aspect_ratio: p.aspect_ratio || '9:16',
-            beats_count: beats.length,
-            total_duration: parseFloat(totalDur.toFixed(1)),
-            beats,
-          };
-        });
-      }
+  if (fs.existsSync(PATTERNS_FILE)) {
+    let data;
+    try {
+      data = JSON.parse(fs.readFileSync(PATTERNS_FILE, 'utf8'));
+    } catch (err) {
+      throw new Error(`patterns.json rusak dan tidak akan ditimpa otomatis: ${err.message || err}`);
     }
-  } catch (_) {}
-
-  try {
-    fs.mkdirSync(path.dirname(PATTERNS_FILE), { recursive: true });
-    fs.writeFileSync(PATTERNS_FILE, JSON.stringify(DEFAULT_PATTERNS, null, 2));
-  } catch (_) {}
-  return DEFAULT_PATTERNS;
+    if (!Array.isArray(data)) {
+      throw new Error('patterns.json tidak berisi daftar pola yang valid; data tidak ditimpa');
+    }
+    return data.map((p) => {
+      const beats = Array.isArray(p.beats) ? p.beats : [];
+      const totalDur = beats.reduce((sum, b) => sum + (parseFloat(b.duration) || 0), 0);
+      return {
+        id: p.id,
+        name: p.name || 'Pola Ritme',
+        aspect_ratio: p.aspect_ratio || '9:16',
+        beats_count: beats.length,
+        total_duration: parseFloat(totalDur.toFixed(1)),
+        beats,
+      };
+    });
+  }
+  fs.mkdirSync(path.dirname(PATTERNS_FILE), { recursive: true });
+  const defaults = JSON.parse(JSON.stringify(DEFAULT_PATTERNS));
+  atomicWriteJsonFile(PATTERNS_FILE, defaults);
+  return defaults;
 }
 
 function writePatterns(list) {
-  try {
-    fs.mkdirSync(path.dirname(PATTERNS_FILE), { recursive: true });
-    fs.writeFileSync(PATTERNS_FILE, JSON.stringify(list, null, 2));
-  } catch (_) {}
+  if (!Array.isArray(list)) throw new Error('Daftar pola tidak valid');
+  fs.mkdirSync(path.dirname(PATTERNS_FILE), { recursive: true });
+  atomicWriteJsonFile(PATTERNS_FILE, list);
 }
 
 function createPattern(data) {
