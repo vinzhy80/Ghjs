@@ -32,6 +32,23 @@ const PATTERNS_FILE = path.join(CONTENT_STUDIO_DIR, 'patterns.json');
 const LIBRARY_DIR = path.join(CONTENT_STUDIO_DIR, 'library');
 const LIBRARY_CATEGORIES = ['video', 'audio', 'image', 'other'];
 
+const SUPPORTED_ASPECT_RATIOS = Object.freeze(['16:9', '9:16', '1:1', '4:5']);
+
+function normalizeAspectRatio(value, fallback = '9:16') {
+  const raw = String(value || '').trim().toLowerCase().replace(/\s+/g, '').replace('/', ':').replace('x', ':');
+  const aliases = {
+    '16:9': '16:9',
+    '9:16': '9:16',
+    '1:1': '1:1',
+    '4:5': '4:5',
+    landscape: '16:9',
+    portrait: '9:16',
+    square: '1:1',
+  };
+  if (aliases[raw]) return aliases[raw];
+  return SUPPORTED_ASPECT_RATIOS.includes(fallback) ? fallback : '9:16';
+}
+
 const ANTIGRAVITY_BIN = path.join(PREFIX_DIR, 'bin', 'antigravity');
 const AUTH_MARKER_FILE = path.join(HOME_DIR, '.antigravity_auth_ok');
 const PTY_BRIDGE_PATH = path.join(HOME_DIR, 'pty-bridge.py');
@@ -454,7 +471,7 @@ function createPattern(data) {
   const newPat = {
     id,
     name,
-    aspect_ratio: data.aspect_ratio === '16:9' ? '16:9' : '9:16',
+    aspect_ratio: normalizeAspectRatio(data.aspect_ratio, '9:16'),
     beats_count: beats.length,
     total_duration: parseFloat(totalDur.toFixed(1)),
     beats,
@@ -602,6 +619,7 @@ function readChannels() {
       const data = JSON.parse(fs.readFileSync(CHANNELS_FILE, 'utf8'));
       if (Array.isArray(data)) {
         return data.map((c) => {
+          c.aspect_ratio = normalizeAspectRatio(c.aspect_ratio, '9:16');
           if (!c.dna || typeof c.dna !== 'object') {
             c.dna = {
               learned_traits: [],
@@ -675,7 +693,7 @@ function updateChannel(id, data) {
     name: data.name !== undefined ? String(data.name).trim() : existing.name,
     niche: data.niche !== undefined ? String(data.niche).trim() : existing.niche,
     target_audience: data.target_audience !== undefined ? String(data.target_audience).trim() : existing.target_audience,
-    aspect_ratio: data.aspect_ratio === '16:9' ? '16:9' : (data.aspect_ratio === '9:16' ? '9:16' : existing.aspect_ratio),
+    aspect_ratio: data.aspect_ratio !== undefined ? normalizeAspectRatio(data.aspect_ratio, existing.aspect_ratio || '9:16') : normalizeAspectRatio(existing.aspect_ratio, '9:16'),
     tone: data.tone !== undefined ? String(data.tone).trim() : existing.tone,
     visual_rules: data.visual_rules !== undefined ? String(data.visual_rules).trim() : (data.visualRules !== undefined ? String(data.visualRules).trim() : existing.visual_rules || existing.style_notes || ''),
     subtitle_style: data.subtitle_style !== undefined ? String(data.subtitle_style).trim() : (data.subtitleStyle !== undefined ? String(data.subtitleStyle).trim() : existing.subtitle_style || ''),
@@ -1108,7 +1126,7 @@ function readWorkspaceProject(wsName) {
       if (parsed && typeof parsed === 'object') {
         if (!parsed.version) parsed.version = 1;
         if (!parsed.name && parsed.title) parsed.name = parsed.title;
-        if (!parsed.aspect_ratio) parsed.aspect_ratio = '9:16';
+        parsed.aspect_ratio = normalizeAspectRatio(parsed.aspect_ratio, '9:16');
         if (!parsed.stage) parsed.stage = 'script';
         if (!Array.isArray(parsed.scenes)) parsed.scenes = [];
         if (!parsed.audio) parsed.audio = { vo_file: null, bgm_file: null, bgm_volume: 0.18 };
@@ -1163,6 +1181,7 @@ function writeWorkspaceProject(wsName, projectData) {
     name: cleanName,
     updated_at: new Date().toISOString(),
   };
+  merged.aspect_ratio = normalizeAspectRatio(merged.aspect_ratio, '9:16');
   fs.writeFileSync(projPath, JSON.stringify(merged, null, 2));
   return merged;
 }
@@ -2428,16 +2447,37 @@ function formatSrtTime(sec) {
 
 // Peta rasio -> resolusi render untuk 4 rasio produksi (bukan hanya 16:9 / 9:16).
 function resolveRenderDimensions(aspectRatio, resolution) {
-  const ratio = String(aspectRatio || '9:16').replace(/\s+/g, '');
-  const high = String(resolution || '').toLowerCase() === '1080p';
+  const rawRatio = String(aspectRatio || '9:16');
+  const ratio = normalizeAspectRatio(rawRatio, '');
+  if (!ratio) {
+    throw new Error(`Rasio output tidak didukung: ${rawRatio}`);
+  }
+
+  const rawResolution = String(resolution || '720p').trim().toLowerCase();
+  const exact = rawResolution.match(/^(\d{3,5})x(\d{3,5})$/);
+  if (exact) {
+    const width = Number(exact[1]);
+    const height = Number(exact[2]);
+    const target = ratio.split(':').map(Number);
+    if (!width || !height || width % 2 || height % 2
+        || Math.abs((width / height) - (target[0] / target[1])) > 0.01 * (target[0] / target[1])) {
+      throw new Error(`Resolusi ${rawResolution} tidak sesuai rasio ${ratio}`);
+    }
+    return { width, height, ratio };
+  }
+
+  const high = rawResolution === '1080p';
+  if (!high && !['720p', 'preview', ''].includes(rawResolution)) {
+    throw new Error(`Preset resolusi tidak dikenal: ${rawResolution}`);
+  }
   const table = {
     '16:9': high ? [1920, 1080] : [1280, 720],
     '9:16': high ? [1080, 1920] : [720, 1280],
     '1:1': high ? [1080, 1080] : [720, 720],
     '4:5': high ? [1080, 1350] : [864, 1080],
   };
-  const dims = table[ratio] || table['9:16'];
-  return { width: dims[0], height: dims[1], ratio: table[ratio] ? ratio : '9:16' };
+  const dims = table[ratio];
+  return { width: dims[0], height: dims[1], ratio };
 }
 
 async function executeRenderPipeline(cleanWs, proj, options, job) {
