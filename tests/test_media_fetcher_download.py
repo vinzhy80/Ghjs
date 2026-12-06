@@ -63,6 +63,22 @@ class MediaDownloadIntegrationTests(unittest.TestCase):
             staging = Path(root) / "library" / ".downloads"
             self.assertEqual(list(staging.iterdir()), [])
 
+
+    def test_failed_library_publish_cleans_job_staging_directory(self):
+        with tempfile.TemporaryDirectory() as root:
+            library = Path(root) / "library"
+            library.mkdir()
+            outside = Path(root) / "outside"
+            outside.mkdir()
+            (library / "video").symlink_to(outside, target_is_directory=True)
+
+            with self.assertRaisesRegex(RuntimeError, "tidak boleh berupa symlink"):
+                self._run_download(root, ["--url", "https://example.com/video"])
+
+            staging = library / ".downloads"
+            self.assertEqual(list(staging.iterdir()), [])
+            self.assertEqual(list(outside.iterdir()), [])
+
     def test_download_rejects_unsafe_filename_before_running_ytdlp(self):
         with tempfile.TemporaryDirectory() as root:
             with self.assertRaises(ValueError):
