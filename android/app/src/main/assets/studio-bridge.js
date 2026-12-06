@@ -663,7 +663,7 @@ function createChannel(data) {
     name,
     niche: String(data.niche || '').trim(),
     target_audience: String(data.target_audience || '').trim(),
-    aspect_ratio: data.aspect_ratio === '16:9' ? '16:9' : '9:16',
+    aspect_ratio: normalizeAspectRatio(data.aspect_ratio, '9:16'),
     tone: String(data.tone || '').trim(),
     visual_rules: String(data.visual_rules || data.visualRules || data.style_notes || '').trim(),
     subtitle_style: String(data.subtitle_style || data.subtitleStyle || '').trim(),
