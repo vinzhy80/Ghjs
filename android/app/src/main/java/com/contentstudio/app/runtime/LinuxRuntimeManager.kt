@@ -1779,16 +1779,34 @@ object LinuxRuntimeManager {
 
     fun listWorkspaceFiles(workspace: String): JSONObject = getWorkspaceFiles(workspace)
 
+    private fun resolveWorkspaceDirectory(homeDir: String, workspaceName: String): File {
+        require(
+            workspaceName.isNotBlank() &&
+                workspaceName != "." &&
+                workspaceName != ".." &&
+                File(workspaceName).name == workspaceName &&
+                !workspaceName.contains('/') &&
+                !workspaceName.contains('\\\\')
+        ) { "Nama workspace tidak valid" }
+        val root = File(homeDir, "ContentStudio/workspaces").canonicalFile
+        val candidate = File(root, workspaceName)
+        val canonical = candidate.canonicalFile
+        require(canonical.parentFile == root && canonical == candidate.absoluteFile) {
+            "Workspace symlink atau path di luar direktori workspace ditolak"
+        }
+        return canonical
+    }
+
     fun getWorkspaceDir(workspaceName: String): File {
         val homeDir = appContext?.let { BootstrapInstaller.getPaths(it).homeDir }
             ?: (System.getenv("HOME") ?: "/data/user/0/com.agy/files")
-        return File(homeDir, "ContentStudio/workspaces/$workspaceName")
+        return resolveWorkspaceDirectory(homeDir, workspaceName)
     }
 
     fun getWorkspaceDir(context: Context, workspaceName: String): File {
         setApplicationContext(context)
         val paths = BootstrapInstaller.getPaths(context)
-        return File(paths.homeDir, "ContentStudio/workspaces/$workspaceName")
+        return resolveWorkspaceDirectory(paths.homeDir, workspaceName)
     }
 
     fun getWorkspaceFile(workspaceName: String, relPath: String): File {
@@ -1935,7 +1953,11 @@ object LinuxRuntimeManager {
     fun saveWorkspaceGuide(context: Context, workspaceName: String, guide: StudioGuide) {
         setApplicationContext(context)
         val dir = getWorkspaceDir(context, workspaceName)
-        if (!dir.exists()) dir.mkdirs()
+        require(dir.exists() && dir.isDirectory) { "Workspace tidak ditemukan" }
+        val target = File(dir, "guide.json")
+        val temp = File(dir, "guide.json.tmp")
+        require(!java.nio.file.Files.isSymbolicLink(target.toPath())) { "guide.json symlink tidak diizinkan" }
+        require(!java.nio.file.Files.isSymbolicLink(temp.toPath())) { "guide.json.tmp symlink tidak diizinkan" }
         val json = JSONObject().apply {
             put("niche", guide.niche)
             put("audience", guide.audience)
@@ -1945,8 +1967,19 @@ object LinuxRuntimeManager {
             put("referenceNotes", guide.referenceNotes)
             put("referenceAssets", guide.referenceAssets)
             put("agentPresets", guide.agentPresets)
+        }.toString(2)
+        try {
+            FileOutputStream(temp, false).use { stream ->
+                stream.write(json.toByteArray(Charsets.UTF_8))
+                stream.flush()
+                stream.fd.sync()
+            }
+            Os.chmod(temp.absolutePath, 0x180)
+            Os.rename(temp.absolutePath, target.absolutePath)
+        } catch (err: Exception) {
+            temp.delete()
+            throw IllegalStateException("Gagal menyimpan panduan workspace: ${err.message}", err)
         }
-        File(dir, "guide.json").writeText(json.toString(2))
     }
 
     fun getWorkspaceScriptsDir(context: Context, workspaceName: String): File {
