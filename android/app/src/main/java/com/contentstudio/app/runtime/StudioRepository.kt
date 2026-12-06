@@ -313,12 +313,14 @@ object StudioRepository {
     // ── Parsing defensif ─────────────────────────────────────────────────────
 
     private fun parseWorkspaces(res: StudioApiResponse): List<WorkspaceSummary> {
-        val arr = res.optJSONArray("workspaces") ?: return _workspaces.value
+        val arr = res.optJSONArray("workspaces")
+            ?: throw IllegalStateException("Respons API workspace tidak memiliki daftar workspaces yang valid")
         val list = mutableListOf<WorkspaceSummary>()
         for (i in 0 until arr.length()) {
-            val obj = arr.optJSONObject(i) ?: continue
+            val obj = arr.optJSONObject(i)
+                ?: throw IllegalStateException("Entri workspace ke-${i + 1} bukan objek JSON yang valid")
             val name = obj.optString("name", "")
-            if (name.isBlank()) continue
+            if (name.isBlank()) throw IllegalStateException("Entri workspace ke-${i + 1} tidak memiliki nama")
             val proj = obj.optJSONObject("project")
             list.add(
                 WorkspaceSummary(
