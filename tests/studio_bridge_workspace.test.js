@@ -81,7 +81,7 @@ test("render job state is atomically persisted and restored", () => {
   fs.mkdirSync(tempRenderPath, { recursive: true });
   fs.mkdirSync(rendersPath, { recursive: true });
   fs.writeFileSync(path.join(tempRenderPath, "segment.tmp"), "partial");
-  fs.writeFileSync(path.join(rendersPath, "final_123.mp4.part"), "partial");
+  fs.writeFileSync(path.join(rendersPath, "final_123.part.mp4"), "partial");
   assert.equal(bridge.persistRenderJobs(), true);
   bridge.renderJobs.clear();
   bridge.restoreRenderJobs();
@@ -91,7 +91,7 @@ test("render job state is atomically persisted and restored", () => {
   assert.match(restored.error, /Runtime berhenti/);
   assert.equal(restored.progress, 42);
   assert.equal(fs.existsSync(tempRenderPath), false);
-  assert.equal(fs.existsSync(path.join(rendersPath, "final_123.mp4.part")), false);
+  assert.equal(fs.existsSync(path.join(rendersPath, "final_123.part.mp4")), false);
 });
 
 test("render cancellation marks the job and rejects terminal states", () => {
