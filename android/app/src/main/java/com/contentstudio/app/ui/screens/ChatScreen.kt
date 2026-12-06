@@ -2528,28 +2528,39 @@ private fun InlineMediaPreviewDialog(
                             .background(Color.Black)
                     )
                 } else if (isAudio) {
-                    var isPlaying by remember { mutableStateOf(false) }
-                    val mediaPlayer = remember {
+                    var isPlaying by remember(media.downloadUrl) { mutableStateOf(false) }
+                    var isPrepared by remember(media.downloadUrl) { mutableStateOf(false) }
+                    var playbackError by remember(media.downloadUrl) { mutableStateOf<String?>(null) }
+                    val mediaPlayer = remember(media.downloadUrl) {
                         MediaPlayer().apply {
+                            setOnPreparedListener { player ->
+                                isPrepared = true
+                                try {
+                                    player.start()
+                                    isPlaying = true
+                                } catch (err: Exception) {
+                                    playbackError = "Gagal memulai audio: ${err.message ?: "kesalahan pemutar"}"
+                                }
+                            }
+                            setOnCompletionListener {
+                                isPlaying = false
+                            }
+                            setOnErrorListener { _, what, extra ->
+                                isPlaying = false
+                                playbackError = "Audio gagal dimuat (kode $what/$extra)"
+                                true
+                            }
                             try {
                                 setDataSource(media.downloadUrl)
                                 prepareAsync()
-                                setOnPreparedListener {
-                                    start()
-                                    isPlaying = true
-                                }
-                                setOnCompletionListener {
-                                    isPlaying = false
-                                }
-                            } catch (_: Exception) {}
+                            } catch (err: Exception) {
+                                playbackError = "Gagal memuat audio: ${err.message ?: "URL atau format tidak didukung"}"
+                            }
                         }
                     }
-                    DisposableEffect(Unit) {
+                    DisposableEffect(mediaPlayer) {
                         onDispose {
-                            try {
-                                mediaPlayer.stop()
-                                mediaPlayer.release()
-                            } catch (_: Exception) {}
+                            runCatching { mediaPlayer.release() }
                         }
                     }
                     Column(
@@ -2567,13 +2578,18 @@ private fun InlineMediaPreviewDialog(
                                 .size(48.dp)
                                 .clip(CircleShape)
                                 .background(StudioAccent)
-                                .clickable {
-                                    if (mediaPlayer.isPlaying) {
-                                        mediaPlayer.pause()
+                                    .clickable(enabled = isPrepared && playbackError == null) {
+                                    try {
+                                        if (mediaPlayer.isPlaying) {
+                                            mediaPlayer.pause()
+                                            isPlaying = false
+                                        } else {
+                                            mediaPlayer.start()
+                                            isPlaying = true
+                                        }
+                                    } catch (err: Exception) {
+                                        playbackError = "Kontrol pemutaran gagal: ${err.message ?: "kesalahan pemutar"}"
                                         isPlaying = false
-                                    } else {
-                                        mediaPlayer.start()
-                                        isPlaying = true
                                     }
                                 },
                             contentAlignment = Alignment.Center
@@ -2585,6 +2601,13 @@ private fun InlineMediaPreviewDialog(
                                 modifier = Modifier.size(24.dp)
                             )
                         }
+                        Text(
+                            text = playbackError ?: if (isPrepared) {
+                                if (isPlaying) "Sedang diputar" else "Audio siap diputar"
+                            } else "Memuat audio…",
+                            color = if (playbackError != null) StudioPalette.current.danger else TextSecondary,
+                            fontSize = 11.sp
+                        )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = if (isPlaying) "Playing audio..." else "Paused",
