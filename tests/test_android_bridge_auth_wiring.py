@@ -61,7 +61,7 @@ class AndroidBridgeAuthenticationWiringTests(unittest.TestCase):
 
     def test_agent_chat_waits_for_child_stdio_close_and_guards_disconnected_sse(self):
         source = Path("android/app/src/main/assets/studio-bridge.js").read_text(encoding="utf-8")
-        handler = source.split("async function handleHubChat(", 1)[1].split("\\nasync function handleChat(", 1)[0]
+        handler = source.split("async function handleHubChat(", 1)[1].split("\nasync function handleChat(", 1)[0]
         self.assertIn("proc.on('close', (code, signal)", handler)
         self.assertNotIn("proc.on('exit', (code)", handler)
         self.assertIn("!res.writableEnded && !res.destroyed", handler)
