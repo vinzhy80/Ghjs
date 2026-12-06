@@ -8,8 +8,9 @@ memuat batasan keras (hard locks) yang wajib dipatuhi pemilih rute:
 - multimodal_visual : HANYA model dengan capabilities.multimodal == true
 - pipeline_execution: WAJIB capabilities.tools == true atau CLI agent
 
-Provider gratis (Groq/Cerebras/Gemini/OpenRouter free) diprioritaskan untuk
-tugas ringan; Antigravity hanya untuk tugas berat atau saat gratis gagal.
+Auto Router hanya boleh memilih model yang ditandai gratis secara eksplisit.
+Groq/Cerebras/custom tetap tersedia untuk pemilihan manual karena tier billing
+akun tidak dapat diverifikasi melalui katalog model API.
 """
 
 import os
@@ -44,11 +45,10 @@ TASK_LABELS = {
 # Prioritas per profil (provider, model-preference). Model kosong = pilih model
 # pertama yang memenuhi kapabilitas.
 #
-# Aturan hemat kredit:
-# - Tugas RINGAN/MENENGAH (fast_chat, multimodal_visual) memakai provider GRATIS
-#   lebih dulu (Groq / Cerebras / Gemini AI Studio / OpenRouter ":free").
-# - Antigravity (CLI bawaan berbasis kredit) hanya untuk tugas BERAT, dan hanya
-#   dipakai setelah provider gratis bila Antigravity belum login/kena limit.
+# Aturan biaya:
+# - Auto Router hanya memakai model Free Tier yang terverifikasi.
+# - Provider BYOK dengan status billing akun yang tidak diketahui tidak dipilih
+#   otomatis; pengguna tetap dapat memilihnya secara eksplisit.
 TASK_PRIORITIES: Dict[str, List[Dict[str, Any]]] = {
     "multimodal_visual": [
         {"provider": "gemini", "models": []},
@@ -246,6 +246,10 @@ def _route_for(provider: Dict[str, Any], preferred_models: List[str],
     for m in models:
         if m not in ordered and _model_matches(m, profile):
             ordered.append(m)
+    # Katalog provider BYOK dapat berisi model berbayar. Auto Router tidak
+    # boleh memilihnya hanya karena key tersedia; model harus eksplisit free.
+    if not is_cli:
+        ordered = [m for m in ordered if m.get("free") is True]
     if not ordered:
         return None
     if profile.get("requires_tools") and not is_cli:
