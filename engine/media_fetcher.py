@@ -28,6 +28,7 @@ import argparse
 import urllib.request
 import urllib.error
 import urllib.parse
+from engine.net import open_request
 import time
 import re
 from pathlib import Path
@@ -76,7 +77,7 @@ def _download_file(url: str, dest: Path, timeout: int = 30) -> None:
     safe_url = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
     _log_step(f"Downloading {safe_url} → {dest}")
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as resp, open(dest, "wb") as out:
+        with open_request(url, timeout=timeout) as resp, open(dest, "wb") as out:
             shutil.copyfileobj(resp, out)
     except urllib.error.HTTPError as exc:
         raise RuntimeError(f"Media download failed: HTTP {exc.code}") from None
@@ -138,7 +139,7 @@ def _search_wikimedia(query: str, limit: int):
     }
     url = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode(params)
     _log_step(f"Wikimedia search: {query}")
-    with urllib.request.urlopen(url, timeout=15) as resp:
+    with open_request(url, timeout=15) as resp:
         data = json.load(resp)
     results = []
     for page in data.get("query", {}).get("pages", {}).values():
@@ -161,7 +162,7 @@ def _search_pexels(query: str, limit: int, key: str):
     url = f"https://api.pexels.com/v1/search?query={urllib.parse.quote(query)}&per_page={limit}"
     req = urllib.request.Request(url, headers={"Authorization": key})
     _log_step("Pexels search")
-    with urllib.request.urlopen(req, timeout=15) as resp:
+    with open_request(req, timeout=15) as resp:
         data = json.load(resp)
     results = []
     for photo in data.get("photos", []):
@@ -184,7 +185,7 @@ def _search_pixabay(query: str, limit: int, key: str):
     url = "https://pixabay.com/api/?" + urllib.parse.urlencode(params)
     _log_step("Pixabay search")
     try:
-        with urllib.request.urlopen(url, timeout=15) as resp:
+        with open_request(url, timeout=15) as resp:
             data = json.load(resp)
     except urllib.error.HTTPError as exc:
         raise RuntimeError(f"Pixabay API request failed: HTTP {exc.code}") from None
