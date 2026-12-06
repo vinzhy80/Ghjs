@@ -781,7 +781,9 @@ def _summarize_research_brief(raw: str, cfg: Dict[str, Any]) -> Tuple[str, str]:
         "tema dominan, perkiraan performa (views), dan 5 insight siap pakai. "
         "HANYA gunakan fakta di data; jangan mengarang.\n\nDATA MENTAH:\n"
     )
-    for pid in ("groq", "cerebras", "gemini", "openrouter"):
+    # Riset otomatis wajib tetap gratis: provider berharga/kuota berbayar
+    # tidak boleh dipilih hanya karena API key tersedia.
+    for pid in ("gemini", "openrouter"):
         try:
             if not pc.is_configured(pid, cfg):
                 continue
