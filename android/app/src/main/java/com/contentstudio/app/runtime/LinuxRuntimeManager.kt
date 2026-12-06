@@ -1004,7 +1004,8 @@ object LinuxRuntimeManager {
             executeHttpRequest(method, path, jsonBody, timeoutMs)
         } catch (e: Exception) {
             val isConnError = e is java.net.ConnectException || e is java.io.EOFException
-            if (allowRevive && isConnError && !isIntentionalShutdown) {
+            if (allowRevive && isConnError && !isIntentionalShutdown &&
+                !StudioSettings.isRuntimeUserStopped()) {
                 appendLog("[runtime] Connection error (${e.javaClass.simpleName}) on $path. Reviving server...")
                 if (ensureServerRunning()) {
                     return executeHttpRequest(method, path, jsonBody, timeoutMs)
@@ -1062,6 +1063,7 @@ object LinuxRuntimeManager {
         }
     }
 
+    @Synchronized
     fun shutdownServerCleanly() {
         isIntentionalShutdown = true
         try {
@@ -1098,6 +1100,10 @@ object LinuxRuntimeManager {
     fun ensureServerRunning(context: Context? = null): Boolean {
         val ctx = context ?: appContext ?: return false
         setApplicationContext(ctx)
+        if (StudioSettings.isRuntimeUserStopped()) {
+            appendLog("[runtime] Start dibatalkan: runtime dihentikan secara manual oleh pengguna.")
+            return false
+        }
         isIntentionalShutdown = false
 
         // 1. Cek apakah bridge sudah hidup dan merespons /health
