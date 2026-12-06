@@ -7,7 +7,34 @@ const os = require("node:os");
 const path = require("node:path");
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "contentstudio-bridge-test-"));
+const prefix = fs.mkdtempSync(path.join(os.tmpdir(), "contentstudio-prefix-test-"));
+const binDir = path.join(prefix, "bin");
+fs.mkdirSync(binDir, { recursive: true });
+const fakeFfmpeg = path.join(binDir, "ffmpeg");
+fs.writeFileSync(fakeFfmpeg, `#!/usr/bin/env node
+const fs = require("fs");
+const path = require("path");
+const output = process.argv[process.argv.length - 1];
+fs.mkdirSync(path.dirname(output), { recursive: true });
+fs.writeFileSync(output, Buffer.from("fake-mp4-output"));
+`);
+fs.chmodSync(fakeFfmpeg, 0o755);
+const fakeFfprobe = path.join(binDir, "ffprobe");
+fs.writeFileSync(fakeFfprobe, `#!/usr/bin/env node
+const invalid = process.env.TEST_FFPROBE_INVALID === "1";
+const result = {
+  streams: invalid ? [] : [{
+    codec_type: "video",
+    width: Number(process.env.TEST_RENDER_WIDTH || 720),
+    height: Number(process.env.TEST_RENDER_HEIGHT || 1280)
+  }],
+  format: { duration: invalid ? "0" : "1.0" }
+};
+process.stdout.write(JSON.stringify(result));
+`);
+fs.chmodSync(fakeFfprobe, 0o755);
 process.env.HOME = home;
+process.env.PREFIX = prefix;
 const bridge = require("../android/app/src/main/assets/studio-bridge.js");
 
 test("workspace creation persists project metadata", () => {
@@ -156,6 +183,82 @@ test("render cancel HTTP endpoint enforces workspace isolation and returns cance
   }
 });
 
+
+test("render pipeline publishes only FFprobe-validated output", async () => {
+  const workspace = "render_pipeline_valid_test";
+  bridge.createWorkspace(workspace);
+  const project = bridge.readWorkspaceProject(workspace);
+  project.aspect_ratio = "9:16";
+  project.scenes = [{ duration: 1, narration: "Test narration", visual: "" }];
+  project.audio = {};
+  bridge.writeWorkspaceProject(workspace, project);
+  const dims = bridge.resolveRenderDimensions("9:16", "720p");
+  process.env.TEST_RENDER_WIDTH = String(dims.width);
+  process.env.TEST_RENDER_HEIGHT = String(dims.height);
+  delete process.env.TEST_FFPROBE_INVALID;
+
+  const job = {
+    id: "render_pipeline_valid_job",
+    workspace,
+    status: "running",
+    cancelRequested: false,
+    warnings: [],
+  };
+  await bridge.executeRenderPipeline(workspace, project, {
+    resolution: "720p",
+    motion: false,
+    burn_subtitles: false,
+  }, job);
+
+  assert.equal(job.status, "done", job.error || "pipeline did not finish");
+  assert.ok(job.output_file);
+  const output = path.join(home, "ContentStudio", "workspaces", workspace, job.output_file);
+  assert.equal(fs.existsSync(output), true);
+  assert.ok(fs.statSync(output).size > 0);
+  assert.equal(output.endsWith(".part"), false);
+});
+
+test("render pipeline rejects invalid FFprobe output and never publishes it", async () => {
+  const workspace = "render_pipeline_invalid_test";
+  bridge.createWorkspace(workspace);
+  const project = bridge.readWorkspaceProject(workspace);
+  project.aspect_ratio = "9:16";
+  project.scenes = [{ duration: 1, narration: "Test narration", visual: "" }];
+  project.audio = {};
+  bridge.writeWorkspaceProject(workspace, project);
+  const dims = bridge.resolveRenderDimensions("9:16", "720p");
+  process.env.TEST_RENDER_WIDTH = String(dims.width);
+  process.env.TEST_RENDER_HEIGHT = String(dims.height);
+  process.env.TEST_FFPROBE_INVALID = "1";
+
+  const job = {
+    id: "render_pipeline_invalid_job",
+    workspace,
+    status: "running",
+    cancelRequested: false,
+    warnings: [],
+  };
+  await bridge.executeRenderPipeline(workspace, project, {
+    resolution: "720p",
+    motion: false,
+    burn_subtitles: false,
+  }, job);
+
+  assert.equal(job.status, "error");
+  assert.match(job.error, /Validasi output gagal/);
+  const renders = path.join(home, "ContentStudio", "workspaces", workspace, "renders");
+  const published = fs.readdirSync(renders).filter((name) => name.endsWith(".mp4") && !name.endsWith(".part"));
+  assert.deepEqual(published, []);
+  const partial = fs.readdirSync(renders).filter((name) => name.endsWith(".mp4.part"));
+  assert.deepEqual(partial, []);
+  delete process.env.TEST_FFPROBE_INVALID;
+});
+
 test.after(() => {
   fs.rmSync(home, { recursive: true, force: true });
+  fs.rmSync(prefix, { recursive: true, force: true });
+  delete process.env.PREFIX;
+  delete process.env.TEST_RENDER_WIDTH;
+  delete process.env.TEST_RENDER_HEIGHT;
+  delete process.env.TEST_FFPROBE_INVALID;
 });
