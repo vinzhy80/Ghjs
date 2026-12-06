@@ -50,6 +50,8 @@ Dokumen ini membedakan keberadaan kode, keterhubungan, dan pembuktian lewat peng
 - Autentikasi Gemini memakai header `x-goog-api-key`, bukan query string URL.
 - Identifier quota tidak lagi memuat suffix API key.
 - Auto-routing hanya memilih Gemini Free Tier yang di-allowlist dan OpenRouter `:free`/`openrouter/free`.
+- Default Gemini diarahkan ke 3.5 Flash-Lite / 3.1 Flash-Lite dan 2.5 Flash / Flash-Lite.
+- Gemini 3.8 Flash dan 3.6 Flash dikeluarkan dari auto-routing karena dokumentasi resmi menjadwalkan perubahan harga menjadi berbayar mulai 1 Januari 2027; Gemini 3 Flash Preview juga tidak dijadikan default stabil.
 - Groq, Cerebras, custom endpoint, dan Antigravity tidak otomatis menjadi fallback dalam mode gratis.
 - Provider yang tidak terverifikasi tidak dipilih otomatis hanya karena key tersedia.
 - Android bridge memakai token HMAC turunan Android Keystore dan memeriksa token dengan perbandingan constant-time.
