@@ -4,7 +4,7 @@
 
 - Repository: `vinzhy80/Ghjs`
 - Baseline audit awal: branch `main`, commit `ca2a5287167e40b5908f9310cf3f8b10d8af34af`.
-- Baseline terbaru yang diperiksa: branch `main`, commit `b0d3691d77928a9e3e2e04d34700088897da3cdb` (2026-12-06 10:31:09 UTC).
+- Baseline terbaru yang diperiksa: branch `main`, commit `1f5facad938a386963115e50bd69354f90f3104b` (2026-12-06 10:34:27 UTC).
 - Dokumen dibuat pada: 2026-12-06
 - Status keseluruhan: **IN PROGRESS — belum siap digunakan**
 - Urutan fase: 0 → 1 → 2 → 3 → 4 → 5 → 6 → 7
@@ -279,10 +279,19 @@ Tidak boleh menyatakan fase COMPLETE jika masih ada acceptance criteria yang bel
 |---|---|---|
 | 2026-12-06 | Dokumen roadmap dibuat. Fase 0 dicatat IN PROGRESS; inventaris awal dan pemeriksaan sebagian modul telah dilakukan, tetapi audit menyeluruh belum selesai. | Baseline `main` commit `ca2a5287167e40b5908f9310cf3f8b10d8af34af`; pemeriksaan struktur repository, workflow, sebagian file inti, dan PR draft #1/#2. |
 | 2026-12-06 | Audit lanjutan memperbarui baseline ke `main` commit `b0d3691d77928a9e3e2e04d34700088897da3cdb`. Mengonfirmasi bug QA audio: `verify_asset()` hanya menolak `probe is None` untuk video, sehingga audio dapat lolos tanpa FFprobe. Tidak ditemukan tes `qa_gate` pada tree `main` yang diperiksa. Mengonfirmasi path runtime masih memuat `/data/user/0/com.agy/...` dan README hanya berisi judul. | `engine/assets/qa_gate.py` blob `ec1c0a99f82794fccd64b5018c39325eba765747`; `engine/runtime.py` blob `cfef0dcd04edf3b80c7fab89c20033cc22c86a5a`; `README.md` blob `f16e9bb2d7bdd5ce860e20ddf72af49d4fa5879f`; tree `main` commit `b0d3691d77928a9e3e2e04d34700088897da3cdb`. PR #1 memuat kandidat perbaikan QA audio, tetapi basis PR adalah `codex/stabilization-audit`, bukan `main`; PR #2 tetap draft dan belum digabung. |
+| 2026-12-06 | Audit diperluas ke navigasi UI, integrasi Android client → bridge, AI routing, worker aset, pipeline render, dan CI. Peta layar tingkat atas teridentifikasi: Home/Chat, Workspace, Project Board, Voiceover, Gallery, Extensions, dan Settings. Auto Router hanya memilih model dengan `free=true`; Gemini dibatasi allowlist, OpenRouter ke varian `:free`/Free Router, sedangkan Groq/Cerebras/Custom tidak diklaim gratis. Namun image generation default hanya Pollinations yang kontraknya sendiri menyebut `legacy_best_effort` dan endpoint klasik deprecated; Gemini/OpenAI image provider memerlukan opt-in berbayar. CI terbaru `1f5facad` gagal pada 1 dari 48 unit test karena assertion case-sensitive (`Pollinations` vs pesan `pollinations`); compile engine lulus dan Kotlin compile lulus. PR #1 dan #2 divergen dari `main` (masing-masing 274/120 commit ahead dan 91 behind pada pembandingan saat audit). | Tree `main` SHA `1f5facad938a386963115e50bd69354f90f3104b`; `engine/provider_config.py` blob `240873774f0b92f88f90ab4ed3cafefc08915dee`; `engine/task_router.py` blob `38678ab49114115446f2e6df9b0b0bf38ae45275`; `engine/assets/generate_worker.py` blob `063171cf6deb43c70a2990aa3e669a9598fc7044`; `tests/test_generate_worker_policy.py` blob `505e10a0ecbe40728e9bedb9fc897c5249574ad2`; CI run [47639167845](https://github.com/vinzhy80/Ghjs/actions/runs/47639167845) dan job log; compare PR #1/#2 terhadap `main`. |
 
 Tambahkan entri baru hanya setelah perubahan nyata diverifikasi. Jangan menghapus riwayat pembaruan sebelumnya; koreksi harus dicatat sebagai entri baru.
 
 ## 7. Kondisi saat dokumen ini dibuat
+
+Temuan tambahan dari audit alur kerja dan CI:
+- Peta navigasi tingkat atas telah diidentifikasi pada `AppShell.kt`: Home, Chat, Workspace List/Detail, Project Board, Voiceover, Gallery, Settings, AI Keys, Runtime Settings, dan Extensions. Pemetaan seluruh kontrol/tombol hingga setiap jalur backend belum selesai.
+- Client Android menggunakan `LinuxRuntimeManager`/`StudioRepository` menuju bridge lokal. Bridge bind ke `127.0.0.1`, mewajibkan token privat per instalasi untuk semua endpoint, dan hanya menerima token query untuk GET media stream/thumbnail. Ini mengurangi paparan jaringan, tetapi `usesCleartextTraffic=true` tetap berlaku global dan perlu ditinjau untuk pembatasan cleartext paling sempit.
+- Jalur teks AI mempunyai guardrail gratis pada Auto Router: Gemini memakai allowlist model; OpenRouter memakai model `:free`/Free Router; Groq, Cerebras, dan Custom tidak ditandai gratis untuk Auto. Hal ini baru membuktikan kebijakan kode, bukan ketersediaan model, kuota, harga akun, atau keberhasilan provider aktual.
+- Jalur image generation belum memenuhi jaminan gratis yang andal: default hanya Pollinations, status kontraknya `legacy_best_effort`, dan endpoint klasik dinyatakan deprecated/berpotensi tidak tersedia. Gemini/OpenAI image provider dibatasi opt-in yang berpotensi berbayar; tidak ada provider gratis kedua yang sudah diverifikasi sebagai fallback.
+- CI terbaru pada `1f5facad` menjalankan 48 unit test: 47 lulus dan 1 gagal pada assertion teks yang case-sensitive (`Pollinations` dibandingkan dengan `pollinations` pada pesan error). `compileall` lulus; job kompilasi Kotlin juga lulus. Tahap pemeriksaan JavaScript/auth dilewati karena job unit test gagal lebih dahulu. Ini bukan bukti uji runtime perangkat.
+- PR #1 dan #2 sama-sama draft dan tidak sejalan langsung dengan `main`; perbandingan commit menunjukkan masing-masing divergen dan tertinggal 91 commit dari `main` saat pemeriksaan. Jangan menggabungkan keduanya secara langsung.
 
 Temuan yang telah dikonfirmasi pada pemeriksaan `main` terbaru:
 - `engine/assets/qa_gate.py`: ketika `probe_media()` menghasilkan `None`, aset video ditolak tetapi aset audio tidak ditolak. Audio juga tidak secara eksplisit diwajibkan memiliki stream audio; perlu ditelusuri terhadap semua pemanggil dan diuji.
