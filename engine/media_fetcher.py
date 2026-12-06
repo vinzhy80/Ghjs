@@ -21,6 +21,7 @@ if _root_dir not in sys.path:
     sys.path.append(_root_dir)
 
 import json
+import importlib
 import subprocess
 import shutil
 import argparse
@@ -84,14 +85,50 @@ def _ensure_cache_bin() -> Path:
 # ---------------------------------------------------------------------------
 
 def update_ytdlp() -> None:
-    """Report the runtime-managed yt-dlp package; never fetch an unverified binary."""
-    if not HAS_YT_DLP:
-        raise RuntimeError("Pustaka yt-dlp belum terpasang. Instalasi dikelola oleh runtime.")
-    version = getattr(getattr(yt_dlp, "version", None), "__version__", "unknown")
-    _log_step("yt-dlp Python package tersedia (versi " + str(version) + ").")
-    ffmpeg = _get_ffmpeg_bin()
-    ffprobe = _get_ffprobe_bin()
-    _log_step("FFmpeg: " + str(ffmpeg) + " | FFprobe: " + str(ffprobe))
+    """Update only the pinned Python package through the authenticated local proxy."""
+    global yt_dlp, HAS_YT_DLP
+    target_version = "2026.12.06"
+    try:
+        current_version = getattr(getattr(yt_dlp, "version", None), "__version__", "") if HAS_YT_DLP else ""
+        if current_version != target_version:
+            proxy_url = get_ytdlp_proxy_url()
+            child_env = os.environ.copy()
+            child_env.update({
+                "HTTP_PROXY": proxy_url,
+                "HTTPS_PROXY": proxy_url,
+                "http_proxy": proxy_url,
+                "https_proxy": proxy_url,
+                "NO_PROXY": "127.0.0.1,localhost",
+                "no_proxy": "127.0.0.1,localhost",
+            })
+            completed = subprocess.run(
+                [
+                    sys.executable, "-m", "pip", "install",
+                    "--upgrade", "--no-cache-dir", "--disable-pip-version-check",
+                    "--no-input", "yt-dlp==" + target_version,
+                ],
+                env=child_env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                timeout=180,
+                check=False,
+            )
+            if completed.returncode != 0:
+                raise RuntimeError(redact_egress_secret(completed.stdout or "pip install failed")[-300:])
+            importlib.invalidate_caches()
+            yt_dlp = importlib.import_module("yt_dlp")
+            importlib.reload(yt_dlp)
+            HAS_YT_DLP = True
+
+        version_module = importlib.import_module("yt_dlp.version")
+        current_version = getattr(version_module, "__version__", "")
+        if current_version != target_version:
+            raise RuntimeError("Versi yt-dlp tidak sesuai pin runtime: " + str(current_version))
+        _log_step("yt-dlp Python package terverifikasi (versi " + current_version + ").")
+        _log_step("FFmpeg: " + str(_get_ffmpeg_bin()) + " | FFprobe: " + str(_get_ffprobe_bin()))
+    except Exception as exc:
+        raise RuntimeError("Pembaruan yt-dlp gagal: " + redact_egress_secret(exc)[:240]) from None
 
 
 # ---------------------------------------------------------------------------
