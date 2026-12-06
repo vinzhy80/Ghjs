@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from engine.safe_fs import UnsafeAgentPath, require_regular_file, resolve_agent_path
+from engine.safe_fs import (\n    UnsafeAgentPath,\n    atomic_write_agent_text,\n    require_regular_file,\n    resolve_agent_path,\n)
 
 
 class AgentFilesystemPolicyTests(unittest.TestCase):
@@ -88,7 +88,31 @@ class AgentFilesystemPolicyTests(unittest.TestCase):
             path,
         )
 
-    def test_regular_file_guard_rejects_directories(self):
+
+    def test_atomic_write_creates_and_replaces_files(self):
+        target = os.path.join(self.workspace, "notes.txt")
+        self.assertEqual(atomic_write_agent_text(target, "first"), target)
+        self.assertEqual(atomic_write_agent_text(target, "second"), target)
+        with open(target, "r", encoding="utf-8") as stream:
+            self.assertEqual(stream.read(), "second")
+        self.assertEqual(
+            [name for name in os.listdir(self.workspace) if name.startswith(".cs-agent-")],
+            [],
+        )
+
+    def test_atomic_write_rejects_symlink_target(self):
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        protected = os.path.join(outside.name, "protected.txt")
+        with open(protected, "w", encoding="utf-8") as stream:
+            stream.write("keep")
+        link = os.path.join(self.workspace, "linked.txt")
+        os.symlink(protected, link)
+        with self.assertRaises(UnsafeAgentPath):
+            atomic_write_agent_text(link, "overwrite")
+        with open(protected, "r", encoding="utf-8") as stream:
+            self.assertEqual(stream.read(), "keep")
+\n    def test_regular_file_guard_rejects_directories(self):
         with self.assertRaises(UnsafeAgentPath):
             require_regular_file(self.workspace)
         file_path = os.path.join(self.workspace, "note.txt")
