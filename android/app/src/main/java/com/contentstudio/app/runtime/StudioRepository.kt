@@ -85,18 +85,26 @@ object StudioRepository {
     }
 
     suspend fun refreshRuntime(): RuntimeStatus = withContext(Dispatchers.IO) {
-        val running = LinuxRuntimeManager.isServerRunning.value
         val health = try {
             LinuxRuntimeManager.refreshHealth()
         } catch (_: Exception) {
             null
         }
+        // refreshHealth juga memperbarui StateFlow server; baca status sesudah probe.
+        val running = LinuxRuntimeManager.isServerRunning.value
+        val bridgeReady = health?.optString("status") == "ok"
+        val lastError = when {
+            !running -> "Runtime server tidak berjalan"
+            health == null -> "Health check bridge gagal"
+            !bridgeReady -> health.optString("error").ifBlank { "Bridge merespons dengan status tidak sehat" }
+            else -> null
+        }
         val status = RuntimeStatus(
             serverRunning = running,
-            bridgeReady = health?.optString("status") == "ok" || health != null,
+            bridgeReady = bridgeReady,
             port = LinuxRuntimeManager.BRIDGE_PORT,
             activeWorkspace = LinuxRuntimeManager.activeWorkspace.value,
-            lastError = null,
+            lastError = lastError,
         )
         _runtimeStatus.value = status
         status
@@ -279,7 +287,7 @@ object StudioRepository {
             if (modelId.isNotBlank()) put("model_id", modelId.trim())
         }
         val test = StudioApiClient.postBlocking("/api/settings/providers/test", payload, 40_000)
-        val ok = test.body.optBoolean("ok", false)
+        val ok = test.isOk && test.body.optBoolean("ok", false)
         if (ok) {
             scope.launch { refreshModels() }
             test.body
