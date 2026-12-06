@@ -1084,83 +1084,75 @@ function buildLocalPublishKitFallback(cleanWs, proj, scriptContent, chan) {
 }
 
 async function generatePublishKit(wsName) {
-  const cleanWs = path.basename(wsName);
-  const wsPath = path.join(WORKSPACES_DIR, cleanWs);
+  const wsPath = resolveWorkspaceRoot(wsName);
+  const cleanWs = path.basename(wsPath);
   const proj = readWorkspaceProject(cleanWs);
-  if (!proj) throw new Error(`Workspace "${cleanWs}" tidak ditemukan`);
 
-  const scriptPath = path.join(wsPath, 'scripts', 'main.txt');
   let scriptContent = '';
-  if (fs.existsSync(scriptPath)) {
-    try { scriptContent = fs.readFileSync(scriptPath, 'utf8').trim(); } catch (_) {}
-  }
+  try {
+    const scriptPath = resolveWorkspaceAssetFile(wsPath, 'scripts/main.txt');
+    scriptContent = fs.readFileSync(scriptPath, 'utf8').trim();
+  } catch (_) {}
 
   const scenes = Array.isArray(proj.scenes) ? proj.scenes : [];
-  const scenesNarration = scenes.map((s, idx) => `Scene ${idx + 1}: ${(s.narration || s.text || '').trim()}`).filter((l) => !l.endsWith(':')).join('\n');
+  const scenesNarration = scenes.map((scene, idx) =>
+    `Scene ${idx + 1}: ${String(scene.narration || scene.text || '').trim()}`
+  ).filter((line) => !line.endsWith(':')).join('\n');
   const combinedText = (scriptContent || scenesNarration || proj.title || cleanWs).slice(0, 2500);
 
   const channels = readChannels();
-  const chan = proj.channel_id ? channels.find((c) => c.id === proj.channel_id) : null;
+  const chan = proj.channel_id ? channels.find((item) => item.id === proj.channel_id) : null;
   const dnaSummary = chan && chan.dna ? (chan.dna.style_summary || '') : '';
+  let workspaceGuide = {};
+  try {
+    const guidePath = resolveWorkspaceAssetFile(wsPath, 'guide.json');
+    const parsedGuide = JSON.parse(fs.readFileSync(guidePath, 'utf8'));
+    if (parsedGuide && typeof parsedGuide === 'object' && !Array.isArray(parsedGuide)) workspaceGuide = parsedGuide;
+  } catch (_) {}
 
-  let kit = null;
-  if (fs.existsSync(ANTIGRAVITY_BIN) && combinedText.trim()) {
-    try {
-      const prompt = `Buatkan metadata publikasi sosial media (Title yang menarik, Description singkat padat, dan Tags/Hashtags relevan) berdasarkan naskah proyek ini.
-${dnaSummary ? 'Gaya Channel: ' + dnaSummary : ''}
-Naskah/Proyek:
+  const prompt = `Buatkan Publish Kit untuk konten ini. Gunakan HANYA informasi yang ada di naskah dan panduan. Jangan mengarang fakta, lokasi, spesies, atau klaim.
+Judul maksimal 70 karakter, deskripsi informatif 2-3 kalimat, dan 5-8 hashtag relevan.
+Gaya channel: ${dnaSummary || 'Tidak ditentukan'}
+Panduan workspace: ${JSON.stringify(workspaceGuide).slice(0, 1600)}
+Naskah:
 ${combinedText}
 
-Kembalikan HANYA JSON murni tanpa markdown:
-{
-  "title": "Judul video maksimal 70 karakter",
-  "description": "Deskripsi 2-3 kalimat yang kuat",
-  "tags": "#tag1 #tag2 #tag3 #tag4 #tag5"
-}`;
-      const { stdout } = await new Promise((resolve, reject) => {
-        let p = null;
-        const timer = setTimeout(() => {
-          if (p) try { p.kill('SIGTERM'); } catch (_) {}
-          reject(new Error('Timeout'));
-        }, 25000);
-        try {
-          p = spawn(ANTIGRAVITY_BIN, ['--dangerously-skip-permissions', '-p', prompt], {
-            env: getAntigravityEnv(false),
-            cwd: HOME_DIR,
-          });
-          let out = '';
-          p.stdout.on('data', (d) => { out += d.toString('utf8'); });
-          p.on('close', (code) => {
-            clearTimeout(timer);
-            if (code === 0) resolve({ stdout: out });
-            else reject(new Error(`Exit ${code}`));
-          });
-          p.on('error', (err) => {
-            clearTimeout(timer);
-            reject(err);
-          });
-        } catch (e) {
-          clearTimeout(timer);
-          reject(e);
-        }
-      });
-      const cleanJson = stripAnsi(stdout).replace(/```json/g, '').replace(/```/g, '').trim();
-      const match = cleanJson.match(/\{[\s\S]*\}/);
-      if (match) {
-        const parsed = JSON.parse(match[0]);
-        if (parsed && (parsed.title || parsed.description)) {
-          kit = {
-            title: String(parsed.title || proj.title || cleanWs).trim(),
-            description: String(parsed.description || '').trim(),
-            tags: Array.isArray(parsed.tags) ? parsed.tags.join(' ') : String(parsed.tags || '').trim(),
-          };
-        }
-      }
-    } catch (_) {}
+Kembalikan HANYA JSON valid:
+{"title":"...","description":"...","tags":"#tag1 #tag2 #tag3"}`;
+
+  let kit = null;
+  let aiError = '';
+  let aiProvider = '';
+  let aiModel = '';
+  try {
+    const aiResult = await runStudioPython([
+      'engine/publish_kit.py',
+      '--workspace', cleanWs,
+      '--prompt', prompt,
+    ], 90000);
+    if (aiResult && aiResult.status === 'ok' && aiResult.publish_kit) {
+      kit = {
+        title: String(aiResult.publish_kit.title || proj.title || cleanWs).trim(),
+        description: String(aiResult.publish_kit.description || '').trim(),
+        tags: String(aiResult.publish_kit.tags || '').trim(),
+        generation_method: 'free_ai',
+      };
+      aiProvider = String(aiResult.provider || '');
+      aiModel = String(aiResult.model || '');
+    } else {
+      aiError = String((aiResult && aiResult.error) || 'Provider AI gratis tidak mengembalikan metadata valid.');
+    }
+  } catch (err) {
+    aiError = err.message || 'Provider AI gratis gagal dihubungi.';
   }
 
   if (!kit) {
     kit = buildLocalPublishKitFallback(cleanWs, proj, scriptContent, chan);
+    kit.generation_method = 'local_fallback';
+    kit.warning = aiError || 'Metadata dibuat dengan fallback lokal; AI tidak digunakan.';
+  } else {
+    kit.provider = aiProvider;
+    kit.model = aiModel;
   }
 
   kit.updated_at = Date.now();
