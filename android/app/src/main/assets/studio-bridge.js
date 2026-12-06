@@ -1202,6 +1202,12 @@ function writeWorkspaceProject(wsName, projectData) {
   if (!projectData || typeof projectData !== 'object' || Array.isArray(projectData)) {
     throw new Error('Data project harus berupa objek JSON');
   }
+  if (projectData.scenes != null && !Array.isArray(projectData.scenes)) {
+    throw new Error('Daftar scenes project tidak valid');
+  }
+  if (projectData.audio != null && (typeof projectData.audio !== 'object' || Array.isArray(projectData.audio))) {
+    throw new Error('Data audio project tidak valid');
+  }
   const current = readWorkspaceProject(cleanName);
   const merged = {
     version: 1,
