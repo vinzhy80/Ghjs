@@ -50,6 +50,64 @@ class OperatorWorkspaceIsolationTests(unittest.TestCase):
         self.assertIn("Workspace tidak valid", result["reply"])
         run_agent_turn.assert_not_called()
 
+    def test_workspace_operator_state_isolated_and_persisted_per_project(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspaces"
+            cache = Path(tmp) / "cache"
+            output = Path(tmp) / "out"
+            for name in ("alpha", "beta"):
+                (root / name).mkdir(parents=True)
+            output.mkdir()
+            alpha_plan = root / "alpha" / "plan.json"
+            alpha_video = output / "alpha.mp4"
+            alpha_plan.write_text("{}", encoding="utf-8")
+            alpha_video.write_bytes(b"video")
+
+            with (
+                patch.object(operator, "get_cache_dir", return_value=str(cache)),
+                patch("engine.runtime.get_workspace_dir", side_effect=lambda name: str(root / name)),
+                patch("engine.runtime.get_output_base_dir", return_value=str(output)),
+            ):
+                operator.save_workspace_operator_session({
+                    "active_workspace": "alpha",
+                    "last_plan_path": str(alpha_plan),
+                    "last_output_video": str(alpha_video),
+                }, "alpha")
+                alpha_state = operator.load_workspace_operator_session("alpha")
+                beta_state = operator.load_workspace_operator_session("beta")
+
+            self.assertEqual(alpha_state["active_workspace"], "alpha")
+            self.assertEqual(alpha_state["last_plan_path"], str(alpha_plan.resolve()))
+            self.assertEqual(alpha_state["last_output_video"], str(alpha_video.resolve()))
+            self.assertEqual(beta_state["active_workspace"], "beta")
+            self.assertIsNone(beta_state["last_plan_path"])
+            self.assertIsNone(beta_state["last_output_video"])
+
+    def test_workspace_operator_state_discards_paths_outside_allowed_roots(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspaces"
+            cache = Path(tmp) / "cache"
+            output = Path(tmp) / "out"
+            outside = Path(tmp) / "private"
+            for folder in (root / "alpha", output, outside):
+                folder.mkdir(parents=True)
+            secret = outside / "secret.mp4"
+            secret.write_bytes(b"private")
+
+            with (
+                patch.object(operator, "get_cache_dir", return_value=str(cache)),
+                patch("engine.runtime.get_workspace_dir", side_effect=lambda name: str(root / name)),
+                patch("engine.runtime.get_output_base_dir", return_value=str(output)),
+            ):
+                operator.save_workspace_operator_session({
+                    "last_plan_path": str(secret),
+                    "last_output_video": str(secret),
+                }, "alpha")
+                state = operator.load_workspace_operator_session("alpha")
+
+            self.assertIsNone(state["last_plan_path"])
+            self.assertIsNone(state["last_output_video"])
+
     def test_agent_tools_receive_workspace_override_without_global_persistence(self):
         with tempfile.TemporaryDirectory() as tmp:
             workspace_dir = Path(tmp) / "alpha"
@@ -154,7 +212,9 @@ class OperatorWorkspaceIsolationTests(unittest.TestCase):
                 result = operator.handle_slash_command(
                     "/use beta",
                     session,
-                    persist_session=False,
+                    persist_session=True,
+                    workspace_locked=True,
+                    session_saver=save_session,
                 )
 
         self.assertEqual(result["status"], "error")
