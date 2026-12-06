@@ -63,16 +63,22 @@ class StudioForegroundService : Service() {
 
         StudioSettings.setRuntimeUserStopped(false)
         refreshNotification()
-        // Server lokal tidak di-restart otomatis oleh sistem setelah proses dibunuh.
-        return START_NOT_STICKY
+        // Service foreground menjaga runtime ketika Activity ditutup dan memulihkannya
+        // setelah process recreation oleh Android.
+        Thread {
+            runCatching {
+                if (LinuxRuntimeManager.isReady.value) {
+                    LinuxRuntimeManager.ensureServerRunning(applicationContext)
+                } else {
+                    LinuxRuntimeManager.startSetup(applicationContext)
+                }
+            }
+        }.start()
+        return START_STICKY
     }
 
-    override fun onTaskRemoved(rootIntent: Intent?) {
-        super.onTaskRemoved(rootIntent)
-        runCatching { LinuxRuntimeManager.shutdownServerCleanly() }
-        stopForegroundCompat()
-        stopSelf()
-    }
+    // Jangan mematikan server saat task UI dibuang dari Recents.
+    // Foreground service tetap menjaga pekerjaan produksi di background.
 
     override fun onDestroy() {
         super.onDestroy()
