@@ -640,30 +640,44 @@ object LinuxRuntimeManager {
                     appendLog("[2/4] Verifikasi awal: nodeOk=$nodeExecOk, npmValid=$npmValid, python=$pythonExists. Memasang paket...")
                     val termuxPrefix = "/data/data/com.termux/files/usr"
                     val installPkgsCmd = """
-                        cd "$prefix/tmp" &&
-                        rm -rf _stage *.deb "$prefix/var/cache/apt/archives/"*.deb 2>/dev/null || true &&
-                        rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true &&
-                        apt-get update --allow-insecure-repositories 2>&1;
-                        apt-get install -y --no-install-recommends --download-only --reinstall --allow-unauthenticated libc++ nodejs-lts npm python ca-certificates 2>&1 || true;
-                        apt-get download --allow-unauthenticated libc++ c-ares libicu libsqlite openssl ca-certificates nodejs-lts npm python libexpat gdbm libffi zlib readline ncurses bzip2 xz-utils 2>&1 || true;
-                        mkdir -p _stage &&
+                        set -e
+                        cd "$prefix/tmp"
+                        rm -rf _stage *.deb "$prefix/var/cache/apt/archives/"*.deb 2>/dev/null || true
+                        rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true
+                        apt-get update 2>&1
+                        if ! apt-get install -y --no-install-recommends --download-only --reinstall libc++ nodejs-lts npm python ca-certificates 2>&1; then
+                            apt-get download libc++ c-ares libicu libsqlite openssl ca-certificates nodejs-lts npm python libexpat gdbm libffi zlib readline ncurses bzip2 xz-utils 2>&1
+                        fi
+                        mkdir -p _stage
+                        found_deb=0
                         for deb in "$prefix/var/cache/apt/archives/"*.deb "$prefix/tmp/"*.deb; do
-                            [ -f "${'$'}deb" ] && echo "Mengekstrak ${'$'}(basename "${'$'}deb")..." && dpkg-deb -x "${'$'}deb" _stage/ 2>&1
-                        done &&
+                            if [ -f "${'$'}deb" ]; then
+                                found_deb=1
+                                echo "Mengekstrak ${'$'}(basename "${'$'}deb")..."
+                                dpkg-deb -x "${'$'}deb" _stage/ 2>&1
+                            fi
+                        done
+                        if [ "${'$'}found_deb" -eq 0 ]; then
+                            echo "Tidak ada paket .deb terverifikasi untuk diekstrak." >&2
+                            exit 1
+                        fi
                         if [ -d "_stage$termuxPrefix" ]; then
                             if [ -f "_stage$termuxPrefix/lib/libc++_shared.so" ]; then
                                 rm -f "$prefix/lib/libc++_shared.so" 2>/dev/null || true
-                            fi &&
-                            rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true &&
+                            fi
+                            rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true
                             cp -af _stage$termuxPrefix/* "$prefix/" 2>&1
                         elif [ -d "_stage/usr" ]; then
                             if [ -f "_stage/usr/lib/libc++_shared.so" ]; then
                                 rm -f "$prefix/lib/libc++_shared.so" 2>/dev/null || true
-                            fi &&
-                            rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true &&
+                            fi
+                            rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true
                             cp -af _stage/usr/* "$prefix/" 2>&1
-                        fi &&
-                        chmod 755 "$prefix/lib/libc++_shared.so" 2>/dev/null || true;
+                        else
+                            echo "Struktur paket .deb tidak dikenali." >&2
+                            exit 1
+                        fi
+                        chmod 755 "$prefix/lib/libc++_shared.so" 2>/dev/null || true
                         rm -rf _stage *.deb "$prefix/var/cache/apt/archives/"*.deb 2>/dev/null || true
                     """.trimIndent()
                     val code = runInPrefix(context, installPkgsCmd)
@@ -703,13 +717,22 @@ object LinuxRuntimeManager {
                     appendLog("[2/4] Memeriksa ffmpeg: belum terpasang. Mengunduh ffmpeg...")
                     try {
                         val installFfmpegCmd = """
-                            cd "$prefix/tmp" &&
-                            apt-get update --allow-insecure-repositories 2>&1 || true;
-                            apt-get install -y --no-install-recommends ffmpeg 2>&1 || apt-get download ffmpeg 2>&1 || true;
+                            set -e
+                            cd "$prefix/tmp"
+                            apt-get update 2>&1
+                            if ! apt-get install -y --no-install-recommends ffmpeg 2>&1; then
+                                apt-get download ffmpeg 2>&1
+                            fi
                             for deb in "$prefix/var/cache/apt/archives/"*ffmpeg*.deb "$prefix/tmp/"*ffmpeg*.deb; do
-                                [ -f "${'$'}deb" ] && dpkg-deb -x "${'$'}deb" "$prefix/" 2>&1 || true
-                            done;
-                            chmod 755 "$prefix/bin/ffmpeg" 2>/dev/null || true;
+                                if [ -f "${'$'}deb" ]; then
+                                    dpkg-deb -x "${'$'}deb" "$prefix/" 2>&1
+                                fi
+                            done
+                            if [ ! -f "$prefix/bin/ffmpeg" ]; then
+                                echo "Binary ffmpeg tidak ditemukan setelah instalasi." >&2
+                                exit 1
+                            fi
+                            chmod 755 "$prefix/bin/ffmpeg"
                             rm -f "$prefix/tmp/"*.deb 2>/dev/null || true
                         """.trimIndent()
                         runInPrefix(context, installFfmpegCmd)
