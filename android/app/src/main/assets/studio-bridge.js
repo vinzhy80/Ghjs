@@ -2355,7 +2355,7 @@ async function handleTts(req, res) {
 
   const rate = String(body.rate || '+0%').trim();
   const pitch = String(body.pitch || '+0Hz').trim();
-  if (!/^[+-]\\d{1,3}%$/.test(rate) || !/^[+-]\\d{1,3}Hz$/.test(pitch)) {
+  if (!/^[+-]\d{1,3}%$/.test(rate) || !/^[+-]\d{1,3}Hz$/.test(pitch)) {
     return sendJson(res, 400, { status: 'error', error: 'Format rate atau pitch tidak valid' });
   }
 
