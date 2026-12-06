@@ -668,8 +668,14 @@ def load_config() -> Dict[str, Any]:
         try:
             with open(path, "r", encoding="utf-8") as f:
                 data = json.load(f)
-        except Exception:
-            data = {}
+        except Exception as exc:
+            raise RuntimeError(
+                f"Konfigurasi provider {path} rusak dan tidak akan direset otomatis: {exc}"
+            ) from exc
+        if not isinstance(data, dict):
+            raise RuntimeError(
+                f"Konfigurasi provider {path} bukan objek JSON; file dipertahankan dan penyimpanan dibatalkan"
+            )
     return _merge_defaults(data)
 
 def save_config(config: Dict[str, Any]) -> bool:
@@ -677,6 +683,13 @@ def save_config(config: Dict[str, Any]) -> bool:
     path = get_config_path()
     tmp = path + ".tmp"
     try:
+        # Never replace an unreadable provider file: it may contain the user's only
+        # copy of API credentials and routing preferences.
+        if os.path.exists(path):
+            with open(path, "r", encoding="utf-8") as existing:
+                existing_data = json.load(existing)
+            if not isinstance(existing_data, dict):
+                raise ValueError("providers.json bukan objek JSON; penyimpanan dibatalkan")
         directory = os.path.dirname(path)
         os.makedirs(directory, mode=0o700, exist_ok=True)
         try:
