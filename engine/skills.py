@@ -28,7 +28,7 @@ import urllib.request
 import urllib.parse
 from typing import Dict, Any, List, Optional, Tuple
 from engine.runtime import get_root_dir
-from engine.net import open_request, read_limited, validate_public_url
+from engine.net import open_request, read_limited, stream_limited, validate_public_url
 
 def get_skills_dir() -> str:
     """Membaca folder skills di root data persisten (/sdcard/ContentStudio/skills jika writable)."""
@@ -263,6 +263,18 @@ def _fetch_remote_bytes(url: str, max_bytes: int) -> bytes:
         return read_limited(response, max_bytes)
 
 
+def _download_remote_file(url: str, destination: str, max_bytes: int) -> int:
+    """Stream a remote HTTPS artifact to disk without buffering the full file."""
+    validate_public_url(url, allowed_schemes=("https",))
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": "ContentStudio-SkillInstaller/1.0"},
+    )
+    with open_request(request, timeout=30) as response:
+        with open(destination, "wb") as output:
+            return stream_limited(response, output, max_bytes)
+
+
 def _safe_skill_slug(value: str, fallback: str = "custom-skill") -> str:
     """Produce a single safe directory name for an installed skill."""
     candidate = re.sub(r"[^a-z0-9_-]", "", str(value or "").lower().replace(" ", "-"))
@@ -335,11 +347,10 @@ def install_skill(source: str) -> Dict[str, Any]:
                     return install_skill(master_url)
 
             # Remote ZIP archive. Download is bounded before the ZIP parser sees it.
-            archive_bytes = _fetch_remote_bytes(source_clean, _MAX_REMOTE_SKILL_ZIP_BYTES)
             with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as tmp_zip:
                 tmp_zip_path = tmp_zip.name
-                tmp_zip.write(archive_bytes)
             try:
+                _download_remote_file(source_clean, tmp_zip_path, _MAX_REMOTE_SKILL_ZIP_BYTES)
                 return _install_from_zip(tmp_zip_path, s_dir)
             finally:
                 if os.path.exists(tmp_zip_path):
