@@ -41,3 +41,8 @@ config/providers.json
 workspaces/
 library/
 android/app/src/main/assets/studio-core.zip
+
+# Signing material must never be committed
+*.p12
+*.jks
+*.keystore
