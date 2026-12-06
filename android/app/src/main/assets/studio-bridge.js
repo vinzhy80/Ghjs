@@ -19,9 +19,7 @@ const execFileAsync = util.promisify(execFile);
 
 const PORT = parseInt(process.env.PORT || '18950', 10);
 const HOST = '127.0.0.1';
-// Keep the app credential inside the bridge process; never inherit it in CLI/worker children.
-const BRIDGE_AUTH_TOKEN = String(process.env.CONTENT_STUDIO_BRIDGE_TOKEN || '');
-delete process.env.CONTENT_STUDIO_BRIDGE_TOKEN;
+const { BRIDGE_AUTH_TOKEN, isBridgeRequestAuthorized } = require('./bridge-auth');
 
 const HOME_DIR = process.env.HOME || '/tmp';
 const PREFIX_DIR = process.env.PREFIX || '/usr';
