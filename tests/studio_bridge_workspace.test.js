@@ -391,6 +391,7 @@ test.after(() => {
   fs.rmSync(home, { recursive: true, force: true });
   fs.rmSync(prefix, { recursive: true, force: true });
   delete process.env.PREFIX;
+  delete process.env.CONTENTSTUDIO_BRIDGE_TOKEN;
   delete process.env.TEST_RENDER_WIDTH;
   delete process.env.TEST_RENDER_HEIGHT;
   delete process.env.TEST_FFPROBE_INVALID;
