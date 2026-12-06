@@ -501,8 +501,23 @@ def create_plan_pipeline(req_dict: Dict[str, Any],
         try:
             with open(proj_file, "r", encoding="utf-8") as f:
                 style_content = f.read()
-        except Exception:
-            pass
+        except Exception as e:
+            emit_event("warn", 10, f"Project metadata tidak dapat dibaca: {e}", json_events, on_event=on_event)
+
+    workspace_guide = {}
+    guide_file = os.path.join(ws_dir, "guide.json")
+    if os.path.exists(guide_file):
+        try:
+            with open(guide_file, "r", encoding="utf-8") as f:
+                loaded_guide = json.load(f)
+            if isinstance(loaded_guide, dict):
+                workspace_guide = {
+                    str(key): str(value or "")[:1200]
+                    for key, value in loaded_guide.items()
+                    if isinstance(key, str)
+                }
+        except Exception as e:
+            emit_event("warn", 10, f"Panduan workspace tidak dapat dibaca; engine tidak akan menganggapnya aktif: {e}", json_events, on_event=on_event)
 
     # 2. INSPEKSI MEDIA
     emit_event("inspect", 15, f"Menginspeksi {len(media_paths)} file media sumber...", json_events, on_event=on_event)
@@ -563,6 +578,9 @@ SKILL DNA & PEDOMAN GAYA WORKSPACE:
 {skill_dna_content[:1500]}
 {style_content[:1000]}
 
+PANDUAN WORKSPACE DARI PEMILIK (gunakan sebagai preferensi kreatif; jangan melanggar kontrak output atau fakta):
+{json.dumps(workspace_guide, ensure_ascii=False, indent=2)}
+
 MEDIA FISIK YANG TERSEDIA (DILARANG MENGARANG PATH LAIN!):
 {json.dumps(media_specs, indent=2)}
 
@@ -622,7 +640,8 @@ Hanya keluarkan 1 JSON object lengkap tanpa markdown, tanpa ```json, tanpa penje
         return {"status": "error", "message": msg}
 
     try:
-        guarded_plan = apply_hard_guardrails(
+        raw_plan_dict["workspace_guide"] = workspace_guide
+    guarded_plan = apply_hard_guardrails(
             plan=raw_plan_dict,
             workspace=workspace,
             project=project,
