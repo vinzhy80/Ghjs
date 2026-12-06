@@ -343,7 +343,7 @@ def _search_wikimedia(query: str, limit: int):
         data = json.load(resp)
     results = []
     for page in data.get("query", {}).get("pages", {}).values():
-        img = page.get("imageinfo", [{}])[0]
+        img = (page.get("imageinfo") or [{}])[0]
         metadata = img.get("extmetadata") or {}
         license_name = _plain_metadata_text(metadata.get("LicenseShortName"))
         if not _wikimedia_license_allowed(license_name):
