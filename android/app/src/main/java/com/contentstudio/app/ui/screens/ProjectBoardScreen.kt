@@ -225,6 +225,87 @@ fun ProjectBoardScreen(
         }
     }
 
+    fun runMediaSearch() {
+        val query = mediaSearchQuery.trim()
+        if (query.isBlank()) {
+            mediaSearchError = "Masukkan kata kunci pencarian media."
+            return
+        }
+        mediaSearchLoading = true
+        mediaSearchError = null
+        mediaSearchErrors = emptyList()
+        mediaSearchWarnings = emptyList()
+        scope.launch(Dispatchers.IO) {
+            val result = LinuxRuntimeManager.searchMedia(
+                query = query,
+                source = mediaSearchSource,
+                type = mediaSearchType,
+                orientation = mediaSearchOrientation,
+                limit = 12
+            )
+            withContext(Dispatchers.Main) {
+                mediaSearchResults = result.items
+                mediaSearchErrors = result.errors
+                mediaSearchWarnings = result.warnings
+                mediaSearchError = result.error
+                mediaSearchLoading = false
+            }
+        }
+    }
+
+    fun downloadSearchResult(item: StockMediaItem, targetSceneIdx: Int) {
+        if (mediaDownloading) return
+        mediaDownloading = true
+        mediaSearchError = null
+        scope.launch(Dispatchers.IO) {
+            val result = LinuxRuntimeManager.downloadMedia(
+                url = item.downloadUrl,
+                project = workspaceName,
+                audioOnly = item.type == "audio"
+            )
+            val refreshed = LinuxRuntimeManager.fetchStudioMediaIndex(project = workspaceName)
+            withContext(Dispatchers.Main) {
+                projectMedia.clear()
+                projectMedia.addAll(refreshed)
+                mediaDownloading = false
+                if (result.success) {
+                    val rel = result.projectFile
+                    if (item.type != "audio" && !rel.isNullOrBlank() && targetSceneIdx in scenesList.indices) {
+                        scenesList[targetSceneIdx] = scenesList[targetSceneIdx].copy(visual = rel)
+                        saveProjectData()
+                        statusMessage = "Media berhasil diunduh dan dipasang ke Scene ${targetSceneIdx + 1}"
+                        showLibraryPickerForScene = null
+                    } else {
+                        statusMessage = "Media berhasil diunduh ke workspace"
+                    }
+                    if (result.warnings.isNotEmpty()) {
+                        errorMessage = "Peringatan QA media: ${result.warnings.joinToString("; ")}"
+                    }
+                } else {
+                    mediaSearchError = result.error ?: "Unduhan media gagal."
+                }
+            }
+        }
+    }
+
+    fun updateYtdlpForSearch() {
+        if (isUpdatingYtdlp) return
+        isUpdatingYtdlp = true
+        mediaSearchError = null
+        scope.launch(Dispatchers.IO) {
+            val result = LinuxRuntimeManager.updateYtdlpDetailed()
+            withContext(Dispatchers.Main) {
+                isUpdatingYtdlp = false
+                if (result.success) {
+                    statusMessage = "yt-dlp berhasil diperbarui: ${result.file ?: result.status}"
+                    runMediaSearch()
+                } else {
+                    mediaSearchError = result.error ?: "Pemasangan yt-dlp gagal."
+                }
+            }
+        }
+    }
+
     // Modals
     var showFilesModal by remember { mutableStateOf(false) }
     var showLibraryPickerForScene by remember { mutableStateOf<Int?>(null) }
