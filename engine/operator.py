@@ -48,6 +48,7 @@ from engine.reference_dna import (
     resolution_matches_aspect,
 )
 from engine.topic_history import get_variation_context, sync_statuses
+from engine.safe_fs import resolve_agent_path, require_regular_file
 
 GLOBAL_SESSION_FILE = "operator_session.json"
 MAX_AGENT_STEPS = 12
@@ -409,58 +410,78 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
     root_d = get_root_dir()
 
     if name == "ls_dir":
-        rel_p = args.get("path", ".")
-        target_p = os.path.abspath(os.path.join(root_d, rel_p)) if not os.path.isabs(rel_p) else rel_p
-        if not os.path.exists(target_p):
-            return f"[ERR] Direktori tidak ditemukan: {rel_p}"
-        if not os.path.isdir(target_p):
-            return f"[INFO] '{rel_p}' adalah file tunggal (size: {os.path.getsize(target_p)} bytes)."
-        items = sorted(os.listdir(target_p))
-        res = []
-        for it in items[:40]:
-            fp = os.path.join(target_p, it)
-            t_str = "DIR" if os.path.isdir(fp) else "FILE"
-            sz_str = f" ({os.path.getsize(fp)} B)" if t_str == "FILE" else ""
-            res.append(f"[{t_str}] {it}{sz_str}")
-        return "\n".join(res) if res else "[DIREKTORI KOSONG]"
+        try:
+            target_p = resolve_agent_path(args.get("path", "."), allow_root=True, must_exist=True)
+            if not os.path.isdir(target_p):
+                if os.path.isfile(target_p):
+                    return f"[INFO] Path adalah file tunggal (size: {os.path.getsize(target_p)} bytes)."
+                return "[ERR] Target bukan file atau direktori biasa."
+            items = sorted(os.listdir(target_p))
+            res = []
+            for it in items[:40]:
+                fp = os.path.join(target_p, it)
+                if os.path.islink(fp):
+                    res.append(f"[LINK] {it} (tidak diikuti)")
+                elif os.path.isdir(fp):
+                    res.append(f"[DIR] {it}")
+                elif os.path.isfile(fp):
+                    res.append(f"[FILE] {it} ({os.path.getsize(fp)} B)")
+                else:
+                    res.append(f"[OTHER] {it} (tidak dibuka)")
+            return "\\n".join(res) if res else "[DIREKTORI KOSONG]"
+        except Exception as e:
+            return f"[ERR] Akses direktori ditolak: {e}"
 
     elif name == "read_file":
-        rel_p = args.get("path", "")
-        target_p = os.path.abspath(os.path.join(root_d, rel_p)) if not os.path.isabs(rel_p) else rel_p
-        if not os.path.exists(target_p):
-            return f"[ERR] File tidak ditemukan: {rel_p}"
         try:
+            target_p = resolve_agent_path(args.get("path", ""), must_exist=True)
+            require_regular_file(target_p)
             with open(target_p, "r", encoding="utf-8") as f:
-                content = f.read()
+                content = f.read(12001)
             if len(content) > 12000:
-                return content[:12000] + f"\n... [TERPOTONG: Total {len(content)} karakter]"
+                return content[:12000] + "\\n... [TERPOTONG: ukuran melebihi 12000 karakter]"
             return content
         except Exception as e:
             return f"[ERR] Gagal membaca file: {e}"
 
     elif name == "write_file":
-        rel_p = args.get("path", "")
-        content = args.get("content", "")
-        target_p = os.path.abspath(os.path.join(root_d, rel_p)) if not os.path.isabs(rel_p) else rel_p
         try:
-            os.makedirs(os.path.dirname(target_p), exist_ok=True)
-            with open(target_p, "w", encoding="utf-8") as f:
-                f.write(content)
+            target_p = resolve_agent_path(args.get("path", ""))
+            parent = os.path.dirname(target_p)
+            os.makedirs(parent, exist_ok=True)
+            # Re-validate after creating parent directories; never follow a symlink target.
+            target_p = resolve_agent_path(target_p)
+            if os.path.lexists(target_p) and os.path.islink(target_p):
+                raise ValueError("Target symlink tidak diizinkan.")
+            content = args.get("content", "")
+            if not isinstance(content, str):
+                raise ValueError("Konten harus berupa teks.")
+            tmp_p = target_p + f".{os.getpid()}.agent-tmp"
+            try:
+                with open(tmp_p, "x", encoding="utf-8") as f:
+                    f.write(content)
+                    f.flush()
+                    os.fsync(f.fileno())
+                # Re-check immediately before replacement to reduce symlink substitution risk.
+                resolve_agent_path(target_p)
+                if os.path.lexists(target_p) and os.path.islink(target_p):
+                    raise ValueError("Target berubah menjadi symlink; penulisan dibatalkan.")
+                os.replace(tmp_p, target_p)
+            finally:
+                if os.path.exists(tmp_p):
+                    os.remove(tmp_p)
             return f"[OK] File berhasil ditulis: {os.path.relpath(target_p, root_d)} ({len(content)} karakter)"
         except Exception as e:
             return f"[ERR] Gagal menulis file: {e}"
 
     elif name == "delete_path":
-        rel_p = args.get("path", "")
-        target_p = os.path.abspath(os.path.join(root_d, rel_p)) if not os.path.isabs(rel_p) else rel_p
-        if not os.path.exists(target_p):
-            return f"[WARN] Path tidak ditemukan: {rel_p}"
         try:
+            target_p = resolve_agent_path(args.get("path", ""), must_exist=True)
             if os.path.isdir(target_p):
-                shutil.rmtree(target_p)
-            else:
-                os.remove(target_p)
-            return f"[OK] Berhasil menghapus: {rel_p}"
+                return "[ERR] Penghapusan direktori secara rekursif dinonaktifkan untuk mencegah kehilangan data."
+            require_regular_file(target_p)
+            os.remove(target_p)
+            return f"[OK] Berhasil menghapus file: {os.path.relpath(target_p, root_d)}"
         except Exception as e:
             return f"[ERR] Gagal menghapus: {e}"
 
