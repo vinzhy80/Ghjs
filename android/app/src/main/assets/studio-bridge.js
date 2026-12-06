@@ -330,7 +330,11 @@ function ensureActiveSession(workspace = '') {
   if (st.active_session_id) {
     const existing = loadSession(st.active_session_id);
     if (existing) {
-      if (workspace && !existing.workspace) {
+      if (workspace && existing.workspace !== workspace) {
+        const hasHistory = Array.isArray(existing.messages) && existing.messages.length > 0;
+        if (existing.workspace || hasHistory) {
+          return createSession('Sesi Baru', workspace);
+        }
         existing.workspace = workspace;
         saveSession(existing);
       }
@@ -340,13 +344,18 @@ function ensureActiveSession(workspace = '') {
   const all = listSessions();
   if (all.length > 0) {
     const first = loadSession(all[0].id);
-    if (first) {
+    if (first && (!workspace || first.workspace === workspace)) {
       st.active_session_id = first.id;
       writeState(st);
       return first;
     }
   }
   return createSession('Sesi Baru', workspace);
+}
+
+function sessionMatchesWorkspace(session, workspace) {
+  if (!workspace) return true;
+  return String(session && session.workspace || '') === String(workspace);
 }
 
 function isBridgeRequestAuthorized(req) {
@@ -2993,12 +3002,22 @@ async function handleHubChat(req, res, body, userMsg) {
     : [];
   const requestedSession = String(body.session_id || body.sessionId || '').trim();
 
-  const reqWs = body.workspace ? path.basename(String(body.workspace).trim()) : '';
+  const reqWs = body.workspace ? safeWorkspaceName(body.workspace) : '';
+  if (body.workspace && !reqWs) {
+    res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ status: 'error', error: 'Workspace tidak valid' }));
+    return;
+  }
   let session = requestedSession ? loadSession(requestedSession) : null;
   if (!session) {
     session = ensureActiveSession(reqWs);
-  } else if (reqWs && session.workspace !== reqWs) {
-    session.workspace = reqWs;
+  } else if (!sessionMatchesWorkspace(session, reqWs)) {
+    res.writeHead(409, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({
+      status: 'error',
+      error: 'Sesi chat terikat ke workspace lain. Buat sesi baru untuk workspace yang dipilih.',
+    }));
+    return;
   }
 
   const st = readState();
@@ -4273,6 +4292,11 @@ module.exports = {
   server,
   safeWorkspaceFile,
   isBridgeRequestAuthorized,
+  sessionMatchesWorkspace,
+  createSession,
+  loadSession,
+  saveSession,
+  ensureActiveSession,
   validateProbeOutput,
   readJsonBody,
   getMemoryFilePath,
