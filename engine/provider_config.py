@@ -730,6 +730,21 @@ def is_configured(provider: str, config: Optional[Dict[str, Any]] = None) -> boo
         return True
     return False
 
+def is_free_model_for_auto(provider: str, model_id: str) -> bool:
+    """Strict allowlist: only recurring zero-cost routes enter automatic selection."""
+    pid = str(provider or "").lower()
+    mid = str(model_id or "").strip().lower()
+    if pid == "gemini":
+        return mid in GEMINI_FREE_MODEL_IDS
+    if pid == "groq":
+        return mid in GROQ_FREE_MODEL_IDS
+    if pid == "openrouter":
+        return mid == "openrouter/free" or mid.endswith(":free")
+    # Antigravity, Cerebras trial credits, and arbitrary custom endpoints are not
+    # recurring free inference and must never be treated as free automatically.
+    return False
+
+
 def provider_models(provider: str, config: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     provider = (provider or "").lower()
     cfg = config or load_config()
@@ -749,14 +764,7 @@ def provider_models(provider: str, config: Optional[Dict[str, Any]] = None) -> L
                 continue
             model = dict(item)
             model_id = str(model.get("id") or "")
-            if provider == "gemini":
-                model["free"] = model_id in GEMINI_FREE_MODEL_IDS
-            elif provider == "groq":
-                model["free"] = model_id in GROQ_FREE_MODEL_IDS
-            elif provider == "openrouter":
-                model["free"] = model_id == "openrouter/free" or model_id.endswith(":free")
-            else:
-                model["free"] = False
+            model["free"] = is_free_model_for_auto(provider, model_id)
             models.append(model)
         return models
     return []
