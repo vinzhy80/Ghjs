@@ -47,6 +47,40 @@ class DownloadMediaTests(unittest.TestCase):
                 request, None, 302, "Found", {}, "http://127.0.0.1/internal"
             )
 
+    def test_web_article_rejects_private_network_urls(self):
+        result = fetch.fetch_web_article("http://127.0.0.1:8080/private")
+        self.assertEqual(result["status"], "error")
+        self.assertIn("non-publik", result["error"].lower())
+
+    def test_web_article_uses_validated_fetch_path(self):
+        class FakeResponse:
+            headers = {"content-type": "text/html"}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self, limit=-1):
+                return b"<html><title>Example</title><body>Public article text</body></html>"
+
+            def geturl(self):
+                return "https://example.com/article"
+
+        with (
+            patch.object(fetch, "_safe_urlopen", return_value=FakeResponse()) as safe_open,
+            patch.object(fetch.urllib.request, "urlopen", side_effect=AssertionError("unsafe direct fetch")),
+            patch.object(fetch.socket, "getaddrinfo", return_value=[
+                (fetch.socket.AF_INET, fetch.socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
+            ]),
+        ):
+            result = fetch.fetch_web_article("https://example.com/article")
+
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["title"], "Example")
+        safe_open.assert_called_once()
+
     def test_cli_fallback_initializes_ffmpeg_and_returns_only_new_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             out_dir = Path(tmp)
