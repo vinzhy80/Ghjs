@@ -369,17 +369,19 @@ object LinuxRuntimeManager {
         _logs.value = current
     }
 
-    fun buildEnvironment(paths: BootstrapInstaller.Paths): Map<String, String> {
+    fun buildEnvironment(paths: BootstrapInstaller.Paths, context: Context? = appContext): Map<String, String> {
         val bionicCompat = "${paths.homeDir}/bionic-compat.js"
         val bionicOpt = if (File(bionicCompat).exists()) " -r $bionicCompat" else ""
         val opensslConf = "${paths.prefixDir}/etc/tls/openssl.cnf"
         val opensslOpt = if (File(opensslConf).exists()) "--openssl-config=$opensslConf " else ""
+        val bridgeToken = context?.let { StudioSettings.getOrCreateBridgeToken(it) }.orEmpty()
 
         return mapOf(
             "PREFIX" to paths.prefixDir,
             "HOME" to paths.homeDir,
             // Python CLI dan Node bridge harus memakai direktori workspace yang sama.
             "CONTENTSTUDIO_WORKSPACES_DIR" to "${paths.homeDir}/ContentStudio/workspaces",
+            "CONTENTSTUDIO_BRIDGE_TOKEN" to bridgeToken,
             "PATH" to "${paths.prefixDir}/bin:${paths.prefixDir}/bin/applets:/system/bin",
             "LD_LIBRARY_PATH" to "${paths.prefixDir}/lib",
             "LD_PRELOAD" to "${paths.prefixDir}/lib/libtermux-exec.so",
@@ -413,7 +415,7 @@ object LinuxRuntimeManager {
         onOutput: ((String) -> Unit)? = null,
     ): Int {
         val paths = BootstrapInstaller.getPaths(context)
-        val env = buildEnvironment(paths)
+        val env = buildEnvironment(paths, context)
         val shell = "${paths.prefixDir}/bin/sh"
         val pb = ProcessBuilder(shell, "-c", command)
         pb.environment().clear()
@@ -1017,6 +1019,8 @@ object LinuxRuntimeManager {
             connectTimeout = 5000
             readTimeout = timeoutMs
             setRequestProperty("Accept", "application/json")
+            val context = appContext ?: throw IllegalStateException("Bridge authentication context is not initialized")
+            setRequestProperty("X-ContentStudio-Token", StudioSettings.getOrCreateBridgeToken(context))
             if (jsonBody != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
