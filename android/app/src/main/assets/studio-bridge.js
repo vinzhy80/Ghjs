@@ -3345,7 +3345,7 @@ const server = http.createServer(async (req, res) => {
   const expectedToken = BRIDGE_AUTH_TOKEN;
   const authorized = isBridgeRequestAuthorized(req, urlObj, expectedToken);
   if (!authorized) {
-    const configured = Buffer.byteLength(expectedToken, 'utf8') >= 32;
+    const configured = /^[A-Za-z0-9_-]{43}$/.test(expectedToken);
     return sendJson(res, configured ? 401 : 503, {
       status: 'error',
       error: configured ? 'Autentikasi bridge diperlukan' : 'Autentikasi bridge belum dikonfigurasi',
