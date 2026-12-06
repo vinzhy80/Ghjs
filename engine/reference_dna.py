@@ -27,7 +27,7 @@ if _root_dir not in sys.path:
 import json
 from typing import Any, Dict, List, Optional, Tuple
 
-from engine.runtime import get_workspaces_dir
+from engine.runtime import get_workspaces_dir, resolve_workspace_child
 
 DNA_FILENAME = "reference_dna.json"
 
@@ -185,12 +185,12 @@ def project_dir(project: str) -> str:
 
 
 def dna_path(project: str) -> str:
-    return os.path.join(project_dir(project), DNA_FILENAME)
+    return resolve_workspace_child(project_dir(project), DNA_FILENAME)
 
 
 def project_aspect_ratio(project: str) -> str:
     """Fallback rasio dari project.json bila DNA belum ada."""
-    pj_path = os.path.join(project_dir(project), "project.json")
+    pj_path = resolve_workspace_child(project_dir(project), "project.json")
     try:
         with open(pj_path, "r", encoding="utf-8") as f:
             pj = json.load(f)
