@@ -401,7 +401,9 @@ function listSessions() {
         updated_at: data.updated_at || 0,
         message_count: count,
       });
-    } catch (_) {}
+    } catch (err) {
+      console.error('[SESSION_LIST_READ_ERROR]', f, err && err.message ? err.message : err);
+    }
   }
   sessions.sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
   return sessions;
@@ -606,6 +608,7 @@ function readPatterns() {
       throw new Error('patterns.json tidak berisi daftar pola yang valid; data tidak ditimpa');
     }
     return data.map((p) => {
+      if (!p || typeof p !== 'object' || Array.isArray(p)) throw new Error('patterns.json berisi entri pola yang tidak valid');
       const beats = Array.isArray(p.beats) ? p.beats : [];
       const totalDur = beats.reduce((sum, b) => sum + (parseFloat(b.duration) || 0), 0);
       return {
@@ -625,7 +628,7 @@ function readPatterns() {
 }
 
 function writePatterns(list) {
-  if (!Array.isArray(list)) throw new Error('Daftar pola tidak valid');
+  if (!Array.isArray(list) || list.some((p) => !p || typeof p !== 'object' || Array.isArray(p))) throw new Error('Daftar pola tidak valid');
   fs.mkdirSync(path.dirname(PATTERNS_FILE), { recursive: true });
   atomicWriteJsonFile(PATTERNS_FILE, list);
 }
@@ -800,7 +803,10 @@ function readChannels() {
   }
   if (!Array.isArray(data)) throw new Error('channels.json tidak berisi daftar channel yang valid');
   return data.map((c) => {
-    if (!c.dna || typeof c.dna !== 'object') {
+    if (!c || typeof c !== 'object' || Array.isArray(c)) {
+      throw new Error('channels.json berisi entri channel yang tidak valid');
+    }
+    if (!c.dna || typeof c.dna !== 'object' || Array.isArray(c.dna)) {
       c.dna = {
         learned_traits: [],
         reference_notes: c.style_notes || '',
@@ -820,7 +826,7 @@ function readChannels() {
 }
 
 function writeChannels(list) {
-  if (!Array.isArray(list)) throw new Error('Daftar channel tidak valid');
+  if (!Array.isArray(list) || list.some((c) => !c || typeof c !== 'object' || Array.isArray(c))) throw new Error('Daftar channel tidak valid');
   fs.mkdirSync(path.dirname(CHANNELS_FILE), { recursive: true });
   if (fs.existsSync(CHANNELS_FILE) && fs.lstatSync(CHANNELS_FILE).isSymbolicLink()) {
     throw new Error('channels.json symlink tidak diizinkan');
