@@ -3444,17 +3444,17 @@ function saveMediaConfig(data) {
 async function searchMedia(body) {
   const pythonBin = resolvePythonBin();
   const fetcherScript = path.join(CONTENT_STUDIO_DIR, 'engine', 'media_fetcher.py');
-  if (!fs.existsSync(fetcherScript)) {
-    throw new Error('Script media_fetcher.py tidak ditemukan di engine/');
-  }
+  if (!fs.existsSync(fetcherScript)) throw new Error('Script media_fetcher.py tidak ditemukan di engine.');
 
   const query = String(body.query || '').trim();
-  if (!query) throw new Error('Query pencarian tidak boleh kosong');
-
+  if (!query || query.length > 200) throw new Error('Query pencarian harus berisi 1-200 karakter.');
   const source = String(body.source || 'auto').trim();
   const type = String(body.type || 'video').trim();
   const orientation = String(body.orientation || 'all').trim();
   const limit = Math.max(1, Math.min(20, parseInt(body.limit || '8', 10)));
+  if (!['auto', 'ytdlp', 'wikimedia', 'pexels', 'pixabay'].includes(source)) throw new Error('Source media tidak valid.');
+  if (!['video', 'photo', 'audio'].includes(type)) throw new Error('Tipe media tidak valid.');
+  if (!['portrait', 'landscape', 'all'].includes(orientation)) throw new Error('Orientasi media tidak valid.');
 
   const args = [
     fetcherScript, 'search',
@@ -3462,68 +3462,77 @@ async function searchMedia(body) {
     '--source', source,
     '--type', type,
     '--orientation', orientation,
-    '--limit', String(limit)
+    '--limit', String(limit),
   ];
-
-  const env = getAntigravityEnv(false);
-  env.BRIDGE_PORT = String(PORT);
-
-  const { stdout } = await execFileAsync(pythonBin, args, { env, cwd: CONTENT_STUDIO_DIR, timeout: 45000 });
+  const { stdout } = await execFileAsync(pythonBin, args, {
+    env: studioPythonEnv(),
+    cwd: CONTENT_STUDIO_DIR,
+    timeout: 60000,
+    maxBuffer: 4 * 1024 * 1024,
+  });
   const cleanOut = stripAnsi(stdout).trim();
-  try {
-    return JSON.parse(cleanOut);
-  } catch (e) {
-    return [];
+  let result;
+  try { result = JSON.parse(cleanOut); }
+  catch (err) { throw new Error(`Respons pencarian media bukan JSON valid: ${err.message}`); }
+  if (!result || typeof result !== 'object' || !Array.isArray(result.results)) {
+    throw new Error('Format respons pencarian media tidak valid.');
   }
+  return result;
 }
 
 async function downloadMedia(body) {
   const pythonBin = resolvePythonBin();
   const fetcherScript = path.join(CONTENT_STUDIO_DIR, 'engine', 'media_fetcher.py');
-  if (!fs.existsSync(fetcherScript)) {
-    throw new Error('Script media_fetcher.py tidak ditemukan di engine/');
-  }
+  if (!fs.existsSync(fetcherScript)) throw new Error('Script media_fetcher.py tidak ditemukan di engine.');
 
   const url = String(body.url || '').trim();
   if (!url) throw new Error('URL unduhan tidak boleh kosong');
-
   const args = [fetcherScript, 'download', '--url', url];
   if (body.filename) args.push('--filename', String(body.filename).trim());
-  if (body.project) args.push('--project', path.basename(String(body.project).trim()));
+  if (body.project) {
+    const project = String(body.project).trim();
+    resolveWorkspaceRoot(project);
+    args.push('--project', project);
+  }
   if (body.audioOnly || body.audio_only) args.push('--audio-only');
   if (body.start) args.push('--start', String(body.start).trim());
   if (body.end) args.push('--end', String(body.end).trim());
 
-  const env = getAntigravityEnv(false);
-  env.BRIDGE_PORT = String(PORT);
-
-  // Timeout aman 10 menit (600.000 ms) untuk video panjang
-  const { stdout } = await execFileAsync(pythonBin, args, { env, cwd: CONTENT_STUDIO_DIR, timeout: 600000 });
+  const { stdout } = await execFileAsync(pythonBin, args, {
+    env: studioPythonEnv(),
+    cwd: CONTENT_STUDIO_DIR,
+    timeout: 600000,
+    maxBuffer: 4 * 1024 * 1024,
+  });
   const cleanOut = stripAnsi(stdout).trim();
-  try {
-    return JSON.parse(cleanOut);
-  } catch (e) {
-    return { status: 'ok', raw: cleanOut };
+  let result;
+  try { result = JSON.parse(cleanOut); }
+  catch (err) { throw new Error(`Respons unduhan media bukan JSON valid: ${err.message}`); }
+  if (!result || !['ok', 'warning'].includes(result.status)) {
+    throw new Error((result && result.error) || 'Unduhan media gagal tanpa status valid.');
   }
+  return result;
 }
 
 async function updateYtdlp() {
   const pythonBin = resolvePythonBin();
   const fetcherScript = path.join(CONTENT_STUDIO_DIR, 'engine', 'media_fetcher.py');
-  if (!fs.existsSync(fetcherScript)) {
-    throw new Error('Script media_fetcher.py tidak ditemukan di engine/');
-  }
+  if (!fs.existsSync(fetcherScript)) throw new Error('Script media_fetcher.py tidak ditemukan di engine.');
 
-  const env = getAntigravityEnv(false);
-  env.BRIDGE_PORT = String(PORT);
-
-  const { stdout } = await execFileAsync(pythonBin, [fetcherScript, 'update-ytdlp'], { env, cwd: CONTENT_STUDIO_DIR, timeout: 90000 });
+  const { stdout } = await execFileAsync(pythonBin, [fetcherScript, 'update-ytdlp'], {
+    env: studioPythonEnv(),
+    cwd: CONTENT_STUDIO_DIR,
+    timeout: 120000,
+    maxBuffer: 1024 * 1024,
+  });
   const cleanOut = stripAnsi(stdout).trim();
-  try {
-    return JSON.parse(cleanOut);
-  } catch (e) {
-    return { status: 'ok', raw: cleanOut };
+  let result;
+  try { result = JSON.parse(cleanOut); }
+  catch (err) { throw new Error(`Respons update yt-dlp bukan JSON valid: ${err.message}`); }
+  if (!result || result.status !== 'ok' || !result.version) {
+    throw new Error((result && result.error) || 'Update yt-dlp tidak terverifikasi.');
   }
+  return result;
 }
 
 function listStudioSkills() {
@@ -4246,8 +4255,14 @@ const server = http.createServer(async (req, res) => {
     let body;
     try { body = await readJsonBody(req); } catch (_) { return sendJson(res, 400, { status: 'error', error: 'JSON tidak valid' }); }
     try {
-      const items = await searchMedia(body);
-      return sendJson(res, 200, { status: 'ok', items });
+      const result = await searchMedia(body);
+      const statusCode = result.status === 'error' ? 502 : 200;
+      return sendJson(res, statusCode, {
+        status: result.status || 'ok',
+        items: result.results,
+        errors: result.errors || [],
+        warnings: result.warnings || [],
+      });
     } catch (e) {
       return sendJson(res, 500, { status: 'error', error: e.message });
     }
