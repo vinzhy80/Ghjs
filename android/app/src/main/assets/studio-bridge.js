@@ -3635,6 +3635,9 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && wsRenderMatch) {
     const wsName = decodeURIComponent(wsRenderMatch[1]);
     const cleanName = path.basename(wsName);
+    if (!cleanName || cleanName === '.' || cleanName === '..' || wsName !== cleanName) {
+      return sendJson(res, 400, { status: 'error', error: 'Nama workspace tidak valid' });
+    }
     const wsPath = path.join(WORKSPACES_DIR, cleanName);
     if (!fs.existsSync(wsPath)) {
       return sendJson(res, 404, { status: 'error', error: `Workspace "${cleanName}" tidak ditemukan` });
@@ -3657,7 +3660,14 @@ const server = http.createServer(async (req, res) => {
     }
 
     let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    try {
+      body = await readJsonBody(req);
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        return sendJson(res, 400, { status: 'error', error: 'Payload render harus berupa objek JSON' });
+      }
+    } catch (err) {
+      return sendJson(res, 400, { status: 'error', error: 'Payload render tidak valid: ' + (err.message || err) });
+    }
 
     const job = trackedRenderJob({
       id: `render_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
@@ -3691,6 +3701,9 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && wsRenderCancelMatch) {
     const wsName = decodeURIComponent(wsRenderCancelMatch[1]);
     const cleanName = path.basename(wsName);
+    if (!cleanName || cleanName === '.' || cleanName === '..' || wsName !== cleanName) {
+      return sendJson(res, 400, { status: 'error', error: 'Nama workspace tidak valid' });
+    }
     const result = requestRenderCancellation(cleanName);
     return sendJson(res, result.httpStatus, result.body);
   }
@@ -3699,6 +3712,9 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && wsRenderStatusMatch) {
     const wsName = decodeURIComponent(wsRenderStatusMatch[1]);
     const cleanName = path.basename(wsName);
+    if (!cleanName || cleanName === '.' || cleanName === '..' || wsName !== cleanName) {
+      return sendJson(res, 400, { status: 'error', error: 'Nama workspace tidak valid' });
+    }
     const job = renderJobs.get(cleanName);
     if (!job) {
       return sendJson(res, 200, {
