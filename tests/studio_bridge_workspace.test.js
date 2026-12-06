@@ -328,6 +328,9 @@ test("project metadata writes atomically and does not leave temporary files", ()
   const saved = JSON.parse(fs.readFileSync(path.join(dir, "project.json"), "utf8"));
   assert.equal(saved.scenes[0].title, "Persisted scene");
   assert.equal(fs.existsSync(path.join(dir, "project.json.tmp")), false);
+  assert.throws(() => bridge.createWorkspace(workspace), /sudah ada/);
+  const afterDuplicate = JSON.parse(fs.readFileSync(path.join(dir, "project.json"), "utf8"));
+  assert.equal(afterDuplicate.scenes[0].title, "Persisted scene");
 });
 
 test.after(() => {
