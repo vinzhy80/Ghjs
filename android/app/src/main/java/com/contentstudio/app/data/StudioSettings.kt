@@ -2,7 +2,14 @@ package com.contentstudio.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Base64
 import com.contentstudio.app.ui.theme.StudioThemeMode
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import java.security.KeyStore
+import javax.crypto.KeyGenerator
+import javax.crypto.Mac
+import javax.crypto.SecretKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,6 +45,7 @@ object StudioSettings {
     private const val KEY_AUTO = "auto_mode"
     private const val KEY_CONFIRM = "confirm_sensitive"
     private const val KEY_USER_STOPPED = "runtime_user_stopped"
+    private const val BRIDGE_KEY_ALIAS = "contentstudio_local_bridge_hmac_v1"
 
     private var prefs: SharedPreferences? = null
 
@@ -68,6 +76,33 @@ object StudioSettings {
         _autoMode.value = store.getString(KEY_AUTO, null) ?: AUTO_MODES.first()
         _confirmSensitive.value = store.getBoolean(KEY_CONFIRM, true)
         _runtimeUserStopped.value = store.getBoolean(KEY_USER_STOPPED, false)
+    }
+
+    /**
+     * Derives a stable per-install bridge token from a non-exportable Android Keystore HMAC key.
+     * The token is never persisted in plaintext preferences or included in backups.
+     */
+    @Synchronized
+    fun getOrCreateBridgeToken(context: Context): String {
+        initialize(context)
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        if (!keyStore.containsAlias(BRIDGE_KEY_ALIAS)) {
+            val generator = KeyGenerator.getInstance(
+                KeyProperties.KEY_ALGORITHM_HMAC_SHA256,
+                "AndroidKeyStore"
+            )
+            val spec = KeyGenParameterSpec.Builder(
+                BRIDGE_KEY_ALIAS,
+                KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY
+            ).setDigests(KeyProperties.DIGEST_SHA256).build()
+            generator.init(spec)
+            generator.generateKey()
+        }
+        val key = keyStore.getKey(BRIDGE_KEY_ALIAS, null) as SecretKey
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(key)
+        val token = mac.doFinal("ContentStudio local bridge authentication v1".toByteArray(Charsets.UTF_8))
+        return Base64.encodeToString(token, Base64.URL_SAFE or Base64.NO_WRAP)
     }
 
     fun setThemeMode(mode: StudioThemeMode) {
