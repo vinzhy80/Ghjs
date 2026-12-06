@@ -57,7 +57,7 @@ class GenerateWorkerPolicyTests(unittest.TestCase):
                  patch.object(worker, "_openai") as openai:
                 result = worker.generate_image(output, "a wildlife scene")
             self.assertEqual(result["status"], "error")
-            self.assertIn("Pollinations", result["message"])
+            self.assertIn("pollinations", result["message"].lower())
             gemini.assert_not_called()
             openai.assert_not_called()
 
