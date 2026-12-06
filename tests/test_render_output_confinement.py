@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from engine.build import resolve_plan_output_dir
+from engine.build import resolve_plan_input_path, resolve_plan_output_dir
 
 
 class RenderOutputConfinementTests(unittest.TestCase):
@@ -12,6 +12,69 @@ class RenderOutputConfinementTests(unittest.TestCase):
             patch("engine.runtime.get_workspaces_dir", return_value=str(workspaces_root)),
             patch("engine.runtime.get_output_base_dir", return_value=str(output_root)),
         )
+
+    def test_media_inputs_are_limited_to_workspace_and_import_roots(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            workspaces = root / "workspaces"
+            workspace = workspaces / "alpha"
+            (workspace / "plans").mkdir(parents=True)
+            assets = root / "assets"
+            inbox = root / "inbox"
+            output = root / "output"
+            for folder in (assets, inbox, output):
+                folder.mkdir()
+            plan_file = workspace / "plans" / "plan.json"
+            plan_file.write_text("{}", encoding="utf-8")
+            workspace_media = workspace / "animal.mp4"
+            asset_media = assets / "animal.mp4"
+            inbox_media = inbox / "voice.mp3"
+            output_media = output / "previous.mp4"
+            for path in (workspace_media, asset_media, inbox_media, output_media):
+                path.write_bytes(b"media")
+
+            with (
+                patch("engine.runtime.get_workspaces_dir", return_value=str(workspaces)),
+                patch("engine.runtime.get_assets_dir", return_value=str(assets)),
+                patch("engine.runtime.get_inbox_dir", return_value=str(inbox)),
+                patch("engine.runtime.get_output_base_dir", return_value=str(output)),
+            ):
+                resolved = [
+                    resolve_plan_input_path(str(path), str(plan_file))
+                    for path in (workspace_media, asset_media, inbox_media, output_media)
+                ]
+
+            self.assertEqual(resolved, [str(path.resolve()) for path in (workspace_media, asset_media, inbox_media, output_media)])
+
+    def test_media_input_cannot_read_private_files_or_symlink_escapes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            workspaces = root / "workspaces"
+            workspace = workspaces / "alpha"
+            (workspace / "plans").mkdir(parents=True)
+            assets = root / "assets"
+            inbox = root / "inbox"
+            output = root / "output"
+            private = root / "private"
+            for folder in (assets, inbox, output, private):
+                folder.mkdir()
+            plan_file = workspace / "plans" / "plan.json"
+            plan_file.write_text("{}", encoding="utf-8")
+            secret = private / "secret.txt"
+            secret.write_text("private", encoding="utf-8")
+            link = workspace / "secret-link.txt"
+            link.symlink_to(secret)
+
+            with (
+                patch("engine.runtime.get_workspaces_dir", return_value=str(workspaces)),
+                patch("engine.runtime.get_assets_dir", return_value=str(assets)),
+                patch("engine.runtime.get_inbox_dir", return_value=str(inbox)),
+                patch("engine.runtime.get_output_base_dir", return_value=str(output)),
+            ):
+                for path in (secret, link):
+                    with self.subTest(path=path):
+                        with self.assertRaisesRegex(ValueError, "di luar workspace"):
+                            resolve_plan_input_path(str(path), str(plan_file))
 
     def test_allows_output_inside_plan_workspace(self):
         with tempfile.TemporaryDirectory() as tmp:
