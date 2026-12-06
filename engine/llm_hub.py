@@ -1321,7 +1321,8 @@ def _probe_candidate(provider: str, cfg: Dict[str, Any]) -> Tuple[bool, str]:
 
 def _is_retryable(exc: Exception) -> bool:
     if isinstance(exc, HubError):
-        return exc.status in (0, 402, 408, 409, 429, 500, 502, 503, 504) or exc.status >= 500
+        # Auth/entitlement errors are provider-specific; allow trying another free provider.
+        return exc.status in (0, 401, 402, 403, 408, 409, 429, 500, 502, 503, 504) or exc.status >= 500
     return isinstance(exc, (TimeoutError, ConnectionError, OSError))
 
 
