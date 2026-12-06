@@ -2691,64 +2691,216 @@ fun ProjectBoardScreen(
                 )
             },
             text = {
+                val sourceOptions = if (mediaSearchType == "video") {
+                    listOf("Auto", "YouTube", "Pexels", "Pixabay")
+                } else {
+                    listOf("Auto", "Wikimedia", "Pexels", "Pixabay")
+                }
+                val sourceValues = if (mediaSearchType == "video") {
+                    listOf("auto", "ytdlp", "pexels", "pixabay")
+                } else {
+                    listOf("auto", "wikimedia", "pexels", "pixabay")
+                }
+                val selectedSourceIndex = sourceValues.indexOf(mediaSearchSource).coerceAtLeast(0)
+                val orientationValues = listOf("all", "portrait", "landscape")
+                val orientationOptions = listOf("Semua", "Portrait", "Landscape")
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(260.dp)
+                        .height(350.dp)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (libraryAssets.isEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Pustaka aset kosong. Impor aset di tab Library terlebih dahulu.",
-                            fontFamily = FontFamily.Default,
-                            fontSize = 12.sp,
+                            text = "Library",
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (libraryPickerTab == "library") StudioSurfaceElevated else Color.Transparent)
+                                .clickable { libraryPickerTab = "library" }
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (libraryPickerTab == "library") TextPrimary else TextSecondary
+                        )
+                        Text(
+                            text = "Cari media online",
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (libraryPickerTab == "online") StudioSurfaceElevated else Color.Transparent)
+                                .clickable { libraryPickerTab = "online" }
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (libraryPickerTab == "online") TextPrimary else TextSecondary
+                        )
+                    }
+
+                    if (libraryPickerTab == "library") {
+                        if (libraryAssets.isEmpty()) {
+                            Text(
+                                text = "Pustaka aset kosong. Impor aset di tab Library terlebih dahulu.",
+                                fontFamily = FontFamily.Default,
+                                fontSize = 12.sp,
+                                color = TextSecondary
+                            )
+                        } else {
+                            libraryAssets.forEach { (cat, assetName) ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(StudioSurfaceElevated)
+                                        .border(0.5.dp, StudioBorder, RoundedCornerShape(6.dp))
+                                        .clickable {
+                                            scope.launch(Dispatchers.IO) {
+                                                val res = LinuxRuntimeManager.copyLibraryAssetToWorkspace(cat, assetName, workspaceName)
+                                                withContext(Dispatchers.Main) {
+                                                    if (res.optString("status") == "ok") {
+                                                        val finalCopiedName = res.optString("copied", res.optString("filename", assetName))
+                                                        val rel = "assets/$finalCopiedName"
+                                                        if (targetSceneIdx in scenesList.indices) {
+                                                            scenesList[targetSceneIdx] = scenesList[targetSceneIdx].copy(visual = rel)
+                                                            saveProjectData()
+                                                            statusMessage = "Attached $finalCopiedName to Scene ${targetSceneIdx + 1}"
+                                                        }
+                                                    }
+                                                    showLibraryPickerForScene = null
+                                                }
+                                            }
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = assetName,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    StudioBadge(text = cat.uppercase())
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "Cari video atau foto dari provider yang tersedia. Hasil unduhan akan masuk ke workspace dan divalidasi FFprobe.",
+                            fontSize = 10.sp,
                             color = TextSecondary
                         )
-                    } else {
-                        libraryAssets.forEach { (cat, assetName) ->
-                            Row(
+                        StudioTextField(
+                            value = mediaSearchQuery,
+                            onValueChange = { mediaSearchQuery = it },
+                            placeholder = "Contoh: rusa di hutan berkabut",
+                            singleLine = true,
+                            minLines = 1,
+                            maxLines = 1,
+                        )
+                        StudioSegmentedControl(
+                            options = listOf("Video", "Foto"),
+                            selectedIndex = if (mediaSearchType == "video") 0 else 1,
+                            onSelect = { index ->
+                                mediaSearchType = if (index == 0) "video" else "photo"
+                                mediaSearchSource = "auto"
+                                mediaSearchResults = emptyList()
+                                mediaSearchErrors = emptyList()
+                                mediaSearchWarnings = emptyList()
+                                mediaSearchError = null
+                            }
+                        )
+                        StudioSegmentedControl(
+                            options = sourceOptions,
+                            selectedIndex = selectedSourceIndex,
+                            onSelect = { index -> mediaSearchSource = sourceValues[index] }
+                        )
+                        StudioSegmentedControl(
+                            options = orientationOptions,
+                            selectedIndex = orientationValues.indexOf(mediaSearchOrientation).coerceAtLeast(0),
+                            onSelect = { index -> mediaSearchOrientation = orientationValues[index] }
+                        )
+                        StudioSmallButton(
+                            text = if (mediaSearchLoading) "Mencari..." else "Cari media",
+                            onClick = { if (!mediaSearchLoading) runMediaSearch() },
+                            height = 34.dp
+                        )
+                        if (mediaSearchLoading) {
+                            Text("Menghubungi provider media...", fontSize = 10.sp, color = TextSecondary)
+                        }
+                        if (mediaSearchError != null) {
+                            Text(
+                                text = mediaSearchError.orEmpty(),
+                                fontSize = 10.sp,
+                                color = Color(0xFFE57373)
+                            )
+                            if (mediaSearchError.orEmpty().contains("yt-dlp", ignoreCase = true)) {
+                                StudioSmallButton(
+                                    text = if (isUpdatingYtdlp) "Memasang yt-dlp..." else "Pasang / perbarui yt-dlp",
+                                    onClick = { if (!isUpdatingYtdlp) updateYtdlpForSearch() },
+                                    height = 32.dp
+                                )
+                            }
+                        }
+                        mediaSearchWarnings.forEach { warning ->
+                            Text(text = warning, fontSize = 10.sp, color = TextSecondary)
+                        }
+                        mediaSearchErrors.forEach { error ->
+                            Text(text = error, fontSize = 10.sp, color = Color(0xFFE57373))
+                        }
+                        if (mediaSearchResults.isEmpty() && !mediaSearchLoading && mediaSearchError == null && mediaSearchQuery.isNotBlank()) {
+                            Text("Tidak ada hasil yang cocok.", fontSize = 11.sp, color = TextSecondary)
+                        }
+                        mediaSearchResults.forEach { item ->
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(StudioSurfaceElevated)
                                     .border(0.5.dp, StudioBorder, RoundedCornerShape(6.dp))
-                                    .clickable {
-                                        scope.launch(Dispatchers.IO) {
-                                            val res = LinuxRuntimeManager.copyLibraryAssetToWorkspace(cat, assetName, workspaceName)
-                                            withContext(Dispatchers.Main) {
-                                                if (res.optString("status") == "ok") {
-                                                    val finalCopiedName = res.optString("copied", res.optString("filename", assetName))
-                                                    val rel = "assets/$finalCopiedName"
-                                                    if (targetSceneIdx in scenesList.indices) {
-                                                        scenesList[targetSceneIdx] = scenesList[targetSceneIdx].copy(visual = rel)
-                                                        saveProjectData()
-                                                        statusMessage = "Attached $finalCopiedName to Scene ${targetSceneIdx + 1}"
-                                                    }
-                                                }
-                                                showLibraryPickerForScene = null
-                                            }
-                                        }
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                    .padding(9.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Text(
-                                    text = assetName,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 12.sp,
+                                    text = item.title.ifBlank { "Media tanpa judul" },
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                                StudioBadge(text = cat.uppercase())
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    StudioBadge(text = item.provider.uppercase())
+                                    Text(
+                                        text = listOfNotNull(
+                                            item.author.takeIf { it.isNotBlank() },
+                                            if (item.width > 0 && item.height > 0) "${item.width}×${item.height}" else null,
+                                            if (item.durationSec > 0) "${item.durationSec}s" else null
+                                        ).joinToString(" · "),
+                                        fontSize = 9.sp,
+                                        color = TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                StudioSmallButton(
+                                    text = if (mediaDownloading) "Mengunduh..." else "Unduh & pasang ke Scene",
+                                    onClick = { if (!mediaDownloading) downloadSearchResult(item, targetSceneIdx) },
+                                    height = 30.dp
+                                )
                             }
+                        }
+                        if (mediaDownloading) {
+                            Text("Mengunduh, memeriksa file, lalu menyimpan ke workspace...", fontSize = 10.sp, color = TextSecondary)
                         }
                     }
                 }
-            },
+            }
             confirmButton = {},
             dismissButton = {
                 StudioSecondaryButton(
