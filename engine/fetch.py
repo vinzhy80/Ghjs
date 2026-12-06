@@ -325,7 +325,7 @@ def fetch_web_article(url: str, timeout: float = 20.0, max_chars: int = 12000) -
     }
     try:
         req = urllib.request.Request(clean_url, headers=headers)
-        with urllib.request.urlopen(req, timeout=max(5.0, min(20.0, timeout))) as resp:
+        with _safe_urlopen(req, timeout=max(5.0, min(20.0, timeout))) as resp:
             raw = resp.read(500_000).decode("utf-8", errors="replace")
             final_url = resp.geturl()
     except Exception as exc:
