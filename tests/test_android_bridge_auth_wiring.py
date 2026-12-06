@@ -108,6 +108,8 @@ class AndroidBridgeAuthenticationWiringTests(unittest.TestCase):
         repository = Path("android/app/src/main/java/com/contentstudio/app/runtime/StudioRepository.kt").read_text(encoding="utf-8")
         self.assertIn("val workspaceError: StateFlow<String?>", repository)
         self.assertIn("_workspaceError.value = err.message", repository)
+        self.assertIn("Respons API workspace tidak memiliki daftar workspaces yang valid", repository)
+        self.assertNotIn("?: return _workspaces.value", repository)
         for path in (
             "android/app/src/main/java/com/contentstudio/app/ui/screens/home/HomeScreen.kt",
             "android/app/src/main/java/com/contentstudio/app/ui/screens/workspace/WorkspaceListScreen.kt",
