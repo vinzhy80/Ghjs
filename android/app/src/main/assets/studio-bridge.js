@@ -30,7 +30,7 @@ const STATE_FILE = path.join(HOME_DIR, '.contentstudio', 'state.json');
 const CHANNELS_FILE = path.join(CONTENT_STUDIO_DIR, 'channels.json');
 const PATTERNS_FILE = path.join(CONTENT_STUDIO_DIR, 'patterns.json');
 const LIBRARY_DIR = path.join(CONTENT_STUDIO_DIR, 'library');
-const LIBRARY_CATEGORIES = ['video', 'audio', 'image', 'other', 'media'];
+const LIBRARY_CATEGORIES = ['video', 'audio', 'image', 'other'];
 
 const ANTIGRAVITY_BIN = path.join(PREFIX_DIR, 'bin', 'antigravity');
 const AUTH_MARKER_FILE = path.join(HOME_DIR, '.antigravity_auth_ok');
