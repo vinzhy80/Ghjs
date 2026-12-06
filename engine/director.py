@@ -641,7 +641,7 @@ Hanya keluarkan 1 JSON object lengkap tanpa markdown, tanpa ```json, tanpa penje
 
     try:
         raw_plan_dict["workspace_guide"] = workspace_guide
-    guarded_plan = apply_hard_guardrails(
+        guarded_plan = apply_hard_guardrails(
             plan=raw_plan_dict,
             workspace=workspace,
             project=project,
