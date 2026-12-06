@@ -80,6 +80,7 @@ fun HomeScreen(
     val autoMode by StudioSettings.autoMode.collectAsState()
     val attachments by ChatController.pendingAttachments.collectAsState()
     val workspaces by StudioRepository.workspaces.collectAsState()
+    val workspaceError by StudioRepository.workspaceError.collectAsState()
 
     val pickAttachment = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -145,6 +146,15 @@ fun HomeScreen(
                     tint = colors.textPrimary
                 )
             }
+        }
+
+        workspaceError?.let { message ->
+            Text(
+                text = "Workspace tidak dapat dimuat: $message",
+                color = colors.dangerText,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)
+            )
         }
 
         Box(
