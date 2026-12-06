@@ -252,7 +252,10 @@ def extract_reasoning(text: str, reasoning_content: str = "") -> Tuple[str, str]
 def _headers_for(provider: str, key: str, model: str) -> Dict[str, str]:
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
     if key and key != "cli":
-        headers["Authorization"] = f"Bearer {key}"
+        if provider == "gemini":
+            headers["x-goog-api-key"] = key
+        else:
+            headers["Authorization"] = f"Bearer {key}"
     if provider == "openrouter":
         headers["HTTP-Referer"] = "https://contentstudio.local"
         headers["X-Title"] = "ContentStudio V3.7"
@@ -265,8 +268,7 @@ def _endpoint(provider: str, model: str, cfg: Dict[str, Any], stream: bool = Fal
     headers = _headers_for(provider, key, model)
     if provider == "gemini":
         action = "streamGenerateContent?alt=sse" if stream else "generateContent"
-        sep = "&" if "?" in action else "?"
-        return f"{base}/models/{model}:{action}{sep}key={key}", headers
+        return f"{base}/models/{model}:{action}", headers
     if not base:
         raise HubError(0, "Base URL provider kosong", provider)
     return f"{base}/chat/completions", headers
