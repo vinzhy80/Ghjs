@@ -4719,7 +4719,7 @@ const server = http.createServer((req, res) => {
       if (!res.headersSent) {
         sendJson(res, 500, { status: 'error', error: message || 'Internal bridge error' });
       } else {
-        res.write(`event: error\\ndata: ${JSON.stringify({ status: 'error', error: message || 'Internal bridge error' })}\\n\\n`);
+        res.write(`event: error\ndata: ${JSON.stringify({ status: 'error', error: message || 'Internal bridge error' })}\n\n`);
         res.end();
       }
     } catch (_) {
