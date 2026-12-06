@@ -303,8 +303,6 @@ def _search_pixabay_videos(query: str, limit: int, key: str, orientation: str = 
             "author": hit.get("user", ""),
             "licenseName": "Pixabay License",
             "licenseUrl": "https://pixabay.com/service/license-summary/",
-            "licenseName": "Pixabay License",
-            "licenseUrl": "https://pixabay.com/service/license-summary/",
         })
         if len(results) >= limit:
             break
