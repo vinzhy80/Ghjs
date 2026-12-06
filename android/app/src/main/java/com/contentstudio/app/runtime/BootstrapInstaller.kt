@@ -7,6 +7,7 @@ import android.util.Log
 import java.io.BufferedReader
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStreamReader
 import java.util.zip.ZipInputStream
 
@@ -15,6 +16,52 @@ import java.util.zip.ZipInputStream
  * membangun symlink dari SYMLINKS.txt, dan menyesuaikan konfigurasi apt/dpkg.
  * Diadaptasi dari implementasi MIT AnyClaw BootstrapInstaller.kt.
  */
+/** Resolve a ZIP entry without allowing absolute paths or traversal outside staging. */
+internal fun resolveBootstrapArchivePath(stagingRoot: File, entryName: String): File {
+    if (entryName.isBlank() || entryName.indexOf('\u0000') >= 0 ||
+        entryName.startsWith("/") || entryName.startsWith("\\") ||
+        entryName.split('/', '\\').any { it == ".." } ||
+        Regex("^[A-Za-z]:").containsMatchIn(entryName)
+    ) {
+        throw IOException("Path entri bootstrap tidak valid")
+    }
+
+    val root = stagingRoot.canonicalFile
+    val destination = File(root, entryName).canonicalFile
+    if (destination.path == root.path ||
+        !destination.path.startsWith(root.path + File.separator)
+    ) {
+        throw IOException("Entri bootstrap keluar dari direktori staging")
+    }
+    return destination
+}
+
+/** Prevent bootstrap symlinks from escaping the app-private prefix. */
+private fun validateBootstrapSymlinkTarget(
+    stagingRoot: File,
+    linkFile: File,
+    target: String,
+    finalPrefix: File,
+) {
+    if (target.isBlank() || target.indexOf('\u0000') >= 0) {
+        throw IOException("Target symlink bootstrap tidak valid")
+    }
+
+    val root = stagingRoot.canonicalFile
+    val isAbsolute = File(target).isAbsolute
+    val resolvedTarget = if (isAbsolute) {
+        File(target).canonicalFile
+    } else {
+        File(linkFile.parentFile, target).canonicalFile
+    }
+    val allowedRoot = if (isAbsolute) finalPrefix.canonicalFile else root
+    if (resolvedTarget.path != allowedRoot.path &&
+        !resolvedTarget.path.startsWith(allowedRoot.path + File.separator)
+    ) {
+        throw IOException("Target symlink bootstrap keluar dari direktori aplikasi")
+    }
+}
+
 object BootstrapInstaller {
 
     private const val TAG = "BootstrapInstaller"
@@ -87,7 +134,7 @@ object BootstrapInstaller {
                                 if (target.startsWith(termuxPrefix)) {
                                     target = target.replace(termuxPrefix, paths.prefixDir)
                                 }
-                                val linkPath = "$stagingPath/${parts[1]}"
+                                val linkPath = resolveBootstrapArchivePath(stagingFile, parts[1]).absolutePath
                                 symlinks.add(target to linkPath)
                                 val parentFile = File(linkPath).parentFile
                                 if (parentFile != null) {
@@ -97,7 +144,7 @@ object BootstrapInstaller {
                             line = reader.readLine()
                         }
                     } else {
-                        val targetFile = File(stagingPath, entry.name)
+                        val targetFile = resolveBootstrapArchivePath(stagingFile, entry.name)
                         val isDir = entry.isDirectory
 
                         ensureParentDir(if (isDir) targetFile else targetFile.parentFile!!)
@@ -132,6 +179,7 @@ object BootstrapInstaller {
                 if (linkFile.exists() || linkFile.isDirectory) {
                     deleteRecursive(linkFile)
                 }
+                validateBootstrapSymlinkTarget(stagingFile, linkFile, target, prefixFile)
                 Os.symlink(target, linkPath)
             } catch (e: Exception) {
                 Log.w(TAG, "Gagal membuat symlink $linkPath -> $target: ${e.message}")
@@ -176,7 +224,6 @@ object BootstrapInstaller {
             Dpkg::Options:: "--force-configure-any";
             Dpkg::Options:: "--force-bad-path";
             Dpkg::Options:: "--instdir=$prefix";
-            Acquire::AllowInsecureRepositories "true";
             """.trimIndent() + "\n"
         )
 
@@ -187,7 +234,6 @@ object BootstrapInstaller {
             val content = sourcesList.readText()
             sourcesList.writeText(
                 content
-                    .replace("https://", "http://")
                     .replace("com.termux", "com.contentstudio.app")
             )
         }

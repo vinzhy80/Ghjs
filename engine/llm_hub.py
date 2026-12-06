@@ -108,10 +108,11 @@ def _ffmpeg_bin() -> Optional[str]:
     found = shutil.which("ffmpeg")
     if found:
         return found
-    candidates = [
-        os.path.join(os.path.expanduser("~"), ".cache", "bin", "ffmpeg"),
-        "/data/user/0/com.agy/files/usr/bin/ffmpeg",
-    ]
+    prefix = os.environ.get("PREFIX", "").strip()
+    candidates = [os.path.join(os.path.expanduser("~"), ".cache", "bin", "ffmpeg")]
+    if prefix:
+        candidates.append(os.path.join(prefix, "bin", "ffmpeg"))
+    candidates.append("/system/bin/ffmpeg")
     for c in candidates:
         if os.path.exists(c):
             return c
@@ -655,12 +656,7 @@ def _gemini_tools(schemas: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def _tool_workspace_dir(workspace: str) -> str:
-    """Direktori proyek aktif tempat artefak kerja (riset.md dll) disimpan."""
-    try:
-        from engine.runtime import get_workspaces_dir
-        base = get_workspaces_dir()
-    except Exception:
-        base = os.path.join(_ROOT_DIR, "workspaces")
+    """Resolve artefact workspace with traversal and symlink confinement."""
     name = str(workspace or "").strip()
     if not name:
         try:
@@ -668,7 +664,8 @@ def _tool_workspace_dir(workspace: str) -> str:
             name = str(load_session().get("active_workspace") or "default")
         except Exception:
             name = "default"
-    return os.path.join(base, name)
+    from engine.runtime import get_workspace_dir
+    return get_workspace_dir(name)
 
 
 def _execute_tool(name: str, args: Dict[str, Any], workspace: str = "") -> str:
@@ -724,7 +721,14 @@ def _execute_tool(name: str, args: Dict[str, Any], workspace: str = "") -> str:
             content = args.get("content")
             if not rel:
                 return "[ERR] path artefak kosong"
-            target = os.path.join(_tool_workspace_dir(workspace), rel)
+            workspace_root = os.path.realpath(_tool_workspace_dir(workspace))
+            target = os.path.realpath(os.path.join(workspace_root, rel))
+            try:
+                confined = os.path.commonpath((workspace_root, target)) == workspace_root
+            except ValueError:
+                confined = False
+            if not confined or target == workspace_root:
+                return "[ERR] Path artefak harus berada di dalam workspace aktif"
             if content is None or not str(content):
                 if not os.path.exists(target):
                     return f"[ERR] Artefak belum ada: {rel}"
@@ -739,8 +743,18 @@ def _execute_tool(name: str, args: Dict[str, Any], workspace: str = "") -> str:
             return f"[OK] Artefak tersimpan: {rel} ({len(str(content))} karakter)"
 
         from engine.operator import execute_local_tool, load_session
+        from engine.runtime import get_workspace_dir
+        tool_session = load_session()
+        if workspace:
+            workspace_dir = get_workspace_dir(workspace)
+            if not os.path.isdir(workspace_dir):
+                raise ValueError("Workspace tool tidak ditemukan")
+            tool_session["active_workspace"] = os.path.basename(workspace_dir)
         _emit_step(f"Menjalankan tool: {name}")
-        return execute_local_tool(name, args, load_session())
+        return execute_local_tool(
+            name, args, tool_session,
+            persist_session=not bool(workspace),
+        )
     except Exception as exc:
         _emit_step(f"Tool {name} gagal: {str(exc)[:160]}")
         return f"[ERR] Tool {name} gagal: {exc}"

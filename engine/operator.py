@@ -404,7 +404,12 @@ def describe_plan_output(plan_path: str) -> str:
     return f"{res} ({ratio}) {fps}fps"
 
 
-def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any]) -> str:
+def execute_local_tool(
+    name: str,
+    args: Dict[str, Any],
+    session: Dict[str, Any],
+    persist_session: bool = True,
+) -> str:
     """Mengeksekusi tool lokal bawaan secara in-process."""
     root_d = get_root_dir()
 
@@ -486,7 +491,8 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
                 }, f, indent=2)
 
         session["active_workspace"] = ws_name
-        save_session(session)
+        if persist_session:
+            save_session(session)
         return f"[OK] Workspace '{ws_name}' berhasil dibuat dan dijadikan workspace aktif."
 
     elif name == "list_assets":
@@ -584,7 +590,8 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
             is_valid = validate_plan(plan_dict, target_p)
             if is_valid:
                 session["last_plan_path"] = target_p
-                save_session(session)
+                if persist_session:
+                    save_session(session)
                 return "[OK] Preflight validation SUKSES 100%. File plan.json siap dirender."
             return "[ERR] Preflight validation gagal. Periksa kembali segmen sumber, durasi, atau framing."
         except Exception as e:
@@ -595,7 +602,8 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
         summary = args.get("summary", "")
         target_p = os.path.abspath(os.path.join(root_d, p_path)) if not os.path.isabs(p_path) else p_path
         session["last_plan_path"] = target_p
-        save_session(session)
+        if persist_session:
+            save_session(session)
         return f"[RENDER_READY] Rencana video siap dirender:\nPath: {target_p}\nRingkasan: {summary}"
 
     elif name == "run_studio_cli":
@@ -924,7 +932,12 @@ PERILAKU & ATURAN KERAS EKSEKUTOR (KONSTITUSI AGENTS.MD V3.6):
 # CLI COMMAND PROCESSOR (MODE '/')
 # ==============================================================================
 
-def handle_slash_command(cmd_text: str, session: Dict[str, Any], event_callback: Optional[Callable] = None) -> Dict[str, Any]:
+def handle_slash_command(
+    cmd_text: str,
+    session: Dict[str, Any],
+    event_callback: Optional[Callable] = None,
+    persist_session: bool = True,
+) -> Dict[str, Any]:
     """Menangani perintah cepat diawali '/' secara instan (0 Token AI)."""
     parts = cmd_text.strip().split()
     cmd = parts[0].lower()
@@ -944,6 +957,12 @@ def handle_slash_command(cmd_text: str, session: Dict[str, Any], event_callback:
             return {
                 "status": "error", "mode": "cli", "active_workspace": session.get("active_workspace", "default"),
                 "reply": f"[ERR] Workspace '{target_ws}' tidak ditemukan di {ws_path}",
+                "steps": [], "action_cards": []
+            }
+        if not persist_session:
+            return {
+                "status": "error", "mode": "cli", "active_workspace": session.get("active_workspace", "default"),
+                "reply": "Workspace chat ini terikat pada pilihan workspace di aplikasi. Ubah workspace melalui pemilih proyek, bukan perintah /use.",
                 "steps": [], "action_cards": []
             }
         session["active_workspace"] = target_ws
@@ -1047,7 +1066,8 @@ Kesiapan Provider AI:
             if render_res.get("status") == "ok":
                 v_out = render_res.get("output_video")
                 session["last_output_video"] = v_out
-                save_session(session)
+                if persist_session:
+                    save_session(session)
                 return {
                     "status": "ok", "mode": "cli", "active_workspace": session.get("active_workspace"),
                     "reply": f"[SUKSES] Video ({render_res.get('resolution')}) berhasil dirender:\n{v_out}",
@@ -1109,7 +1129,8 @@ def execute_command(
     model: Optional[str] = None,
     effort: Optional[str] = None,
     session_id: Optional[str] = None,
-    on_delta: Optional[Callable[[str], None]] = None
+    on_delta: Optional[Callable[[str], None]] = None,
+    workspace: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Pintu masuk interaktif utama:
@@ -1119,16 +1140,47 @@ def execute_command(
     """
     session = load_session()
     text = (input_text or "").strip()
+    active_workspace = str(session.get("active_workspace") or "default")
+
+    if workspace is not None and str(workspace).strip():
+        active_workspace = str(workspace).strip()
+        try:
+            from engine.runtime import get_workspace_dir
+            workspace_dir = get_workspace_dir(active_workspace)
+            if not os.path.isdir(workspace_dir):
+                raise ValueError("Workspace tidak ditemukan")
+        except Exception as exc:
+            return {
+                "status": "error",
+                "mode": "agent",
+                "active_workspace": active_workspace,
+                "reply": f"[ERR] Workspace tidak valid atau tidak tersedia: {exc}",
+                "steps": [],
+                "action_cards": [],
+                "logs": ["[ERR] Workspace validation failed."],
+            }
+        session["active_workspace"] = active_workspace
+        last_plan = str(session.get("last_plan_path") or "").strip()
+        if last_plan:
+            try:
+                plan_real = os.path.realpath(last_plan)
+                workspace_real = os.path.realpath(workspace_dir)
+                if os.path.commonpath((workspace_real, plan_real)) != workspace_real:
+                    session["last_plan_path"] = None
+            except (OSError, ValueError):
+                session["last_plan_path"] = None
 
     if text.startswith("/"):
-        return handle_slash_command(text, session, event_callback)
+        return handle_slash_command(
+            text, session, event_callback,
+            persist_session=not (workspace is not None and bool(str(workspace).strip())),
+        )
 
     from engine.llm_hub import run_agent_turn
-    workspace = session.get("active_workspace", "default")
     try:
         hub_res = run_agent_turn(
             user_prompt=text,
-            workspace=workspace,
+            workspace=active_workspace,
             session_id=session_id,
             attachments=attached_files,
             provider=provider or "auto",
@@ -1141,7 +1193,7 @@ def execute_command(
         return {
             "status": "ok",
             "mode": "agent",
-            "active_workspace": workspace,
+            "active_workspace": active_workspace,
             "reply": hub_res.get("reply") or "Instruksi telah diproses sepenuhnya.",
             "steps": hub_res.get("steps") or [],
             "action_cards": [],
@@ -1154,7 +1206,7 @@ def execute_command(
         return {
             "status": "error",
             "mode": "agent",
-            "active_workspace": workspace,
+            "active_workspace": active_workspace,
             "reply": f"[ERR] Agent Hub gagal: {exc}",
             "steps": [],
             "action_cards": [],
@@ -1177,7 +1229,9 @@ if __name__ == "__main__":
 
     if args.bridge_port:
         os.environ["BRIDGE_PORT"] = args.bridge_port
-    if args.workspace:
+    # CLI interaktif lama tetap memakai workspace global. Bridge chat harus
+    # meneruskan workspace sebagai argumen per proses agar sesi paralel terisolasi.
+    if args.workspace and not args.hub_chat:
         sess = load_session()
         sess["active_workspace"] = args.workspace
         save_session(sess)
@@ -1196,6 +1250,7 @@ if __name__ == "__main__":
             args.prompt, args.file, mode=args.mode, provider=args.provider,
             model=args.model, effort=args.effort, session_id=args.session_id,
             on_delta=_emit_delta if args.hub_chat else None,
+            workspace=args.workspace if args.hub_chat else None,
         )
         if args.hub_chat:
             # Bridge membaca stdout sebagai delta; marker progres tetap di stderr.
