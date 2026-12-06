@@ -92,7 +92,8 @@ def _workspaces_dir() -> str:
 def session_state_path(session_id: Optional[str] = None, project: Optional[str] = None) -> str:
     """Path state: proyek menang bila ada, selain itu library/sessions/<id>.json."""
     if project and project.strip():
-        return os.path.join(_workspaces_dir(), _safe_name(project), "session_state.json")
+        from engine.runtime import resolve_workspace_dir
+        return os.path.join(resolve_workspace_dir(project, must_exist=False), "session_state.json")
     sid = _safe_name(session_id or "global")
     return os.path.join(get_root_dir(), "library", "sessions", f"{sid}.json")
 
