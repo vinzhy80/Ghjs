@@ -1250,23 +1250,21 @@ def _resolve_route(provider: str, model: Optional[str], effort: str,
         model = "default"
 
     configured = pc.is_configured(provider, cfg)
-    if not configured and provider != "antigravity":
-        provider = "antigravity"
-        chosen_model = "default"
-        configured = True
-    else:
-        chosen_model = model or (
-            cfg.get("active_model") if cfg.get("active_provider") == provider and cfg.get("active_model") != "smart-auto"
-            else None
+    if not configured:
+        raise HubError(
+            0,
+            f"Provider {provider} belum terkonfigurasi atau belum terverifikasi. "
+            "Pilih provider gratis yang siap; sistem tidak akan diam-diam beralih "
+            "ke layanan berbasis kredit.",
+            provider,
         )
+    chosen_model = model or (
+        cfg.get("active_model") if cfg.get("active_provider") == provider and cfg.get("active_model") != "smart-auto"
+        else None
+    )
     model_info = pc.get_model(provider, chosen_model, cfg)
     if not model_info:
-        if provider != "antigravity":
-            provider = "antigravity"
-            model_info = pc.get_model("antigravity", "default", cfg)
-            configured = True
-        if not model_info:
-            raise HubError(0, f"Model untuk {provider} tidak tersedia", provider)
+        raise HubError(0, f"Model untuk {provider} tidak tersedia atau belum terverifikasi", provider)
     profile = tr.classify_task(user_prompt, attachments, {"active_project": workspace})
     return {
         "provider": provider,
