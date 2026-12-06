@@ -554,7 +554,11 @@ def download(args):
 
     # Destination directory
     lib_media_dir = Path("library/media")
+    if lib_media_dir.is_symlink():
+        raise RuntimeError("Direktori library/media tidak boleh berupa symlink")
     lib_media_dir.mkdir(parents=True, exist_ok=True)
+    if lib_media_dir.resolve().parent != Path("library").resolve():
+        raise RuntimeError("Direktori unduhan media keluar dari library")
     before_files = set(lib_media_dir.iterdir()) if lib_media_dir.exists() else set()
 
     # Determine output template
@@ -563,7 +567,7 @@ def download(args):
     if opts.audio_only:
         cmd.extend(["-x", "--audio-format", "mp3"])
     if opts.start and opts.end:
-        cmd.append(f"--download-sections=\"*{opts.start}-{opts.end}\"")
+        cmd.append(f"--download-sections=*{opts.start}-{opts.end}")
     # Ensure ffmpeg location when needed
     ffmpeg_dir = str(cache_bin)
     cmd.append(f"--ffmpeg-location={ffmpeg_dir}")
@@ -587,9 +591,20 @@ def download(args):
         if ws_dir.is_dir():
             assets_dir = ws_dir / "assets"
             audio_dir = ws_dir / "audio"
-            assets_dir.mkdir(parents=True, exist_ok=True)
-            audio_dir.mkdir(parents=True, exist_ok=True)
-            dest = audio_dir / downloaded_file.name if (opts.audio_only or downloaded_file.suffix.lower() in [".mp3", ".wav", ".aac"]) else assets_dir / downloaded_file.name
+            for target_dir in (assets_dir, audio_dir):
+                if target_dir.is_symlink():
+                    raise RuntimeError(f"Direktori tujuan {target_dir.name} tidak boleh berupa symlink")
+                target_dir.mkdir(parents=True, exist_ok=True)
+                if target_dir.resolve().parent != ws_dir:
+                    raise RuntimeError(f"Direktori tujuan {target_dir.name} keluar dari workspace")
+            dest_dir = audio_dir if (opts.audio_only or downloaded_file.suffix.lower() in [".mp3", ".wav", ".aac"]) else assets_dir
+            dest = dest_dir / downloaded_file.name
+            if dest.exists():
+                stem, suffix = downloaded_file.stem, downloaded_file.suffix
+                version = 2
+                while (dest_dir / f"{stem}_{version}{suffix}").exists():
+                    version += 1
+                dest = dest_dir / f"{stem}_{version}{suffix}"
             shutil.copy2(downloaded_file, dest)
             project_saved_path = str(dest)
             _log_step(f"Copied media into project '{opts.project}' -> {dest.name}")
