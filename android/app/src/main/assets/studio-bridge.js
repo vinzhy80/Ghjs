@@ -96,6 +96,63 @@ function killChatProc(proc) {
   try { proc.once('exit', () => clearTimeout(timer)); } catch (_) {}
 }
 const renderJobs = new Map();
+const RENDER_JOBS_FILE = path.join(CONTENT_STUDIO_DIR, 'state', 'render-jobs.json');
+
+function persistRenderJobs() {
+  const rows = Array.from(renderJobs.values()).map((job) => ({
+    id: job.id,
+    workspace: job.workspace,
+    status: job.status,
+    progress: job.progress,
+    step: job.step,
+    output_file: job.output_file,
+    size: job.size,
+    error: job.error,
+    created_at: job.created_at,
+    updated_at: job.updated_at,
+    cancel_requested: !!job.cancel_requested,
+  }));
+  const dir = path.dirname(RENDER_JOBS_FILE);
+  fs.mkdirSync(dir, { recursive: true });
+  const part = `${RENDER_JOBS_FILE}.part`;
+  fs.writeFileSync(part, JSON.stringify(rows, null, 2), { encoding: 'utf8', mode: 0o600 });
+  fs.renameSync(part, RENDER_JOBS_FILE);
+}
+
+function updateRenderJob(job, patch) {
+  Object.assign(job, patch);
+  job.updated_at = new Date().toISOString();
+  persistRenderJobs();
+  return job;
+}
+
+function loadRenderJobs() {
+  if (!fs.existsSync(RENDER_JOBS_FILE)) return;
+  try {
+    const rows = JSON.parse(fs.readFileSync(RENDER_JOBS_FILE, 'utf8'));
+    if (!Array.isArray(rows)) throw new Error('Format state render tidak valid');
+    for (const row of rows) {
+      if (!row || typeof row.workspace !== 'string' || !row.workspace
+          || path.basename(row.workspace) !== row.workspace) continue;
+      const job = { ...row, cancel_requested: false };
+      if (job.status === 'running') {
+        job.status = 'interrupted';
+        job.error = 'Runtime berhenti sebelum render selesai. Tekan Render untuk mengulang pekerjaan.';
+        job.step = 'Render terputus; pekerjaan dapat dijalankan ulang.';
+        job.updated_at = new Date().toISOString();
+      }
+      renderJobs.set(job.workspace, job);
+    }
+    persistRenderJobs();
+  } catch (err) {
+    console.error('[RENDER_JOBS_RECOVERY]', err);
+    try {
+      fs.renameSync(RENDER_JOBS_FILE, `${RENDER_JOBS_FILE}.corrupt.${Date.now()}`);
+    } catch (_) {}
+  }
+}
+
+loadRenderJobs();
 
 function getAntigravityEnv(isAuthMode = false) {
   const env = {
@@ -2192,6 +2249,35 @@ function resolveWorkspaceInputFile(workspaceRoot, requestedPath) {
     const err = new Error('Path audio bukan file');
     err.statusCode = 400;
     throw err;
+  }
+  return resolved;
+}
+
+function resolveWorkspaceAssetFile(workspaceRoot, requestedPath) {
+  const raw = String(requestedPath || '').trim();
+  if (!raw || path.isAbsolute(raw)) throw new Error('Path aset harus relatif terhadap workspace');
+  const candidate = path.resolve(workspaceRoot, raw);
+  if (!isPathWithin(workspaceRoot, candidate) || !fs.existsSync(candidate)) {
+    throw new Error('Aset tidak ditemukan di workspace');
+  }
+  const resolved = fs.realpathSync(candidate);
+  if (!isPathWithin(workspaceRoot, resolved) || !fs.statSync(resolved).isFile()) {
+    throw new Error('Aset berada di luar workspace atau bukan file');
+  }
+  return resolved;
+}
+
+function resolveLibraryInputFile(requestedPath) {
+  const raw = String(requestedPath || '').trim();
+  if (!raw || path.isAbsolute(raw)) throw new Error('Path library harus relatif');
+  const root = fs.realpathSync(LIBRARY_DIR);
+  const candidate = path.resolve(root, raw);
+  if (!isPathWithin(root, candidate) || !fs.existsSync(candidate)) {
+    throw new Error('Aset tidak ditemukan di library');
+  }
+  const resolved = fs.realpathSync(candidate);
+  if (!isPathWithin(root, resolved) || !fs.statSync(resolved).isFile()) {
+    throw new Error('Aset library berada di luar root atau bukan file');
   }
   return resolved;
 }
