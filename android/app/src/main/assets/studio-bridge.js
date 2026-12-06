@@ -2366,8 +2366,9 @@ async function handleTts(req, res) {
     return sendJson(res, err.statusCode || 400, { status: 'error', error: err.message });
   }
 
-  const audioDir = path.join(wsPath, 'audio');
-  fs.mkdirSync(audioDir, { recursive: true });
+  let audioDir;
+  try { audioDir = ensureWorkspaceSubdir(wsPath, 'audio'); }
+  catch (err) { return sendJson(res, 400, { status: 'error', error: err.message }); }
 
   // Khusus Multilingual Neural - Dilarang keras pakai Ardi atau Gadis
   const allowedVoices = {
@@ -2602,7 +2603,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
   const wsPath = resolveWorkspaceRoot(cleanWs);
   const ffmpegBin = fs.existsSync(path.join(PREFIX_DIR, 'bin', 'ffmpeg')) ? path.join(PREFIX_DIR, 'bin', 'ffmpeg') : 'ffmpeg';
   const ffprobeBin = fs.existsSync(path.join(PREFIX_DIR, 'bin', 'ffprobe')) ? path.join(PREFIX_DIR, 'bin', 'ffprobe') : 'ffprobe';
-  const tmpDir = path.join(wsPath, '.tmp_render');
+  const tmpDir = ensureWorkspaceSubdir(wsPath, '.tmp_render');
   let finalPartPath = null;
   job.abortController = job.abortController || new AbortController();
   const runFfmpeg = (args, timeoutMs = 30 * 60 * 1000) => {
@@ -2793,8 +2794,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
     // 3. Generate subtitles (.srt) & burn-in if requested
     updateRenderJob(job, { step: 'Membuat naskah subtitle (.srt)...', progress: 75 });
 
-    const rendersDir = path.join(wsPath, 'renders');
-    fs.mkdirSync(rendersDir, { recursive: true });
+    const rendersDir = ensureWorkspaceSubdir(wsPath, 'renders');
     const srtPath = path.join(rendersDir, 'subtitles.srt');
 
     let srtContent = '';
