@@ -68,5 +68,39 @@ class WorkspaceMutationTests(unittest.TestCase):
             with patch.dict(os.environ, {"CONTENTSTUDIO_WORKSPACES_DIR": expected}):
                 self.assertEqual(runtime.get_workspaces_dir(), expected)
 
+
+    def test_python_workspace_resolver_rejects_traversal_and_symlink_aliases(self):
+        from engine import runtime
+        with tempfile.TemporaryDirectory() as root:
+            workspaces = os.path.join(root, "workspaces")
+            os.makedirs(os.path.join(workspaces, "alpha"))
+            os.makedirs(os.path.join(workspaces, "beta"))
+            with patch.dict(os.environ, {"CONTENTSTUDIO_WORKSPACES_DIR": workspaces}):
+                self.assertEqual(runtime.resolve_workspace_dir("alpha"), os.path.join(workspaces, "alpha"))
+                for invalid in ("../alpha", "alpha/beta", "..", ""):
+                    with self.assertRaises(ValueError):
+                        runtime.resolve_workspace_dir(invalid)
+                os.symlink(os.path.join(workspaces, "beta"), os.path.join(workspaces, "alias"))
+                with self.assertRaises(ValueError):
+                    runtime.resolve_workspace_dir("alias")
+
+    def test_python_workspace_child_rejects_nested_symlinks_and_traversal(self):
+        from engine import runtime
+        with tempfile.TemporaryDirectory() as root:
+            workspaces = os.path.join(root, "workspaces")
+            workspace = os.path.join(workspaces, "alpha")
+            os.makedirs(os.path.join(workspace, "assets"))
+            outside = os.path.join(root, "outside")
+            os.makedirs(outside)
+            with patch.dict(os.environ, {"CONTENTSTUDIO_WORKSPACES_DIR": workspaces}):
+                resolved = runtime.resolve_workspace_dir("alpha")
+                self.assertEqual(runtime.resolve_workspace_child(resolved, "assets/file.mp4"),
+                                 os.path.join(resolved, "assets", "file.mp4"))
+                os.symlink(outside, os.path.join(workspace, "linked"))
+                with self.assertRaises(ValueError):
+                    runtime.resolve_workspace_child(resolved, "linked/secret.txt")
+                with self.assertRaises(ValueError):
+                    runtime.resolve_workspace_child(resolved, "../outside/secret.txt")
+
 if __name__ == "__main__":
     unittest.main()
