@@ -3,11 +3,12 @@ package com.contentstudio.app.runtime
 import android.content.Context
 import android.os.Build
 import android.system.Os
+import android.system.OsConstants
+import android.system.ErrnoException
 import android.util.Log
-import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.io.InputStreamReader
 import java.util.zip.ZipInputStream
 
 /**
@@ -99,33 +100,41 @@ object BootstrapInstaller {
                         if (entry.size > maxSymlinkMetadataBytes) {
                             throw RuntimeException("Metadata symlink bootstrap terlalu besar.")
                         }
-                        val reader = BufferedReader(InputStreamReader(zip))
-                        var line = reader.readLine()
-                        while (line != null) {
-                            totalUncompressedBytes += line.toByteArray(Charsets.UTF_8).size + 1L
-                            if (totalUncompressedBytes > maxTotalBytes ||
-                                totalUncompressedBytes > maxSymlinkMetadataBytes) {
-                                throw RuntimeException("Metadata bootstrap melewati batas ukuran.")
+                        val symlinkBytes = ByteArrayOutputStream()
+                        var metadataLength = 0L
+                        var metadataChunk = zip.read(buffer)
+                        while (metadataChunk != -1) {
+                            metadataLength += metadataChunk
+                            if (metadataLength > maxSymlinkMetadataBytes) {
+                                throw RuntimeException("Metadata symlink bootstrap melewati batas ukuran.")
                             }
+                            symlinkBytes.write(buffer, 0, metadataChunk)
+                            metadataChunk = zip.read(buffer)
+                        }
+                        totalUncompressedBytes += metadataLength
+                        if (totalUncompressedBytes > maxTotalBytes) {
+                            throw RuntimeException("Arsip bootstrap melewati batas ukuran total.")
+                        }
+                        val metadataText = symlinkBytes.toString("UTF-8")
+                        for (line in metadataText.lineSequence()) {
+                            if (line.isBlank()) continue
                             val parts = line.split("\u2190")
-                            if (parts.size == 2) {
-                                val linkFile = BootstrapArchivePolicy.resolveEntryFile(stagingFile, parts[1])
-                                val target = BootstrapArchivePolicy.validateSymlinkTarget(
-                                    stagingFile,
-                                    prefixFile,
-                                    linkFile,
-                                    parts[0],
-                                    termuxPrefix,
-                                )
-                                if (!seenSymlinkPaths.add(linkFile.absolutePath)) {
-                                    throw RuntimeException("Path symlink bootstrap duplikat: " + parts[1])
-                                }
-                                symlinks.add(target to linkFile.absolutePath)
-                                linkFile.parentFile?.let { ensureParentDir(it) }
-                            } else if (line.isNotBlank()) {
+                            if (parts.size != 2) {
                                 throw RuntimeException("Format SYMLINKS.txt tidak valid.")
                             }
-                            line = reader.readLine()
+                            val linkFile = BootstrapArchivePolicy.resolveEntryFile(stagingFile, parts[1])
+                            val target = BootstrapArchivePolicy.validateSymlinkTarget(
+                                stagingFile,
+                                prefixFile,
+                                linkFile,
+                                parts[0],
+                                termuxPrefix,
+                            )
+                            if (!seenSymlinkPaths.add(linkFile.absolutePath)) {
+                                throw RuntimeException("Path symlink bootstrap duplikat: " + parts[1])
+                            }
+                            symlinks.add(target to linkFile.absolutePath)
+                            linkFile.parentFile?.let { ensureParentDir(it) }
                         }
                     } else {
                         if (entry.size > maxSingleEntryBytes) {
