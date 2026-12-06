@@ -1251,6 +1251,12 @@ def _resolve_route(provider: str, model: Optional[str], effort: str,
 
     configured = pc.is_configured(provider, cfg)
     if not configured and provider != "antigravity":
+        if not cfg.get("auto_fallback", True):
+            raise HubError(
+                0,
+                f"Provider {provider} belum dikonfigurasi. Aktifkan fallback otomatis atau konfigurasi provider tersebut.",
+                provider,
+            )
         provider = "antigravity"
         chosen_model = "default"
         configured = True
@@ -1262,6 +1268,8 @@ def _resolve_route(provider: str, model: Optional[str], effort: str,
     model_info = pc.get_model(provider, chosen_model, cfg)
     if not model_info:
         if provider != "antigravity":
+            if not cfg.get("auto_fallback", True):
+                raise HubError(0, f"Model yang dipilih untuk provider {provider} tidak tersedia.", provider)
             provider = "antigravity"
             model_info = pc.get_model("antigravity", "default", cfg)
             configured = True
