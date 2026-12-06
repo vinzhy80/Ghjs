@@ -14,15 +14,23 @@ import android.os.Looper
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.contentstudio.app.MainActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import com.contentstudio.app.data.StudioSettings
 
 /**
  * Satu-satunya layanan latar belakang:
  * - menjaga server lokal tetap hidup saat aplikasi di background;
  * - menyediakan tombol aksi HENTIKAN di notifikasi yang mematikan server bersih;
- * - menghentikan server dengan rapi saat tugas aplikasi dibuang dari recents.
+ * - tetap hidup ketika task UI dibuang dari recents agar pekerjaan latar belakang tidak terputus;
+ * - memulihkan bridge setelah service direstart sistem, kecuali pengguna menghentikannya manual.
  */
 class StudioForegroundService : Service() {
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     companion object {
         const val ACTION_START = "com.contentstudio.app.action.START"
@@ -61,20 +69,31 @@ class StudioForegroundService : Service() {
             return START_NOT_STICKY
         }
 
+        if (StudioSettings.isRuntimeUserStopped()) {
+            stopForegroundCompat()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
         StudioSettings.setRuntimeUserStopped(false)
         refreshNotification()
-        // Server lokal tidak di-restart otomatis oleh sistem setelah proses dibunuh.
-        return START_NOT_STICKY
+        serviceScope.launch {
+            val ready = runCatching { LinuxRuntimeManager.ensureServerRunning(this@StudioForegroundService) }
+                .getOrDefault(false)
+            if (ready) refreshNotification()
+        }
+        // Sticky restart allows Android to recreate the runtime service after process death.
+        return START_STICKY
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        // Removing the UI task must not terminate active background work.
+        // The notification's explicit HENTIKAN action remains the user-controlled stop path.
         super.onTaskRemoved(rootIntent)
-        runCatching { LinuxRuntimeManager.shutdownServerCleanly() }
-        stopForegroundCompat()
-        stopSelf()
     }
 
     override fun onDestroy() {
+        serviceScope.cancel()
         super.onDestroy()
     }
 
