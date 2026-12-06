@@ -28,7 +28,7 @@ import argparse
 import urllib.request
 import urllib.error
 import urllib.parse
-from engine.net import open_request
+from engine.net import open_request, validate_public_url
 import time
 import re
 from pathlib import Path
@@ -535,6 +535,10 @@ def download(args):
     parsed_url = urllib.parse.urlsplit(opts.url)
     if parsed_url.scheme != "https" or not parsed_url.hostname or parsed_url.username or parsed_url.password:
         return {"ok": False, "error": "URL media harus HTTPS dan tidak boleh memuat kredensial"}
+    try:
+        opts.url = validate_public_url(opts.url, allowed_schemes=("https",))
+    except Exception as exc:
+        return {"ok": False, "error": f"URL media ditolak: {str(exc)[:160]}"}
 
     if opts.filename:
         safe_filename = Path(opts.filename).name
