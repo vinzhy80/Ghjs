@@ -243,17 +243,20 @@ fun ChatScreen(
     ) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
-                val uploaded = withContext(Dispatchers.IO) {
-                    LinuxRuntimeManager.uploadHubAttachment(context, uri)
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        LinuxRuntimeManager.uploadHubAttachment(context, uri)
+                            ?: LinuxRuntimeManager.copyUriToAttachmentCache(context, uri)
+                    }
                 }
-                val localPath = uploaded ?: withContext(Dispatchers.IO) {
-                    LinuxRuntimeManager.copyUriToAttachmentCache(context, uri)
-                }
-                if (localPath != null) {
+                val localPath = result.getOrNull()
+                if (!localPath.isNullOrBlank()) {
                     ChatController.addAttachment(localPath)
+                    scriptSavedToast = "Lampiran berhasil ditambahkan"
                 } else {
-                    val label = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { uri.toString() } ?: uri.toString()
-                    ChatController.addAttachment(label)
+                    val reason = result.exceptionOrNull()?.message
+                        ?: "file tidak dapat disalin ke penyimpanan aplikasi"
+                    scriptSavedToast = "Gagal menambahkan lampiran: $reason"
                 }
             }
         }
