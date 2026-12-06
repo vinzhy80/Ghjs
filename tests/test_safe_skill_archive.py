@@ -122,7 +122,7 @@ class SafeSkillArchiveTests(unittest.TestCase):
         target = os.path.join(self.root, "installed")
         result = _install_from_zip(path, target)
         self.assertEqual(result.get("status"), "ok", result)
-        self.assertTrue(os.path.isfile(os.path.join(target, "safe-demo", "SKILL.md")))
+        self.assertTrue(os.path.isfile(os.path.join(target, "safe-demo", "SKILL.md")), {"result": result, "installed": os.listdir(target) if os.path.isdir(target) else None})
         self.assertTrue(os.path.isfile(os.path.join(target, "safe-demo", "notes.md")))
 
 
