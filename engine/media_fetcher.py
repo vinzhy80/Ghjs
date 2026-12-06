@@ -26,6 +26,8 @@ import hashlib
 import html
 import subprocess
 import shutil
+import ipaddress
+import socket
 import argparse
 import urllib.request
 import urllib.error
@@ -748,6 +750,49 @@ def qa(args):
 # Download implementation
 # ---------------------------------------------------------------------------
 
+def _validate_public_https_url(raw_url: str):
+    parsed = urllib.parse.urlsplit(str(raw_url or "").strip())
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise ValueError("URL media harus HTTPS dan memiliki hostname valid")
+    if parsed.username or parsed.password:
+        raise ValueError("URL dengan kredensial tertanam tidak diizinkan")
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("Port URL tidak valid") from exc
+    if port not in (None, 443):
+        raise ValueError("Hanya port HTTPS standar yang diizinkan")
+
+    host = parsed.hostname.rstrip(".").lower()
+    if host == "localhost" or host.endswith((".localhost", ".local", ".internal", ".test", ".invalid")):
+        raise ValueError("Host lokal/internal tidak diizinkan")
+    try:
+        addresses = [ipaddress.ip_address(host)]
+    except ValueError:
+        try:
+            infos = socket.getaddrinfo(host, port or 443, type=socket.SOCK_STREAM)
+        except OSError as exc:
+            raise ValueError(f"Host unduhan tidak dapat di-resolve: {host}") from exc
+        addresses = []
+        for info in infos:
+            try:
+                addresses.append(ipaddress.ip_address(info[4][0].split("%", 1)[0]))
+            except (ValueError, IndexError, TypeError):
+                continue
+    if not addresses or any(not address.is_global for address in addresses):
+        raise ValueError("Unduhan ke alamat IP non-publik tidak diizinkan")
+    return parsed
+
+
+def _path_is_within(root: Path, target: Path) -> bool:
+    root_real = Path(os.path.realpath(root))
+    target_real = Path(os.path.realpath(target))
+    try:
+        return os.path.commonpath((str(root_real), str(target_real))) == str(root_real)
+    except ValueError:
+        return False
+
+
 def download(args):
     parser = argparse.ArgumentParser(prog="media_fetcher.py download")
     parser.add_argument("--url", required=True)
@@ -768,9 +813,10 @@ def download(args):
         _log_step("yt-dlp is missing or does not match the pinned release – verifying installation")
         update_ytdlp()
 
-    parsed_url = urllib.parse.urlsplit(opts.url)
-    if parsed_url.scheme != "https" or not parsed_url.hostname or parsed_url.username or parsed_url.password:
-        return {"ok": False, "error": "URL media harus HTTPS dan tidak boleh memuat kredensial"}
+    try:
+        parsed_url = _validate_public_https_url(opts.url)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
 
     if opts.filename:
         safe_filename = Path(opts.filename).name
@@ -785,19 +831,30 @@ def download(args):
         out_template = "%(title)s.%(ext)s"
 
     # Destination directory
-    lib_media_dir = Path(get_root_dir()) / "library" / "media"
+    root_dir = Path(get_root_dir()).resolve()
+    library_root = (root_dir / "library").resolve()
+    lib_media_dir = library_root / "media"
     lib_media_dir.mkdir(parents=True, exist_ok=True)
+    if not _path_is_within(library_root, lib_media_dir):
+        return {"ok": False, "error": "Folder media library keluar dari batas penyimpanan ContentStudio"}
+    try:
+        free_gb = shutil.disk_usage(lib_media_dir).free / (1024 ** 3)
+    except OSError as exc:
+        return {"ok": False, "error": f"Tidak dapat memeriksa ruang penyimpanan: {exc}"}
+    if free_gb < 1.0:
+        return {"ok": False, "error": f"Ruang kosong kurang dari 1 GB (tersedia {free_gb:.2f} GB)"}
     before_files = set(lib_media_dir.iterdir()) if lib_media_dir.exists() else set()
 
     cmd = [str(ytdlp), opts.url, "--no-playlist", "--socket-timeout", "30",
-           "--retries", "3", "--fragment-retries", "3",
+           "--retries", "3", "--fragment-retries", "3", "--no-overwrites",
+           "--max-filesize", "512M", "--max-downloads", "1",
            "-o", str(lib_media_dir / out_template),
            "--no-write-thumbnail", "--no-write-subs", "--no-write-auto-subs",
            "--no-write-description", "--no-write-info-json"]
     if opts.audio_only:
         cmd.extend(["-x", "--audio-format", "mp3"])
     if opts.start and opts.end:
-        cmd.append(f"--download-sections=\"*{opts.start}-{opts.end}\"")
+        cmd.extend(["--download-sections", f"*{opts.start}-{opts.end}"])
     ffmpeg_dir = str(cache_bin)
     cmd.append(f"--ffmpeg-location={ffmpeg_dir}")
     safe_url = urllib.parse.urlunsplit(
@@ -830,13 +887,21 @@ def download(args):
     # If a project was supplied, copy to appropriate workspace folder
     project_saved_path = None
     if opts.project and downloaded_file:
-        ws_dir = Path(resolve_workspace_dir(opts.project))
+        ws_dir = Path(resolve_workspace_dir(opts.project)).resolve()
         if ws_dir.is_dir():
-            assets_dir = ws_dir / "assets"
-            audio_dir = ws_dir / "audio"
-            assets_dir.mkdir(parents=True, exist_ok=True)
-            audio_dir.mkdir(parents=True, exist_ok=True)
-            dest = audio_dir / downloaded_file.name if (opts.audio_only or downloaded_file.suffix.lower() in [".mp3", ".wav", ".aac"]) else assets_dir / downloaded_file.name
+            target_dir = ws_dir / ("audio" if (opts.audio_only or downloaded_file.suffix.lower() in [".mp3", ".wav", ".aac"]) else "assets")
+            target_dir.mkdir(parents=True, exist_ok=True)
+            target_real = target_dir.resolve()
+            if not _path_is_within(ws_dir, target_real):
+                return {"ok": False, "error": "Folder aset proyek keluar dari batas workspace"}
+            stem, suffix = downloaded_file.stem, downloaded_file.suffix
+            dest = target_real / downloaded_file.name
+            index = 1
+            while dest.exists():
+                dest = target_real / f"{stem}_{index}{suffix}"
+                index += 1
+            if not _path_is_within(ws_dir, dest):
+                return {"ok": False, "error": "Path tujuan unduhan keluar dari batas workspace"}
             shutil.copy2(downloaded_file, dest)
             project_saved_path = str(dest)
             _log_step(f"Copied media into project '{opts.project}' -> {dest.name}")
