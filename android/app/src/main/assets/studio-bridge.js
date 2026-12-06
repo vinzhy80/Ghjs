@@ -2111,6 +2111,70 @@ async function handleMediaDelete(req, res) {
   return sendJson(res, 200, { ok: failed.length === 0, deleted, failed, ...tree });
 }
 
+// Workspace paths are untrusted input. Resolve symlinks before accepting a path.
+function isPathWithin(rootPath, targetPath) {
+  const relative = path.relative(rootPath, targetPath);
+  return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+}
+
+function resolveWorkspaceRoot(workspace) {
+  const name = path.basename(String(workspace || '').trim());
+  if (!name || name === '.' || name === '..') {
+    const err = new Error('Nama workspace tidak valid');
+    err.statusCode = 400;
+    throw err;
+  }
+  const root = fs.realpathSync(WORKSPACES_DIR);
+  const candidate = path.resolve(root, name);
+  if (!isPathWithin(root, candidate) || !fs.existsSync(candidate)) {
+    const err = new Error('Workspace tidak ditemukan');
+    err.statusCode = 404;
+    throw err;
+  }
+  const resolved = fs.realpathSync(candidate);
+  if (!isPathWithin(root, resolved) || !fs.statSync(resolved).isDirectory()) {
+    const err = new Error('Workspace tidak valid');
+    err.statusCode = 400;
+    throw err;
+  }
+  return resolved;
+}
+
+function resolveWorkspaceInputFile(workspaceRoot, requestedPath) {
+  const raw = String(requestedPath || '').trim();
+  if (!raw || path.isAbsolute(raw)) {
+    const err = new Error('Path file harus relatif terhadap workspace');
+    err.statusCode = 400;
+    throw err;
+  }
+  let candidate = path.resolve(workspaceRoot, raw);
+  if (!isPathWithin(workspaceRoot, candidate)) {
+    const err = new Error('Path file berada di luar workspace');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (!fs.existsSync(candidate) && path.basename(raw) === raw) {
+    candidate = path.resolve(workspaceRoot, 'audio', raw);
+  }
+  if (!isPathWithin(workspaceRoot, candidate) || !fs.existsSync(candidate)) {
+    const err = new Error('File audio tidak ditemukan di workspace');
+    err.statusCode = 404;
+    throw err;
+  }
+  const resolved = fs.realpathSync(candidate);
+  if (!isPathWithin(workspaceRoot, resolved)) {
+    const err = new Error('File audio berada di luar workspace');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (!fs.statSync(resolved).isFile()) {
+    const err = new Error('Path audio bukan file');
+    err.statusCode = 400;
+    throw err;
+  }
+  return resolved;
+}
+
 // ── Audio Studio (TTS & Mastering) ─────────────────────────────────────────
 
 function ensureEdgeTts() {
@@ -2157,9 +2221,11 @@ async function handleTts(req, res) {
     return sendJson(res, 400, { status: 'error', error: 'Teks naskah kosong' });
   }
 
-  const wsPath = path.join(WORKSPACES_DIR, workspace);
-  if (!fs.existsSync(wsPath)) {
-    return sendJson(res, 404, { status: 'error', error: `Workspace "${workspace}" tidak ditemukan` });
+  let wsPath;
+  try {
+    wsPath = resolveWorkspaceRoot(workspace);
+  } catch (err) {
+    return sendJson(res, err.statusCode || 400, { status: 'error', error: err.message });
   }
 
   const audioDir = path.join(wsPath, 'audio');
@@ -2261,17 +2327,13 @@ async function handleAudioMaster(req, res) {
     return sendJson(res, 400, { status: 'error', error: 'Parameter file audio kosong' });
   }
 
-  const wsPath = path.join(WORKSPACES_DIR, workspace);
-  if (!fs.existsSync(wsPath)) {
-    return sendJson(res, 404, { status: 'error', error: `Workspace "${workspace}" tidak ditemukan` });
-  }
-
-  let inputPath = path.resolve(wsPath, relOrFileName);
-  if (!fs.existsSync(inputPath)) {
-    inputPath = path.resolve(wsPath, 'audio', path.basename(relOrFileName));
-  }
-  if (!fs.existsSync(inputPath) || !fs.statSync(inputPath).isFile()) {
-    return sendJson(res, 404, { status: 'error', error: `File audio input tidak ditemukan: ${relOrFileName}` });
+  let wsPath;
+  let inputPath;
+  try {
+    wsPath = resolveWorkspaceRoot(workspace);
+    inputPath = resolveWorkspaceInputFile(wsPath, relOrFileName);
+  } catch (err) {
+    return sendJson(res, err.statusCode || 400, { status: 'error', error: err.message });
   }
 
   const ext = path.extname(inputPath);
