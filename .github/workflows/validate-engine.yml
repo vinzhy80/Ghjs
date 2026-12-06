@@ -1,0 +1,42 @@
+name: ContentStudio Engine Validation
+
+on:
+  push:
+    branches:
+      - codex/stabilization-audit
+    paths:
+      - "engine/**"
+      - "tests/**"
+      - ".github/workflows/validate-engine.yml"
+  pull_request:
+    paths:
+      - "engine/**"
+      - "tests/**"
+      - ".github/workflows/validate-engine.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contentstudio-engine-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-engine:
+    name: Python engine and security regression tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compile engine
+        run: python -m compileall -q engine
+
+      - name: Run engine and security regression tests
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
