@@ -52,31 +52,23 @@ TASK_LABELS = {
 TASK_PRIORITIES: Dict[str, List[Dict[str, Any]]] = {
     "multimodal_visual": [
         {"provider": "gemini", "models": []},
-        {"provider": "openrouter", "models": []},
+        {"provider": "openrouter", "models": ["openrouter/free"]},
     ],
     "deep_creative": [
-        {"provider": "groq", "models": []},
-        {"provider": "cerebras", "models": []},
         {"provider": "gemini", "models": []},
-        {"provider": "openrouter", "models": []},
+        {"provider": "openrouter", "models": ["openrouter/free"]},
     ],
     "pipeline_execution": [
-        {"provider": "groq", "models": []},
         {"provider": "gemini", "models": []},
-        {"provider": "cerebras", "models": []},
-        {"provider": "openrouter", "models": []},
+        {"provider": "openrouter", "models": ["openrouter/free"]},
     ],
     "complex_agent": [
-        {"provider": "groq", "models": []},
         {"provider": "gemini", "models": []},
-        {"provider": "cerebras", "models": []},
-        {"provider": "openrouter", "models": []},
+        {"provider": "openrouter", "models": ["openrouter/free"]},
     ],
     "fast_chat": [
-        {"provider": "groq", "models": []},
-        {"provider": "cerebras", "models": []},
         {"provider": "gemini", "models": []},
-        {"provider": "openrouter", "models": []},
+        {"provider": "openrouter", "models": ["openrouter/free"]},
     ],
 }
 
@@ -227,7 +219,8 @@ def _route_for(provider: Dict[str, Any], preferred_models: List[str],
     if profile.get("requires_multimodal") and is_cli:
         # CLI tetap boleh, tetapi hanya model multimodal yang dipilih.
         pass
-    models = provider.get("models") or []
+    # Fail closed: model harus secara eksplisit ditandai gratis oleh katalog resmi.
+    models = [m for m in (provider.get("models") or []) if isinstance(m, dict) and m.get("free") is True]
     ordered: List[Dict[str, Any]] = []
     for mid in preferred_models:
         for m in models:
