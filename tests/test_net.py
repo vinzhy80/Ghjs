@@ -1,3 +1,4 @@
+import io
 import ipaddress
 import socket
 import unittest
@@ -96,6 +97,20 @@ class NetworkSafetyTests(unittest.TestCase):
     def setUp(self):
         _FakeConnection.responses = []
         _FakeConnection.instances = []
+
+    def test_stream_limited_writes_all_chunks_without_buffering_result(self):
+        response = _ChunkedBody(b"streamed body", chunk_size=2)
+        output = io.BytesIO()
+        size = net.stream_limited(response, output, 100)
+        self.assertEqual(size, len(b"streamed body"))
+        self.assertEqual(output.getvalue(), b"streamed body")
+
+    def test_stream_limited_rejects_over_limit(self):
+        response = _ChunkedBody(b"x" * 20, content_length=20, chunk_size=4)
+        output = io.BytesIO()
+        with self.assertRaises(urllib.error.URLError):
+            net.stream_limited(response, output, 10)
+        self.assertLessEqual(len(output.getvalue()), 10)
 
     def test_read_limited_collects_partial_reads_until_eof(self):
         response = _ChunkedBody(b"complete response", chunk_size=2)
