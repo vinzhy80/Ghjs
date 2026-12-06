@@ -52,9 +52,15 @@ def _log_step(message: str) -> None:
     sys.stderr.flush()
 
 def _ensure_cache_bin() -> Path:
-    cache_dir = Path(os.getenv("HOME", "~")) / ".cache" / "bin"
+    content_root = Path(os.getenv("CONTENTSTUDIO_ROOT", "")).expanduser()
+    base = content_root if str(content_root) not in ("", ".") else Path(os.getenv("HOME", "~")).expanduser()
+    root = base.resolve()
+    cache_dir = root / ".cache" / "bin"
     cache_dir.mkdir(parents=True, exist_ok=True)
-    return cache_dir
+    resolved = cache_dir.resolve()
+    if os.path.commonpath([str(root), str(resolved)]) != str(root):
+        raise RuntimeError("Direktori cache yt-dlp berada di luar root ContentStudio.")
+    return resolved
 
 def _download_file(url: str, dest: Path, timeout: int = 30) -> None:
     _log_step(f"Downloading {url} → {dest}")
