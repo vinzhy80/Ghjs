@@ -31,8 +31,8 @@ import urllib.request
 import tempfile
 from typing import Any, Dict, List, Optional
 
-from engine.runtime import get_ffmpeg_bin
-from engine.net import open_request, stream_limited, validate_public_url, get_workspaces_dir
+from engine.runtime import get_ffmpeg_bin, get_workspaces_dir
+from engine.net import open_request, stream_limited, validate_public_url
 from engine.reference_dna import dimensions_for, normalize_aspect_ratio, stock_orientation
 
 USED_FILENAME = "used_assets.json"
