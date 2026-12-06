@@ -331,6 +331,7 @@ object StudioRepository {
                     channelId = proj?.optString("channel_id", "").orEmpty(),
                     aspectRatio = proj?.optString("aspect_ratio", "9:16") ?: "9:16",
                     stage = proj?.optString("stage", "script") ?: "script",
+                    error = obj.optString("project_error").takeIf { it.isNotBlank() },
                 ),
             )
         }
