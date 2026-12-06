@@ -23,6 +23,7 @@ if _root_dir not in sys.path:
 
 import json
 import hashlib
+import html
 import subprocess
 import shutil
 import argparse
@@ -245,7 +246,7 @@ def _search_pexels_videos(query: str, limit: int, key: str, orientation: str = "
             "id": str(video.get("id")),
             "provider": "pexels",
             "type": "video",
-            "title": video.get("url", ""),
+            "title": f"Pexels video {video.get('id')}",
             "thumbnailUrl": thumbnail,
             "downloadUrl": selected.get("link", ""),
             "sourceUrl": video.get("url", ""),
@@ -253,6 +254,8 @@ def _search_pexels_videos(query: str, limit: int, key: str, orientation: str = "
             "height": int(selected.get("height") or 0),
             "durationSec": float(video.get("duration") or 0),
             "author": (video.get("user") or {}).get("name", ""),
+            "licenseName": "Pexels License",
+            "licenseUrl": "https://www.pexels.com/license/",
         })
         if len(results) >= limit:
             break
@@ -295,10 +298,31 @@ def _search_pixabay_videos(query: str, limit: int, key: str, orientation: str = 
             "height": int(selected.get("height") or 0),
             "durationSec": float(hit.get("duration") or 0),
             "author": hit.get("user", ""),
+            "licenseName": "Pixabay License",
+            "licenseUrl": "https://pixabay.com/service/license-summary/",
+            "licenseName": "Pixabay License",
+            "licenseUrl": "https://pixabay.com/service/license-summary/",
         })
         if len(results) >= limit:
             break
     return results
+
+
+def _plain_metadata_text(value) -> str:
+    raw = value.get("value", "") if isinstance(value, dict) else value
+    return re.sub(r"\\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", str(raw or "")))).strip()
+
+
+def _wikimedia_license_allowed(name: str) -> bool:
+    normalized = re.sub(r"\\s+", " ", str(name or "")).strip()
+    upper = normalized.upper()
+    if not upper:
+        return False
+    if "PUBLIC DOMAIN" in upper or "CC0" in upper:
+        return True
+    if re.search(r"\\b(NC|ND)\\b", upper):
+        return False
+    return bool(re.match(r"^CC BY(?:-SA)?(?:\\s|$)", upper))
 
 
 def _search_wikimedia(query: str, limit: int):
@@ -307,10 +331,10 @@ def _search_wikimedia(query: str, limit: int):
         "format": "json",
         "generator": "search",
         "gsrsearch": query,
-        "gsrlimit": limit,
+        "gsrlimit": min(max(1, limit * 3), 30),
         "prop": "imageinfo|info",
         "inprop": "url",
-        "iiprop": "url|size|metadata",
+        "iiprop": "url|size|extmetadata",
         "iiurlwidth": 400,
     }
     url = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode(params)
@@ -320,6 +344,11 @@ def _search_wikimedia(query: str, limit: int):
     results = []
     for page in data.get("query", {}).get("pages", {}).values():
         img = page.get("imageinfo", [{}])[0]
+        metadata = img.get("extmetadata") or {}
+        license_name = _plain_metadata_text(metadata.get("LicenseShortName"))
+        if not _wikimedia_license_allowed(license_name):
+            continue
+        author = _plain_metadata_text(metadata.get("Artist")) or _plain_metadata_text(metadata.get("Credit"))
         results.append({
             "id": str(page.get("pageid")),
             "provider": "wikimedia",
@@ -331,9 +360,13 @@ def _search_wikimedia(query: str, limit: int):
             "width": img.get("width", 0),
             "height": img.get("height", 0),
             "durationSec": 0,
-            "author": "",
+            "author": author,
+            "licenseName": license_name,
+            "licenseUrl": _plain_metadata_text(metadata.get("LicenseUrl")),
         })
-    return results[:limit]
+        if len(results) >= limit:
+            break
+    return results
 
 def _search_pexels(query: str, limit: int, key: str):
     url = f"https://api.pexels.com/v1/search?query={urllib.parse.quote(query)}&per_page={limit}"
@@ -355,6 +388,8 @@ def _search_pexels(query: str, limit: int, key: str):
             "height": photo.get("height", 0),
             "durationSec": 0,
             "author": photo.get("photographer", ""),
+            "licenseName": "Pexels License",
+            "licenseUrl": "https://www.pexels.com/license/",
         })
     return results[:limit]
 
@@ -412,6 +447,8 @@ def _search_ytdlp(query: str, limit: int):
                 "height": 0,
                 "durationSec": entry.get("duration", 0),
                 "author": entry.get("uploader", ""),
+                "licenseName": "Not verified",
+                "licenseUrl": "",
             })
         except Exception:
             continue
@@ -513,6 +550,8 @@ def search_media(query: str, media_type: str = "video", limit: int = 6,
                 results.extend(_search_ytdlp(q, limit))
         except Exception as exc:
             _log_step(f"Pencarian {src} gagal: {exc}")
+        if len(results) >= limit:
+            break
     return results[:limit]
 
 
