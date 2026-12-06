@@ -98,7 +98,6 @@ def cli_login_code_path() -> str:
     return os.path.join(get_root_dir(), "config", "cli_login_code.txt")
 
 CLI_BINARY_ENV = {
-    "antigravity": "ANTIGRAVITY_BIN",
     "cline": "CLINE_BIN",
 }
 
@@ -114,15 +113,6 @@ CLI_PROVIDERS = ()  # Antigravity CLI tidak dipanggil dari aplikasi pihak ketiga
 PROVIDER_IDS = DIRECT_PROVIDERS
 
 PROVIDER_META: Dict[str, Dict[str, Any]] = {
-    "antigravity": {
-        "label": "Antigravity (Bawaan)",
-        "kind": "cli",
-        "format": "cli",
-        "base_url": None,
-        "docs": "CLI lokal terintegrasi",
-        "env_keys": [],
-        "needs_account_id": False,
-    },
     "gemini": {
         "label": "Google Gemini",
         "kind": "direct",
@@ -586,9 +576,6 @@ def _model(model_id: str, label: str, caps: Dict[str, Any],
 # Antigravity bawaan selalu punya 1 model pasti: "default"
 # Provider BYOK (gemini, groq, openrouter, custom) awalnya KOSONG ([]).
 PROVIDER_MODELS: Dict[str, List[Dict[str, Any]]] = {
-    "antigravity": [
-        _model("default", "Antigravity (Bawaan)", _caps(True, True, False, "fast"), 200000, free=True),
-    ],
     "gemini": [],
     "groq": [],
     "cerebras": [],
@@ -737,8 +724,6 @@ def is_configured(provider: str, config: Optional[Dict[str, Any]] = None) -> boo
 def provider_models(provider: str, config: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     provider = (provider or "").lower()
     cfg = config or load_config()
-    if provider == "antigravity":
-        return [dict(m) for m in PROVIDER_MODELS["antigravity"]]
     if provider == "custom":
         custom = cfg.get("custom") or {}
         mid = str(custom.get("model_id") or custom.get("model") or "").strip()
