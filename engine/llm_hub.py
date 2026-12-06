@@ -1173,9 +1173,10 @@ def _sync_working_memory(workspace: str, session_id: Optional[str]) -> None:
             try:
                 with open(project_file, "r", encoding="utf-8") as f:
                     data = json.load(f)
-                if isinstance(data, dict):
-                    patch["aspect_ratio"] = data.get("aspect_ratio") or data.get("ratio") or ""
-                    patch["format_scale"] = data.get("format_scale") or ("long" if data.get("long_form") else "")
+                if not isinstance(data, dict):
+                    raise ValueError("project.json tidak berisi objek")
+                patch["aspect_ratio"] = data.get("aspect_ratio") or data.get("ratio") or ""
+                patch["format_scale"] = data.get("format_scale") or ("long" if data.get("long_form") else "")
             except Exception as exc:
                 raise HubError(500, f"Metadata project tidak dapat dibaca; chat dihentikan agar konteks tidak salah: {exc}")
         try:
@@ -1183,17 +1184,18 @@ def _sync_working_memory(workspace: str, session_id: Optional[str]) -> None:
             dna = load_reference_dna(project)
             patch["format_scale"] = dna.get("format_scale") or patch.get("format_scale") or ""
             patch["aspect_ratio"] = dna.get("aspect_ratio") or patch.get("aspect_ratio") or ""
-        except Exception:
-            pass
+        except Exception as exc:
+            raise HubError(500, f"Reference DNA workspace tidak dapat dibaca: {exc}")
         mem_file = resolve_workspace_child(ws_dir, "memory.json")
         decisions: List[str] = []
         if os.path.exists(mem_file):
             try:
                 with open(mem_file, "r", encoding="utf-8") as f:
                     mem = json.load(f)
-                if isinstance(mem, list):
-                    decisions = [str(m.get("note") or "") for m in mem if isinstance(m, dict)
-                                 and str(m.get("category") or "") in ("decision", "rejected", "style")]
+                if not isinstance(mem, list):
+                    raise ValueError("memory.json tidak berisi daftar")
+                decisions = [str(m.get("note") or "") for m in mem if isinstance(m, dict)
+                             and str(m.get("category") or "") in ("decision", "rejected", "style")]
             except Exception as exc:
                 raise HubError(500, f"Memory workspace tidak dapat dibaca; konteks tidak boleh diabaikan: {exc}")
         # Suntikkan Panduan Workspace (3 blok) agar ikut jadi konteks aktif
@@ -1202,6 +1204,8 @@ def _sync_working_memory(workspace: str, session_id: Optional[str]) -> None:
             try:
                 with open(guide_file, "r", encoding="utf-8") as f:
                     g = json.load(f)
+                if not isinstance(g, dict):
+                    raise ValueError("guide.json tidak berisi objek")
                 if isinstance(g, dict):
                     labels = {
                         "niche": "Niche",
@@ -1226,12 +1230,17 @@ def _sync_working_memory(workspace: str, session_id: Optional[str]) -> None:
             try:
                 with open(report, "r", encoding="utf-8") as f:
                     rep = json.load(f)
+                if not isinstance(rep, dict):
+                    raise ValueError("resolve_report.json tidak berisi objek")
+                results = rep.get("results") or []
+                if not isinstance(results, list):
+                    raise ValueError("resolve_report.json results tidak berisi daftar")
                 steps = [f"aset scene {r.get('index')} valid ({r.get('worker')})"
-                         for r in (rep.get("results") or []) if r.get("status") in ("resolved", "cached")]
+                         for r in results if isinstance(r, dict) and r.get("status") in ("resolved", "cached")]
                 if steps:
                     patch["completed_steps"] = steps
-            except Exception:
-                pass
+            except Exception as exc:
+                raise HubError(500, f"Laporan resolusi aset tidak dapat dibaca: {exc}")
     cm.refresh_working_memory(session_id, project, patch)
 
 
