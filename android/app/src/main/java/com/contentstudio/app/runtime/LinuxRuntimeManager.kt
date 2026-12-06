@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import com.contentstudio.app.data.StudioGuide
+import com.contentstudio.app.data.StudioSettings
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.File
