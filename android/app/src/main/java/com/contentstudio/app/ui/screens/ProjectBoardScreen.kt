@@ -190,6 +190,7 @@ fun ProjectBoardScreen(
     var outputFile by remember { mutableStateOf<String?>(null) }
     var outputFileSize by remember { mutableStateOf(0L) }
     var renderError by remember { mutableStateOf<String?>(null) }
+    var renderWarnings by remember { mutableStateOf<List<String>>(emptyList()) }
 
     // Publish Kit state
     var publishTitle by remember { mutableStateOf("") }
@@ -539,6 +540,11 @@ fun ProjectBoardScreen(
                 val st = statusObj.optString("status", "idle")
                 renderProgress = statusObj.optInt("progress", 0)
                 renderStep = statusObj.optString("step", "")
+                val warningArray = statusObj.optJSONArray("warnings")
+                renderWarnings = if (warningArray == null) emptyList() else
+                    (0 until warningArray.length()).mapNotNull { index ->
+                        warningArray.optString(index).takeIf { it.isNotBlank() }
+                    }
 
                 if (st == "done") {
                     isRendering = false
@@ -547,10 +553,19 @@ fun ProjectBoardScreen(
                     renderProgress = 100
                     statusMessage = "Render completed successfully"
                     loadProject()
-                } else if (st == "error") {
+                } else if (st == "error" || st == "interrupted" || st == "cancelled") {
                     isRendering = false
-                    renderError = statusObj.optString("error", "Render failed")
-                    errorMessage = renderError
+                    renderError = statusObj.optString("error").ifBlank {
+                        when (st) {
+                            "interrupted" -> "Render terputus saat runtime berhenti. Jalankan ulang render."
+                            "cancelled" -> "Render dibatalkan."
+                            else -> "Render gagal."
+                        }
+                    }
+                    if (st == "cancelled") statusMessage = "Render dibatalkan"
+                    else errorMessage = renderError
+                } else if (st == "cancelling") {
+                    renderStep = "Menghentikan proses render..."
                 }
             }
         }
@@ -558,6 +573,33 @@ fun ProjectBoardScreen(
 
     LaunchedEffect(Unit) {
         loadProject()
+        withContext(Dispatchers.IO) {
+            LinuxRuntimeManager.getRenderStatus(workspaceName).onSuccess { statusObj ->
+                val st = statusObj.optString("status", "idle")
+                renderProgress = statusObj.optInt("progress", 0)
+                renderStep = statusObj.optString("step", "")
+                val warningArray = statusObj.optJSONArray("warnings")
+                renderWarnings = if (warningArray == null) emptyList() else
+                    (0 until warningArray.length()).mapNotNull { index ->
+                        warningArray.optString(index).takeIf { it.isNotBlank() }
+                    }
+                when (st) {
+                    "running", "cancelling" -> isRendering = true
+                    "done" -> {
+                        outputFile = statusObj.optString("output_file", "")
+                        outputFileSize = statusObj.optLong("size", 0L)
+                        renderProgress = 100
+                    }
+                    "interrupted", "cancelled", "error" -> {
+                        renderError = statusObj.optString("error").ifBlank {
+                            if (st == "interrupted") "Render terputus saat runtime berhenti. Jalankan ulang render."
+                            else if (st == "cancelled") "Render dibatalkan."
+                            else "Render gagal."
+                        }
+                    }
+                }
+            }
+        }
     }
 
     val uiSyncVersion by LinuxRuntimeManager.uiSyncVersion.collectAsState()
@@ -1820,6 +1862,33 @@ fun ProjectBoardScreen(
                                     color = StudioAccent,
                                     trackColor = StudioSurfaceElevated
                                 )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                StudioSecondaryButton(
+                                    text = "Batalkan Render",
+                                    onClick = {
+                                        scope.launch(Dispatchers.IO) {
+                                            val cancelResult = LinuxRuntimeManager.cancelRender(workspaceName)
+                                            withContext(Dispatchers.Main) {
+                                                cancelResult.onSuccess {
+                                                    renderStep = "Permintaan pembatalan dikirim..."
+                                                }.onFailure { err ->
+                                                    errorMessage = err.message ?: "Gagal membatalkan render"
+                                                }
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                if (renderWarnings.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    renderWarnings.forEach { warning ->
+                                        Text(
+                                            text = warning,
+                                            color = Color(0xFFFFB74D),
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                }
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
