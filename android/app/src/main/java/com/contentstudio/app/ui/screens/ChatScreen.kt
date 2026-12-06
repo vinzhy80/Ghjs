@@ -1843,7 +1843,6 @@ private fun UserMessageBubble(
     onEdit: () -> Unit,
     onUndo: () -> Unit
 ) {
-    val uriHandler = LocalUriHandler.current
     var copied by remember { mutableStateOf(false) }
 
     LaunchedEffect(copied) {
@@ -1930,6 +1929,7 @@ private fun AgentMessageView(
     onSuggestionClick: (String) -> Unit = {},
     onPreviewMedia: (StockMediaItem) -> Unit = {}
 ) {
+    val uriHandler = LocalUriHandler.current
     var copied by remember { mutableStateOf(false) }
     var traceExpanded by remember { mutableStateOf(false) }
 
