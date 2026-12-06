@@ -60,6 +60,10 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
           "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0"
 
+      - name: Run Android bootstrap path safety tests
+        working-directory: android
+        run: ./gradlew testDebugUnitTest --no-daemon
+
       - name: Download Termux ARM64 Bootstrap
         run: bash android/scripts/download-bootstrap.sh aarch64
 
