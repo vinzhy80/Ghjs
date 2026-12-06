@@ -2534,7 +2534,7 @@ object LinuxRuntimeManager {
 
     suspend fun deleteMemory(projectName: String?, id: String): Boolean = withContext(Dispatchers.IO) {
         try {
-            val conn = (URL("$BRIDGE_BASE_URL/memory").openConnection() as HttpURLConnection).apply {
+            val conn = openBridgeConnection("/memory").apply {
                 requestMethod = "DELETE"
                 connectTimeout = 4000
                 readTimeout = 4000
