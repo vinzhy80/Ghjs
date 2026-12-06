@@ -2813,6 +2813,7 @@ object LinuxRuntimeManager {
     }
 
     fun resolveUriToLocalPath(context: Context, uri: Uri): String? {
+        var partialFile: File? = null
         return try {
             val cursor = context.contentResolver.query(uri, null, null, null, null)
             var displayName = "file_${System.currentTimeMillis()}"
@@ -2833,6 +2834,7 @@ object LinuxRuntimeManager {
             val attDir = File(context.cacheDir, "attachments")
             if (!attDir.exists() && !attDir.mkdirs()) return null
             val destFile = File(attDir, "${System.currentTimeMillis()}_$cleanName")
+            partialFile = destFile
             var tooLarge = false
             val input = context.contentResolver.openInputStream(uri) ?: return null
             input.use { source ->
@@ -2853,14 +2855,18 @@ object LinuxRuntimeManager {
             }
             if (tooLarge) {
                 destFile.delete()
+                partialFile = null
                 null
             } else if (destFile.exists() && destFile.length() > 0) {
+                partialFile = null
                 destFile.absolutePath
             } else {
                 destFile.delete()
+                partialFile = null
                 null
             }
         } catch (e: Exception) {
+            partialFile?.delete()
             null
         }
     }
