@@ -73,10 +73,48 @@ class _FakeConnection:
         pass
 
 
+class _ChunkedBody:
+    def __init__(self, body, content_length=None, chunk_size=3):
+        self.body = body
+        self.offset = 0
+        self.chunk_size = chunk_size
+        self.content_length = str(content_length if content_length is not None else len(body))
+
+    def getheader(self, name, default=None):
+        return self.content_length if name.lower() == "content-length" else default
+
+    def read(self, amount=None):
+        if self.offset >= len(self.body):
+            return b""
+        size = min(amount or self.chunk_size, self.chunk_size)
+        chunk = self.body[self.offset:self.offset + size]
+        self.offset += len(chunk)
+        return chunk
+
+
 class NetworkSafetyTests(unittest.TestCase):
     def setUp(self):
         _FakeConnection.responses = []
         _FakeConnection.instances = []
+
+    def test_read_limited_collects_partial_reads_until_eof(self):
+        response = _ChunkedBody(b"complete response", chunk_size=2)
+        self.assertEqual(net.read_limited(response, 100), b"complete response")
+
+    def test_read_limited_rejects_declared_oversized_response(self):
+        response = _ChunkedBody(b"small", content_length=500)
+        with self.assertRaises(urllib.error.URLError):
+            net.read_limited(response, 10)
+
+    def test_read_limited_rejects_actual_oversized_response(self):
+        response = _ChunkedBody(b"x" * 20, content_length=20, chunk_size=4)
+        with self.assertRaises(urllib.error.URLError):
+            net.read_limited(response, 10)
+
+    def test_read_limited_rejects_truncated_response(self):
+        response = _ChunkedBody(b"short", content_length=10, chunk_size=2)
+        with self.assertRaises(urllib.error.URLError):
+            net.read_limited(response, 100)
 
     @patch("engine.net.socket.getaddrinfo")
     def test_rejects_loopback_and_private_addresses(self, getaddrinfo):
