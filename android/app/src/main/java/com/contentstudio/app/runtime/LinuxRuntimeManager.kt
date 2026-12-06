@@ -640,12 +640,14 @@ object LinuxRuntimeManager {
                     appendLog("[2/4] Verifikasi awal: nodeOk=$nodeExecOk, npmValid=$npmValid, python=$pythonExists. Memasang paket...")
                     val termuxPrefix = "/data/data/com.termux/files/usr"
                     val installPkgsCmd = """
-                        cd "$prefix/tmp" &&
-                        rm -rf _stage *.deb "$prefix/var/cache/apt/archives/"*.deb 2>/dev/null || true &&
-                        rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true &&
-                        apt-get update 2>&1;
-                        apt-get install -y --no-install-recommends --download-only --reinstall --allow-unauthenticated libc++ nodejs-lts npm python ca-certificates 2>&1 || true;
-                        apt-get download --allow-unauthenticated libc++ c-ares libicu libsqlite openssl ca-certificates nodejs-lts npm python libexpat gdbm libffi zlib readline ncurses bzip2 xz-utils 2>&1 || true;
+                        set -e
+                        cd "$prefix/tmp"
+                        rm -rf _stage *.deb "$prefix/var/cache/apt/archives/"*.deb 2>/dev/null || true
+                        rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true
+                        # Jangan pernah memasang atau mengekstrak paket APT tanpa verifikasi tanda tangan.
+                        apt-get update 2>&1
+                        apt-get install -y --no-install-recommends --download-only --reinstall libc++ nodejs-lts npm python ca-certificates 2>&1
+                        apt-get download libc++ c-ares libicu libsqlite openssl ca-certificates nodejs-lts npm python libexpat gdbm libffi zlib readline ncurses bzip2 xz-utils 2>&1 || true
                         mkdir -p _stage &&
                         for deb in "$prefix/var/cache/apt/archives/"*.deb "$prefix/tmp/"*.deb; do
                             [ -f "${'$'}deb" ] && echo "Mengekstrak ${'$'}(basename "${'$'}deb")..." && dpkg-deb -x "${'$'}deb" _stage/ 2>&1
