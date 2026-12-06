@@ -896,24 +896,30 @@ def download(args):
     # If a project was supplied, copy to appropriate workspace folder
     project_saved_path = None
     if opts.project and downloaded_file:
-        ws_dir = Path(resolve_workspace_dir(opts.project)).resolve()
-        if ws_dir.is_dir():
-            target_dir = ws_dir / ("audio" if (opts.audio_only or downloaded_file.suffix.lower() in [".mp3", ".wav", ".aac"]) else "assets")
-            target_dir.mkdir(parents=True, exist_ok=True)
-            target_real = target_dir.resolve()
-            if not _path_is_within(ws_dir, target_real):
-                return emit_error("Folder aset proyek keluar dari batas workspace", str(downloaded_file))
-            stem, suffix = downloaded_file.stem, downloaded_file.suffix
-            dest = target_real / downloaded_file.name
-            index = 1
-            while dest.exists():
-                dest = target_real / f"{stem}_{index}{suffix}"
-                index += 1
-            if not _path_is_within(ws_dir, dest):
-                return emit_error("Path tujuan unduhan keluar dari batas workspace", str(downloaded_file))
-            shutil.copy2(downloaded_file, dest)
-            project_saved_path = str(dest)
-            _log_step(f"Copied media into project '{opts.project}' -> {dest.name}")
+        try:
+            ws_dir = Path(resolve_workspace_dir(opts.project)).resolve()
+            from engine.runtime import get_workspaces_dir
+            workspaces_root = Path(get_workspaces_dir()).resolve()
+        except Exception as exc:
+            return emit_error(f"Workspace tidak valid: {exc}", str(downloaded_file))
+        if not _path_is_within(workspaces_root, ws_dir) or not ws_dir.is_dir():
+            return emit_error("Workspace tujuan tidak ditemukan atau berada di luar direktori workspace.", str(downloaded_file))
+        target_dir = ws_dir / ("audio" if (opts.audio_only or downloaded_file.suffix.lower() in [".mp3", ".wav", ".aac"]) else "assets")
+        target_dir.mkdir(parents=True, exist_ok=True)
+        target_real = target_dir.resolve()
+        if not _path_is_within(ws_dir, target_real):
+            return emit_error("Folder aset proyek keluar dari batas workspace", str(downloaded_file))
+        stem, suffix = downloaded_file.stem, downloaded_file.suffix
+        dest = target_real / downloaded_file.name
+        index = 1
+        while dest.exists():
+            dest = target_real / f"{stem}_{index}{suffix}"
+            index += 1
+        if not _path_is_within(ws_dir, dest):
+            return emit_error("Path tujuan unduhan keluar dari batas workspace", str(downloaded_file))
+        shutil.copy2(downloaded_file, dest)
+        project_saved_path = str(dest)
+        _log_step(f"Copied media into project '{opts.project}' -> {dest.name}")
 
     _log_step("Download completed")
 
