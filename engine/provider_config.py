@@ -766,6 +766,12 @@ def provider_models(provider: str, config: Optional[Dict[str, Any]] = None) -> L
             model_id = str(model.get("id") or "")
             model["free"] = is_free_model_for_auto(provider, model_id)
             models.append(model)
+        if provider == "openrouter" and not any(m.get("id") == "openrouter/free" for m in models):
+            models.append(_model(
+                "openrouter/free", "OpenRouter Free Router",
+                _caps(multimodal=True, tools=True, reasoning=False, speed="fast"),
+                200000, free=True,
+            ))
         return models
     return []
 
