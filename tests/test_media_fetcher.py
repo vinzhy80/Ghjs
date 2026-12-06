@@ -148,6 +148,50 @@ class MediaFetcherIntegrityTests(unittest.TestCase):
         self.assertEqual(results[0]["thumbnailUrl"], "https://cdn.pixabay.com/medium.jpg")
         self.assertEqual(results[0]["sourceUrl"], "https://pixabay.com/videos/id-73/")
 
+    def test_wikimedia_search_filters_noncommercial_and_unverified_licenses(self):
+        payload = {
+            "query": {
+                "pages": {
+                    "1": {
+                        "pageid": 1,
+                        "title": "File:Licensed deer.jpg",
+                        "fullurl": "https://commons.wikimedia.org/wiki/File:Licensed_deer.jpg",
+                        "imageinfo": [{
+                            "url": "https://upload.wikimedia.org/deer.jpg",
+                            "thumburl": "https://upload.wikimedia.org/deer-thumb.jpg",
+                            "width": 1920,
+                            "height": 1080,
+                            "extmetadata": {
+                                "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                                "LicenseUrl": {"value": "https://creativecommons.org/licenses/by-sa/4.0/"},
+                                "Artist": {"value": "<a href='https://example.org'>Jane Doe</a>"},
+                            },
+                        }],
+                    },
+                    "2": {
+                        "pageid": 2,
+                        "title": "File:NC deer.jpg",
+                        "fullurl": "https://commons.wikimedia.org/wiki/File:NC_deer.jpg",
+                        "imageinfo": [{"extmetadata": {"LicenseShortName": {"value": "CC BY-NC 4.0"}}}],
+                    },
+                    "3": {
+                        "pageid": 3,
+                        "title": "File:Unknown deer.jpg",
+                        "fullurl": "https://commons.wikimedia.org/wiki/File:Unknown_deer.jpg",
+                        "imageinfo": [{"extmetadata": {}}],
+                    },
+                }
+            }
+        }
+        response = FakeResponse(json.dumps(payload).encode("utf-8"))
+        with patch("engine.media_fetcher.urllib.request.urlopen", return_value=response):
+            results = media_fetcher._search_wikimedia("deer", 6)
+
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["licenseName"], "CC BY-SA 4.0")
+        self.assertEqual(results[0]["author"], "Jane Doe")
+        self.assertEqual(results[0]["sourceUrl"], "https://commons.wikimedia.org/wiki/File:Licensed_deer.jpg")
+
     def test_auto_video_search_prioritizes_free_stock_sources_before_ytdlp(self):
         with (
             patch.object(media_fetcher, "_load_stock_keys", return_value=("pexels-key", "pixabay-key")),
