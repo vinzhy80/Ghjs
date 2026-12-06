@@ -591,7 +591,7 @@ def execute_local_tool(
             if is_valid:
                 session["last_plan_path"] = target_p
                 if persist_session:
-            save_session(session)
+                    save_session(session)
                 return "[OK] Preflight validation SUKSES 100%. File plan.json siap dirender."
             return "[ERR] Preflight validation gagal. Periksa kembali segmen sumber, durasi, atau framing."
         except Exception as e:
