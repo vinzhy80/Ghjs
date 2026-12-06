@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const net = require('node:net');
+const { PassThrough, Readable } = require('node:stream');
 const proxy = require('../android/app/src/main/assets/proxy.js');
 
 function proxyAuthorization(token) {
@@ -112,6 +113,51 @@ test('proxy DNS policy pins a validated public result', async () => {
     ]
   );
   assert.deepEqual(result, { address: '8.8.8.8', family: 4 });
+});
+
+test('proxy forwards public HTTP requests through the validated pinned IP', async () => {
+  let capturedOptions = null;
+  const token = 'proxy-public-forward-token';
+  await withProxyServer({
+    authToken: token,
+    lookup: async () => [{ address: '8.8.8.8', family: 4 }],
+    httpRequest: (options, callback) => {
+      capturedOptions = options;
+      const upstream = new PassThrough();
+      upstream.setTimeout = () => upstream;
+      const response = Readable.from([Buffer.from('upstream-ok')]);
+      response.statusCode = 200;
+      response.headers = { 'content-type': 'text/plain' };
+      process.nextTick(() => callback(response));
+      return upstream;
+    },
+  }, async (port) => {
+    assert.equal(await requestProxy(port, 'http://example.com/resource', token), 200);
+  });
+  assert.equal(capturedOptions.hostname, '8.8.8.8');
+  assert.equal(capturedOptions.family, 4);
+  assert.equal(capturedOptions.port, 80);
+  assert.equal(capturedOptions.headers.host, 'example.com');
+});
+
+test('proxy CONNECT uses the validated pinned public IP', async () => {
+  let capturedOptions = null;
+  const token = 'proxy-public-connect-token';
+  await withProxyServer({
+    authToken: token,
+    lookup: async () => [{ address: '8.8.8.8', family: 4 }],
+    connect: (options) => {
+      capturedOptions = options;
+      const upstream = new PassThrough();
+      upstream.setTimeout = () => upstream;
+      process.nextTick(() => upstream.emit('connect'));
+      return upstream;
+    },
+  }, async (port) => {
+    const response = await connectProxy(port, 'public.example:443', token);
+    assert.match(response, /^HTTP\/1\.1 200 Connection Established\r\n/);
+  });
+  assert.deepEqual(capturedOptions, { host: '8.8.8.8', family: 4, port: 443 });
 });
 
 test('proxy rejects loopback HTTP forward destinations', async () => {
