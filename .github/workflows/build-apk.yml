@@ -1,8 +1,8 @@
 name: Build Android APK (ARM64)
 
+# APK builds are intentionally manual until the ContentStudio product
+# passes its end-to-end readiness and reliability gates.
 on:
-  push:
-    branches: [ main, master, 'codex/**' ]
   workflow_dispatch:
 
 concurrency:
