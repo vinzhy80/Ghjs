@@ -79,6 +79,14 @@ class AndroidBridgeAuthenticationWiringTests(unittest.TestCase):
         self.assertIn("Jawaban tidak dapat disimpan ke riwayat sesi:", handler)
         self.assertIn("saveAssistantReply(finalReply, 'done', metaSent)", handler)
 
+    def test_chat_attachment_reads_are_bounded_before_memory_and_cache_growth(self):
+        source = Path("android/app/src/main/java/com/contentstudio/app/runtime/LinuxRuntimeManager.kt").read_text(encoding="utf-8")
+        self.assertIn("MAX_CHAT_ATTACHMENT_BYTES = 25L * 1024L * 1024L", source)
+        self.assertIn("total > MAX_CHAT_ATTACHMENT_BYTES", source)
+        upload = source.split("suspend fun uploadHubAttachment(", 1)[1].split("fun sendChatStream(", 1)[0]
+        self.assertNotIn("it.readBytes()", upload)
+        self.assertIn("ByteArrayOutputStream()", upload)
+
     def test_bridge_token_is_derived_from_android_keystore_not_plaintext_preferences(self):
         source = Path("android/app/src/main/java/com/contentstudio/app/data/StudioSettings.kt").read_text(encoding="utf-8")
         self.assertIn('"AndroidKeyStore"', source)
