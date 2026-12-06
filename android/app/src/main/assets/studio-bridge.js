@@ -2451,100 +2451,98 @@ async function handleTts(req, res) {
 
 async function handleAudioMaster(req, res) {
   let body;
-  try {
-    body = await readJsonBody(req);
-  } catch (e) {
-    return sendJson(res, 400, { status: 'error', error: 'JSON tidak valid' });
-  }
+  try { body = await readJsonBody(req); }
+  catch (err) { return sendJson(res, 400, { status: 'error', error: 'JSON tidak valid' }); }
 
-  const workspace = path.basename(String(body.workspace || '').trim());
+  const rawWorkspace = String(body.workspace || '').trim();
   const relOrFileName = String(body.file || '').trim();
-
-  if (!workspace) {
-    return sendJson(res, 400, { status: 'error', error: 'Workspace belum dipilih' });
+  if (!rawWorkspace || path.basename(rawWorkspace) !== rawWorkspace) {
+    return sendJson(res, 400, { status: 'error', error: 'Nama workspace tidak valid' });
   }
-  if (!relOrFileName) {
-    return sendJson(res, 400, { status: 'error', error: 'Parameter file audio kosong' });
-  }
+  if (!relOrFileName) return sendJson(res, 400, { status: 'error', error: 'Parameter file audio kosong' });
 
   let wsPath;
   let inputPath;
   try {
-    wsPath = resolveWorkspaceRoot(workspace);
+    wsPath = resolveWorkspaceRoot(rawWorkspace);
     inputPath = resolveWorkspaceInputFile(wsPath, relOrFileName);
+    if (!isPathWithin(wsPath, inputPath)) throw new Error('File audio berada di luar workspace');
   } catch (err) {
     return sendJson(res, err.statusCode || 400, { status: 'error', error: err.message });
   }
 
-  const ext = path.extname(inputPath);
-  const baseName = path.basename(inputPath, ext);
-  // Hindari nama ganda _master_master.m4a
-  const cleanBase = baseName.replace(/(_master)+$/, '');
-  const inputDir = path.dirname(inputPath);
-  // FFmpeg menolak menulis ke file yang sedang dibaca, jadi bila nama output
-  // bertabrakan dengan input (mis. input sudah *_master.m4a) pakai _v2, _v3, dst.
-  let outName = `${cleanBase}_master.m4a`;
-  let outputPath = path.join(inputDir, outName);
-  if (path.resolve(outputPath) === path.resolve(inputPath)) {
-    let version = 2;
-    while (fs.existsSync(path.join(inputDir, `${cleanBase}_master_v${version}.m4a`))) {
-      version += 1;
-    }
-    outName = `${cleanBase}_master_v${version}.m4a`;
-    outputPath = path.join(inputDir, outName);
+  const allowedAudioExt = new Set(['.mp3', '.m4a', '.wav', '.aac', '.ogg', '.flac']);
+  const ext = path.extname(inputPath).toLowerCase();
+  if (!allowedAudioExt.has(ext)) {
+    return sendJson(res, 415, { status: 'error', error: 'Format file bukan audio yang didukung.' });
   }
-
-  const ffmpegBin = path.join(PREFIX_DIR, 'bin', 'ffmpeg');
-  const targetFfmpeg = fs.existsSync(ffmpegBin) ? ffmpegBin : 'ffmpeg';
 
   const preset = String(body.preset || 'natural').trim().toLowerCase();
-  let filterChain = 'highpass=f=80,afftdn=nf=-25,acompressor=threshold=-18dB:ratio=2.5:attack=5:release=50,loudnorm=I=-14:TP=-1.5:LRA=11';
-  if (preset === 'deep_doc') {
-    filterChain = 'highpass=f=70,afftdn=nf=-25,equalizer=f=120:t=q:w=1:g=3,equalizer=f=3000:t=q:w=1:g=1.5,acompressor=threshold=-16dB:ratio=4:attack=5:release=60,loudnorm=I=-14:TP=-1.5:LRA=11';
-  } else if (preset === 'crisp_reels') {
-    filterChain = 'highpass=f=100,afftdn=nf=-25,equalizer=f=4000:t=q:w=1:g=3,acompressor=threshold=-16dB:ratio=3.5:attack=2:release=40,loudnorm=I=-13:TP=-1.0:LRA=9';
+  const filters = {
+    natural: 'highpass=f=80,afftdn=nf=-25,acompressor=threshold=-18dB:ratio=2.5:attack=5:release=50,loudnorm=I=-14:TP=-1.5:LRA=11',
+    deep_doc: 'highpass=f=70,afftdn=nf=-25,equalizer=f=120:t=q:w=1:g=3,equalizer=f=3000:t=q:w=1:g=1.5,acompressor=threshold=-16dB:ratio=4:attack=5:release=60,loudnorm=I=-14:TP=-1.5:LRA=11',
+    crisp_reels: 'highpass=f=100,afftdn=nf=-25,equalizer=f=4000:t=q:w=1:g=3,acompressor=threshold=-16dB:ratio=3.5:attack=2:release=40,loudnorm=I=-13:TP=-1.0:LRA=9',
+  };
+  if (!Object.prototype.hasOwnProperty.call(filters, preset)) {
+    return sendJson(res, 400, { status: 'error', error: 'Preset audio tidak dikenal.' });
   }
 
-  const args = [
-    '-y',
-    '-i', inputPath,
-    '-vn',
-    '-af', filterChain,
-    '-c:a', 'aac',
-    '-b:a', '192k',
-    outputPath,
-  ];
+  const inputDir = path.dirname(inputPath);
+  const cleanBase = path.basename(inputPath, ext).replace(/(_master)+$/, '');
+  let version = 1;
+  let outName;
+  let outputPath;
+  do {
+    outName = version === 1 ? `${cleanBase}_master.m4a` : `${cleanBase}_master_v${version}.m4a`;
+    outputPath = path.join(inputDir, outName);
+    version += 1;
+  } while (fs.existsSync(outputPath));
+  if (!isPathWithin(wsPath, outputPath)) {
+    return sendJson(res, 400, { status: 'error', error: 'Path output audio tidak valid.' });
+  }
+  const outputPart = path.join(inputDir, `.${outName}.${crypto.randomBytes(4).toString('hex')}.part.m4a`);
+  const ffmpegBin = fs.existsSync(path.join(PREFIX_DIR, 'bin', 'ffmpeg'))
+    ? path.join(PREFIX_DIR, 'bin', 'ffmpeg') : 'ffmpeg';
+  const ffprobeBin = fs.existsSync(path.join(PREFIX_DIR, 'bin', 'ffprobe'))
+    ? path.join(PREFIX_DIR, 'bin', 'ffprobe') : 'ffprobe';
 
-  const proc = spawn(targetFfmpeg, args, {
-    env: getAntigravityEnv(false),
-    cwd: wsPath,
-  });
+  try {
+    await execFileAsync(ffmpegBin, [
+      '-y', '-i', inputPath, '-vn',
+      '-af', filters[preset],
+      '-c:a', 'aac', '-b:a', '192k',
+      outputPart,
+    ], { cwd: wsPath, env: studioPythonEnv(), timeout: 300000, maxBuffer: 2 * 1024 * 1024 });
 
-  let procErr = '';
-  proc.stderr.on('data', (d) => { procErr += d.toString('utf8'); });
-
-  proc.on('close', (code) => {
-    if (code === 0 && fs.existsSync(outputPath) && fs.statSync(outputPath).size > 0) {
-      const st = fs.statSync(outputPath);
-      const relOut = path.relative(wsPath, outputPath);
-      return sendJson(res, 200, {
-        status: 'ok',
-        file: {
-          name: outName,
-          rel_path: relOut,
-          size: st.size,
-        },
-      });
-    } else {
-      const errClean = cleanFfmpegError(procErr, code, wsPath);
-      return sendJson(res, 500, { status: 'error', error: `Gagal mastering audio: ${errClean}` });
+    if (!fs.existsSync(outputPart) || fs.statSync(outputPart).size < 100) {
+      throw new Error('FFmpeg tidak menghasilkan file audio yang valid.');
     }
-  });
+    const probeResult = await execFileAsync(ffprobeBin, [
+      '-v', 'error',
+      '-show_entries', 'stream=codec_type:format=duration',
+      '-of', 'json',
+      outputPart,
+    ], { cwd: wsPath, timeout: 15000, maxBuffer: 1024 * 1024 });
+    const probe = JSON.parse(probeResult.stdout || '{}');
+    const streams = Array.isArray(probe.streams) ? probe.streams : [];
+    const duration = Number((probe.format || {}).duration);
+    if (!streams.some((stream) => stream.codec_type === 'audio') || !Number.isFinite(duration) || duration <= 0) {
+      throw new Error('FFprobe menolak hasil mastering: audio stream atau durasi tidak valid.');
+    }
 
-  proc.on('error', (err) => {
-    const errClean = redactAbsolutePaths(err.message, wsPath);
-    return sendJson(res, 500, { status: 'error', error: `Gagal menjalankan FFmpeg: ${errClean}` });
-  });
+    fs.renameSync(outputPart, outputPath);
+    const stat = fs.statSync(outputPath);
+    return sendJson(res, 200, {
+      status: 'ok',
+      file: { name: outName, rel_path: path.relative(wsPath, outputPath), size: stat.size },
+      duration: Number(duration.toFixed(2)),
+      preset,
+    });
+  } catch (err) {
+    try { if (fs.existsSync(outputPart)) fs.unlinkSync(outputPart); } catch (_) {}
+    const message = redactAbsolutePaths(cleanFfmpegError(err.message || String(err), err.code || -1, wsPath), wsPath);
+    return sendJson(res, 500, { status: 'error', error: `Gagal mastering audio: ${message}` });
+  }
 }
 
 // ── FFmpeg Auto-Render Pipeline ─────────────────────────────────────────────
