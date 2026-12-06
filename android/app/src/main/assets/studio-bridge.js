@@ -780,39 +780,42 @@ function normalizeVoiceProfile(vp, fallback) {
 }
 
 function readChannels() {
+  if (!fs.existsSync(CHANNELS_FILE)) return [];
+  if (fs.lstatSync(CHANNELS_FILE).isSymbolicLink()) throw new Error('channels.json symlink tidak diizinkan');
+  let data;
   try {
-    if (fs.existsSync(CHANNELS_FILE)) {
-      const data = JSON.parse(fs.readFileSync(CHANNELS_FILE, 'utf8'));
-      if (Array.isArray(data)) {
-        return data.map((c) => {
-          if (!c.dna || typeof c.dna !== 'object') {
-            c.dna = {
-              learned_traits: [],
-              reference_notes: c.style_notes || '',
-              avg_scene_duration: 3.5,
-              style_summary: c.tone || '',
-              voice_profile: { ...DEFAULT_VOICE_PROFILE },
-            };
-          } else {
-            if (!Array.isArray(c.dna.learned_traits)) c.dna.learned_traits = [];
-            if (typeof c.dna.reference_notes !== 'string') c.dna.reference_notes = '';
-            if (typeof c.dna.avg_scene_duration !== 'number') c.dna.avg_scene_duration = 3.5;
-            if (typeof c.dna.style_summary !== 'string') c.dna.style_summary = '';
-            c.dna.voice_profile = normalizeVoiceProfile(c.dna.voice_profile);
-          }
-          return c;
-        });
-      }
+    data = JSON.parse(fs.readFileSync(CHANNELS_FILE, 'utf8'));
+  } catch (err) {
+    throw new Error(`channels.json rusak dan tidak akan direset otomatis: ${err.message || err}`);
+  }
+  if (!Array.isArray(data)) throw new Error('channels.json tidak berisi daftar channel yang valid');
+  return data.map((c) => {
+    if (!c.dna || typeof c.dna !== 'object') {
+      c.dna = {
+        learned_traits: [],
+        reference_notes: c.style_notes || '',
+        avg_scene_duration: 3.5,
+        style_summary: c.tone || '',
+        voice_profile: { ...DEFAULT_VOICE_PROFILE },
+      };
+    } else {
+      if (!Array.isArray(c.dna.learned_traits)) c.dna.learned_traits = [];
+      if (typeof c.dna.reference_notes !== 'string') c.dna.reference_notes = '';
+      if (typeof c.dna.avg_scene_duration !== 'number') c.dna.avg_scene_duration = 3.5;
+      if (typeof c.dna.style_summary !== 'string') c.dna.style_summary = '';
+      c.dna.voice_profile = normalizeVoiceProfile(c.dna.voice_profile);
     }
-  } catch (_) {}
-  return [];
+    return c;
+  });
 }
 
 function writeChannels(list) {
-  try {
-    fs.mkdirSync(path.dirname(CHANNELS_FILE), { recursive: true });
-    fs.writeFileSync(CHANNELS_FILE, JSON.stringify(list, null, 2));
-  } catch (_) {}
+  if (!Array.isArray(list)) throw new Error('Daftar channel tidak valid');
+  fs.mkdirSync(path.dirname(CHANNELS_FILE), { recursive: true });
+  if (fs.existsSync(CHANNELS_FILE) && fs.lstatSync(CHANNELS_FILE).isSymbolicLink()) {
+    throw new Error('channels.json symlink tidak diizinkan');
+  }
+  atomicWriteJsonFile(CHANNELS_FILE, list);
 }
 
 function createChannel(data) {
