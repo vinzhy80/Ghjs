@@ -555,6 +555,53 @@ def qa(args):
 # Download implementation
 # ---------------------------------------------------------------------------
 
+def _validate_public_media_url(raw_url: str) -> str:
+    value = str(raw_url or "").strip()
+    if len(value) > 2048:
+        raise ValueError("URL media terlalu panjang.")
+    parsed = urllib.parse.urlsplit(value)
+    if parsed.scheme.lower() != "https" or not parsed.hostname:
+        raise ValueError("URL media harus menggunakan HTTPS dan memiliki hostname.")
+    if parsed.username or parsed.password or (parsed.port not in (None, 443)):
+        raise ValueError("URL dengan kredensial atau port khusus tidak diizinkan.")
+    host = parsed.hostname.lower().rstrip(".")
+    allowed_suffixes = (
+        "youtube.com", "youtu.be", "vimeo.com",
+        "wikimedia.org", "pexels.com", "pixabay.com",
+    )
+    if not any(host == suffix or host.endswith("." + suffix) for suffix in allowed_suffixes):
+        raise ValueError("Host media belum didukung. Gunakan YouTube, Vimeo, Wikimedia, Pexels, atau Pixabay.")
+    try:
+        addresses = {item[4][0] for item in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)}
+    except OSError as exc:
+        raise ValueError(f"Hostname media tidak dapat diverifikasi: {exc}")
+    if not addresses:
+        raise ValueError("Hostname media tidak memiliki alamat IP.")
+    for address in addresses:
+        ip = ipaddress.ip_address(address.split("%", 1)[0])
+        if not ip.is_global:
+            raise ValueError("URL media mengarah ke jaringan privat atau alamat khusus.")
+    return value
+
+
+def _ensure_safe_subdir(root: Path, name: str) -> Path:
+    base = root.resolve()
+    if not name or Path(name).name != name or name in (".", ".."):
+        raise ValueError("Nama direktori tidak valid.")
+    candidate = (base / name).resolve()
+    if os.path.commonpath([str(base), str(candidate)]) != str(base):
+        raise ValueError("Direktori tujuan berada di luar root.")
+    candidate.mkdir(parents=True, exist_ok=True)
+    resolved = candidate.resolve()
+    if os.path.commonpath([str(base), str(resolved)]) != str(base) or not resolved.is_dir():
+        raise ValueError("Direktori tujuan berada di luar root atau bukan direktori.")
+    return resolved
+
+
+def _valid_timestamp(value: str) -> bool:
+    return bool(re.fullmatch(r"(?:\d{1,3}:)?\d{1,2}:\d{2}(?:\.\d{1,3})?|\d+(?:\.\d{1,3})?", value or ""))
+
+
 def download(args):
     parser = argparse.ArgumentParser(prog="media_fetcher.py download")
     parser.add_argument("--url", required=True)
@@ -565,71 +612,116 @@ def download(args):
     parser.add_argument("--end")
     opts = parser.parse_args(args)
 
+    url = _validate_public_media_url(opts.url)
+    if bool(opts.start) != bool(opts.end):
+        raise ValueError("Start dan end harus diisi bersamaan.")
+    if opts.start and (not _valid_timestamp(opts.start) or not _valid_timestamp(opts.end)):
+        raise ValueError("Format start/end tidak valid.")
+
+    project_name = None
+    workspace_dir = None
+    if opts.project:
+        project_name = str(opts.project).strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", project_name) or project_name in (".", "..", "_attachments"):
+            raise ValueError("Nama workspace untuk unduhan tidak valid.")
+        workspaces_root = Path("workspaces").resolve()
+        workspace_dir = (workspaces_root / project_name).resolve()
+        if (os.path.commonpath([str(workspaces_root), str(workspace_dir)]) != str(workspaces_root)
+                or workspace_dir.parent != workspaces_root
+                or workspace_dir.name != project_name
+                or not workspace_dir.is_dir()):
+            raise ValueError("Workspace tujuan tidak ditemukan atau berada di luar root.")
+
     cache_bin = _ensure_cache_bin()
     ytdlp = cache_bin / "yt-dlp"
     if not ytdlp.exists():
-        _log_step("yt‑dlp not found – updating first")
-        update_ytdlp()
+        raise RuntimeError("yt-dlp belum terpasang. Jalankan Update yt-dlp terlebih dahulu.")
 
-    # Destination directory
-    lib_media_dir = Path("library/media")
-    lib_media_dir.mkdir(parents=True, exist_ok=True)
-    before_files = set(lib_media_dir.iterdir()) if lib_media_dir.exists() else set()
+    library_root = Path("library").resolve()
+    library_root.mkdir(parents=True, exist_ok=True)
+    media_root = _ensure_safe_subdir(library_root, "media")
+    request_dir = _ensure_safe_subdir(media_root, f"download_{int(time.time() * 1000)}_{os.getpid()}")
 
-    # Determine output template
-    out_template = "%(title)s.%(ext)s" if not opts.filename else opts.filename
-    cmd = [str(ytdlp), opts.url, "-o", str(lib_media_dir / out_template)]
+    out_template = "%(title)s.%(ext)s"
+    if opts.filename:
+        raw_name = str(opts.filename).strip()
+        if raw_name != Path(raw_name).name or any(ch in raw_name for ch in ("/", "\\")) or ".." in raw_name:
+            raise ValueError("Nama file unduhan tidak boleh berisi path.")
+        safe_stem = re.sub(r"[^A-Za-z0-9_-]+", "_", Path(raw_name).stem).strip("_")[:80]
+        if not safe_stem:
+            raise ValueError("Nama file unduhan tidak valid.")
+        out_template = f"{safe_stem}.%(ext)s"
+
+    cmd = [
+        str(ytdlp), url,
+        "-o", str(request_dir / out_template),
+        "--no-playlist",
+        "--no-write-thumbnail",
+        "--no-write-subs",
+        "--no-write-info-json",
+        "--restrict-filenames",
+        "--no-progress",
+        "--no-warnings",
+        "--ffmpeg-location", str(cache_bin),
+    ]
     if opts.audio_only:
         cmd.extend(["-x", "--audio-format", "mp3"])
     if opts.start and opts.end:
-        cmd.append(f"--download-sections=\"*{opts.start}-{opts.end}\"")
-    # Ensure ffmpeg location when needed
-    ffmpeg_dir = str(cache_bin)
-    cmd.append(f"--ffmpeg-location={ffmpeg_dir}")
-    _log_step(f"Running yt‑dlp download: {' '.join(cmd)}")
-    subprocess.run(cmd, check=True)
+        cmd.extend(["--download-sections", f"*{opts.start}-{opts.end}"])
 
-    after_files = set(lib_media_dir.iterdir()) if lib_media_dir.exists() else set()
-    new_files = list(after_files - before_files)
-    downloaded_file = new_files[0] if new_files else None
-    if not downloaded_file and lib_media_dir.exists():
-        files_by_mtime = sorted(lib_media_dir.iterdir(), key=lambda f: f.stat().st_mtime, reverse=True)
-        if files_by_mtime:
-            downloaded_file = files_by_mtime[0]
+    _log_step("Mengunduh media melalui yt-dlp")
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600, check=False)
+    if proc.returncode != 0:
+        raise RuntimeError((proc.stderr or proc.stdout or "Unduhan media gagal").strip()[-1600:])
 
-    # If a project was supplied, copy to appropriate workspace folder
+    allowed_exts = {".mp4", ".mov", ".mkv", ".webm", ".mp3", ".m4a", ".wav", ".jpg", ".jpeg", ".png", ".webp"}
+    downloaded_candidates = [
+        item for item in request_dir.iterdir()
+        if item.is_file() and item.suffix.lower() in allowed_exts and item.stat().st_size > 0
+    ]
+    if not downloaded_candidates:
+        raise RuntimeError("yt-dlp selesai tetapi tidak menghasilkan file media yang dapat digunakan.")
+    downloaded_file = max(downloaded_candidates, key=lambda item: (item.stat().st_mtime, item.stat().st_size))
+
     project_saved_path = None
-    if opts.project and downloaded_file:
-        ws_dir = Path("workspaces") / opts.project
-        if ws_dir.is_dir():
-            assets_dir = ws_dir / "assets"
-            audio_dir = ws_dir / "audio"
-            assets_dir.mkdir(parents=True, exist_ok=True)
-            audio_dir.mkdir(parents=True, exist_ok=True)
-            dest = audio_dir / downloaded_file.name if (opts.audio_only or downloaded_file.suffix.lower() in [".mp3", ".wav", ".aac"]) else assets_dir / downloaded_file.name
-            shutil.copy2(downloaded_file, dest)
-            project_saved_path = str(dest)
-            _log_step(f"Copied media into project '{opts.project}' -> {dest.name}")
+    qa_target = downloaded_file
+    if workspace_dir is not None:
+        subdir = "audio" if (opts.audio_only or downloaded_file.suffix.lower() in {".mp3", ".wav", ".m4a"}) else "assets"
+        dest_dir = _ensure_safe_subdir(workspace_dir, subdir)
+        dest = dest_dir / downloaded_file.name
+        if dest.exists():
+            stem, suffix = downloaded_file.stem, downloaded_file.suffix
+            counter = 1
+            while (dest_dir / f"{stem}_{counter}{suffix}").exists():
+                counter += 1
+            dest = dest_dir / f"{stem}_{counter}{suffix}"
+        shutil.copy2(downloaded_file, dest)
+        project_saved_path = dest.relative_to(workspace_dir).as_posix()
+        qa_target = dest
+        _log_step(f"Media disimpan ke workspace {project_name}/{project_saved_path}")
 
-    _log_step("Download completed")
+    qa_res = run_qa(str(qa_target))
+    if not qa_res.get("ok"):
+        try:
+            qa_target.unlink(missing_ok=True)
+            downloaded_file.unlink(missing_ok=True)
+        except Exception:
+            pass
+        raise RuntimeError("File hasil unduhan tidak dapat dibaca FFprobe; file ditolak.")
 
-    # Run Auto-QA
-    qa_res = None
-    if downloaded_file:
-        target_check = project_saved_path if project_saved_path else str(downloaded_file)
-        qa_res = run_qa(target_check)
-
+    warnings = qa_res.get("issues", []) if not qa_res.get("passed") else []
+    status = "warning" if warnings else "ok"
     res_out = {
-        "status": "ok",
-        "file": str(downloaded_file) if downloaded_file else None,
+        "status": status,
+        "file": downloaded_file.relative_to(Path.cwd()).as_posix(),
         "projectFile": project_saved_path,
-        "project": opts.project,
-        "qa": qa_res
+        "project": project_name,
+        "qa": qa_res,
+        "warnings": warnings,
     }
     json.dump(res_out, sys.stdout, indent=2, ensure_ascii=False)
     sys.stdout.write("\n")
     sys.stdout.flush()
-
 # ---------------------------------------------------------------------------
 # Hybrid Router wrapper (kompatibel dengan engine/assets/router.py)
 # ---------------------------------------------------------------------------
