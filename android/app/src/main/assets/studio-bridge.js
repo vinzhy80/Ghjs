@@ -158,6 +158,11 @@ function runRenderCommand(job, file, args, options = {}) {
   });
 }
 
+function addRenderWarning(job, message) {
+  if (!Array.isArray(job.warnings)) job.warnings = [];
+  job.warnings.push(String(message));
+}
+
 function requestRenderCancellation(workspace) {
   const job = renderJobs.get(workspace);
   if (!job) return { httpStatus: 404, body: { status: 'error', error: 'Render job tidak ditemukan' } };
@@ -2547,8 +2552,9 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
                 '-an',
                 segPath,
               ], { cwd: wsPath });
-            } catch (_) {
-              // Fallback to static scale/crop if zoompan fails
+            } catch (motionError) {
+              addRenderWarning(job, 'Efek gerak gagal; adegan ini dirender sebagai gambar statis: ' + (motionError.message || motionError));
+              const fallbackVf =
               const fallbackVf = `scale=${targetW}:${targetH}:force_original_aspect_ratio=increase,crop=${targetW}:${targetH},setsar=1`;
               await runRenderCommand(job, ffmpegBin, [
                 '-y',
@@ -2634,7 +2640,8 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         '-c', 'copy',
         mergedVideoPath,
       ], { cwd: wsPath });
-    } catch (_) {
+    } catch (concatError) {
+      addRenderWarning(job, 'Penggabungan stream-copy gagal; dilakukan encode ulang: ' + (concatError.message || concatError));
       await runRenderCommand(job, ffmpegBin, [
         '-y',
         '-f', 'concat',
@@ -2701,7 +2708,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
           currentVideoPath = subbedVideoPath;
         }
       } catch (subErr) {
-        job.step = 'Burn-in subtitle dilewati, melanjutkan mixing audio...';
+        throw new Error('Burn-in subtitle gagal: ' + (subErr.message || subErr));
       }
     }
 
@@ -2756,7 +2763,8 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
           '-shortest',
           finalOutPath,
         ], { cwd: wsPath });
-      } catch (_) {
+      } catch (audioMixError) {
+        addRenderWarning(job, 'Auto-duck audio gagal; mixing dilanjutkan tanpa sidechain: ' + (audioMixError.message || audioMixError));
         const fallbackFilter = `[2:a]volume=${bgmVol}[bgm];[1:a][bgm]amix=inputs=2:duration=first:dropout_transition=2[aout]`;
         await runRenderCommand(job, ffmpegBin, [
           '-y',
@@ -3662,6 +3670,7 @@ const server = http.createServer(async (req, res) => {
       output_file: null,
       size: 0,
       error: null,
+      warnings: [],
       created_at: new Date().toISOString(),
     });
     renderJobs.set(cleanName, job);
