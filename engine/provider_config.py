@@ -573,8 +573,7 @@ def _model(model_id: str, label: str, caps: Dict[str, Any],
         item["context_window"] = context_window
     return item
 
-# Antigravity bawaan selalu punya 1 model pasti: "default"
-# Provider BYOK (gemini, groq, openrouter, custom) awalnya KOSONG ([]).
+# Provider BYOK (gemini, groq, cerebras, openrouter, custom) awalnya KOSONG ([]).
 PROVIDER_MODELS: Dict[str, List[Dict[str, Any]]] = {
     "gemini": [],
     "groq": [],
@@ -584,13 +583,10 @@ PROVIDER_MODELS: Dict[str, List[Dict[str, Any]]] = {
 }
 
 DEFAULT_FALLBACK_ORDER = [
-    # Antigravity adalah mesin UTAMA untuk tugas berat; provider gratis/BYOK
-    # hanya tambahan/opsional saat API Key diisi.
-    "antigravity",
     "gemini",
+    "openrouter",
     "groq",
     "cerebras",
-    "openrouter",
     "custom",
 ]
 
