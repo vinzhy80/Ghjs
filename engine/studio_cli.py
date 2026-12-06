@@ -23,9 +23,6 @@ import shutil
 import argparse
 import subprocess
 import http.client
-import urllib.request
-import urllib.parse
-import urllib.error
 from datetime import datetime
 from typing import Dict, Any, List, Optional
 
@@ -70,8 +67,8 @@ def call_bridge(method: str, path: str, payload: Optional[Dict[str, Any]] = None
         not isinstance(path, str)
         or not path.startswith("/")
         or path.startswith("//")
-        or "\\\\" in path
-        or any(ord(ch) < 32 for ch in path)
+        or chr(92) in path
+        or chr(92) in path
     ):
         return None
 
