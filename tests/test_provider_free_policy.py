@@ -120,7 +120,21 @@ class FreeProviderPolicyTests(unittest.TestCase):
             catalog,
         )
         self.assertEqual(route["provider"], "")
-        self.assertIn("Belum ada provider AI aktif", route["no_provider_reason"])
+        self.assertIn("Belum ada model AI gratis", route["no_provider_reason"])
+
+    def test_legacy_antigravity_selection_migrates_to_auto(self):
+        cfg = pc._merge_defaults({
+            "active_provider": "antigravity",
+            "active_model": "default",
+            "fallback_order": ["antigravity", "gemini"],
+        })
+        self.assertEqual(cfg["active_provider"], "auto")
+        self.assertEqual(cfg["active_model"], "smart-auto")
+        self.assertNotIn("antigravity", cfg["fallback_order"])
+
+    def test_antigravity_is_not_a_supported_provider(self):
+        self.assertNotIn("antigravity", pc.PROVIDER_IDS)
+        self.assertEqual(pc.provider_models("antigravity", pc.default_config()), [])
 
     def test_changing_provider_key_invalidates_old_verified_model_catalog(self):
         cfg = pc.default_config()
