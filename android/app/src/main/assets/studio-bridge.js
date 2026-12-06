@@ -3340,8 +3340,18 @@ async function handleHubChat(req, res, body, userMsg) {
   }
 
   const st = readState();
+  const activeWorkspace = String(session.workspace || reqWs || st.active_workspace || '').trim();
+  if (activeWorkspace) {
+    if (path.basename(activeWorkspace) !== activeWorkspace ||
+        activeWorkspace === '.' || activeWorkspace === '..') {
+      return sendJson(res, 400, { status: 'error', error: 'Workspace sesi tidak valid' });
+    }
+    try { resolveSafeWorkspacePath(activeWorkspace); } catch (_) {
+      return sendJson(res, 404, { status: 'error', error: 'Workspace sesi tidak ditemukan atau tidak aman' });
+    }
+  }
   st.active_session_id = session.id;
-  if (reqWs) st.active_workspace = reqWs;
+  if (activeWorkspace) st.active_workspace = activeWorkspace;
   writeState(st);
 
   session.messages.push({ role: 'user', content: userMsg, timestamp: Date.now() });
@@ -3377,7 +3387,6 @@ async function handleHubChat(req, res, body, userMsg) {
   }, 15000);
   if (typeof heartbeatTimer.unref === 'function') heartbeatTimer.unref();
 
-  const activeWorkspace = session.workspace || st.active_workspace || '';
   // Python WAJIB unbuffered (-u) agar log thinking langsung sampai ke app.
   const args = ['-u', 'engine/operator.py', '--hub-chat', userMsg, '--mode', chatMode,
     '--provider', provider || 'auto', '--session-id', session.id];
