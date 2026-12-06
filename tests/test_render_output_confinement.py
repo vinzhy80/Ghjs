@@ -22,15 +22,17 @@ class RenderOutputConfinementTests(unittest.TestCase):
             assets = root / "assets"
             inbox = root / "inbox"
             output = root / "output"
-            for folder in (assets, inbox, output):
-                folder.mkdir()
+            library_media = root / "library" / "media"
+            for folder in (assets, inbox, output, library_media):
+                folder.mkdir(parents=True)
             plan_file = workspace / "plans" / "plan.json"
             plan_file.write_text("{}", encoding="utf-8")
             workspace_media = workspace / "animal.mp4"
             asset_media = assets / "animal.mp4"
             inbox_media = inbox / "voice.mp3"
             output_media = output / "previous.mp4"
-            for path in (workspace_media, asset_media, inbox_media, output_media):
+            library_media_file = library_media / "downloaded.mp4"
+            for path in (workspace_media, asset_media, inbox_media, output_media, library_media_file):
                 path.write_bytes(b"media")
 
             with (
@@ -38,13 +40,14 @@ class RenderOutputConfinementTests(unittest.TestCase):
                 patch("engine.runtime.get_assets_dir", return_value=str(assets)),
                 patch("engine.runtime.get_inbox_dir", return_value=str(inbox)),
                 patch("engine.runtime.get_output_base_dir", return_value=str(output)),
+                patch("engine.runtime.get_root_dir", return_value=str(root)),
             ):
                 resolved = [
                     resolve_plan_input_path(str(path), str(plan_file))
-                    for path in (workspace_media, asset_media, inbox_media, output_media)
+                    for path in (workspace_media, asset_media, inbox_media, output_media, library_media_file)
                 ]
 
-            self.assertEqual(resolved, [str(path.resolve()) for path in (workspace_media, asset_media, inbox_media, output_media)])
+            self.assertEqual(resolved, [str(path.resolve()) for path in (workspace_media, asset_media, inbox_media, output_media, library_media_file)])
 
     def test_media_input_cannot_read_private_files_or_symlink_escapes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -70,6 +73,7 @@ class RenderOutputConfinementTests(unittest.TestCase):
                 patch("engine.runtime.get_assets_dir", return_value=str(assets)),
                 patch("engine.runtime.get_inbox_dir", return_value=str(inbox)),
                 patch("engine.runtime.get_output_base_dir", return_value=str(output)),
+                patch("engine.runtime.get_root_dir", return_value=str(root)),
             ):
                 for path in (secret, link):
                     with self.subTest(path=path):
