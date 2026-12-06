@@ -98,7 +98,8 @@ fun SetupScreen(
         val paths = BootstrapInstaller.getPaths(context)
         BootstrapInstaller.isBootstrapInstalled(context) &&
             File(paths.prefixDir, "bin/node").exists() &&
-            File(paths.prefixDir, "bin/antigravity").exists()
+            File(paths.prefixDir, "bin/ffmpeg").exists() &&
+            File(paths.prefixDir, "bin/ffprobe").exists()
     }
 
     val progressAnim = remember { Animatable(0.05f) }
