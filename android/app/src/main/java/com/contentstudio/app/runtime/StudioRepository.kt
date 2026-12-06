@@ -233,14 +233,14 @@ object StudioRepository {
             res.body
         }
 
-    /** Tes koneksi nyata provider CLI/OAuth lalu segarkan katalog status. */
+    /** Tes koneksi nyata provider API lalu segarkan katalog status. */
     suspend fun testProviderConnection(provider: String): JSONObject = withContext(Dispatchers.IO) {
         val res = LinuxRuntimeManager.getProviderStatus(provider, force = true)
         scope.launch { refreshModels() }
         res
     }
 
-    /** Mulai sesi login CLI/OAuth headless untuk provider (mis. Antigravity). */
+    /** Login provider API tidak menggunakan sesi CLI headless. */
     suspend fun loginProvider(provider: String): JSONObject = withContext(Dispatchers.IO) {
         val res = LinuxRuntimeManager.loginProvider(provider)
         scope.launch { refreshModels() }
