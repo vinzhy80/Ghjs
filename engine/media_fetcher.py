@@ -500,6 +500,37 @@ def qa(args):
 # Download implementation
 # ---------------------------------------------------------------------------
 
+def validate_download_url(url: str) -> str:
+    value = str(url or "").strip()
+    parsed = urllib.parse.urlparse(value)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        raise ValueError("URL media harus menggunakan HTTP atau HTTPS yang valid")
+    return value
+
+
+def safe_download_filename(value: str) -> str:
+    raw = str(value or "").strip()
+    if not raw:
+        raise ValueError("Nama file unduhan tidak boleh kosong")
+    if Path(raw).name != raw or raw in (".", "..") or "/" in raw or "\\" in raw:
+        raise ValueError("Nama file tidak boleh berisi path atau direktori")
+    safe = re.sub(r"[^A-Za-z0-9._ -]", "_", raw).strip(" .")
+    if not safe or safe in (".", ".."):
+        raise ValueError("Nama file unduhan tidak valid")
+    return safe
+
+
+def safe_workspace_dir(project: str) -> Path:
+    name = str(project or "").strip()
+    if not name or Path(name).name != name or name in (".", "..") or "/" in name or "\\" in name:
+        raise ValueError("Nama workspace unduhan tidak valid")
+    root = Path("workspaces").resolve()
+    candidate = (root / name).resolve()
+    if candidate.parent != root or not candidate.is_dir():
+        raise ValueError("Workspace tujuan tidak ditemukan atau tidak aman")
+    return candidate
+
+
 def download(args):
     parser = argparse.ArgumentParser(prog="media_fetcher.py download")
     parser.add_argument("--url", required=True)
@@ -509,6 +540,11 @@ def download(args):
     parser.add_argument("--start")
     parser.add_argument("--end")
     opts = parser.parse_args(args)
+
+    opts.url = validate_download_url(opts.url)
+    if opts.filename:
+        opts.filename = safe_download_filename(opts.filename)
+    project_dir = safe_workspace_dir(opts.project) if opts.project else None
 
     cache_bin = _ensure_cache_bin()
     ytdlp = cache_bin / "yt-dlp"
@@ -522,8 +558,8 @@ def download(args):
     before_files = set(lib_media_dir.iterdir()) if lib_media_dir.exists() else set()
 
     # Determine output template
-    out_template = "%(title)s.%(ext)s" if not opts.filename else opts.filename
-    cmd = [str(ytdlp), opts.url, "-o", str(lib_media_dir / out_template)]
+    out_template = "%(title)s_%(id)s.%(ext)s" if not opts.filename else opts.filename
+    cmd = [str(ytdlp), "--no-playlist", "--no-overwrites", opts.url, "-o", str(lib_media_dir / out_template)]
     if opts.audio_only:
         cmd.extend(["-x", "--audio-format", "mp3"])
     if opts.start and opts.end:
@@ -535,17 +571,19 @@ def download(args):
     subprocess.run(cmd, check=True)
 
     after_files = set(lib_media_dir.iterdir()) if lib_media_dir.exists() else set()
-    new_files = list(after_files - before_files)
+    new_files = [
+        p for p in (after_files - before_files)
+        if p.is_file() and p.stat().st_size > 0
+    ]
+    new_files.sort(key=lambda f: f.stat().st_mtime, reverse=True)
     downloaded_file = new_files[0] if new_files else None
-    if not downloaded_file and lib_media_dir.exists():
-        files_by_mtime = sorted(lib_media_dir.iterdir(), key=lambda f: f.stat().st_mtime, reverse=True)
-        if files_by_mtime:
-            downloaded_file = files_by_mtime[0]
+    if downloaded_file is None:
+        raise RuntimeError("yt-dlp tidak menghasilkan file baru; tidak ada hasil lama yang akan dilaporkan sebagai unduhan sukses")
 
-    # If a project was supplied, copy to appropriate workspace folder
+    # If a project was supplied, copy to the validated workspace folder
     project_saved_path = None
-    if opts.project and downloaded_file:
-        ws_dir = Path("workspaces") / opts.project
+    if project_dir is not None and downloaded_file:
+        ws_dir = project_dir
         if ws_dir.is_dir():
             assets_dir = ws_dir / "assets"
             audio_dir = ws_dir / "audio"
