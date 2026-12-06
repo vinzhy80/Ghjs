@@ -254,6 +254,44 @@ test("render pipeline rejects invalid FFprobe output and never publishes it", as
   delete process.env.TEST_FFPROBE_INVALID;
 });
 
+
+test("workspace symlinks cannot alias or access another workspace", () => {
+  const target = bridge.createWorkspace("workspace_isolation_target");
+  const workspacesDir = path.join(home, "ContentStudio", "workspaces");
+  const linkPath = path.join(workspacesDir, "workspace_isolation_link");
+  fs.symlinkSync(path.join(workspacesDir, target.name), linkPath, "dir");
+  assert.throws(() => bridge.readWorkspaceProject("workspace_isolation_link"), /symlink/i);
+  assert.throws(() => bridge.createWorkspace("workspace_isolation_link"), /symlink/i);
+  assert.equal(bridge.scanWorkspaceFiles("workspace_isolation_link"), null);
+  fs.unlinkSync(linkPath);
+});
+
+test("TTS and audio mastering reject workspace and file path traversal over HTTP", async () => {
+  const workspace = "wildlife_test";
+  const outsideFile = path.join(home, "outside-audio.mp3");
+  fs.writeFileSync(outsideFile, "not audio");
+  await new Promise((resolve) => bridge.server.listen(0, "127.0.0.1", resolve));
+  const port = bridge.server.address().port;
+  try {
+    const tts = await fetch(`http://127.0.0.1:${port}/tts`, {
+      method: "POST",
+      headers: { "content-type": "application/json", connection: "close" },
+      body: JSON.stringify({ workspace: "../wildlife_test", text: "hello" }),
+    });
+    assert.equal(tts.status, 400);
+
+    const master = await fetch(`http://127.0.0.1:${port}/audio/master`, {
+      method: "POST",
+      headers: { "content-type": "application/json", connection: "close" },
+      body: JSON.stringify({ workspace, file: outsideFile, preset: "natural" }),
+    });
+    assert.equal(master.status, 403);
+  } finally {
+    await new Promise((resolve) => bridge.server.close(resolve));
+    fs.rmSync(outsideFile, { force: true });
+  }
+});
+
 test.after(() => {
   fs.rmSync(home, { recursive: true, force: true });
   fs.rmSync(prefix, { recursive: true, force: true });
