@@ -3,7 +3,7 @@
 ContentStudio Autonomous Media Engine (engine/media_fetcher.py)
 
 Features:
-  * `update-ytdlp` – download the latest yt‑dlp zipapp into $HOME/.cache/bin/yt‑dlp,
+  * `update-ytdlp` – install a pinned, SHA-256-verified yt-dlp release into $HOME/.cache/bin/yt-dlp,
     make it executable, and ensure FFmpeg/FFprobe shims are available.
   * `search` – unified multi‑source stock media search (auto, ytdlp, wikimedia, pexels, pixabay).
   * `download` – download a media URL (direct file or platform video) using yt‑dlp + optional FFmpeg slicing.
@@ -46,9 +46,12 @@ def _get_ffmpeg_bin() -> str:
     which = shutil.which("ffmpeg")
     if which:
         return which
-    for p in ["/data/user/0/com.agy/files/usr/bin/ffmpeg", "/data/data/com.agy/files/usr/bin/ffmpeg", "/system/bin/ffmpeg"]:
-        if os.path.exists(p):
-            return p
+    prefix = os.environ.get("PREFIX", "").strip()
+    candidates = [os.path.join(prefix, "bin", "ffmpeg")] if prefix else []
+    candidates.append("/system/bin/ffmpeg")
+    for candidate in candidates:
+        if os.path.exists(candidate):
+            return candidate
     return "ffmpeg"
 
 def _get_ffprobe_bin() -> str:
@@ -58,9 +61,12 @@ def _get_ffprobe_bin() -> str:
     which = shutil.which("ffprobe")
     if which:
         return which
-    for p in ["/data/user/0/com.agy/files/usr/bin/ffprobe", "/data/data/com.agy/files/usr/bin/ffprobe", "/system/bin/ffprobe"]:
-        if os.path.exists(p):
-            return p
+    prefix = os.environ.get("PREFIX", "").strip()
+    candidates = [os.path.join(prefix, "bin", "ffprobe")] if prefix else []
+    candidates.append("/system/bin/ffprobe")
+    for candidate in candidates:
+        if os.path.exists(candidate):
+            return candidate
     return "ffprobe"
 
 # ---------------------------------------------------------------------------
