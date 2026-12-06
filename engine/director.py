@@ -450,7 +450,7 @@ Berikut adalah isi plan.json yang bermasalah:
 
 Instruksi Perbaikan:
 1. Perbaiki kesalahan spesifik yang disebutkan di atas.
-2. Pastikan 'resolution' tetap '1080p', 'aspect' tetap '9:16'.
+2. Pertahankan output.resolution dan output.aspect sesuai kontrak Reference DNA proyek; jangan mengganti rasio atau resolusi.
 3. Seluruh path file harus sesuai dengan file asli.
 4. Keluarkan HANYA satu JSON objek lengkap yang telah diperbaiki tanpa kata pengantar atau markdown.
 """
@@ -504,6 +504,19 @@ def create_plan_pipeline(req_dict: Dict[str, Any],
         except Exception:
             pass
 
+    # Gunakan kontrak yang sama untuk prompt LLM dan hard guardrail.
+    try:
+        production_dna = load_reference_dna(workspace) or {}
+    except Exception:
+        production_dna = {}
+    dna_aspect = normalize_aspect_ratio(
+        production_dna.get("aspect_ratio"),
+        "16:9",
+    )
+    dna_resolution = str(
+        production_dna.get("resolution") or resolution_for(dna_aspect, "1080p")
+    )
+
     # 2. INSPEKSI MEDIA
     emit_event("inspect", 15, f"Menginspeksi {len(media_paths)} file media sumber...", json_events, on_event=on_event)
     media_specs = []
@@ -539,7 +552,7 @@ def create_plan_pipeline(req_dict: Dict[str, Any],
         })
 
     # 4. SUSUN PROMPT KETAT UNTUK ROUTER LLM
-    emit_event("prompting", 50, "Menyusun skenario kontrak video sesuai standar Full HD 1080p...", json_events, on_event=on_event)
+    emit_event("prompting", 50, "Menyusun skenario sesuai kontrak produksi proyek...", json_events, on_event=on_event)
     prompt_builder = f"""Kamu adalah Sutradara Konten Otomatis & Video Editor Pro di ContentStudio.
 Tugasmu adalah membuat file 'plan.json' yang valid 100% untuk dieksekusi oleh 'engine/build.py'.
 
@@ -548,7 +561,7 @@ INFORMASI PROYEK:
 - Proyek: {project}
 - Topik / Ide Konten: "{topic}"
 - Target Total Durasi: {target_duration} detik
-- Standar Wajib: Full HD 1080p (resolution="1080p", aspect="9:16", fps=30)
+- Kontrak output WAJIB: resolution="{dna_resolution}", aspect="{dna_aspect}", fps=30. Jangan mengganti rasio/resolusi proyek.
 
 SKILL DNA & PEDOMAN GAYA WORKSPACE:
 {skill_dna_content[:1500]}
@@ -567,8 +580,8 @@ AUDIO:
 
 ATURAN STRUKTUR PLAN.JSON UNTUK ENGINE/BUILD.PY:
 1. "output":
-   "resolution": "1080p" (Wajib 1080p)
-   "aspect": "9:16"
+   "resolution": "{dna_resolution}" (sesuai Reference DNA)
+   "aspect": "{dna_aspect}"
    "fps": 30
    "quality": "balanced"
    "audio_strategy": "balanced"
@@ -602,7 +615,7 @@ Hanya keluarkan 1 JSON object lengkap tanpa markdown, tanpa ```json, tanpa penje
         raw_response = "{}"
 
     # 6. PARSING & HARD GUARDRAIL PYTHON
-    emit_event("guardrail", 75, "Menerapkan Hard Guardrail 1080p & normalisasi path...", json_events, on_event=on_event)
+    emit_event("guardrail", 75, "Menerapkan kontrak output proyek & normalisasi path...", json_events, on_event=on_event)
     cleaned_json = clean_llm_json(raw_response)
     try:
         raw_plan_dict = json.loads(cleaned_json)
@@ -642,7 +655,7 @@ Hanya keluarkan 1 JSON object lengkap tanpa markdown, tanpa ```json, tanpa penje
         "workspace": workspace,
         "topic": topic,
         "target_resolution": final_plan.get("output", {}).get("resolution", "1080p"),
-        "aspect": final_plan.get("output", {}).get("aspect", "9:16"),
+        "aspect": final_plan.get("output", {}).get("aspect", dna_aspect),
         "total_segments": len(final_plan.get("segments", [])),
         "target_duration": target_duration,
         "segments_summary": [
