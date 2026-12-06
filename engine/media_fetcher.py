@@ -35,8 +35,8 @@ from pathlib import Path
 
 from engine.runtime import get_root_dir, get_workspace_dir as resolve_workspace_dir
 
-YTDLP_VERSION = "2026.12.06"
-YTDLP_SHA256 = "72dc239eb5d7706361f166198753981d5353ef2d44672d0a5034a57ce595b26d"
+YTDLP_VERSION = "2026.11.23"
+YTDLP_SHA256 = "e8665ed64d6b9172773e812f891fb707a0cb1ee8d9ef4fc1acb00cabee4c5256"
 YTDLP_MAX_BYTES = 10 * 1024 * 1024
 
 def _get_ffmpeg_bin() -> str:
