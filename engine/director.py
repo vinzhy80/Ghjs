@@ -36,6 +36,8 @@ from engine.runtime import (
     get_ffprobe_bin,
     get_output_base_dir,
     get_workspaces_dir,
+    resolve_workspace_dir,
+    resolve_workspace_child,
     get_skills_dir,
     get_assets_dir,
     get_fonts_dir,
@@ -177,7 +179,7 @@ def get_workspaces_list() -> List[Dict[str, Any]]:
         return []
 
     results = []
-    ws_entries = sorted([d for d in os.listdir(WORKSPACES_DIR) if not d.startswith(".") and os.path.isdir(os.path.join(WORKSPACES_DIR, d))])
+    ws_entries = sorted([d for d in os.listdir(WORKSPACES_DIR) if not d.startswith(".") and not os.path.islink(os.path.join(WORKSPACES_DIR, d)) and os.path.isdir(os.path.join(WORKSPACES_DIR, d))])
 
     for ws in ws_entries:
         ws_path = os.path.join(WORKSPACES_DIR, ws)
@@ -459,14 +461,19 @@ def create_plan_pipeline(req_dict: Dict[str, Any],
 
     # 1. INIT & BACA KONSTITUSI WORKSPACE
     emit_event("init", 5, f"Menginisialisasi workspace '{workspace}' untuk proyek '{project}'...", json_events, on_event=on_event)
-    ws_dir = os.path.join(WORKSPACES_DIR, workspace)
-    if not os.path.exists(ws_dir):
-        msg = f"Workspace '{workspace}' tidak ditemukan di {ws_dir}"
+    try:
+        ws_dir = resolve_workspace_dir(workspace)
+        project_name = str(project or "").strip()
+        if not project_name or os.path.basename(project_name) != project_name or project_name in (".", "..") or "/" in project_name or "\\" in project_name:
+            raise ValueError("Nama project tidak valid")
+        projects_dir = resolve_workspace_child(ws_dir, "projects")
+        os.makedirs(projects_dir, exist_ok=True)
+        project_dir = resolve_workspace_child(ws_dir, os.path.join("projects", project_name))
+        os.makedirs(project_dir, exist_ok=True)
+    except (ValueError, FileNotFoundError, OSError) as exc:
+        msg = f"Workspace atau project tidak valid: {exc}"
         emit_event("failed", 0, msg, json_events, on_event=on_event)
         return {"status": "error", "message": msg}
-
-    project_dir = os.path.join(ws_dir, "projects", project)
-    os.makedirs(project_dir, exist_ok=True)
 
     # Baca Skill DNA & aturan
     skill_file = os.path.join(SKILLS_DIR, f"{workspace}-director", "SKILL.md")
@@ -476,7 +483,7 @@ def create_plan_pipeline(req_dict: Dict[str, Any],
             skill_dna_content = f.read()
 
     style_content = ""
-    proj_file = os.path.join(ws_dir, "project.json")
+    proj_file = resolve_workspace_child(ws_dir, "project.json")
     if os.path.exists(proj_file):
         try:
             with open(proj_file, "r", encoding="utf-8") as f:
