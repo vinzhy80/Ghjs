@@ -59,6 +59,14 @@ test('rejects a workspace symlink that resolves outside the workspaces root', ()
   );
 });
 
+test('workspace project APIs reject dot-dot workspace names and duplicate creation', () => {
+  assert.throws(() => bridge.readWorkspaceProject('..'));
+  assert.throws(() => bridge.writeWorkspaceProject('..', { scenes: [] }));
+  assert.equal(bridge.scanWorkspaceFiles('..'), null);
+  assert.throws(() => bridge.deleteWorkspace('..'));
+  assert.throws(() => bridge.createWorkspace('safe-project'), /sudah ada/);
+});
+
 test('render dimensions preserve all supported aspect ratios', () => {
   const expected = {
     '16:9': [1920, 1080],
