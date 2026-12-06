@@ -16,6 +16,7 @@ awalnya kosong ([]) dan hanya terisi setelah live verifikasi koneksi API sukses.
 
 import os
 import sys
+import secrets
 
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if sys.path and sys.path[0] == _SCRIPT_DIR:
@@ -397,17 +398,61 @@ def read_cli_login_state() -> Dict[str, Any]:
         return {}
 
 
-def _write_json_atomic(path: str, payload: Dict[str, Any]) -> bool:
+def _ensure_private_config_path(path: str, create_parent: bool = False) -> str:
+    root = os.path.realpath(get_root_dir())
+    parent = os.path.dirname(path)
+    if create_parent:
+        os.makedirs(parent, mode=0o700, exist_ok=True)
+    if not os.path.isdir(parent):
+        raise RuntimeError("Direktori konfigurasi provider tidak tersedia.")
+    real_parent = os.path.realpath(parent)
+    if os.path.commonpath([root, real_parent]) != root:
+        raise RuntimeError("Direktori konfigurasi provider berada di luar root ContentStudio.")
     try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(payload, f, indent=2, ensure_ascii=False)
-        os.replace(tmp, path)
-        return True
-    except Exception:
-        return False
+        os.chmod(real_parent, 0o700)
+    except OSError:
+        pass
+    if os.path.lexists(path):
+        if os.path.islink(path):
+            raise RuntimeError("File konfigurasi provider tidak boleh berupa symlink.")
+        real_file = os.path.realpath(path)
+        if os.path.commonpath([root, real_file]) != root or not os.path.isfile(real_file):
+            raise RuntimeError("File konfigurasi provider berada di luar root atau bukan file.")
+    return path
 
+
+def _write_json_atomic(path: str, payload: Dict[str, Any]) -> bool:
+    temp_path = ""
+    try:
+        _ensure_private_config_path(path, create_parent=True)
+        temp_path = path + "." + secrets.token_hex(8) + ".tmp"
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        fd = os.open(temp_path, flags, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temp_path, path)
+        os.chmod(path, 0o600)
+        try:
+            dir_fd = os.open(os.path.dirname(path), os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
+        except OSError:
+            pass
+        return True
+    except Exception as exc:
+        print(f"[PROVIDER_CONFIG_WRITE_ERROR] {str(exc)[:300]}", file=sys.stderr, flush=True)
+        try:
+            if temp_path and os.path.exists(temp_path):
+                os.unlink(temp_path)
+        except OSError:
+            pass
+        return False
 
 def start_cli_login_session(provider: str, wait_seconds: int = CLI_LOGIN_URL_WAIT_SECONDS) -> Dict[str, Any]:
     """
@@ -653,28 +698,26 @@ def _merge_defaults(data: Any) -> Dict[str, Any]:
 
 def load_config() -> Dict[str, Any]:
     path = get_config_path()
-    data: Any = {}
-    if os.path.exists(path):
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-        except Exception:
-            data = {}
+    if not os.path.exists(path):
+        return default_config()
+    _ensure_private_config_path(path, create_parent=False)
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data: Any = json.load(f)
+    except Exception as exc:
+        raise RuntimeError(f"File konfigurasi provider rusak atau tidak dapat dibaca: {exc}") from exc
+    if not isinstance(data, dict):
+        raise RuntimeError("File konfigurasi provider harus berupa objek JSON.")
     return _merge_defaults(data)
 
 def save_config(config: Dict[str, Any]) -> bool:
-    path = get_config_path()
     try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
         payload = _merge_defaults(config)
         import time
         payload["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
-        tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(payload, f, indent=2, ensure_ascii=False)
-        os.replace(tmp, path)
-        return True
-    except Exception:
+        return _write_json_atomic(get_config_path(), payload)
+    except Exception as exc:
+        print(f"[PROVIDER_CONFIG_SAVE_ERROR] {str(exc)[:300]}", file=sys.stderr, flush=True)
         return False
 
 def _env_lookup(names: List[str]) -> str:
