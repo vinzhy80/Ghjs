@@ -280,6 +280,20 @@ test("TTS and audio mastering reject workspace and file path traversal over HTTP
     });
     assert.equal(tts.status, 400);
 
+    const invalidVoice = await fetch(`http://127.0.0.1:${port}/tts`, {
+      method: "POST",
+      headers: { "content-type": "application/json", connection: "close" },
+      body: JSON.stringify({ workspace, text: "hello", voice: "unknown-voice" }),
+    });
+    assert.equal(invalidVoice.status, 400);
+
+    const invalidRate = await fetch(`http://127.0.0.1:${port}/tts`, {
+      method: "POST",
+      headers: { "content-type": "application/json", connection: "close" },
+      body: JSON.stringify({ workspace, text: "hello", voice: "brian", rate: "fast" }),
+    });
+    assert.equal(invalidRate.status, 400);
+
     const master = await fetch(`http://127.0.0.1:${port}/audio/master`, {
       method: "POST",
       headers: { "content-type": "application/json", connection: "close" },
