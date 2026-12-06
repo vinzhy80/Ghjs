@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from engine.media_fetcher import (
     safe_download_filename,
+    redact_url_for_log,
     safe_workspace_dir,
     validate_download_url,
 )
@@ -18,6 +19,13 @@ class MediaDownloadSafetyTests(unittest.TestCase):
         for url in ("file:///etc/passwd", "ftp://example.com/a", "javascript:alert(1)", "/tmp/video.mp4"):
             with self.assertRaises(ValueError):
                 validate_download_url(url)
+
+    def test_download_log_redacts_credentials_query_values_and_fragments(self):
+        url = "https://user:password@example.com/private/video.mp4?token=secret&signature=private#fragment"
+        redacted = redact_url_for_log(url)
+        self.assertEqual(redacted, "https://example.com/private/video.mp4?REDACTED")
+        for secret in ("user", "password", "secret", "private", "fragment"):
+            self.assertNotIn(secret, redacted)
 
     def test_download_filename_cannot_escape_media_directory(self):
         self.assertEqual(safe_download_filename("wildlife clip.mp4"), "wildlife clip.mp4")
