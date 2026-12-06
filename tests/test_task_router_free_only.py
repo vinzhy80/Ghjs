@@ -3,10 +3,11 @@ import unittest
 from engine.task_router import select_best_route
 
 
-def model(model_id="test-model", tools=False, multimodal=False):
+def model(model_id="test-model", tools=False, multimodal=False, free=True):
     return {
         "id": model_id,
         "label": model_id,
+        "free": free,
         "capabilities": {
             "tools": tools,
             "multimodal": multimodal,
@@ -58,6 +59,18 @@ class FreeOnlyAutoRoutingTests(unittest.TestCase):
         )
         self.assertEqual(route["provider"], "")
         self.assertIn("provider gratis", route["no_provider_reason"])
+
+    def test_non_free_model_is_never_selected_automatically(self):
+        catalog = {
+            "providers": [provider("gemini", models=[model("gemini-4-carbon", free=False)])],
+            "fallback_order": ["gemini"],
+        }
+        route = select_best_route(
+            {"task_type": "fast_chat", "label": "Chat",
+             "requires_multimodal": False, "requires_tools": False},
+            catalog,
+        )
+        self.assertEqual(route["provider"], "")
 
     def test_pipeline_requires_tools_capability(self):
         catalog = {
