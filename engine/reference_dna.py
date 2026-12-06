@@ -180,7 +180,8 @@ def is_portrait(aspect_ratio: Any) -> bool:
 # ---------------------------------------------------------------------------
 
 def project_dir(project: str) -> str:
-    return os.path.join(get_workspaces_dir(), os.path.basename(str(project or "").strip()))
+    from engine.runtime import resolve_workspace_dir
+    return resolve_workspace_dir(project)
 
 
 def dna_path(project: str) -> str:
