@@ -251,7 +251,11 @@ def resolve_plan_output_dir(plan: Dict[str, Any], plan_file: str) -> str:
     """Resolve render output only inside the configured output root or its project."""
     from engine.runtime import get_output_base_dir, get_workspaces_dir
 
-    output_cfg = plan.get("output", {}) if isinstance(plan, dict) else {}
+    if not isinstance(plan, dict):
+        raise ValueError("Plan harus berupa object JSON.")
+    output_cfg = plan.get("output") or {}
+    if not isinstance(output_cfg, dict):
+        raise ValueError("Bagian output plan harus berupa object JSON.")
     raw_out_dir = str(output_cfg.get("out_dir", "./out") or "./out").strip()
     output_root = os.path.realpath(get_output_base_dir())
     if raw_out_dir in ("./out", "out"):
