@@ -966,7 +966,7 @@ fun ChatScreen(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(MatteElevated)
-                                    .clickable { attachLauncher.launch(arrayOf("*/*")) }
+                                    .clickable { attachLauncher.launch(arrayOf("image/*", "video/*")) }
                                     .padding(horizontal = 8.dp, vertical = 6.dp)
                             ) {
                                 Icon(
