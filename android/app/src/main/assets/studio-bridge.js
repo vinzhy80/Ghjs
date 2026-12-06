@@ -3820,8 +3820,10 @@ const server = http.createServer(async (req, res) => {
   const wsRenderStatusMatch = pathname.match(/^\/workspaces\/([^\/]+)\/render\/status$/);
   if (req.method === 'GET' && wsRenderStatusMatch) {
     const wsName = decodeURIComponent(wsRenderStatusMatch[1]);
-    const cleanName = path.basename(wsName);
-    const job = renderJobs.get(cleanName);
+    if (!wsName || path.basename(wsName) !== wsName) {
+      return sendJson(res, 400, { status: 'error', error: 'Nama workspace tidak valid.' });
+    }
+    const job = renderJobs.get(wsName);
     if (!job) {
       return sendJson(res, 200, {
         status: 'idle',
@@ -3832,7 +3834,8 @@ const server = http.createServer(async (req, res) => {
         error: null,
       });
     }
-    return sendJson(res, 200, job);
+    const { abortController, ...publicJob } = job;
+    return sendJson(res, 200, publicJob);
   }
 
   const wsSavePatMatch = pathname.match(/^\/workspaces\/([^\/]+)\/save-as-pattern$/);
@@ -4399,6 +4402,13 @@ module.exports = {
   isPathWithin,
   resolveWorkspaceRoot,
   resolveWorkspaceInputFile,
+  resolveWorkspaceAssetFile,
+  resolveLibraryInputFile,
+  renderJobs,
+  persistRenderJobs,
+  loadRenderJobs,
+  updateRenderJob,
+  executeRenderPipeline,
   readPatterns,
   writePatterns,
   createPattern,
