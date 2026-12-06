@@ -135,6 +135,18 @@ class NetworkSafetyTests(unittest.TestCase):
         with self.assertRaises(urllib.error.URLError):
             net.open_request(request)
 
+    @patch("engine.net.socket.getaddrinfo", return_value=[_dns_record("127.0.0.1")])
+    def test_public_url_preflight_rejects_private_media_host(self, _getaddrinfo):
+        with self.assertRaises(urllib.error.URLError):
+            net.validate_public_url("https://127.0.0.1/private.mp4")
+
+    @patch("engine.net.socket.getaddrinfo", return_value=[_dns_record("8.8.8.8")])
+    def test_public_url_preflight_accepts_public_media_host(self, _getaddrinfo):
+        self.assertEqual(
+            net.validate_public_url("https://media.example/video.mp4"),
+            "https://media.example/video.mp4",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
