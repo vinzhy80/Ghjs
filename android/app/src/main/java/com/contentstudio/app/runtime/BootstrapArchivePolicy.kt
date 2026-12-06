@@ -54,7 +54,7 @@ internal object BootstrapArchivePolicy {
         termuxPrefix: String,
     ): String {
         require(rawTarget.isNotBlank()) { "Target symlink bootstrap kosong." }
-        require(rawTarget.none { it == '\u0000' || it.code < 32 || it == '\\\\' }) {
+        require(rawTarget.none { it == '\u0000' || it.code < 32 || it == '\\' }) {
             "Target symlink bootstrap mengandung karakter tidak valid."
         }
 
