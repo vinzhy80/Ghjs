@@ -40,6 +40,16 @@ class ContextStatePersistenceTests(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
             self.assertEqual(list(Path(root).glob(".context-state-*.tmp")), [])
 
+    def test_memory_updates_fail_loudly_when_persistence_fails(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "session_state.json"
+            with patch.object(cm, "session_state_path", return_value=str(path)), \
+                 patch.object(cm, "save_state", return_value=False):
+                with self.assertRaisesRegex(RuntimeError, "Gagal menyimpan working memory"):
+                    cm.refresh_working_memory("session", "", {"current_goal": "must persist"})
+                with self.assertRaisesRegex(RuntimeError, "Gagal menyimpan riwayat konteks"):
+                    cm.record_turn("user", "must persist", session_id="session")
+
     def test_context_state_write_does_not_follow_stale_temp_symlink(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "session_state.json"
