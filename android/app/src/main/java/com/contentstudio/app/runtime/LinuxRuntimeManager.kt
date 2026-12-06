@@ -97,6 +97,7 @@ data class WorkspaceSummary(
     val channelId: String = "",
     val aspectRatio: String = "9:16",
     val stage: String = "script",
+    val error: String? = null,
 )
 
 data class LibraryAssetItem(
