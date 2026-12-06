@@ -53,7 +53,6 @@ TASK_PRIORITIES: Dict[str, List[Dict[str, Any]]] = {
     "multimodal_visual": [
         {"provider": "gemini", "models": []},
         {"provider": "openrouter", "models": []},
-        {"provider": "antigravity", "models": ["default"]},
         {"provider": "groq", "models": []},
         {"provider": "custom", "models": []},
     ],
@@ -305,42 +304,22 @@ def select_best_route(task_profile: Dict[str, Any], catalog: Dict[str, Any],
                 break
 
     if not candidates:
-        # Jangan pernah memilih CLI yang belum login/binernya tidak ada: itu memicu
-        # pencarian model tanpa akhir. Cek autentikasi nyata lebih dulu.
-        try:
-            from engine.provider_config import is_configured as _is_configured
-            antigravity_ready = bool(_is_configured("antigravity"))
-            readiness_error = "" if antigravity_ready else (
-                "Belum ada provider AI aktif. Isi API Key valid (Gemini/Groq/OpenRouter) "
-                "atau login Antigravity CLI di Pengaturan -> Model AI & API."
-            )
-        except Exception as exc:
-            antigravity_ready = False
-            readiness_error = f"Gagal memeriksa status provider: {exc}"
-        if not antigravity_ready:
-            return {
-                "provider": "",
-                "provider_label": "",
-                "kind": "",
-                "model": "",
-                "model_label": "",
-                "capabilities": {},
-                "fallback_chain": [],
-                "task_type": task_type,
-                "label": task_profile.get("label") or TASK_LABELS.get(task_type),
-                "profile": task_profile,
-                "no_provider_reason": readiness_error,
-            }
-        antigravity_provider = providers.get("antigravity") or {"id": "antigravity", "label": "Antigravity (Bawaan)", "kind": "cli", "configured": True, "models": [{"id": "default", "label": "Antigravity (Bawaan)", "capabilities": {"multimodal": True, "tools": True, "reasoning": False, "speed": "fast"}}]}
-        route = _route_for(antigravity_provider, ["default"], task_profile) or {
-            "provider": "antigravity",
-            "provider_label": "Antigravity (Bawaan)",
-            "kind": "cli",
-            "model": "default",
-            "model_label": "Antigravity (Bawaan)",
-            "capabilities": {"multimodal": True, "tools": True, "reasoning": False, "speed": "fast"},
+        return {
+            "provider": "",
+            "provider_label": "",
+            "kind": "",
+            "model": "",
+            "model_label": "",
+            "capabilities": {},
+            "fallback_chain": [],
+            "task_type": task_type,
+            "label": task_profile.get("label") or TASK_LABELS.get(task_type),
+            "profile": task_profile,
+            "no_provider_reason": (
+                "Belum ada model AI gratis yang terverifikasi. Tambahkan Gemini API Free Tier "
+                "atau OpenRouter Free Router. Groq/Cerebras hanya tersedia melalui pemilihan manual."
+            ),
         }
-        candidates.append(route)
 
     best = candidates[0]
     return {
