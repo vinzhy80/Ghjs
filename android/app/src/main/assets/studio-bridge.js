@@ -19,6 +19,9 @@ const execFileAsync = util.promisify(execFile);
 
 const PORT = parseInt(process.env.PORT || '18950', 10);
 const HOST = '127.0.0.1';
+// Keep the app credential inside the bridge process; never inherit it in CLI/worker children.
+const BRIDGE_AUTH_TOKEN = String(process.env.CONTENT_STUDIO_BRIDGE_TOKEN || '');
+delete process.env.CONTENT_STUDIO_BRIDGE_TOKEN;
 
 const HOME_DIR = process.env.HOME || '/tmp';
 const PREFIX_DIR = process.env.PREFIX || '/usr';
@@ -3341,7 +3344,7 @@ const server = http.createServer(async (req, res) => {
 
   // Semua endpoint bridge wajib memakai token privat aplikasi.
   // Token query hanya diterima untuk GET stream/thumbnail.
-  const expectedToken = String(process.env.CONTENT_STUDIO_BRIDGE_TOKEN || '');
+  const expectedToken = BRIDGE_AUTH_TOKEN;
   const authorized = isBridgeRequestAuthorized(req, urlObj, expectedToken);
   if (!authorized) {
     const configured = Buffer.byteLength(expectedToken, 'utf8') >= 32;
