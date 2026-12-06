@@ -106,6 +106,26 @@ def resolve_workspace_dir(name: str, must_exist: bool = True) -> str:
     return resolved
 
 
+def resolve_workspace_child(workspace_dir: str, relative_path: str, must_exist: bool = False) -> str:
+    """Resolve a workspace child while rejecting traversal and symlinked path components."""
+    root = os.path.realpath(workspace_dir)
+    rel = str(relative_path or "").replace("\\", "/")
+    parts = [part for part in rel.split("/") if part not in ("", ".")]
+    if not parts or os.path.isabs(str(relative_path or "")) or any(part == ".." for part in parts):
+        raise ValueError("Path relatif workspace tidak valid")
+    candidate = root
+    for part in parts:
+        candidate = os.path.join(candidate, part)
+        if os.path.lexists(candidate):
+            if os.path.islink(candidate) or os.path.realpath(candidate) != candidate:
+                raise ValueError("Symlink di dalam workspace tidak diizinkan")
+    if os.path.commonpath((root, candidate)) != root:
+        raise ValueError("Path keluar dari workspace")
+    if must_exist and not os.path.exists(candidate):
+        raise FileNotFoundError(f"Path workspace tidak ditemukan: {relative_path}")
+    return candidate
+
+
 def get_workspaces_dir() -> str:
     """Resolusi tunggal direktori workspace; override runtime mengalahkan fallback."""
     configured = os.environ.get("CONTENTSTUDIO_WORKSPACES_DIR", "").strip()
