@@ -601,6 +601,8 @@ fun ProjectBoardScreen(
                             else "Render gagal."
                         }
                     }
+                }
+                if (st == "interrupted" || st == "cancelled" || st == "error") {
                     errorMessage = renderError
                 }
         }
