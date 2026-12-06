@@ -3877,7 +3877,11 @@ async function handleHttpRequest(req, res) {
   const pathname = urlObj.pathname;
   const query = Object.fromEntries(urlObj.searchParams.entries());
 
-  if (!isBridgeRequestAuthorized(req)) {
+  // Media stream/thumb are read-only and consumed by Android image/video loaders
+  // that cannot attach custom headers. Their handlers independently enforce safe media roots.
+  const publicMediaRead = req.method === 'GET' &&
+    (pathname === '/api/media/stream' || pathname === '/api/media/thumb');
+  if (!isBridgeRequestAuthorized(req) && !publicMediaRead) {
     return sendJson(res, 401, { status: 'error', error: 'Bridge authentication required' });
   }
 
