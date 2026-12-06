@@ -306,7 +306,10 @@ def search(args):
         raise ValueError("Query harus berisi 1-200 karakter.")
     limit = max(1, min(20, int(opts.limit or 8)))
 
-    key_path = Path(os.getenv("HOME", "~")) / ".cache" / "media_keys.json"
+    content_root = Path(os.getenv("CONTENTSTUDIO_ROOT", "")).expanduser()
+    key_path = content_root / ".cache" / "media_keys.json" if str(content_root) not in ("", ".") else Path(os.getenv("HOME", "~")) / ".cache" / "media_keys.json"
+    if not key_path.exists():
+        key_path = Path(os.getenv("HOME", "~")) / ".cache" / "media_keys.json"
     pexels_key = pixabay_key = None
     warnings = []
     errors = []
