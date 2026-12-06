@@ -4383,6 +4383,7 @@ module.exports = {
   resolveWorkspaceRoot,
   resolveWorkspaceInputFile,
   resolveWorkspaceAssetFile,
+  resolveSafeMediaPath,
   resolveLibraryInputFile,
   renderJobs,
   persistRenderJobs,
