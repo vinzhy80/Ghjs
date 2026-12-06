@@ -77,9 +77,9 @@ object BootstrapInstaller {
         val seenSymlinkPaths = mutableSetOf<String>()
         var entryCount = 0
         var totalUncompressedBytes = 0L
-        val maxEntries = 100_000
-        val maxTotalBytes = 1024L * 1024L * 1024L
-        val maxSingleEntryBytes = 512L * 1024L * 1024L
+        val maxEntries = 50_000
+        val maxTotalBytes = 512L * 1024L * 1024L
+        val maxSingleEntryBytes = 128L * 1024L * 1024L
         val maxSymlinkMetadataBytes = 1024L * 1024L
 
         context.assets.open(assetName).use { assetStream ->
@@ -130,6 +130,9 @@ object BootstrapInstaller {
                                 parts[0],
                                 termuxPrefix,
                             )
+                            if (!seenEntries.add(parts[1].removeSuffix("/"))) {
+                                throw RuntimeException("Path symlink bertabrakan dengan entri arsip: " + parts[1])
+                            }
                             if (!seenSymlinkPaths.add(linkFile.absolutePath)) {
                                 throw RuntimeException("Path symlink bootstrap duplikat: " + parts[1])
                             }
