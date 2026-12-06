@@ -24,6 +24,9 @@ import org.json.JSONArray
 import com.contentstudio.app.data.StudioGuide
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.io.IOException
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStreamReader
@@ -303,6 +306,29 @@ data class StockMediaItem(
 )
 
 object LinuxRuntimeManager {
+    private fun readUtf8Bounded(input: InputStream, maxBytes: Int): String {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            if (total > maxBytes) throw IOException("Respons manifest melewati batas ukuran.")
+            output.write(buffer, 0, count)
+        }
+        return String(output.toByteArray(), Charsets.UTF_8)
+    }
+
+    private fun isSymbolicLink(file: File): Boolean {
+        return try {
+            OsConstants.S_ISLNK(Os.lstat(file.absolutePath).st_mode)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+
 
     private const val TAG = "LinuxRuntimeManager"
     const val BRIDGE_PORT = 18950
@@ -797,30 +823,46 @@ object LinuxRuntimeManager {
                     var checksumCommand = ""
                     try {
                         val conn = URL(manifestUrl).openConnection() as HttpURLConnection
-                        conn.connectTimeout = 12000
-                        conn.readTimeout = 12000
-                        if (conn.responseCode != 200) {
-                            throw RuntimeException("Manifest resmi gagal diambil (HTTP ${conn.responseCode})")
-                        }
-                        val manifest = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-                        downloadUrl = manifest.optString("url", "").trim()
-                        val sha512 = manifest.optString("sha512", "").trim().lowercase()
-                        val sha256 = manifest.optString("sha256", "").trim().lowercase()
-                        when {
-                            sha512.matches(Regex("^[0-9a-f]{128}$")) -> {
-                                expectedChecksum = sha512
-                                checksumCommand = "sha512sum"
+                        try {
+                            conn.instanceFollowRedirects = false
+                            conn.connectTimeout = 12000
+                            conn.readTimeout = 12000
+                            if (conn.responseCode != 200) {
+                                throw RuntimeException("Manifest resmi gagal diambil (HTTP " + conn.responseCode + ")")
                             }
-                            sha256.matches(Regex("^[0-9a-f]{64}$")) -> {
-                                expectedChecksum = sha256
-                                checksumCommand = "sha256sum"
+                            val manifestLength = conn.getHeaderField("Content-Length")?.toLongOrNull()
+                            if (manifestLength != null && manifestLength > 64 * 1024) {
+                                throw RuntimeException("Manifest Antigravity terlalu besar.")
                             }
-                            else -> throw RuntimeException("Manifest tidak menyediakan checksum SHA-512/SHA-256 yang valid")
+                            val manifestText = conn.inputStream.use { readUtf8Bounded(it, 64 * 1024) }
+                            val manifest = JSONObject(manifestText)
+                            downloadUrl = manifest.optString("url", "").trim()
+                            val sha512 = manifest.optString("sha512", "").trim().lowercase()
+                            val sha256 = manifest.optString("sha256", "").trim().lowercase()
+                            when {
+                                sha512.matches(Regex("^[0-9a-f]{128}$")) -> {
+                                    expectedChecksum = sha512
+                                    checksumCommand = "sha512sum"
+                                }
+                                sha256.matches(Regex("^[0-9a-f]{64}$")) -> {
+                                    expectedChecksum = sha256
+                                    checksumCommand = "sha256sum"
+                                }
+                                else -> throw RuntimeException("Manifest tidak menyediakan checksum SHA-512/SHA-256 yang valid")
+                            }
+                        } finally {
+                            conn.disconnect()
                         }
                         val parsedUrl = URL(downloadUrl)
-                        if (parsedUrl.protocol != "https" || parsedUrl.host != "storage.googleapis.com" ||
-                            !parsedUrl.path.startsWith("/antigravity-public/antigravity-cli/")) {
-                            throw RuntimeException("URL binary di luar host rilis resmi Google")
+                        val decodedPath = java.net.URLDecoder.decode(parsedUrl.path, "UTF-8")
+                        if (!parsedUrl.protocol.equals("https", ignoreCase = true) ||
+                            !parsedUrl.host.equals("storage.googleapis.com", ignoreCase = true) ||
+                            (parsedUrl.port != -1 && parsedUrl.port != 443) ||
+                            parsedUrl.userInfo != null ||
+                            parsedUrl.ref != null ||
+                            !decodedPath.startsWith("/antigravity-public/antigravity-cli/") ||
+                            decodedPath.split("/").any { it == "." || it == ".." }) {
+                            throw RuntimeException("URL binary di luar host/path rilis resmi Google")
                         }
                     } catch (e: Exception) {
                         throw RuntimeException("Verifikasi manifest Antigravity gagal: ${e.message}", e)
@@ -832,11 +874,74 @@ object LinuxRuntimeManager {
                     }
                     val tempDir = File(prefix, "tmp/agy_install").absolutePath
                     val archivePath = File(tempDir, "cli_android_arm64.tar.gz").absolutePath
+                    val safeTarExtractor = """
+                        import os, shutil, sys, tarfile
+                        archive_path, destination = sys.argv[1], sys.argv[2]
+                        root = os.path.realpath(destination)
+                        if not os.path.isdir(root) or os.path.islink(destination):
+                            raise SystemExit("Direktori tujuan ekstraksi tidak aman.")
+                        max_entries = 2048
+                        max_total = 1024 * 1024 * 1024
+                        max_file = 512 * 1024 * 1024
+                        with tarfile.open(archive_path, "r:gz") as archive:
+                            members = archive.getmembers()
+                            if not members or len(members) > max_entries:
+                                raise SystemExit("Jumlah entri arsip tidak valid.")
+                            seen = set()
+                            total = 0
+                            for member in members:
+                                name = member.name
+                                while name.startswith("./"):
+                                    name = name[2:]
+                                if not name or chr(0) in name or chr(92) in name or name.startswith("/"):
+                                    raise SystemExit("Path arsip tidak valid.")
+                                parts = name.rstrip("/").split("/")
+                                if not parts or any(p in ("", ".", "..") or ":" in p for p in parts):
+                                    raise SystemExit("Path traversal arsip ditolak.")
+                                normalized = "/".join(parts)
+                                if normalized in seen:
+                                    raise SystemExit("Entri arsip duplikat: " + normalized)
+                                seen.add(normalized)
+                                if not (member.isdir() or member.isfile()):
+                                    raise SystemExit("Symlink atau file khusus dalam arsip ditolak.")
+                                if member.size < 0 or member.size > max_file:
+                                    raise SystemExit("Ukuran file arsip tidak valid.")
+                                total += member.size
+                                if total > max_total:
+                                    raise SystemExit("Ukuran ekstraksi arsip melewati batas.")
+                                target = os.path.abspath(os.path.join(root, *parts))
+                                if os.path.commonpath((root, target)) != root:
+                                    raise SystemExit("Path arsip keluar dari direktori tujuan.")
+                                if member.isdir():
+                                    os.makedirs(target, exist_ok=True)
+                                    continue
+                                os.makedirs(os.path.dirname(target), exist_ok=True)
+                                if os.path.lexists(target):
+                                    raise SystemExit("Target ekstraksi sudah ada: " + normalized)
+                                source = archive.extractfile(member)
+                                if source is None:
+                                    raise SystemExit("Konten file arsip tidak dapat dibaca.")
+                                with source, open(target, "xb") as output:
+                                    shutil.copyfileobj(source, output, 1024 * 1024)
+                                if os.path.getsize(target) != member.size:
+                                    raise SystemExit("Ukuran hasil ekstraksi tidak cocok.")
+                    """.trimIndent()
+                    val binDir = File(prefix, "bin")
+                    if (isSymbolicLink(binDir) || !binDir.isDirectory) {
+                        throw RuntimeException("Direktori bin runtime tidak aman.")
+                    }
+                    if (isSymbolicLink(agyBin)) {
+                        if (!agyBin.delete()) throw RuntimeException("Symlink binary lama tidak dapat dihapus.")
+                    } else if (agyBin.exists()) {
+                        if (!agyBin.isFile || !agyBin.delete()) {
+                            throw RuntimeException("Binary Antigravity lama tidak dapat diganti dengan aman.")
+                        }
+                    }
                     val dlScript = listOf(
                         "mkdir -p ${shellQuote(tempDir)}",
-                        "curl -fsSL --retry 3 ${shellQuote(downloadUrl)} -o ${shellQuote(archivePath)}",
+                        "curl -fsS --retry 3 --connect-timeout 15 --max-time 180 --max-filesize 536870912 --proto '=https' ${shellQuote(downloadUrl)} -o ${shellQuote(archivePath)}",
                         "printf '%s  %s\\n' ${shellQuote(expectedChecksum)} ${shellQuote(archivePath)} | $checksumCommand -c -",
-                        "tar -xzf ${shellQuote(archivePath)} -C ${shellQuote(File(prefix, "bin").absolutePath)}",
+                        "python3 -c ${shellQuote(safeTarExtractor)} ${shellQuote(archivePath)} ${shellQuote(binDir.absolutePath)}",
                         "chmod 755 ${shellQuote(agyBin.absolutePath)}",
                         "rm -rf ${shellQuote(tempDir)}"
                     ).joinToString(" && ")
