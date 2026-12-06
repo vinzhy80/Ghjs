@@ -33,7 +33,8 @@ import mimetypes
 import urllib.request
 import urllib.parse
 import urllib.error
-from datetime import datetime
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Dict, Any, List, Optional, Tuple
 from engine.runtime import get_root_dir, get_cache_dir, load_runtime_env
 from engine.net import open_request
@@ -219,6 +220,27 @@ def print_status_table(cache_dir: Optional[str] = None):
 
     print("=" * 78)
 
+def parse_retry_after_seconds(value: Optional[str], now: Optional[datetime] = None) -> Optional[int]:
+    """Parse Retry-After as delta-seconds or an HTTP-date."""
+    if value is None:
+        return None
+    raw = str(value).strip()
+    if not raw:
+        return None
+    if raw.isdigit():
+        return max(0, int(raw))
+    try:
+        retry_at = parsedate_to_datetime(raw)
+        if retry_at.tzinfo is None:
+            retry_at = retry_at.replace(tzinfo=timezone.utc)
+        current = now or datetime.now(timezone.utc)
+        if current.tzinfo is None:
+            current = current.replace(tzinfo=timezone.utc)
+        return max(0, int((retry_at - current).total_seconds()))
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 def mark_key_cooldown(provider: str, key: str, index: int, error_msg: str,
                       retry_after: Optional[int] = None, cache_dir: Optional[str] = None):
     """Menandai key mengalami cooldown (429 / quota limit) ke state."""
@@ -230,8 +252,8 @@ def mark_key_cooldown(provider: str, key: str, index: int, error_msg: str,
     # 2. Jika pesan mengindikasikan kuota harian habis: 3600 detik (1 jam)
     # 3. Default limit per menit (RPM): 65 detik
     err_lower = error_msg.lower()
-    if retry_after is not None and retry_after > 0:
-        duration = retry_after
+    if retry_after is not None:
+        duration = max(1, int(retry_after))
     elif any(q in err_lower for q in ["daily", "quota", "per day", "exhausted", "billing"]):
         duration = 3600
     else:
@@ -945,10 +967,8 @@ def route_call(task: str, prompt: str, image_path: Optional[str] = None,
                 except Exception:
                     pass
 
-                retry_after_val: Optional[int] = None
                 ra_header = he.headers.get("Retry-After")
-                if ra_header and ra_header.isdigit():
-                    retry_after_val = int(ra_header)
+                retry_after_val = parse_retry_after_seconds(ra_header)
 
                 if he.code == 429:
                     mark_key_cooldown(prov, key, idx, f"HTTP 429: {err_body[:100]}", retry_after_val, cache_dir)
