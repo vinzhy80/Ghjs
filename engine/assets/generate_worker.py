@@ -59,10 +59,6 @@ def _emit_think(message: str) -> None:
     sys.stderr.flush()
 
 
-def _has_key(name: str) -> bool:
-    return bool(str(os.environ.get(name) or "").strip())
-
-
 def _seed_from_project(project: str) -> int:
     digest = hashlib.sha256(str(project or "contentstudio").encode("utf-8")).hexdigest()
     return int(digest[:8], 16) % 1_000_000
