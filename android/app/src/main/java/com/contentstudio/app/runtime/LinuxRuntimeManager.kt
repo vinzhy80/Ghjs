@@ -588,30 +588,34 @@ object LinuxRuntimeManager {
                     appendLog("[2/4] Verifikasi awal: nodeOk=$nodeExecOk, npmValid=$npmValid, python=$pythonExists. Memasang paket...")
                     val termuxPrefix = "/data/data/com.termux/files/usr"
                     val installPkgsCmd = """
-                        cd "$prefix/tmp" &&
-                        rm -rf _stage *.deb "$prefix/var/cache/apt/archives/"*.deb 2>/dev/null || true &&
-                        rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true &&
-                        apt-get update --allow-insecure-repositories 2>&1;
-                        apt-get install -y --no-install-recommends --download-only --reinstall --allow-unauthenticated libc++ nodejs-lts npm python ca-certificates 2>&1 || true;
-                        apt-get download --allow-unauthenticated libc++ c-ares libicu libsqlite openssl ca-certificates nodejs-lts npm python libexpat gdbm libffi zlib readline ncurses bzip2 xz-utils 2>&1 || true;
-                        mkdir -p _stage &&
+                        set -e
+                        cd "$prefix/tmp"
+                        rm -rf _stage *.deb "$prefix/var/cache/apt/archives/"*.deb 2>/dev/null || true
+                        rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true
+                        apt-get update 2>&1
+                        apt-get install -y --no-install-recommends --download-only --reinstall libc++ nodejs-lts npm python ca-certificates 2>&1 ||                             apt-get download libc++ c-ares libicu libsqlite openssl ca-certificates nodejs-lts npm python libexpat gdbm libffi zlib readline ncurses bzip2 xz-utils 2>&1
+                        mkdir -p _stage
                         for deb in "$prefix/var/cache/apt/archives/"*.deb "$prefix/tmp/"*.deb; do
-                            [ -f "${'$'}deb" ] && echo "Mengekstrak ${'$'}(basename "${'$'}deb")..." && dpkg-deb -x "${'$'}deb" _stage/ 2>&1
-                        done &&
+                            if [ -f "${'$'}deb" ]; then
+                                echo "Mengekstrak ${'$'}(basename "${'$'}deb")..."
+                                dpkg-deb -x "${'$'}deb" _stage/
+                            fi
+                        done
                         if [ -d "_stage$termuxPrefix" ]; then
                             if [ -f "_stage$termuxPrefix/lib/libc++_shared.so" ]; then
                                 rm -f "$prefix/lib/libc++_shared.so" 2>/dev/null || true
-                            fi &&
-                            rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true &&
-                            cp -af _stage$termuxPrefix/* "$prefix/" 2>&1
+                            fi
+                            cp -af "_stage$termuxPrefix/"* "$prefix/"
                         elif [ -d "_stage/usr" ]; then
                             if [ -f "_stage/usr/lib/libc++_shared.so" ]; then
                                 rm -f "$prefix/lib/libc++_shared.so" 2>/dev/null || true
-                            fi &&
-                            rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true &&
-                            cp -af _stage/usr/* "$prefix/" 2>&1
-                        fi &&
-                        chmod 755 "$prefix/lib/libc++_shared.so" 2>/dev/null || true;
+                            fi
+                            cp -af _stage/usr/* "$prefix/"
+                        else
+                            echo "Paket tidak menghasilkan direktori usr yang dapat diekstrak."
+                            exit 1
+                        fi
+                        chmod 755 "$prefix/lib/libc++_shared.so" 2>/dev/null || true
                         rm -rf _stage *.deb "$prefix/var/cache/apt/archives/"*.deb 2>/dev/null || true
                     """.trimIndent()
                     val code = runInPrefix(context, installPkgsCmd)
@@ -638,21 +642,18 @@ object LinuxRuntimeManager {
                     appendLog("[2/4] Memeriksa ffmpeg: belum terpasang. Mengunduh ffmpeg...")
                     try {
                         val installFfmpegCmd = """
-                            cd "$prefix/tmp" &&
-                            apt-get update --allow-insecure-repositories 2>&1 || true;
-                            apt-get install -y --no-install-recommends ffmpeg 2>&1 || apt-get download ffmpeg 2>&1 || true;
-                            for deb in "$prefix/var/cache/apt/archives/"*ffmpeg*.deb "$prefix/tmp/"*ffmpeg*.deb; do
-                                [ -f "${'$'}deb" ] && dpkg-deb -x "${'$'}deb" "$prefix/" 2>&1 || true
-                            done;
-                            chmod 755 "$prefix/bin/ffmpeg" 2>/dev/null || true;
-                            rm -f "$prefix/tmp/"*.deb 2>/dev/null || true
+                            set -e
+                            cd "$prefix/tmp"
+                            apt-get update 2>&1
+                            apt-get install -y --no-install-recommends ffmpeg 2>&1
+                            "$prefix/bin/ffmpeg" -version
+                            "$prefix/bin/ffprobe" -version
                         """.trimIndent()
-                        runInPrefix(context, installFfmpegCmd)
-                        if (ffmpegBin.exists()) {
-                            appendLog("[2/4] ffmpeg berhasil dipasang di $prefix/bin/ffmpeg")
-                        } else {
-                            appendLog("[2/4] Peringatan: ffmpeg belum terpasang, proses setup tetap dilanjutkan.")
+                        val ffmpegInstallCode = runInPrefix(context, installFfmpegCmd)
+                        if (ffmpegInstallCode != 0 || !ffmpegBin.exists() || !File(prefix, "bin/ffprobe").exists()) {
+                            throw RuntimeException("Instalasi/verifikasi FFmpeg dan FFprobe gagal (exit=$ffmpegInstallCode).")
                         }
+                        appendLog("[2/4] FFmpeg dan FFprobe berhasil dipasang dan diverifikasi.")
                     } catch (e: Exception) {
                         appendLog("[2/4] Peringatan saat memasang ffmpeg: ${e.message}")
                     }
@@ -664,11 +665,17 @@ object LinuxRuntimeManager {
                 appendLog("[2/4] Memeriksa modul edge-tts...")
                 try {
                     val installEdgeTtsCmd = """
-                        python3 -m pip --version >/dev/null 2>&1 || python3 -m ensurepip >/dev/null 2>&1 || true;
-                        python3 -c "import edge_tts" >/dev/null 2>&1 || python3 -m pip install --no-cache-dir --break-system-packages edge-tts 2>&1 || python3 -m pip install --no-cache-dir edge-tts 2>&1 || true
+                        set -e
+                        python3 -m pip --version >/dev/null 2>&1 || python3 -m ensurepip --upgrade
+                        python3 -c "import edge_tts" >/dev/null 2>&1 ||                             python3 -m pip install --no-cache-dir --break-system-packages edge-tts 2>&1 ||                             python3 -m pip install --no-cache-dir edge-tts 2>&1
+                        python3 -c "import edge_tts"
                     """.trimIndent()
-                    runInPrefix(context, installEdgeTtsCmd)
-                    appendLog("[2/4] edge-tts terverifikasi.")
+                    val ttsInstallCode = runInPrefix(context, installEdgeTtsCmd)
+                    if (ttsInstallCode == 0) {
+                        appendLog("[2/4] edge-tts berhasil diverifikasi.")
+                    } else {
+                        appendLog("[2/4] edge-tts gagal dipasang (exit=$ttsInstallCode); fitur TTS akan ditandai tidak tersedia.")
+                    }
                 } catch (e: Exception) {
                     appendLog("[2/4] Catatan instalasi edge-tts: ${e.message}")
                 }
