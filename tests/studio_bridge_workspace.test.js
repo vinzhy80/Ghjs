@@ -343,6 +343,43 @@ test("corrupt pattern library is preserved instead of silently replaced by defau
   assert.equal(fs.readFileSync(patternsPath, "utf8"), corrupt);
 });
 
+
+test("sessions are atomically persisted and corrupted sessions are not replaced", () => {
+  bridge.writeState({ active_session_id: "", active_workspace: "" });
+  const session = bridge.createSession("Persistence test", "wildlife_test");
+  session.messages.push({ role: "user", content: "Keep this message", timestamp: Date.now() });
+  bridge.saveSession(session);
+  const restored = bridge.loadSession(session.id);
+  assert.equal(restored.messages[0].content, "Keep this message");
+
+  const sessionPath = path.join(home, ".contentstudio", "sessions", `${session.id}.json`);
+  const corrupt = "{ broken session";
+  fs.writeFileSync(sessionPath, corrupt);
+  assert.throws(() => bridge.loadSession(session.id), /rusak dan tidak akan ditimpa/);
+  assert.equal(fs.readFileSync(sessionPath, "utf8"), corrupt);
+});
+
+test("corrupt app state, channels and workspace memory are surfaced without reset", () => {
+  const statePath = path.join(home, ".contentstudio", "state.json");
+  fs.mkdirSync(path.dirname(statePath), { recursive: true });
+  fs.writeFileSync(statePath, "{ broken state");
+  assert.throws(() => bridge.readState(), /state.json rusak/);
+  bridge.writeState({ active_session_id: "", active_workspace: "" });
+
+  const channelsPath = path.join(home, "ContentStudio", "channels.json");
+  fs.writeFileSync(channelsPath, "{ broken channels");
+  assert.throws(() => bridge.readChannels(), /channels.json rusak/);
+  assert.equal(fs.readFileSync(channelsPath, "utf8"), "{ broken channels");
+  fs.rmSync(channelsPath, { force: true });
+
+  const workspace = "memory_corrupt_test";
+  bridge.createWorkspace(workspace);
+  const memoryPath = path.join(home, "ContentStudio", "workspaces", workspace, "memory.json");
+  fs.writeFileSync(memoryPath, "{ broken memory");
+  assert.throws(() => bridge.readMemory(workspace), /memory rusak/);
+  assert.equal(fs.readFileSync(memoryPath, "utf8"), "{ broken memory");
+});
+
 test.after(() => {
   fs.rmSync(home, { recursive: true, force: true });
   fs.rmSync(prefix, { recursive: true, force: true });
