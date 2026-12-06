@@ -26,8 +26,10 @@ import zipfile
 import tempfile
 import urllib.request
 import urllib.parse
+import urllib.request
 from typing import Dict, Any, List, Optional, Tuple
 from engine.runtime import get_root_dir
+from engine.net import open_request, validate_public_url
 
 def get_skills_dir() -> str:
     """Membaca folder skills di root data persisten (/sdcard/ContentStudio/skills jika writable)."""
@@ -247,6 +249,54 @@ def load_skill(name_or_slug: str) -> Dict[str, Any]:
             "message": f"Gagal membaca skill '{slug}': {e}"
         }
 
+_MAX_REMOTE_SKILL_MD_BYTES = 2 * 1024 * 1024
+_MAX_REMOTE_SKILL_ZIP_BYTES = 64 * 1024 * 1024
+
+
+def _fetch_remote_bytes(url: str, max_bytes: int) -> bytes:
+    """Fetch a bounded remote skill artifact over validated public HTTPS."""
+    validate_public_url(url, allowed_schemes=("https",))
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": "ContentStudio-SkillInstaller/1.0"},
+    )
+    chunks = []
+    total = 0
+    with open_request(request, timeout=30) as response:
+        content_length = response.getheader("Content-Length")
+        if content_length:
+            try:
+                declared_length = int(content_length)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Content-Length dari server tidak valid.") from exc
+            if declared_length < 0 or declared_length > max_bytes:
+                raise ValueError("Ukuran unduhan Skill melewati batas yang diizinkan.")
+
+        while True:
+            chunk = response.read(min(64 * 1024, max_bytes - total + 1))
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise ValueError("Ukuran unduhan Skill melewati batas yang diizinkan.")
+            chunks.append(chunk)
+
+        if content_length and total != declared_length:
+            raise ValueError("Unduhan Skill terpotong atau ukuran respons tidak cocok.")
+    return b"".join(chunks)
+
+
+def _safe_skill_slug(value: str, fallback: str = "custom-skill") -> str:
+    """Produce a single safe directory name for an installed skill."""
+    candidate = re.sub(r"[^a-z0-9_-]", "", str(value or "").lower().replace(" ", "-"))
+    candidate = candidate.strip("-_")[:80]
+    if candidate:
+        return candidate
+    fallback_slug = re.sub(r"[^a-z0-9_-]", "", str(fallback or "").lower().replace(" ", "-"))
+    fallback_slug = fallback_slug.strip("-_")[:80]
+    return fallback_slug or "custom-skill"
+
+
 def install_skill(source: str) -> Dict[str, Any]:
     """
     Menginstal skill baru secara dinamis:
@@ -259,30 +309,34 @@ def install_skill(source: str) -> Dict[str, Any]:
 
     # 1. URL Web / GitHub
     if source_clean.startswith("http://") or source_clean.startswith("https://"):
+        parsed_source = urllib.parse.urlsplit(source_clean)
+        if parsed_source.scheme.lower() != "https":
+            return {"status": "error", "message": "Instalasi Skill jarak jauh hanya menerima HTTPS."}
         try:
-            req = urllib.request.Request(
-                source_clean,
-                headers={"User-Agent": "ContentStudio-SkillInstaller/1.0"}
-            )
-            # Jika URL langsung mengarah ke file SKILL.md / .md
-            if source_clean.endswith(".md") or "/raw/" in source_clean or "raw.githubusercontent.com" in source_clean:
-                with urllib.request.urlopen(req, timeout=30) as resp:
-                    text_content = resp.read().decode("utf-8")
+            host = (parsed_source.hostname or "").lower()
+            path = parsed_source.path or ""
 
+            # Raw Markdown / GitHub raw URL.
+            if path.lower().endswith(".md") or "/raw/" in path.lower() or host == "raw.githubusercontent.com":
+                raw_content = _fetch_remote_bytes(source_clean, _MAX_REMOTE_SKILL_MD_BYTES)
+                text_content = raw_content.decode("utf-8")
                 meta, _ = parse_frontmatter(text_content)
-                name = meta.get("name")
-                if name:
-                    slug = re.sub(r"[^a-z0-9_-]", "", name.lower().replace(" ", "-"))
-                else:
-                    slug = os.path.basename(urllib.parse.urlparse(source_clean).path).replace(".md", "").lower()
-                if not slug:
-                    slug = f"skill-{int(os.times().elapsed)}"
+                filename = os.path.splitext(os.path.basename(path))[0]
+                slug = _safe_skill_slug(meta.get("name"), filename or "custom-skill")
 
                 dest_folder = os.path.join(s_dir, slug)
                 os.makedirs(dest_folder, exist_ok=True)
                 dest_file = os.path.join(dest_folder, "SKILL.md")
-                with open(dest_file, "w", encoding="utf-8") as f:
-                    f.write(text_content)
+                fd, temporary = tempfile.mkstemp(prefix=".skill-", suffix=".tmp", dir=dest_folder)
+                try:
+                    with os.fdopen(fd, "wb") as stream:
+                        stream.write(raw_content)
+                        stream.flush()
+                        os.fsync(stream.fileno())
+                    os.replace(temporary, dest_file)
+                finally:
+                    if os.path.exists(temporary):
+                        os.remove(temporary)
 
                 return {
                     "status": "ok",
@@ -291,28 +345,30 @@ def install_skill(source: str) -> Dict[str, Any]:
                     "message": f"Skill '{slug}' berhasil diinstal dari URL."
                 }
 
-            # Jika URL GitHub Repo umum (misal https://github.com/user/repo)
-            if "github.com" in source_clean and not source_clean.endswith(".zip"):
-                parts = source_clean.rstrip("/").split("/")
-                if len(parts) >= 5:
-                    user, repo = parts[-2], parts[-1]
-                    raw_try_url = f"https://raw.githubusercontent.com/{user}/{repo}/main/SKILL.md"
-                    try:
-                        return install_skill(raw_try_url)
-                    except Exception:
-                        raw_try_url2 = f"https://raw.githubusercontent.com/{user}/{repo}/master/SKILL.md"
-                        return install_skill(raw_try_url2)
+            # GitHub repository URL. Only the exact github.com host is accepted.
+            if host == "github.com" and not path.lower().endswith(".zip"):
+                parts = [part for part in path.strip("/").split("/") if part]
+                if len(parts) == 2:
+                    user, repo_name = parts
+                    main_url = f"https://raw.githubusercontent.com/{user}/{repo_name}/main/SKILL.md"
+                    result = install_skill(main_url)
+                    if result.get("status") == "ok":
+                        return result
+                    master_url = f"https://raw.githubusercontent.com/{user}/{repo_name}/master/SKILL.md"
+                    return install_skill(master_url)
 
-            # Jika file ZIP via HTTP
+            # Remote ZIP archive. Download is bounded before the ZIP parser sees it.
+            archive_bytes = _fetch_remote_bytes(source_clean, _MAX_REMOTE_SKILL_ZIP_BYTES)
             with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as tmp_zip:
                 tmp_zip_path = tmp_zip.name
-            urllib.request.urlretrieve(source_clean, tmp_zip_path)
-            res = _install_from_zip(tmp_zip_path, s_dir)
-            if os.path.exists(tmp_zip_path):
-                os.remove(tmp_zip_path)
-            return res
+                tmp_zip.write(archive_bytes)
+            try:
+                return _install_from_zip(tmp_zip_path, s_dir)
+            finally:
+                if os.path.exists(tmp_zip_path):
+                    os.remove(tmp_zip_path)
         except Exception as e:
-            return {"status": "error", "message": f"Gagal mengunduh skill dari {source_clean}: {e}"}
+            return {"status": "error", "message": f"Gagal mengunduh skill dari sumber yang diberikan: {e}"}
 
     # 2. File Lokal ZIP
     if source_clean.endswith(".zip") and os.path.isfile(source_clean):
