@@ -42,13 +42,13 @@ The architecture is viable in principle, but the boundaries are not consistently
 
 ### P0/P1 — security and data integrity
 
-1. **LLM filesystem tools are not sandboxed.** In `engine/operator.py`, `ls_dir`, `read_file`, `write_file`, `delete_path`, and `validate_plan` accept absolute paths and do not enforce containment within an approved Content Studio directory. Because these functions are exposed as agent tools, prompt-injected or mistaken tool calls can read, overwrite, or delete files outside the intended workspace.
-2. **Skill ZIP extraction is unsafe.** `engine/skills.py` uses `ZipFile.extractall()` without validating each archive member path. Remote skill installation also accepts arbitrary URLs and has no trusted-source/signature gate.
-3. **Bootstrap ZIP extraction is not path-confined.** `BootstrapInstaller.kt` writes archive entries directly beneath the staging directory without rejecting absolute paths, traversal segments, or unsafe symlink targets.
+1. **Agent filesystem sandbox — partially mitigated, not closed.** `engine/safe_fs.py` now confines agent paths to approved roots, rejects symlink components and sensitive paths, and provides atomic text writes. `engine/operator.py` applies the policy to list/read/write/delete and render-plan validation; recursive directory deletion by the agent is disabled. Remaining risk: path validation and filesystem operations are not an OS-level sandbox and still have a time-of-check/time-of-use race window. Runtime isolation and broader caller review remain required.
+2. **Skill archive handling — materially hardened, source trust still open.** `engine/skills.py` now validates every ZIP member, rejects traversal/absolute/backslash paths, symlinks, special files and duplicates, and enforces entry-count, expanded-size and compression-ratio limits. Remote skill downloads require public HTTPS and are size-bounded; ZIP downloads stream to disk. There is still no trusted publisher/signature gate, and installation lifecycle/rollback needs further review.
+3. **Android bootstrap archive handling — mitigation implemented, CI verification pending.** `BootstrapInstaller.kt` now confines ZIP entries, rejects duplicate/traversal paths, bounds entry count and expanded size, validates symlink locations/targets, rejects symlink collisions and avoids following symlinks during recursive deletion. `isBootstrapInstalled` no longer treats a symlinked prefix or non-file shell target as a valid install. JVM policy tests were added; the latest Android test workflow has not yet completed.
 4. **The local proxy permits arbitrary destinations.** `proxy.js` accepts HTTP requests and CONNECT tunnels without rejecting loopback, private, link-local, or metadata-service destinations. Authentication does not replace destination validation.
-5. **Network hardening is incomplete.** Several workers and tools still call `urllib.request.urlopen` or `urlretrieve` directly, including skill installation, image generation, clip/stock downloads, media inspection, and the legacy router. These paths bypass the shared hardened transport.
-6. **Package transport is weakened.** Bootstrap configuration sets `Acquire::AllowInsecureRepositories true` and rewrites HTTPS apt sources to HTTP. This must be removed; package signatures and TLS must remain enforced.
-7. **Shared-storage FileProvider scope is too broad.** `file_paths.xml` exposes the entire external-storage root. Restrict URI grants to the exact export/import directories required.
+5. **Network hardening — substantial Python coverage, yt-dlp and full-repository audit remain open.** The shared transport validates public DNS targets, pins resolved addresses, checks redirects and strips sensitive headers across origins. Skill, MCP, image-generation, clip-thumbnail, stock-media, lyrics/transcription and Android bridge requests have been moved to constrained transports with response-size limits. `yt-dlp` still uses its own network stack: initial URL preflight does not validate every redirect/CDN host, so SSRF protection is not complete. The proxy and all remaining Android/network call sites still require independent verification.
+6. **Package transport — insecure configuration removed in source, Android CI pending.** Bootstrap configuration now preserves HTTPS, rejects active HTTP apt sources, sets insecure/downgrade repository options to false and requires HTTPS peer/host verification. Linux runtime package commands no longer pass `--allow-insecure-repositories` or `--allow-unauthenticated`, and fail rather than silently continuing when package retrieval/extraction fails.
+7. **Shared-storage FileProvider scope remains too broad.** `file_paths.xml` exposes the entire external-storage root. Usage must be mapped and URI grants restricted to the exact export/import directories required.
 8. **Asset router can write rejected assets back into a project.** `engine/assets/router.py::_write_back_visuals` selects every result with a `file` field, rather than only QA-approved `resolved`/valid `skipped` results. A failed asset can therefore become a scene visual.
 9. **Render output and job state are not durable enough.** The bridge keeps render jobs in an in-memory Map. A bridge/runtime restart loses job state and cannot reliably resume or report the previous job.
 
@@ -68,8 +68,8 @@ The architecture is viable in principle, but the boundaries are not consistently
 
 19. `README.md` contains only a title; there is no reliable user/developer setup, troubleshooting, feature matrix or support boundary.
 20. Python runtime dependencies are installed dynamically and are not described by a complete pinned dependency manifest/lock. Bootstrap and runtime downloads need version and checksum verification.
-21. The automatic validation workflow runs Python compile/tests but does not run `tests/studio-bridge.test.js` or Android-side unit/instrumentation checks. There are no visible tests covering Compose repository state, Kotlin API behavior, ZIP extraction, or complete user workflows.
-22. Existing CI evidence of 46 passing Python tests is useful but insufficient to establish product readiness.
+21. The Python validation workflow still does not run `tests/studio-bridge.test.js`. An Android JVM unit-test workflow has now been added for bootstrap path/symlink and apt-source policy; its latest run is pending. There are still no complete tests covering Compose repository state, Kotlin API behavior, the full install process or end-to-end user workflows.
+22. Python CI now compiles the engine and passes 95 tests on commit `c0d9495`; this is useful regression evidence, not proof of end-to-end product readiness. Later Android changes require their own passing Android CI run.
 
 ## 4. Phased remediation plan
 
@@ -235,7 +235,30 @@ Content Studio is **not ready** until all conditions below are met:
 
 Do not start APK work to create an appearance of progress. Do not add new feature breadth while the core workflow is failing. Keep each fix small, tested, reviewable and reversible.
 
-## 7. Audit limitations at this baseline
+## 8. Work log — current verified state
+
+**Phase 1 remains OPEN. No release-readiness claim is made.**
+
+| Work item | Current state | Evidence / remaining gap |
+|---|---|---|
+| Agent filesystem policy | Implemented; partially verified | Python regression suite includes path traversal, symlink, sensitive-path and atomic-write tests. OS sandbox/TOCTOU risk remains. |
+| Skill ZIP extraction | Implemented and tested | ZIP traversal, special entry, duplicate, expansion and size-limit tests. Trusted publisher/signature policy remains open. |
+| Remote Skill download | Implemented and tested | Public HTTPS validation, bounded response reads and streamed ZIP download. |
+| Python outbound transport | Broad migration completed for reviewed modules | Shared DNS-pinned transport and bounded response reader; `yt-dlp` redirect/CDN traffic remains an explicit gap. Full repository scan is not yet signed off. |
+| Stock/image/thumbnail downloads | Implemented and tested | Bounded response/streaming tests. Live provider/CDN behavior still needs integration testing. |
+| MCP remote transport | Public HTTPS enforced in code | Requires integration tests against valid, unavailable and hostile endpoints. |
+| Android bridge HTTP | Redirects disabled; response size bounded | Android unit/integration coverage still incomplete. |
+| Bootstrap ZIP path/symlink policy | Implemented in branch | Android JVM tests are running; no pass claim until CI completes. |
+| APT package transport | Insecure flags removed; HTTPS/signature checks enforced in source | Android JVM policy tests are running; fresh-install behavior still needs device validation. |
+| Antigravity updater | Manifest bounded and redirects disabled; download host/path checked; checksum checked; tar extraction rejects traversal/symlinks/special files | Optional updater path still needs Android CI and a controlled install test. |
+| Proxy egress | Not fixed | Private/link-local/metadata destination and CONNECT policy remain open. |
+| FileProvider scope | Not fixed | External storage root still exposed in provider paths. |
+| Asset QA write-back | Not fixed | Failed asset can still be written into scene visuals until router logic is corrected. |
+| Render queue/recovery | Not fixed | In-memory job state remains non-durable. |
+
+**Latest Python validation evidence:** commit `c0d9495ac12263604dda4a48cdfbe6789eb6fc65`; `compileall` succeeded and 95 tests passed.
+**Android validation:** workflow `Android Runtime Policy Validation` was added; the latest run is not yet confirmed successful. It runs JVM tests only and does not build an APK.
+## 9. Audit limitations at this baseline
 
 - This is a source-level audit of the repository branch, not a completed physical-device acceptance test.
 - The previously recorded Python validation result (46 tests passing on commit `dc8359d`) does not cover later UI/runtime behavior or all workflows.
