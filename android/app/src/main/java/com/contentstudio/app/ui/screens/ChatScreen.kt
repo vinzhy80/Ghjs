@@ -2507,6 +2507,9 @@ private fun InlineMediaPreviewDialog(
                         media.downloadUrl.endsWith(".mp4", ignoreCase = true) ||
                         media.downloadUrl.endsWith(".webm", ignoreCase = true) ||
                         media.downloadUrl.endsWith(".mov", ignoreCase = true) ||
+                        media.downloadUrl.endsWith(".mkv", ignoreCase = true) ||
+                        media.downloadUrl.endsWith(".avi", ignoreCase = true) ||
+                        media.downloadUrl.endsWith(".m4v", ignoreCase = true) ||
                         media.provider == "ytdlp"
 
                 val isAudio = media.type == "audio" ||
