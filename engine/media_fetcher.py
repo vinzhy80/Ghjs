@@ -724,7 +724,14 @@ def main():
     elif cmd == "search":
         search(sys.argv[2:])
     elif cmd == "download":
-        download(sys.argv[2:])
+        try:
+            result = download(sys.argv[2:])
+        except Exception as exc:
+            result = {"ok": False, "error": redact_egress_secret(exc)[:300]}
+        json.dump(result, sys.stdout, indent=2, ensure_ascii=False)
+        sys.stdout.write("\\n")
+        sys.stdout.flush()
+        sys.exit(0 if result.get("ok") else 1)
     elif cmd == "qa":
         qa(sys.argv[2:])
     elif cmd == "resolve-assets":
