@@ -194,26 +194,37 @@ def _search_pixabay(query: str, limit: int, key: str):
     return results[:limit]
 
 def _search_ytdlp(query: str, limit: int):
-    # yt‑dlp can perform a YouTube search and return JSON lines.
     cache_bin = _ensure_cache_bin()
     ytdlp = cache_bin / "yt-dlp"
     if not ytdlp.exists():
-        _log_step("yt‑dlp not found – running update‑ytdlp first")
-        update_ytdlp()
-    cmd = [str(ytdlp), f"ytsearch{limit}:{query}", "--dump-json", "--skip-download", "--no-warnings"]
-    _log_step(f"yt‑dlp search command: {' '.join(cmd)}")
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+        raise RuntimeError("yt-dlp belum terpasang. Jalankan Update yt-dlp secara manual terlebih dahulu.")
+    cmd = [
+        str(ytdlp),
+        f"ytsearch{limit}:{query}",
+        "--dump-json",
+        "--skip-download",
+        "--no-warnings",
+        "--no-playlist",
+        "--ignore-errors",
+    ]
+    _log_step("Menjalankan pencarian video YouTube melalui yt-dlp")
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=45, check=False)
+    if proc.returncode != 0 and not proc.stdout.strip():
+        raise RuntimeError((proc.stderr or "yt-dlp search gagal").strip()[-1000:])
     results = []
     for line in proc.stdout.splitlines():
         try:
             entry = json.loads(line)
+            video_id = str(entry.get("id") or "")
+            if not video_id:
+                continue
             results.append({
-                "id": entry.get("id", ""),
+                "id": video_id,
                 "provider": "yt-dlp",
                 "type": "video",
                 "title": entry.get("title", ""),
                 "thumbnailUrl": entry.get("thumbnail", ""),
-                "downloadUrl": f"https://www.youtube.com/watch?v={entry.get('id')}",
+                "downloadUrl": f"https://www.youtube.com/watch?v={video_id}",
                 "width": 0,
                 "height": 0,
                 "durationSec": entry.get("duration", 0),
@@ -221,6 +232,8 @@ def _search_ytdlp(query: str, limit: int):
             })
         except Exception:
             continue
+    if proc.returncode != 0:
+        raise RuntimeError((proc.stderr or "Sebagian pencarian yt-dlp gagal").strip()[-1000:])
     return results
 
 def search(args):
