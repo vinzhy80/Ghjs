@@ -1578,6 +1578,19 @@ object LinuxRuntimeManager {
         }
     }
 
+    fun cancelRender(workspace: String): Result<JSONObject> {
+        return try {
+            val res = httpRequest("POST", "/workspaces/$workspace/render/cancel", "{}")
+            if (res.optString("status") == "ok") {
+                Result.success(res)
+            } else {
+                Result.failure(Exception(res.optString("error", "Render cancellation failed")))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     fun getRenderStatus(workspace: String): Result<JSONObject> {
         return try {
             val res = httpRequest("GET", "/workspaces/$workspace/render/status")
