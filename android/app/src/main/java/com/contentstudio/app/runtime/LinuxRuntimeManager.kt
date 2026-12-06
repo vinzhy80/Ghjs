@@ -769,9 +769,9 @@ object LinuxRuntimeManager {
                     appendLog("[3/4] Mengunduh Antigravity CLI (ARM64)...")
 
                     val manifestUrl = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/android_arm64.json"
-                    val downloadUrl: String
-                    val expectedChecksum: String
-                    val checksumCommand: String
+                    var downloadUrl = ""
+                    var expectedChecksum = ""
+                    var checksumCommand = ""
                     try {
                         val conn = URL(manifestUrl).openConnection() as HttpURLConnection
                         conn.connectTimeout = 12000
