@@ -33,8 +33,8 @@ class _FakeResponse:
     def getheader(self, name, default=None):
         return self._headers.get(name, default)
 
-    def read(self, _amount=None):
-        return self._body
+    def read(self, amount=None):
+        return self._body if amount is None else self._body[:amount]
 
     def close(self):
         self.closed = True
@@ -187,6 +187,15 @@ class NetworkSafetyTests(unittest.TestCase):
         request = urllib.request.Request("file:///etc/passwd")
         with self.assertRaises(urllib.error.URLError):
             net.open_request(request)
+
+    @patch("engine.net._resolve_public_ip", return_value="8.8.8.8")
+    @patch("engine.net._PinnedHTTPSConnection", _FakeConnection)
+    def test_http_error_body_is_capped(self, _resolve_ip):
+        _FakeConnection.responses = [_FakeResponse(500, body=b"x" * (128 * 1024))]
+        request = urllib.request.Request("https://example.test/failure")
+        with self.assertRaises(urllib.error.HTTPError) as raised:
+            net.open_request(request)
+        self.assertEqual(len(raised.exception.read()), 64 * 1024)
 
     @patch("engine.net.socket.getaddrinfo", return_value=[_dns_record("127.0.0.1")])
     def test_public_url_preflight_rejects_private_media_host(self, _getaddrinfo):
