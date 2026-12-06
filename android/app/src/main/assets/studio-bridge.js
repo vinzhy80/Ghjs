@@ -3743,34 +3743,36 @@ const server = http.createServer(async (req, res) => {
   const wsRenderMatch = pathname.match(/^\/workspaces\/([^\/]+)\/render$/);
   if (req.method === 'POST' && wsRenderMatch) {
     const wsName = decodeURIComponent(wsRenderMatch[1]);
-    const cleanName = path.basename(wsName);
-    const wsPath = path.join(WORKSPACES_DIR, cleanName);
-    if (!fs.existsSync(wsPath)) {
-      return sendJson(res, 404, { status: 'error', error: `Workspace "${cleanName}" tidak ditemukan` });
+    if (!wsName || path.basename(wsName) !== wsName) {
+      return sendJson(res, 400, { status: 'error', error: 'Nama workspace tidak valid.' });
+    }
+    let wsPath;
+    try { wsPath = resolveWorkspaceRoot(wsName); }
+    catch (err) { return sendJson(res, err.statusCode || 400, { status: 'error', error: err.message }); }
+
+    let body;
+    try { body = await readJsonBody(req); }
+    catch (err) { return sendJson(res, 400, { status: 'error', error: `Body render tidak valid: ${err.message}` }); }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return sendJson(res, 400, { status: 'error', error: 'Body render harus berupa objek JSON.' });
     }
 
     let proj;
-    try {
-      proj = readWorkspaceProject(cleanName);
-    } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal membaca project.json' });
-    }
+    try { proj = readWorkspaceProject(wsName); }
+    catch (e) { return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal membaca project.json' }); }
 
     if (!Array.isArray(proj.scenes) || proj.scenes.length === 0) {
       return sendJson(res, 400, { status: 'error', error: 'Tambahkan minimal 1 adegan sebelum render' });
     }
 
-    const existingJob = renderJobs.get(cleanName);
+    const existingJob = renderJobs.get(wsName);
     if (existingJob && existingJob.status === 'running') {
       return sendJson(res, 200, { status: 'ok', job_id: existingJob.id, message: 'Render job already running' });
     }
 
-    let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
-
     const job = {
-      id: `render_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      workspace: cleanName,
+      id: `render_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
+      workspace: wsName,
       status: 'running',
       progress: 5,
       step: 'Memulai pipeline render...',
@@ -3778,16 +3780,41 @@ const server = http.createServer(async (req, res) => {
       size: 0,
       error: null,
       created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      cancel_requested: false,
+      abortController: new AbortController(),
     };
-    renderJobs.set(cleanName, job);
+    renderJobs.set(wsName, job);
+    try { persistRenderJobs(); }
+    catch (err) {
+      renderJobs.delete(wsName);
+      return sendJson(res, 500, { status: 'error', error: `Status render tidak dapat disimpan: ${err.message}` });
+    }
 
-    executeRenderPipeline(cleanName, proj, body, job).catch((err) => {
-      job.status = 'error';
-      job.error = err.message || 'Render error';
-      job.step = 'Gagal: ' + (err.message || 'Render error');
+    executeRenderPipeline(wsName, proj, body, job).catch((err) => {
+      const patch = { status: 'error', error: err.message || 'Render error', step: 'Gagal: ' + (err.message || 'Render error') };
+      try { updateRenderJob(job, patch); }
+      catch (persistErr) { console.error('[RENDER_JOB_PERSIST]', persistErr); Object.assign(job, patch); }
     });
 
-    return sendJson(res, 200, { status: 'ok', job_id: job.id, message: 'Render job started' });
+    return sendJson(res, 202, { status: 'ok', job_id: job.id, message: 'Render job started' });
+  }
+
+  const wsRenderCancelMatch = pathname.match(/^\/workspaces\/([^\/]+)\/render\/cancel$/);
+  if (req.method === 'POST' && wsRenderCancelMatch) {
+    const wsName = decodeURIComponent(wsRenderCancelMatch[1]);
+    if (!wsName || path.basename(wsName) !== wsName) {
+      return sendJson(res, 400, { status: 'error', error: 'Nama workspace tidak valid.' });
+    }
+    const job = renderJobs.get(wsName);
+    if (!job || job.status !== 'running') {
+      return sendJson(res, 409, { status: 'error', error: 'Tidak ada render aktif yang dapat dibatalkan.' });
+    }
+    job.cancel_requested = true;
+    try { job.abortController?.abort(); } catch (_) {}
+    try { updateRenderJob(job, { step: 'Pembatalan render diminta...' }); }
+    catch (err) { return sendJson(res, 500, { status: 'error', error: `Status pembatalan gagal disimpan: ${err.message}` }); }
+    return sendJson(res, 202, { status: 'ok', job_id: job.id, message: 'Cancellation requested' });
   }
 
   const wsRenderStatusMatch = pathname.match(/^\/workspaces\/([^\/]+)\/render\/status$/);
