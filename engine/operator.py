@@ -22,6 +22,7 @@ import json
 import time
 import shutil
 import argparse
+import subprocess
 from datetime import datetime
 from typing import Dict, Any, List, Optional, Tuple, Callable
 
@@ -48,7 +49,7 @@ from engine.reference_dna import (
     resolution_matches_aspect,
 )
 from engine.topic_history import get_variation_context, sync_statuses
-from engine.safe_fs import resolve_agent_path, require_regular_file
+from engine.safe_fs import resolve_agent_path, require_regular_file, atomic_write_agent_text
 
 GLOBAL_SESSION_FILE = "operator_session.json"
 MAX_AGENT_STEPS = 12
@@ -446,30 +447,8 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
 
     elif name == "write_file":
         try:
-            target_p = resolve_agent_path(args.get("path", ""))
-            parent = os.path.dirname(target_p)
-            os.makedirs(parent, exist_ok=True)
-            # Re-validate after creating parent directories; never follow a symlink target.
-            target_p = resolve_agent_path(target_p)
-            if os.path.lexists(target_p) and os.path.islink(target_p):
-                raise ValueError("Target symlink tidak diizinkan.")
             content = args.get("content", "")
-            if not isinstance(content, str):
-                raise ValueError("Konten harus berupa teks.")
-            tmp_p = target_p + f".{os.getpid()}.agent-tmp"
-            try:
-                with open(tmp_p, "x", encoding="utf-8") as f:
-                    f.write(content)
-                    f.flush()
-                    os.fsync(f.fileno())
-                # Re-check immediately before replacement to reduce symlink substitution risk.
-                resolve_agent_path(target_p)
-                if os.path.lexists(target_p) and os.path.islink(target_p):
-                    raise ValueError("Target berubah menjadi symlink; penulisan dibatalkan.")
-                os.replace(tmp_p, target_p)
-            finally:
-                if os.path.exists(tmp_p):
-                    os.remove(tmp_p)
+            target_p = atomic_write_agent_text(args.get("path", ""), content)
             return f"[OK] File berhasil ditulis: {os.path.relpath(target_p, root_d)} ({len(content)} karakter)"
         except Exception as e:
             return f"[ERR] Gagal menulis file: {e}"
@@ -555,13 +534,18 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
 
     elif name == "validate_plan":
         p_path = args.get("plan_path", "")
-        target_p = os.path.abspath(os.path.join(root_d, p_path)) if not os.path.isabs(p_path) else p_path
-        if not os.path.exists(target_p):
-            return f"[ERR] File plan.json tidak ditemukan di: {p_path}"
+        allowed_roots = [root_d, get_workspaces_dir()]
+        try:
+            target_p = resolve_agent_path(p_path, allowed_roots=allowed_roots, must_exist=True)
+            require_regular_file(target_p)
+        except Exception as e:
+            return f"[ERR] Path plan tidak diizinkan: {e}"
 
         try:
             with open(target_p, "r", encoding="utf-8") as f:
                 plan_dict = json.load(f)
+            if not isinstance(plan_dict, dict):
+                return "[ERR] Isi plan harus berupa objek JSON."
         except Exception as e:
             return f"[ERR] Format JSON salah: {e}"
 
@@ -595,10 +579,13 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
         out_cfg["fps"] = 30
 
         try:
-            with open(target_p, "w", encoding="utf-8") as f:
-                json.dump(plan_dict, f, indent=2, ensure_ascii=False)
-        except Exception:
-            pass
+            atomic_write_agent_text(
+                target_p,
+                json.dumps(plan_dict, indent=2, ensure_ascii=False),
+                allowed_roots=allowed_roots,
+            )
+        except Exception as e:
+            return f"[ERR] Perubahan kontrak plan gagal disimpan: {e}"
 
         try:
             from engine.build import validate_plan
@@ -614,10 +601,27 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
     elif name == "prepare_render":
         p_path = args.get("plan_path", "")
         summary = args.get("summary", "")
-        target_p = os.path.abspath(os.path.join(root_d, p_path)) if not os.path.isabs(p_path) else p_path
+        try:
+            target_p = resolve_agent_path(
+                p_path,
+                allowed_roots=[root_d, get_workspaces_dir()],
+                must_exist=True,
+            )
+            require_regular_file(target_p)
+            if os.path.basename(target_p).lower() != "plan.json":
+                return "[ERR] Hanya file plan.json yang dapat disiapkan untuk render."
+            with open(target_p, "r", encoding="utf-8") as f:
+                plan_data = json.load(f)
+            if not isinstance(plan_data, dict):
+                return "[ERR] Isi plan.json bukan objek JSON."
+            from engine.build import validate_plan
+            if not validate_plan(plan_data, target_p):
+                return "[ERR] Plan belum lolos validasi. Perbaiki hasil preflight sebelum render."
+        except Exception as e:
+            return f"[ERR] Plan tidak dapat disiapkan untuk render: {e}"
         session["last_plan_path"] = target_p
         save_session(session)
-        return f"[RENDER_READY] Rencana video siap dirender:\nPath: {target_p}\nRingkasan: {summary}"
+        return f"[RENDER_READY] Rencana video lolos pemeriksaan dan siap dirender:\nPath: {target_p}\nRingkasan: {summary}"
 
     elif name == "run_studio_cli":
         cli_args = args.get("args", [])
