@@ -66,6 +66,7 @@ import com.contentstudio.app.runtime.ChatController
 import com.contentstudio.app.runtime.LinuxRuntimeManager
 import com.contentstudio.app.runtime.PatternBeat
 import com.contentstudio.app.runtime.PatternItem
+import com.contentstudio.app.runtime.StockMediaItem
 import com.contentstudio.app.runtime.WorkspaceFileItem
 import com.contentstudio.app.ui.theme.StudioAccent
 import com.contentstudio.app.ui.theme.StudioBadge
@@ -245,6 +246,18 @@ fun ProjectBoardScreen(
     var newPatternNameInput by remember { mutableStateOf("") }
 
     val libraryAssets = remember { mutableStateListOf<Pair<String, String>>() } // cat, name
+    var libraryPickerTab by remember { mutableStateOf("library") }
+    var mediaSearchQuery by remember { mutableStateOf("") }
+    var mediaSearchType by remember { mutableStateOf("video") }
+    var mediaSearchSource by remember { mutableStateOf("auto") }
+    var mediaSearchOrientation by remember { mutableStateOf("all") }
+    var mediaSearchResults by remember { mutableStateOf<List<StockMediaItem>>(emptyList()) }
+    var mediaSearchErrors by remember { mutableStateOf<List<String>>(emptyList()) }
+    var mediaSearchWarnings by remember { mutableStateOf<List<String>>(emptyList()) }
+    var mediaSearchError by remember { mutableStateOf<String?>(null) }
+    var mediaSearchLoading by remember { mutableStateOf(false) }
+    var mediaDownloading by remember { mutableStateOf(false) }
+    var isUpdatingYtdlp by remember { mutableStateOf(false) }
     val rawFiles = remember { mutableStateListOf<WorkspaceFileItem>() }
     val projectAudioFiles = remember { mutableStateListOf<String>() }
 
