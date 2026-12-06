@@ -245,40 +245,80 @@ def search(args):
     parser.add_argument("--limit", type=int, default=8)
     opts = parser.parse_args(args)
 
-    # Resolve BYOK keys
+    query = opts.query.strip()
+    if not query or len(query) > 200:
+        raise ValueError("Query harus berisi 1-200 karakter.")
+    limit = max(1, min(20, int(opts.limit or 8)))
+
     key_path = Path(os.getenv("HOME", "~")) / ".cache" / "media_keys.json"
     pexels_key = pixabay_key = None
+    warnings = []
+    errors = []
     if key_path.exists():
         try:
-            keys = json.load(open(key_path))
+            with key_path.open("r", encoding="utf-8") as key_file:
+                keys = json.load(key_file)
             pexels_key = keys.get("pexelsKey")
             pixabay_key = keys.get("pixabayKey")
-        except Exception:
-            pass
+        except Exception as exc:
+            warnings.append(f"Konfigurasi media key tidak dapat dibaca: {exc}")
 
-    results = []
-    sources = []
     if opts.source == "auto":
-        sources = ["ytdlp", "wikimedia", "pexels", "pixabay"]
+        sources = ["ytdlp"] if opts.type == "video" else (["wikimedia", "pexels", "pixabay"] if opts.type == "photo" else [])
     else:
         sources = [opts.source]
 
+    results = []
+    if opts.type == "audio":
+        errors.append("Pencarian audio belum didukung oleh provider media yang terpasang.")
     for src in sources:
         try:
             if src == "wikimedia" and opts.type == "photo":
-                results.extend(_search_wikimedia(opts.query, opts.limit))
-            elif src == "pexels" and pexels_key and opts.type == "photo":
-                results.extend(_search_pexels(opts.query, opts.limit, pexels_key))
-            elif src == "pixabay" and pixabay_key and opts.type == "photo":
-                results.extend(_search_pixabay(opts.query, opts.limit, pixabay_key))
+                results.extend(_search_wikimedia(query, limit))
+            elif src == "pexels" and opts.type == "photo":
+                if pexels_key:
+                    results.extend(_search_pexels(query, limit, pexels_key))
+                else:
+                    warnings.append("Pexels belum dikonfigurasi; tambahkan API key gratis untuk mengaktifkannya.")
+            elif src == "pixabay" and opts.type == "photo":
+                if pixabay_key:
+                    results.extend(_search_pixabay(query, limit, pixabay_key))
+                else:
+                    warnings.append("Pixabay belum dikonfigurasi; tambahkan API key gratis untuk mengaktifkannya.")
             elif src == "ytdlp" and opts.type == "video":
-                results.extend(_search_ytdlp(opts.query, opts.limit))
-        except Exception as e:
-            _log_step(f"Error during {src} search: {e}")
+                results.extend(_search_ytdlp(query, limit))
+            elif src == "ytdlp":
+                errors.append("yt-dlp hanya digunakan untuk pencarian video.")
+        except Exception as exc:
+            errors.append(f"{src}: {str(exc)[:300]}")
 
-    # Trim to limit overall
-    results = results[: opts.limit]
-    json.dump(results, sys.stdout, ensure_ascii=False, indent=2)
+    if opts.orientation != "all":
+        def matches_orientation(item):
+            width, height = int(item.get("width") or 0), int(item.get("height") or 0)
+            if width <= 0 or height <= 0:
+                return True
+            return height > width if opts.orientation == "portrait" else width > height
+        results = [item for item in results if matches_orientation(item)]
+
+    # Deduplicate results and respect the requested cap.
+    seen = set()
+    unique_results = []
+    for item in results:
+        identity = (item.get("provider"), item.get("id"), item.get("downloadUrl"))
+        if identity in seen:
+            continue
+        seen.add(identity)
+        unique_results.append(item)
+    unique_results = unique_results[:limit]
+
+    status = "error" if errors and not unique_results else ("partial" if errors else "ok")
+    json.dump({
+        "status": status,
+        "results": unique_results,
+        "errors": errors,
+        "warnings": warnings,
+    }, sys.stdout, ensure_ascii=False, indent=2)
+    sys.stdout.write("\n")
     sys.stdout.flush()
 
 def _load_stock_keys() -> tuple:
