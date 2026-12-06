@@ -527,7 +527,7 @@ def search_media(query: str, media_type: str = "video", limit: int = 6,
         if media_type == "video":
             sources = ["pexels", "pixabay", "ytdlp"]
         elif media_type == "photo":
-            sources = ["wikimedia", "pexels", "pixabay"]
+            sources = ["pexels", "pixabay", "wikimedia"]
         else:
             sources = []
     else:
