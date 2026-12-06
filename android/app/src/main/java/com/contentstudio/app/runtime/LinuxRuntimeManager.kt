@@ -1786,7 +1786,7 @@ object LinuxRuntimeManager {
                 workspaceName != ".." &&
                 File(workspaceName).name == workspaceName &&
                 !workspaceName.contains('/') &&
-                !workspaceName.contains('\\\\')
+                !workspaceName.contains('\\')
         ) { "Nama workspace tidak valid" }
         val root = File(homeDir, "ContentStudio/workspaces").canonicalFile
         val candidate = File(root, workspaceName)
