@@ -509,6 +509,26 @@ def validate_download_url(url: str) -> str:
     return value
 
 
+def redact_url_for_log(url: str) -> str:
+    """Remove URL credentials, query values and fragments before writing logs."""
+    parsed = urllib.parse.urlsplit(str(url or ""))
+    host = parsed.hostname or ""
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    try:
+        if parsed.port:
+            host = f"{host}:{parsed.port}"
+    except ValueError:
+        pass
+    return urllib.parse.urlunsplit((
+        parsed.scheme,
+        host,
+        parsed.path,
+        "REDACTED" if parsed.query else "",
+        "",
+    ))
+
+
 def safe_download_filename(value: str) -> str:
     raw = str(value or "").strip()
     if not raw:
@@ -577,7 +597,8 @@ def download(args):
     # Ensure ffmpeg location when needed
     ffmpeg_dir = str(cache_bin)
     cmd.append(f"--ffmpeg-location={ffmpeg_dir}")
-    _log_step(f"Running yt‑dlp download: {' '.join(cmd)}")
+    display_cmd = [redact_url_for_log(arg) if arg == opts.url else arg for arg in cmd]
+    _log_step(f"Running yt‑dlp download: {' '.join(display_cmd)}")
     try:
         subprocess.run(cmd, check=True)
     except Exception:
