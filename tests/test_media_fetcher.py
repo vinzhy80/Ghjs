@@ -92,6 +92,96 @@ class MediaFetcherIntegrityTests(unittest.TestCase):
             ), patch("engine.media_fetcher.subprocess.run", side_effect=responses):
                 return media_fetcher.run_qa(str(audio_path))
 
+    def test_download_url_validator_rejects_private_and_non_https_targets(self):
+        for url in (
+            "http://example.com/video.mp4",
+            "https://127.0.0.1/video.mp4",
+            "https://10.0.0.5/video.mp4",
+            "https://localhost/video.mp4",
+            "https://example.com:8443/video.mp4",
+        ):
+            with self.subTest(url=url):
+                with self.assertRaises(ValueError):
+                    media_fetcher._validate_public_https_url(url)
+
+    def test_download_url_validator_accepts_public_https_host(self):
+        import socket
+        public_info = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
+        with patch("engine.media_fetcher.socket.getaddrinfo", return_value=[public_info]):
+            parsed = media_fetcher._validate_public_https_url("https://example.com/video.mp4")
+        self.assertEqual(parsed.hostname, "example.com")
+
+    def test_agent_download_is_size_limited_and_does_not_overwrite_project_assets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "contentstudio"
+            workspace = root / "workspaces" / "alpha"
+            cache_bin = Path(tmp) / "cache-bin"
+            cache_bin.mkdir(parents=True)
+            (cache_bin / "yt-dlp").write_bytes(b"pinned-binary-placeholder")
+            assets = workspace / "assets"
+            assets.mkdir(parents=True)
+            existing = assets / "wildlife.mp4"
+            existing.write_bytes(b"existing-asset")
+
+            def fake_run(command, **kwargs):
+                self.assertIn("--max-filesize", command)
+                self.assertEqual(command[command.index("--max-filesize") + 1], "512M")
+                self.assertIn("--no-overwrites", command)
+                section_index = command.index("--download-sections")
+                self.assertEqual(command[section_index + 1], "*1-10")
+                output_template = Path(command[command.index("-o") + 1])
+                (output_template.parent / "wildlife.mp4").write_bytes(b"new-video")
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+            stdout = io.StringIO()
+            public_info = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
+            with (
+                patch.object(media_fetcher, "get_root_dir", return_value=str(root)),
+                patch.object(media_fetcher, "resolve_workspace_dir", return_value=str(workspace)),
+                patch.object(media_fetcher, "_ensure_cache_bin", return_value=cache_bin),
+                patch.object(media_fetcher, "_sha256_file", return_value=media_fetcher.YTDLP_SHA256),
+                patch("engine.media_fetcher.socket.getaddrinfo", return_value=[public_info]),
+                patch("engine.media_fetcher.shutil.disk_usage", return_value=SimpleNamespace(free=2 * 1024**3)),
+                patch("engine.media_fetcher.subprocess.run", side_effect=fake_run),
+                patch.object(media_fetcher, "run_qa", return_value={"passed": True}),
+                patch("sys.stdout", stdout),
+            ):
+                media_fetcher.download([
+                    "--url", "https://example.com/video.mp4",
+                    "--project", "alpha",
+                    "--start", "1",
+                    "--end", "10",
+                ])
+
+            result = json.loads(stdout.getvalue())
+            self.assertEqual(result["status"], "ok")
+            self.assertTrue(Path(result["projectFile"]).is_file())
+            self.assertEqual(Path(result["projectFile"]).name, "wildlife_1.mp4")
+            self.assertEqual(existing.read_bytes(), b"existing-asset")
+            self.assertEqual(Path(result["projectFile"]).read_bytes(), b"new-video")
+
+    def test_agent_download_stops_when_storage_is_low(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "contentstudio"
+            cache_bin = Path(tmp) / "cache-bin"
+            cache_bin.mkdir(parents=True)
+            (cache_bin / "yt-dlp").write_bytes(b"pinned-binary-placeholder")
+            stdout = io.StringIO()
+            public_info = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
+            with (
+                patch.object(media_fetcher, "get_root_dir", return_value=str(root)),
+                patch.object(media_fetcher, "_ensure_cache_bin", return_value=cache_bin),
+                patch.object(media_fetcher, "_sha256_file", return_value=media_fetcher.YTDLP_SHA256),
+                patch("engine.media_fetcher.socket.getaddrinfo", return_value=[public_info]),
+                patch("engine.media_fetcher.shutil.disk_usage", return_value=SimpleNamespace(free=100 * 1024**2)),
+                patch("engine.media_fetcher.subprocess.run") as run_download,
+                patch("sys.stdout", stdout),
+            ):
+                media_fetcher.download(["--url", "https://example.com/video.mp4"])
+
+            self.assertEqual(json.loads(stdout.getvalue())["status"], "error")
+            run_download.assert_not_called()
+
     def test_pexels_video_search_selects_matching_orientation_and_hd_file(self):
         payload = {
             "videos": [{
