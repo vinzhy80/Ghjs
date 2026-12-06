@@ -301,7 +301,9 @@ data class StockMediaItem(
     val height: Int,
     val durationSec: Int,
     val author: String,
-    val sourceUrl: String = ""
+    val sourceUrl: String = "",
+    val licenseName: String = "",
+    val licenseUrl: String = ""
 )
 
 object LinuxRuntimeManager {
@@ -2733,7 +2735,9 @@ object LinuxRuntimeManager {
                             height = it.optInt("height", 1920),
                             durationSec = it.optInt("durationSec", 0),
                             author = it.optString("author"),
-                            sourceUrl = it.optString("sourceUrl", "")
+                            sourceUrl = it.optString("sourceUrl", ""),
+                            licenseName = it.optString("licenseName", ""),
+                            licenseUrl = it.optString("licenseUrl", "")
                         )
                     )
                 }
