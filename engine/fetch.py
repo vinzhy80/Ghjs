@@ -173,7 +173,7 @@ def analyze_youtube_url(url: str, limit: int = 8, sort_mode: str = "latest",
             "quiet": True,
             "no_warnings": True,
             "socket_timeout": max(5, int(timeout / 2)),
-            "proxy": get_ytdlp_proxy_url(),
+            "proxy": proxy_url,
             "enable_file_urls": False,
         }
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -281,14 +281,20 @@ def cmd_channel(args):
         print("[!] Pustaka yt-dlp belum terpasang pada runtime.", file=sys.stderr)
         return 1
 
-    fetch_count = max(limit * 3, 20)
+    try:
+        proxy_url = get_ytdlp_proxy_url()
+    except Exception as exc:
+        print("[!] Proxy egress media tidak tersedia: " + redact_egress_secret(exc), file=sys.stderr)
+        return 1
+
+    fetch_count = min(max(limit * 3, 20), 200)
     ydl_opts = {
         "extract_flat": "in_playlist",
         "playlistend": fetch_count,
         "quiet": True,
         "no_warnings": True,
         "socket_timeout": 20,
-        "proxy": get_ytdlp_proxy_url(),
+        "proxy": proxy_url,
         "enable_file_urls": False,
     }
     try:
@@ -384,7 +390,7 @@ def download_media(
     on_progress: Optional[Callable[[Dict[str, Any]], None]] = None
 ) -> Dict[str, Any]:
     """
-    Mengunduh media video/audio in-process atau via fallback yt-dlp binary.
+    Mengunduh media video/audio melalui Python yt-dlp dan authenticated egress proxy.
     Mendukung pemotongan rentang waktu (--section) dan batas resolusi.
     """
     url = validate_public_url(resolve_url(url))
@@ -405,70 +411,101 @@ def download_media(
     if not HAS_YT_DLP:
         raise RuntimeError("Pustaka yt-dlp belum terpasang pada runtime.")
 
+    try:
+        proxy_url = get_ytdlp_proxy_url()
+    except Exception as exc:
+        raise RuntimeError("Proxy egress media tidak tersedia: " + redact_egress_secret(exc)) from None
+
     print("[*] Menggunakan pustaka in-process yt_dlp...")
-        ffmpeg_loc = get_ffmpeg_bin()
-        if os.path.isfile(ffmpeg_loc):
-            ffmpeg_loc = os.path.dirname(ffmpeg_loc)
+    ffmpeg_loc = get_ffmpeg_bin()
+    if os.path.isfile(ffmpeg_loc):
+        ffmpeg_loc = os.path.dirname(ffmpeg_loc)
 
-        ydl_opts: Dict[str, Any] = {
-            "outtmpl": out_pattern,
-            "no_warnings": True,
-            "ffmpeg_location": ffmpeg_loc,
-            "proxy": get_ytdlp_proxy_url(),
-            "socket_timeout": 30,
-            "enable_file_urls": False,
-        }
+    ydl_opts: Dict[str, Any] = {
+        "outtmpl": out_pattern,
+        "no_warnings": True,
+        "quiet": True,
+        "noplaylist": True,
+        "ffmpeg_location": ffmpeg_loc,
+        "proxy": proxy_url,
+        "socket_timeout": 30,
+        "enable_file_urls": False,
+    }
 
-        if section and s_sec is not None and e_sec is not None:
-            try:
-                from yt_dlp.utils import download_range_func
-                ydl_opts["download_ranges"] = download_range_func(None, [(s_sec, e_sec)])
-                ydl_opts["force_keyframes_at_cuts"] = True
-            except Exception as e:
-                print(f"[!] Warning: Tidak dapat mengatur download_ranges: {e}")
-
-        if audio_only:
-            print(f"[*] Mengunduh audio murni dari: {url}")
-            ydl_opts["format"] = "bestaudio/best"
-            ydl_opts["postprocessors"] = [{
-                "key": "FFmpegExtractAudio",
-                "preferredcodec": "mp3",
-                "preferredquality": "192",
-            }]
-        else:
-            print(f"[*] Mengunduh video referensi hemat storage (max-height: {max_height}p) dari: {url}")
-            ydl_opts["format"] = f"bestvideo[height<={max_height}]+bestaudio/best[height<={max_height}]/best"
-            ydl_opts["merge_output_format"] = "mp4"
-
-        if on_progress:
-            def _progress_hook(d):
-                if d.get("status") == "downloading":
-                    total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
-                    downloaded = d.get("downloaded_bytes") or 0
-                    pct = int((downloaded / total) * 100) if total > 0 else 50
-                    on_progress({"stage": "downloading", "pct": pct, "msg": f"Downloading: {pct}%"})
-                elif d.get("status") == "finished":
-                    on_progress({"stage": "processing", "pct": 95, "msg": "Pemrosesan media..."})
-            ydl_opts["progress_hooks"] = [_progress_hook]
-
+    if section and s_sec is not None and e_sec is not None:
         try:
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                ydl.download([url])
+            from yt_dlp.utils import download_range_func
+            ydl_opts["download_ranges"] = download_range_func(None, [(s_sec, e_sec)])
+            ydl_opts["force_keyframes_at_cuts"] = True
         except Exception as exc:
             raise RuntimeError(
-                "Unduhan media gagal: " + redact_egress_secret(exc)[:300]
+                "Rentang potong tidak dapat diterapkan; unduhan dibatalkan: " +
+                redact_egress_secret(exc)[:200]
             ) from None
 
-    # Cari file yang baru diunduh di out_dir
-    files_in_dir = [
-        os.path.join(out_dir, f) for f in os.listdir(out_dir)
-        if os.path.isfile(os.path.join(out_dir, f)) and not f.startswith(".")
-    ]
-    if not files_in_dir:
-        raise FileNotFoundError("File hasil unduhan tidak ditemukan di out_dir")
+    if audio_only:
+        print(f"[*] Mengunduh audio murni dari: {url}")
+        ydl_opts["format"] = "bestaudio/best"
+        ydl_opts["postprocessors"] = [{
+            "key": "FFmpegExtractAudio",
+            "preferredcodec": "mp3",
+            "preferredquality": "192",
+        }]
+    else:
+        print(f"[*] Mengunduh video referensi hemat storage (max-height: {max_height}p) dari: {url}")
+        ydl_opts["format"] = f"bestvideo[height<={max_height}]+bestaudio/best[height<={max_height}]/best"
+        ydl_opts["merge_output_format"] = "mp4"
 
-    files_in_dir.sort(key=lambda x: os.path.getmtime(x), reverse=True)
-    downloaded_file = files_in_dir[0]
+    if on_progress:
+        def _progress_hook(d):
+            if d.get("status") == "downloading":
+                total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+                downloaded = d.get("downloaded_bytes") or 0
+                pct = int((downloaded / total) * 100) if total > 0 else 50
+                on_progress({"stage": "downloading", "pct": pct, "msg": f"Downloading: {pct}%"})
+            elif d.get("status") == "finished":
+                on_progress({"stage": "processing", "pct": 95, "msg": "Pemrosesan media..."})
+        ydl_opts["progress_hooks"] = [_progress_hook]
+
+    before_state = {}
+    for name in os.listdir(out_dir):
+        full_path = os.path.join(out_dir, name)
+        if os.path.isfile(full_path):
+            try:
+                before_state[name] = os.stat(full_path).st_mtime_ns
+            except OSError:
+                pass
+
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            download_code = ydl.download([url])
+        if download_code not in (None, 0):
+            raise RuntimeError("yt-dlp mengembalikan exit code " + str(download_code))
+    except Exception as exc:
+        raise RuntimeError(
+            "Unduhan media gagal: " + redact_egress_secret(exc)[:300]
+        ) from None
+
+    # Cari file yang baru diunduh di out_dir
+    media_extensions = {".mp4", ".mkv", ".mov", ".webm", ".m4v", ".mp3", ".wav", ".aac", ".m4a", ".ogg", ".flac"}
+    new_files = []
+    for name in os.listdir(out_dir):
+        full_path = os.path.join(out_dir, name)
+        if not os.path.isfile(full_path) or name.startswith(".") or name.endswith(".part"):
+            continue
+        if os.path.splitext(name)[1].lower() not in media_extensions:
+            continue
+        try:
+            modified = os.stat(full_path).st_mtime_ns
+        except OSError:
+            continue
+        if name not in before_state or modified != before_state[name]:
+            new_files.append(full_path)
+    if not new_files:
+        raise FileNotFoundError("yt-dlp tidak menghasilkan file media baru yang valid di out_dir")
+
+    new_files.sort(key=lambda item: os.path.getmtime(item), reverse=True)
+    downloaded_file = new_files[0]
     sz_bytes = os.path.getsize(downloaded_file)
 
     if on_progress:
@@ -769,13 +806,23 @@ def hunt_media(
 
     print(f"[*] Berburu media [{media_type.upper()}]: '{search_term}'...")
 
+    try:
+        proxy_url = get_ytdlp_proxy_url()
+    except Exception as exc:
+        return {"status": "error", "message": "Proxy egress media tidak tersedia: " + redact_egress_secret(exc)[:200]}
+
+    try:
+        proxy_url = get_ytdlp_proxy_url()
+    except Exception as exc:
+        return {"status": "error", "message": "Proxy egress media tidak tersedia: " + redact_egress_secret(exc)[:200]}
+
     search_opts = {
         "quiet": True,
         "no_warnings": True,
         "extract_flat": False,
         "skip_download": True,
         "ffmpeg_location": get_ffmpeg_bin(),
-        "proxy": get_ytdlp_proxy_url(),
+        "proxy": proxy_url,
         "socket_timeout": 30,
         "enable_file_urls": False,
     }
