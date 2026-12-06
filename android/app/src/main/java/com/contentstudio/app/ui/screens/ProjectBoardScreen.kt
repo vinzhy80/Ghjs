@@ -231,6 +231,9 @@ fun ProjectBoardScreen(
             mediaSearchError = "Masukkan kata kunci pencarian media."
             return
         }
+        val source = mediaSearchSource
+        val type = mediaSearchType
+        val orientation = mediaSearchOrientation
         mediaSearchLoading = true
         mediaSearchError = null
         mediaSearchErrors = emptyList()
@@ -238,9 +241,9 @@ fun ProjectBoardScreen(
         scope.launch(Dispatchers.IO) {
             val result = LinuxRuntimeManager.searchMedia(
                 query = query,
-                source = mediaSearchSource,
-                type = mediaSearchType,
-                orientation = mediaSearchOrientation,
+                source = source,
+                type = type,
+                orientation = orientation,
                 limit = 12
             )
             withContext(Dispatchers.Main) {
