@@ -54,7 +54,7 @@ object StudioApiClient {
         var conn: HttpURLConnection? = null
         return try {
             val url = URL(baseUrl() + path)
-            val c = (url.openConnection() as HttpURLConnection).apply {
+            val c = LinuxRuntimeManager.openBridgeConnection(url.toString()).apply {
                 requestMethod = method
                 connectTimeout = 6_000
                 readTimeout = timeoutMs
@@ -120,6 +120,6 @@ object StudioApiClient {
     /** URL absolut untuk streaming media (tidak melakukan request). */
     fun absoluteUrl(path: String): String {
         if (path.isBlank()) return ""
-        return if (path.startsWith("http")) path else baseUrl() + path
+        return LinuxRuntimeManager.authenticatedMediaUrl(if (path.startsWith("http")) path else baseUrl() + path)
     }
 }
