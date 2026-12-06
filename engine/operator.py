@@ -211,7 +211,7 @@ CORE_TOOLS: List[Dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "path": {"type": "string", "description": "Path relatif direktori yang ingin dilihat (contoh: 'inbox', 'workspaces', 'assets'). Default '.'."}
+                    "path": {"type": "string", "description": "Path relatif terhadap root ContentStudio atau path absolut di direktori kerja yang diizinkan (contoh: 'inbox', 'workspaces', 'assets'). Default '.'."}
                 }
             }
         }
@@ -224,7 +224,7 @@ CORE_TOOLS: List[Dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "path": {"type": "string", "description": "Path relatif atau absolut ke file yang ingin dibaca."}
+                    "path": {"type": "string", "description": "Path file di direktori kerja yang diizinkan; file kredensial dan symlink ditolak."}
                 },
                 "required": ["path"]
             }
@@ -238,7 +238,7 @@ CORE_TOOLS: List[Dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "path": {"type": "string", "description": "Path tujuan file yang akan ditulis."},
+                    "path": {"type": "string", "description": "Path file di direktori kerja yang diizinkan; penulisan dilakukan secara atomic."},
                     "content": {"type": "string", "description": "Isi teks lengkap yang akan ditulis ke file."}
                 },
                 "required": ["path", "content"]
@@ -253,7 +253,7 @@ CORE_TOOLS: List[Dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "path": {"type": "string", "description": "Path file atau direktori yang akan dihapus."}
+                    "path": {"type": "string", "description": "Path file biasa yang akan dihapus. Penghapusan direktori rekursif tidak tersedia."}
                 },
                 "required": ["path"]
             }
@@ -409,10 +409,11 @@ def describe_plan_output(plan_path: str) -> str:
 def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any]) -> str:
     """Mengeksekusi tool lokal bawaan secara in-process."""
     root_d = get_root_dir()
+    agent_roots = [root_d, get_workspaces_dir(), get_inbox_dir(), get_output_base_dir(), get_assets_dir()]
 
     if name == "ls_dir":
         try:
-            target_p = resolve_agent_path(args.get("path", "."), allow_root=True, must_exist=True)
+            target_p = resolve_agent_path(args.get("path", "."), allowed_roots=agent_roots, allow_root=True, must_exist=True)
             if not os.path.isdir(target_p):
                 if os.path.isfile(target_p):
                     return f"[INFO] Path adalah file tunggal (size: {os.path.getsize(target_p)} bytes)."
@@ -435,7 +436,7 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
 
     elif name == "read_file":
         try:
-            target_p = resolve_agent_path(args.get("path", ""), must_exist=True)
+            target_p = resolve_agent_path(args.get("path", ""), allowed_roots=agent_roots, must_exist=True)
             require_regular_file(target_p)
             with open(target_p, "r", encoding="utf-8") as f:
                 content = f.read(12001)
@@ -448,7 +449,7 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
     elif name == "write_file":
         try:
             content = args.get("content", "")
-            target_p = atomic_write_agent_text(args.get("path", ""), content)
+            target_p = atomic_write_agent_text(args.get("path", ""), content, allowed_roots=agent_roots)
             return f"[OK] File berhasil ditulis: {os.path.relpath(target_p, root_d)} ({len(content)} karakter)"
         except Exception as e:
             return f"[ERR] Gagal menulis file: {e}"
@@ -534,7 +535,7 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
 
     elif name == "validate_plan":
         p_path = args.get("plan_path", "")
-        allowed_roots = [root_d, get_workspaces_dir()]
+        allowed_roots = agent_roots
         try:
             target_p = resolve_agent_path(p_path, allowed_roots=allowed_roots, must_exist=True)
             require_regular_file(target_p)
@@ -604,7 +605,7 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
         try:
             target_p = resolve_agent_path(
                 p_path,
-                allowed_roots=[root_d, get_workspaces_dir()],
+                allowed_roots=agent_roots,
                 must_exist=True,
             )
             require_regular_file(target_p)
