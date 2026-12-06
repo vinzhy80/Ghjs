@@ -46,13 +46,21 @@ class MediaDownloadIntegrationTests(unittest.TestCase):
             self.assertTrue(result["projectFile"])
             self.assertTrue(Path(result["projectFile"]).is_file())
 
-    def test_download_does_not_report_existing_file_as_new_success(self):
+    def test_download_isolated_from_existing_files_and_does_not_overwrite_them(self):
         with tempfile.TemporaryDirectory() as root:
             media_dir = Path(root) / "library" / "media"
             media_dir.mkdir(parents=True)
-            (media_dir / "wildlife_testid.mp4").write_bytes(b"old-media")
-            with self.assertRaisesRegex(RuntimeError, "tidak menghasilkan file baru"):
-                self._run_download(root, ["--url", "https://example.com/video"])
+            existing = media_dir / "wildlife_testid.mp4"
+            existing.write_bytes(b"old-media")
+
+            result = self._run_download(root, ["--url", "https://example.com/video"])
+
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(existing.read_bytes(), b"old-media")
+            self.assertTrue(Path(result["file"]).is_file())
+            self.assertNotEqual(Path(result["file"]).resolve(), existing.resolve())
+            staging = Path(root) / "library" / ".downloads"
+            self.assertEqual(list(staging.iterdir()), [])
 
     def test_download_rejects_unsafe_filename_before_running_ytdlp(self):
         with tempfile.TemporaryDirectory() as root:
