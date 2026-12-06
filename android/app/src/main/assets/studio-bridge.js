@@ -363,19 +363,25 @@ function cleanFfmpegError(rawStderr, code, wsPath) {
 }
 
 function readState() {
+  if (!fs.existsSync(STATE_FILE)) return { active_session_id: '', active_workspace: '' };
+  if (fs.lstatSync(STATE_FILE).isSymbolicLink()) throw new Error('state.json symlink tidak diizinkan');
+  let state;
   try {
-    if (fs.existsSync(STATE_FILE)) {
-      return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
-    }
-  } catch (_) {}
-  return { active_session_id: '', active_workspace: '' };
+    state = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
+  } catch (err) {
+    throw new Error(`state.json rusak; data sesi tidak akan direset otomatis: ${err.message || err}`);
+  }
+  if (!state || typeof state !== 'object' || Array.isArray(state)) {
+    throw new Error('state.json tidak valid; data sesi tidak akan direset otomatis');
+  }
+  return state;
 }
 
 function writeState(state) {
-  try {
-    fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
-    fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2));
-  } catch (_) {}
+  if (!state || typeof state !== 'object' || Array.isArray(state)) throw new Error('State aplikasi harus berupa objek');
+  fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
+  if (fs.existsSync(STATE_FILE) && fs.lstatSync(STATE_FILE).isSymbolicLink()) throw new Error('state.json symlink tidak diizinkan');
+  atomicWriteJsonFile(STATE_FILE, state);
 }
 
 function listSessions() {
@@ -402,21 +408,32 @@ function listSessions() {
 }
 
 function loadSession(id) {
-  const safeId = path.basename(String(id || ''));
-  if (!safeId) return null;
+  const rawId = String(id || '').trim();
+  const safeId = path.basename(rawId);
+  if (!safeId || rawId !== safeId) throw new Error('ID sesi tidak valid');
   const filePath = path.join(SESSIONS_DIR, `${safeId}.json`);
   if (!fs.existsSync(filePath)) return null;
+  if (fs.lstatSync(filePath).isSymbolicLink()) throw new Error('File sesi symlink tidak diizinkan');
   try {
-    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
-  } catch (_) {
-    return null;
+    const session = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    if (!session || typeof session !== 'object' || Array.isArray(session) || session.id !== safeId || !Array.isArray(session.messages)) {
+      throw new Error('Struktur sesi tidak valid');
+    }
+    return session;
+  } catch (err) {
+    throw new Error(`Sesi "${safeId}" rusak dan tidak akan ditimpa otomatis: ${err.message || err}`);
   }
 }
 
 function saveSession(session) {
-  const safeId = path.basename(String(session.id));
+  if (!session || typeof session !== 'object' || Array.isArray(session)) throw new Error('Data sesi tidak valid');
+  const rawId = String(session.id || '').trim();
+  const safeId = path.basename(rawId);
+  if (!safeId || rawId !== safeId || !/^ses_[0-9]+_[a-z0-9]+$/i.test(safeId)) throw new Error('ID sesi tidak valid');
+  if (!Array.isArray(session.messages)) throw new Error('Daftar pesan sesi tidak valid');
   const filePath = path.join(SESSIONS_DIR, `${safeId}.json`);
-  fs.writeFileSync(filePath, JSON.stringify(session, null, 2));
+  if (fs.existsSync(filePath) && fs.lstatSync(filePath).isSymbolicLink()) throw new Error('File sesi symlink tidak diizinkan');
+  atomicWriteJsonFile(filePath, session);
 }
 
 function createSession(title, workspace = '') {
@@ -634,31 +651,31 @@ function createPattern(data) {
 
 function getMemoryFilePath(project) {
   if (project) {
-    const cleanP = path.basename(String(project).trim());
-    return path.join(WORKSPACES_DIR, cleanP, 'memory.json');
+    const workspacePath = resolveSafeWorkspacePath(String(project).trim());
+    return resolveSafeWorkspaceChildPath(workspacePath, 'memory.json');
   }
   return path.join(CACHE_DIR, 'user_preferences.json');
 }
 
 function readMemory(project) {
   const filePath = getMemoryFilePath(project);
+  if (!fs.existsSync(filePath)) return [];
+  if (fs.lstatSync(filePath).isSymbolicLink()) throw new Error('File memory symlink tidak diizinkan');
+  let data;
   try {
-    if (fs.existsSync(filePath)) {
-      const data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-      if (Array.isArray(data)) return data;
-    }
-  } catch (_) {}
-  return [];
+    data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch (err) {
+    throw new Error(`File memory rusak dan tidak akan direset otomatis: ${err.message || err}`);
+  }
+  if (!Array.isArray(data)) throw new Error('Format file memory tidak valid');
+  return data;
 }
 
 function writeMemory(project, list) {
+  if (!Array.isArray(list)) throw new Error('Daftar memory harus berupa array');
   const filePath = getMemoryFilePath(project);
-  try {
-    fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    const tmp = filePath + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(list, null, 2), 'utf8');
-    fs.renameSync(tmp, filePath);
-  } catch (_) {}
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  atomicWriteJsonFile(filePath, list);
 }
 
 function deletePattern(id) {
