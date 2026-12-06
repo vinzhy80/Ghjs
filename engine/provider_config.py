@@ -676,18 +676,34 @@ def load_config() -> Dict[str, Any]:
     return _merge_defaults(data)
 
 def save_config(config: Dict[str, Any]) -> bool:
+    """Simpan konfigurasi provider secara atomik dengan izin privat untuk secret API."""
     path = get_config_path()
+    tmp = path + ".tmp"
     try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
+        directory = os.path.dirname(path)
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+        try:
+            os.chmod(directory, 0o700)
+        except OSError:
+            pass
         payload = _merge_defaults(config)
         import time
         payload["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
-        tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(payload, f, indent=2, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, 0o600)
         os.replace(tmp, path)
+        os.chmod(path, 0o600)
         return True
     except Exception:
+        try:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        except OSError:
+            pass
         return False
 
 def _env_lookup(names: List[str]) -> str:
@@ -835,12 +851,8 @@ def set_active(provider: str, model: str = "smart-auto", effort: str = "medium",
     return save_config(cfg)
 
 def mask_key(value: str) -> str:
-    value = str(value or "")
-    if not value:
-        return ""
-    if len(value) <= 8:
-        return "*" * len(value)
-    return value[:4] + "*" * (len(value) - 8) + value[-4:]
+    """Never return any fragment of a provider secret to UI/API callers."""
+    return "••••••••" if str(value or "") else ""
 
 def apply_settings(payload: Dict[str, Any]) -> Dict[str, Any]:
     cfg = load_config()
@@ -890,7 +902,8 @@ def apply_settings(payload: Dict[str, Any]) -> Dict[str, Any]:
         cfg["custom"] = base
 
     cfg["updated_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-    save_config(cfg)
+    if not save_config(cfg):
+        raise RuntimeError("Gagal menyimpan konfigurasi provider dengan aman")
     return sanitized_settings(cfg)
 
 def sanitized_settings(cfg: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
