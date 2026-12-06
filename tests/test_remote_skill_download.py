@@ -61,7 +61,7 @@ class RemoteSkillDownloadTests(unittest.TestCase):
         with patch("engine.skills.validate_public_url"), patch(
             "engine.skills.open_request", return_value=response
         ):
-            with self.assertRaises(ValueError):
+            with self.assertRaises(urllib.error.URLError):
                 skills._fetch_remote_bytes("https://example.com/SKILL.md", 10)
 
     def test_fetch_rejects_truncated_response(self):
