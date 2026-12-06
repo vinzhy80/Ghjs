@@ -3339,6 +3339,29 @@ const server = http.createServer(async (req, res) => {
   const pathname = urlObj.pathname;
   const query = Object.fromEntries(urlObj.searchParams.entries());
 
+  // Semua endpoint bridge wajib memakai token privat aplikasi. Token query
+  // hanya diterima untuk GET stream/thumbnail agar native media player dapat
+  // melakukan range request tanpa membocorkan header melalui URL umum.
+  const expectedToken = String(process.env.CONTENT_STUDIO_BRIDGE_TOKEN || '');
+  const bearer = String(req.headers.authorization || '');
+  let suppliedToken = bearer.startsWith('Bearer ') ? bearer.slice(7) : '';
+  const mediaQueryAllowed = req.method === 'GET' &&
+    (pathname === '/api/media/stream' || pathname === '/api/media/thumb');
+  if (!suppliedToken && mediaQueryAllowed) {
+    suppliedToken = String(urlObj.searchParams.get('access_token') || '');
+  }
+  const expectedBuffer = Buffer.from(expectedToken, 'utf8');
+  const suppliedBuffer = Buffer.from(suppliedToken, 'utf8');
+  const authorized = expectedBuffer.length >= 32 &&
+    expectedBuffer.length === suppliedBuffer.length &&
+    crypto.timingSafeEqual(expectedBuffer, suppliedBuffer);
+  if (!authorized) {
+    return sendJson(res, expectedBuffer.length >= 32 ? 401 : 503, {
+      status: 'error',
+      error: expectedBuffer.length >= 32 ? 'Autentikasi bridge diperlukan' : 'Autentikasi bridge belum dikonfigurasi',
+    });
+  }
+
   if (req.method === 'GET' && pathname === '/health') {
     const st = readState();
     const active = ensureActiveSession();
