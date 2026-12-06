@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "engine/**"
+      - "android/app/src/main/**"
       - "tests/**"
       - ".github/workflows/engine-tests.yml"
   pull_request:
