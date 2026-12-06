@@ -41,7 +41,7 @@ data class ChatSessionSummary(
 )
 
 data class VoiceProfile(
-    val voice: String = "en-US-BrianMultilingualNeural",
+    val voice: String = "id-ID-GadisNeural",
     val rate: String = "+0%",
     val pitch: String = "+0Hz",
     val masterPreset: String = "natural",
@@ -1731,7 +1731,7 @@ object LinuxRuntimeManager {
                 put("rate", rate)
                 put("pitch", pitch)
             }.toString()
-            httpRequest("POST", "/tts", body, timeoutMs = 120_000)
+            httpRequest("POST", "/tts", body, timeoutMs = 210_000)
         } catch (e: Exception) {
             JSONObject().apply {
                 put("status", "error")
