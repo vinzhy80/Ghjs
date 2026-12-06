@@ -3,12 +3,14 @@
 ContentStudio Autonomous Media Engine (engine/media_fetcher.py)
 
 Features:
-  * `update-ytdlp` – download the latest yt‑dlp zipapp into $HOME/.cache/bin/yt‑dlp,
-    make it executable, and ensure FFmpeg/FFprobe shims are available.
-  * `search` – unified multi‑source stock media search (auto, ytdlp, wikimedia, pexels, pixabay).
-  * `download` – download a media URL (direct file or platform video) using yt‑dlp + optional FFmpeg slicing.
+  * `update-ytdlp` – explicitly download yt-dlp into ContentStudio's private cache,
+    verify the release SHA-256 checksum, and replace the binary atomically.
+  * `search` – multi-source stock video/photo search (YouTube, Wikimedia, Pexels, Pixabay).
+  * `download` – download only supported HTTPS media hosts, validate workspace paths,
+    and verify the resulting media with FFprobe before reporting success.
 
-All steps print to *stderr* with a `[STEP] …` prefix and flush immediately.
+Progress and diagnostics print to *stderr* with a `[STEP] …` prefix; machine-readable
+results are emitted as JSON on *stdout*.
 """
 
 import sys
