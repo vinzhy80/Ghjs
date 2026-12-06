@@ -913,6 +913,7 @@ object LinuxRuntimeManager {
         }
     }
 
+    @Synchronized
     private fun startBackgroundNodeServers(context: Context, paths: BootstrapInstaller.Paths) {
         val env = buildEnvironment(paths)
         val nodeBin = "${paths.prefixDir}/bin/node"
@@ -1083,6 +1084,7 @@ object LinuxRuntimeManager {
         appendLog("[runtime] Bridge server dihentikan dengan aman.")
     }
 
+    @Synchronized
     fun ensureServerRunning(context: Context? = null): Boolean {
         val ctx = context ?: appContext ?: return false
         setApplicationContext(ctx)
