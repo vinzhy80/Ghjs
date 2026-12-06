@@ -54,7 +54,8 @@ class AndroidBridgeAuthenticationWiringTests(unittest.TestCase):
         source = Path("android/app/src/main/java/com/contentstudio/app/ui/screens/ChatScreen.kt").read_text(encoding="utf-8")
         self.assertIn("setOnErrorListener", source)
         self.assertIn("Video gagal diputar", source)
-\n    def test_bridge_token_is_derived_from_android_keystore_not_plaintext_preferences(self):
+
+    def test_bridge_token_is_derived_from_android_keystore_not_plaintext_preferences(self):
         source = Path("android/app/src/main/java/com/contentstudio/app/data/StudioSettings.kt").read_text(encoding="utf-8")
         self.assertIn('"AndroidKeyStore"', source)
         self.assertIn("HmacSHA256", source)
