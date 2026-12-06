@@ -21,6 +21,7 @@ if _root_dir not in sys.path:
 import re
 import json
 import shutil
+import stat
 import zipfile
 import tempfile
 import urllib.request
@@ -333,12 +334,97 @@ def install_skill(source: str) -> Dict[str, Any]:
 
     return {"status": "error", "message": f"Sumber skill tidak dikenali atau tidak valid: {source_clean}"}
 
+def _safe_extract_zip(
+    archive: zipfile.ZipFile,
+    destination: str,
+    *,
+    max_entries: int = 512,
+    max_uncompressed_bytes: int = 64 * 1024 * 1024,
+    max_compression_ratio: int = 100,
+) -> None:
+    """Extract a bounded ZIP archive without traversal, links, or special files."""
+    infos = archive.infolist()
+    if not infos:
+        raise ValueError("Arsip ZIP kosong.")
+    if len(infos) > max_entries:
+        raise ValueError(f"Arsip berisi terlalu banyak entri (maksimum {max_entries}).")
+
+    root = os.path.realpath(destination)
+    os.makedirs(root, exist_ok=True)
+    declared_total = 0
+    seen = set()
+
+    for info in infos:
+        name = info.filename
+        if not name or chr(0) in name or chr(92) in name:
+            raise ValueError("Nama entri ZIP tidak valid.")
+        if name.startswith("/") or name.startswith(chr(92)):
+            raise ValueError("Path absolut di dalam ZIP ditolak.")
+
+        raw_parts = name.rstrip("/").split("/")
+        if not raw_parts or any(part in ("", ".", "..") for part in raw_parts):
+            raise ValueError("Path traversal di dalam ZIP ditolak.")
+        if ":" in raw_parts[0]:
+            raise ValueError("Path drive/URL di dalam ZIP ditolak.")
+
+        normalized = "/".join(raw_parts)
+        if normalized in seen:
+            raise ValueError(f"Entri ZIP duplikat: {normalized}")
+        seen.add(normalized)
+
+        mode = (info.external_attr >> 16) & 0xFFFF
+        file_type = stat.S_IFMT(mode)
+        if file_type == stat.S_IFLNK:
+            raise ValueError(f"Symlink di dalam ZIP ditolak: {normalized}")
+        if file_type not in (0, stat.S_IFREG, stat.S_IFDIR):
+            raise ValueError(f"Tipe file khusus di dalam ZIP ditolak: {normalized}")
+
+        target = os.path.abspath(os.path.join(root, *raw_parts))
+        try:
+            if os.path.commonpath((root, target)) != root:
+                raise ValueError("Path ZIP keluar dari direktori ekstraksi.")
+        except ValueError as exc:
+            raise ValueError("Path ZIP tidak valid atau keluar dari direktori ekstraksi.") from exc
+
+        if info.file_size < 0 or info.compress_size < 0:
+            raise ValueError("Ukuran entri ZIP tidak valid.")
+        declared_total += info.file_size
+        if declared_total > max_uncompressed_bytes:
+            raise ValueError("Ukuran hasil ekstraksi ZIP melewati batas 64 MiB.")
+        if info.file_size and info.compress_size == 0:
+            raise ValueError("Rasio kompresi ZIP tidak valid.")
+        if info.compress_size and info.file_size > info.compress_size * max_compression_ratio:
+            raise ValueError(f"Rasio kompresi ZIP terlalu tinggi: {normalized}")
+
+        if info.is_dir():
+            os.makedirs(target, exist_ok=True)
+            continue
+
+        parent = os.path.dirname(target)
+        os.makedirs(parent, exist_ok=True)
+        if os.path.lexists(target):
+            raise ValueError(f"Target ekstraksi sudah ada: {normalized}")
+
+        written = 0
+        with archive.open(info, "r") as source, open(target, "xb") as output:
+            while True:
+                chunk = source.read(1024 * 1024)
+                if not chunk:
+                    break
+                written += len(chunk)
+                if written > info.file_size or written > max_uncompressed_bytes:
+                    raise ValueError(f"Ukuran aktual entri ZIP tidak sesuai: {normalized}")
+                output.write(chunk)
+        if written != info.file_size:
+            raise ValueError(f"Ukuran aktual entri ZIP tidak sesuai: {normalized}")
+
+
 def _install_from_zip(zip_path: str, target_base_dir: str) -> Dict[str, Any]:
     """Helper mengekstrak file ZIP yang berisi SKILL.md."""
     try:
         with tempfile.TemporaryDirectory() as extract_tmp:
             with zipfile.ZipFile(zip_path, "r") as zf:
-                zf.extractall(extract_tmp)
+                _safe_extract_zip(zf, extract_tmp)
 
             # Cari SKILL.md di folder hasil ekstrak
             skill_md_path = None
