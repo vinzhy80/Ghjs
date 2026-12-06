@@ -2515,25 +2515,40 @@ private fun InlineMediaPreviewDialog(
 
                 if (isVideo) {
                     val videoUri = media.downloadUrl.ifBlank { media.thumbnailUrl }
-                    AndroidView(
-                        factory = { ctx ->
-                            VideoView(ctx).apply {
-                                val mc = android.widget.MediaController(ctx)
-                                mc.setAnchorView(this)
-                                setMediaController(mc)
-                                setVideoURI(Uri.parse(videoUri))
-                                setOnPreparedListener { mp ->
-                                    mp.isLooping = true
-                                    start()
+                    var videoPreviewError by remember(media.downloadUrl) { mutableStateOf<String?>(null) }
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        AndroidView(
+                            factory = { ctx ->
+                                VideoView(ctx).apply {
+                                    val mc = android.widget.MediaController(ctx)
+                                    mc.setAnchorView(this)
+                                    setMediaController(mc)
+                                    setVideoURI(Uri.parse(videoUri))
+                                    setOnPreparedListener { mp ->
+                                        mp.isLooping = true
+                                        start()
+                                    }
+                                    setOnErrorListener { _, what, extra ->
+                                        videoPreviewError = "Video gagal diputar (kode $what/$extra)"
+                                        true
+                                    }
                                 }
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 180.dp, max = 320.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color.Black)
-                    )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 180.dp, max = 320.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.Black)
+                        )
+                        videoPreviewError?.let { message ->
+                            Text(
+                                text = message,
+                                color = StudioPalette.current.dangerText,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                        }
+                    }
                 } else if (isAudio) {
                     var isPlaying by remember(media.downloadUrl) { mutableStateOf(false) }
                     var isPrepared by remember(media.downloadUrl) { mutableStateOf(false) }
