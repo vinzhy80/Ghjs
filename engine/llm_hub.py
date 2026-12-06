@@ -1048,6 +1048,14 @@ def run_cli_agent(provider: str, model: str, handoff_block: str, prompt: str,
     mematikan agen yang sah hanya karena agen butuh waktu lama tanpa output.
     """
     provider = (provider or "").lower()
+    if provider == "antigravity":
+        raise HubError(
+            403,
+            "Antigravity CLI tidak dapat dipanggil dari Content Studio. Gunakan CLI resminya secara langsung.",
+            provider,
+        )
+    if provider not in pc.CLI_PROVIDERS:
+        raise HubError(403, f"Integrasi CLI {provider} tidak diaktifkan.", provider)
     binary = _cli_binary(provider)
     if not binary:
         raise HubError(0, f"CLI {provider} tidak ditemukan", provider)
@@ -1231,53 +1239,77 @@ def _sync_working_memory(workspace: str, session_id: Optional[str]) -> None:
 
 
 def _resolve_route(provider: str, model: Optional[str], effort: str,
-                   user_prompt: str, attachments: Optional[List[str]],
-                   workspace: str, cfg: Dict[str, Any]) -> Dict[str, Any]:
+                    user_prompt: str, attachments: Optional[List[str]],
+                    workspace: str, cfg: Dict[str, Any]) -> Dict[str, Any]:
     provider = (provider or "auto").lower()
+    if provider == "antigravity":
+        raise HubError(
+            403,
+            "Integrasi Antigravity CLI dari aplikasi pihak ketiga dinonaktifkan. "
+            "Gunakan aplikasi atau CLI resmi Antigravity secara langsung.",
+            provider,
+        )
+
     usage_summary = ut.summary()
+    profile = tr.classify_task(
+        user_prompt, attachments,
+        {"active_project": workspace, "aspect_ratio": cfg.get("active_model")},
+    )
+
+    def _free_fallback() -> Dict[str, Any]:
+        fallback = tr.select_best_route(profile, pc.catalog(cfg), usage_summary)
+        if not fallback.get("provider"):
+            raise HubError(
+                0,
+                str(fallback.get("no_provider_reason") or
+                    "Tidak ada provider AI gratis yang siap digunakan."),
+                provider,
+            )
+        _emit_think(
+            f"Provider {provider} tidak siap; beralih ke "
+            f"{fallback.get('provider')}/{fallback.get('model')} melalui Auto Router."
+        )
+        return fallback
+
     if provider == "auto":
-        profile = tr.classify_task(user_prompt, attachments,
-                                   {"active_project": workspace, "aspect_ratio": cfg.get("active_model")})
         route = tr.select_best_route(profile, pc.catalog(cfg), usage_summary)
         if not route.get("provider"):
-            raise HubError(0, str(route.get("no_provider_reason") or
-                                "Belum ada provider AI aktif. Buka Pengaturan AI untuk mengisi API Key atau login CLI."), "auto")
-        if route.get("provider"):
-            _emit_think(
-                f"Mode Auto mendeteksi tugas {route.get('label')} -> memilih "
-                f"{route.get('provider')}/{route.get('model')} (terbaik & kuota aman)."
+            raise HubError(
+                0,
+                str(route.get("no_provider_reason") or
+                    "Belum ada provider AI gratis yang siap digunakan."),
+                "auto",
             )
-            return route
-        provider = "antigravity"
-        model = "default"
+        _emit_think(
+            f"Mode Auto mendeteksi tugas {route.get('label')} -> memilih "
+            f"{route.get('provider')}/{route.get('model')} (model gratis terverifikasi)."
+        )
+        return route
+
+    if provider not in pc.PROVIDER_IDS:
+        raise HubError(0, f"Provider {provider} tidak didukung.", provider)
 
     configured = pc.is_configured(provider, cfg)
-    if not configured and provider != "antigravity":
+    if not configured:
         if not cfg.get("auto_fallback", True):
             raise HubError(
                 0,
                 f"Provider {provider} belum dikonfigurasi. Aktifkan fallback otomatis atau konfigurasi provider tersebut.",
                 provider,
             )
-        provider = "antigravity"
-        chosen_model = "default"
-        configured = True
-    else:
-        chosen_model = model or (
-            cfg.get("active_model") if cfg.get("active_provider") == provider and cfg.get("active_model") != "smart-auto"
-            else None
-        )
+        return _free_fallback()
+
+    chosen_model = model or (
+        cfg.get("active_model")
+        if cfg.get("active_provider") == provider and cfg.get("active_model") != "smart-auto"
+        else None
+    )
     model_info = pc.get_model(provider, chosen_model, cfg)
     if not model_info:
-        if provider != "antigravity":
-            if not cfg.get("auto_fallback", True):
-                raise HubError(0, f"Model yang dipilih untuk provider {provider} tidak tersedia.", provider)
-            provider = "antigravity"
-            model_info = pc.get_model("antigravity", "default", cfg)
-            configured = True
-        if not model_info:
-            raise HubError(0, f"Model untuk {provider} tidak tersedia", provider)
-    profile = tr.classify_task(user_prompt, attachments, {"active_project": workspace})
+        if not cfg.get("auto_fallback", True):
+            raise HubError(0, f"Model yang dipilih untuk provider {provider} tidak tersedia.", provider)
+        return _free_fallback()
+
     return {
         "provider": provider,
         "model": model_info.get("id"),
