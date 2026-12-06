@@ -32,7 +32,7 @@ import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
 from engine.runtime import get_ffmpeg_bin
-from engine.net import open_request, validate_public_url
+from engine.net import open_request, read_limited, validate_public_url
 from engine.reference_dna import dimensions_for, normalize_aspect_ratio, scene_contract
 
 MAX_CLIP_BYTES = "90M"
@@ -227,12 +227,7 @@ def fetch_still_from_url(url: str, out_path: str, aspect_ratio: str) -> Dict[str
         validate_public_url(thumb_url, allowed_schemes=("https",))
         req = urllib.request.Request(thumb_url, headers={"User-Agent": "ContentStudio/3.6"})
         with open_request(req, timeout=60) as resp:
-            content_length = resp.getheader("Content-Length")
-            if content_length and int(content_length) > 20 * 1024 * 1024:
-                raise ValueError("Ukuran thumbnail melebihi batas 20 MiB.")
-            data = resp.read(20 * 1024 * 1024 + 1)
-        if len(data) > 20 * 1024 * 1024:
-            raise ValueError("Ukuran thumbnail melebihi batas 20 MiB.")
+            data = read_limited(resp, 20 * 1024 * 1024)
         if len(data) < 1024:
             return {"status": "error", "message": "Thumbnail terlalu kecil"}
         target = os.path.splitext(out_path)[0] + ".jpg"
