@@ -709,9 +709,26 @@ def _execute_tool(name: str, args: Dict[str, Any], workspace: str = "") -> str:
 
         if name == "inspect_media_file":
             from engine.inspect import inspect_media
-            path = str(args.get("path") or "").strip()
-            _emit_step(f"Memeriksa media: {os.path.basename(path) or path}")
-            data = inspect_media(path)
+            from engine.runtime import get_workspaces_dir
+            raw_path = str(args.get("path") or "").strip()
+            if not raw_path:
+                return "[ERR] Path media kosong"
+            workspace_root = os.path.realpath(_tool_workspace_dir(workspace))
+            attachment_root = os.path.realpath(os.path.join(get_workspaces_dir(), "_attachments"))
+            candidate = raw_path if os.path.isabs(raw_path) else os.path.join(workspace_root, raw_path)
+            media_path = os.path.realpath(candidate)
+            allowed = False
+            for allowed_root in (workspace_root, attachment_root):
+                try:
+                    if os.path.commonpath((allowed_root, media_path)) == allowed_root:
+                        allowed = True
+                        break
+                except ValueError:
+                    continue
+            if not allowed or not os.path.isfile(media_path):
+                return "[ERR] Media hanya boleh diperiksa dari workspace aktif atau lampiran chat"
+            _emit_step(f"Memeriksa media: {os.path.basename(media_path)}")
+            data = inspect_media(media_path)
             if data.get("status") != "ok":
                 return f"[ERR] Probe media gagal: {data.get('error')}"
             return json.dumps(data, ensure_ascii=False)[:4000]
