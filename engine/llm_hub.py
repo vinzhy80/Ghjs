@@ -656,12 +656,7 @@ def _gemini_tools(schemas: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def _tool_workspace_dir(workspace: str) -> str:
-    """Direktori proyek aktif tempat artefak kerja (riset.md dll) disimpan."""
-    try:
-        from engine.runtime import get_workspaces_dir
-        base = get_workspaces_dir()
-    except Exception:
-        base = os.path.join(_ROOT_DIR, "workspaces")
+    """Resolve artefact workspace with traversal and symlink confinement."""
     name = str(workspace or "").strip()
     if not name:
         try:
@@ -669,7 +664,8 @@ def _tool_workspace_dir(workspace: str) -> str:
             name = str(load_session().get("active_workspace") or "default")
         except Exception:
             name = "default"
-    return os.path.join(base, name)
+    from engine.runtime import get_workspace_dir
+    return get_workspace_dir(name)
 
 
 def _execute_tool(name: str, args: Dict[str, Any], workspace: str = "") -> str:
