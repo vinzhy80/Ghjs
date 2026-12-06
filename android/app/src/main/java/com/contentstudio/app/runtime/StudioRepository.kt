@@ -55,6 +55,8 @@ object StudioRepository {
 
     private val _workspaces = MutableStateFlow<List<WorkspaceSummary>>(emptyList())
     val workspaces: StateFlow<List<WorkspaceSummary>> = _workspaces.asStateFlow()
+    private val _workspaceError = MutableStateFlow<String?>(null)
+    val workspaceError: StateFlow<String?> = _workspaceError.asStateFlow()
 
     private val _galleryTree = MutableStateFlow(GalleryTreeResult())
     val galleryTree: StateFlow<GalleryTreeResult> = _galleryTree.asStateFlow()
@@ -70,12 +72,18 @@ object StudioRepository {
     // ── Refresh ──────────────────────────────────────────────────────────────
 
     suspend fun refreshWorkspaces(): List<WorkspaceSummary> = withContext(Dispatchers.IO) {
-        val parsed = parseWorkspaces(StudioApiClient.getBlocking("/workspaces"))
-        _workspaces.value = parsed
-        if (_runtimeStatus.value.activeWorkspace.isBlank() && parsed.isNotEmpty()) {
-            LinuxRuntimeManager.setActiveWorkspace(parsed.first().name)
+        try {
+            val parsed = parseWorkspaces(StudioApiClient.getBlocking("/workspaces"))
+            _workspaces.value = parsed
+            _workspaceError.value = null
+            if (_runtimeStatus.value.activeWorkspace.isBlank() && parsed.isNotEmpty()) {
+                LinuxRuntimeManager.setActiveWorkspace(parsed.first().name)
+            }
+            parsed
+        } catch (err: Exception) {
+            _workspaceError.value = err.message ?: "Workspace tidak dapat dimuat dari runtime"
+            throw err
         }
-        parsed
     }
 
     suspend fun refreshGallery(): GalleryTreeResult = withContext(Dispatchers.IO) {
@@ -155,18 +163,18 @@ object StudioRepository {
         if (bootstrapped) return
         bootstrapped = true
         scope.launch {
-            refreshRuntime()
-            refreshWorkspaces()
-            refreshModels()
+            runCatching { refreshRuntime() }
+            runCatching { refreshWorkspaces() }
+            runCatching { refreshModels() }
         }
     }
 
     fun refreshAll() {
         scope.launch {
-            refreshRuntime()
-            refreshWorkspaces()
-            refreshGallery()
-            refreshModels()
+            runCatching { refreshRuntime() }
+            runCatching { refreshWorkspaces() }
+            runCatching { refreshGallery() }
+            runCatching { refreshModels() }
         }
     }
 
