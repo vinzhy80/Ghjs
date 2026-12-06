@@ -794,6 +794,14 @@ def _path_is_within(root: Path, target: Path) -> bool:
 
 
 def download(args):
+    def emit_error(message: str, file_path: Optional[str] = None):
+        payload = {"status": "error", "error": message}
+        if file_path:
+            payload["file"] = file_path
+        json.dump(payload, sys.stdout, ensure_ascii=False)
+        sys.stdout.write("\\n")
+        return None
+
     parser = argparse.ArgumentParser(prog="media_fetcher.py download")
     parser.add_argument("--url", required=True)
     parser.add_argument("--filename")
@@ -816,7 +824,7 @@ def download(args):
     try:
         parsed_url = _validate_public_https_url(opts.url)
     except ValueError as exc:
-        return {"ok": False, "error": str(exc)}
+        return emit_error(str(exc))
 
     if opts.filename:
         safe_filename = Path(opts.filename).name
@@ -835,14 +843,14 @@ def download(args):
     library_root = (root_dir / "library").resolve()
     lib_media_dir = library_root / "media"
     lib_media_dir.mkdir(parents=True, exist_ok=True)
-    if not _path_is_within(library_root, lib_media_dir):
-        return {"ok": False, "error": "Folder media library keluar dari batas penyimpanan ContentStudio"}
+    if not _path_is_within(root_dir, library_root) or not _path_is_within(library_root, lib_media_dir):
+        return emit_error("Folder media library keluar dari batas penyimpanan ContentStudio")
     try:
         free_gb = shutil.disk_usage(lib_media_dir).free / (1024 ** 3)
     except OSError as exc:
-        return {"ok": False, "error": f"Tidak dapat memeriksa ruang penyimpanan: {exc}"}
+        return emit_error(f"Tidak dapat memeriksa ruang penyimpanan: {exc}")
     if free_gb < 1.0:
-        return {"ok": False, "error": f"Ruang kosong kurang dari 1 GB (tersedia {free_gb:.2f} GB)"}
+        return emit_error(f"Ruang kosong kurang dari 1 GB (tersedia {free_gb:.2f} GB)")
     before_files = set(lib_media_dir.iterdir()) if lib_media_dir.exists() else set()
 
     cmd = [str(ytdlp), opts.url, "--no-playlist", "--socket-timeout", "30",
@@ -893,7 +901,7 @@ def download(args):
             target_dir.mkdir(parents=True, exist_ok=True)
             target_real = target_dir.resolve()
             if not _path_is_within(ws_dir, target_real):
-                return {"ok": False, "error": "Folder aset proyek keluar dari batas workspace"}
+                return emit_error("Folder aset proyek keluar dari batas workspace", str(downloaded_file))
             stem, suffix = downloaded_file.stem, downloaded_file.suffix
             dest = target_real / downloaded_file.name
             index = 1
@@ -901,7 +909,7 @@ def download(args):
                 dest = target_real / f"{stem}_{index}{suffix}"
                 index += 1
             if not _path_is_within(ws_dir, dest):
-                return {"ok": False, "error": "Path tujuan unduhan keluar dari batas workspace"}
+                return emit_error("Path tujuan unduhan keluar dari batas workspace", str(downloaded_file))
             shutil.copy2(downloaded_file, dest)
             project_saved_path = str(dest)
             _log_step(f"Copied media into project '{opts.project}' -> {dest.name}")
