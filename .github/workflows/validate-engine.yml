@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   validate-engine:
-    name: Python engine and security regression tests
+    name: Python engine, Node bridge and security regression tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -35,8 +35,16 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - name: Compile engine
         run: python -m compileall -q engine
 
       - name: Run engine and security regression tests
         run: python -m unittest discover -s tests -p 'test_*.py' -v
+
+      - name: Run Node bridge and proxy security tests
+        run: node --test tests/*.test.js
