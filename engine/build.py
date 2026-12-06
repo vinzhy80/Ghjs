@@ -288,31 +288,31 @@ def resolve_plan_input_path(raw_path: Any, plan_file: str) -> str:
 
 def resolve_plan_output_dir(plan: Dict[str, Any], plan_file: str) -> str:
     """Resolve render output only inside the configured output root or its project."""
-    from engine.runtime import get_output_base_dir, get_workspaces_dir
+    from engine.runtime import get_output_base_dir
 
     if not isinstance(plan, dict):
         raise ValueError("Plan harus berupa object JSON.")
     output_cfg = plan.get("output") or {}
     if not isinstance(output_cfg, dict):
         raise ValueError("Bagian output plan harus berupa object JSON.")
+
     raw_out_dir = str(output_cfg.get("out_dir", "./out") or "./out").strip()
     output_root = os.path.realpath(get_output_base_dir())
+    workspace_root = _workspace_root_for_plan(plan_file)
+
     if raw_out_dir in ("./out", "out"):
         out_dir = output_root
+    elif os.path.isabs(raw_out_dir):
+        out_dir = resolve_path(raw_out_dir)
+    elif workspace_root:
+        out_dir = os.path.join(workspace_root, raw_out_dir)
     else:
         out_dir = resolve_path(raw_out_dir)
-    out_real = os.path.realpath(out_dir)
 
+    out_real = os.path.realpath(out_dir)
     allowed_roots = [output_root]
-    workspaces_root = os.path.realpath(get_workspaces_dir())
-    plan_real = os.path.realpath(resolve_path(plan_file)) if plan_file else ""
-    if plan_real and _path_is_within(workspaces_root, plan_real):
-        relative = os.path.relpath(plan_real, workspaces_root)
-        workspace_name = relative.split(os.sep, 1)[0]
-        if workspace_name not in ("", ".", ".."):
-            workspace_root = os.path.realpath(os.path.join(workspaces_root, workspace_name))
-            if _path_is_within(os.path.realpath(get_workspaces_dir()), workspace_root):
-                allowed_roots.append(workspace_root)
+    if workspace_root:
+        allowed_roots.append(workspace_root)
 
     if not any(_path_is_within(root, out_real) for root in allowed_roots):
         raise ValueError(
