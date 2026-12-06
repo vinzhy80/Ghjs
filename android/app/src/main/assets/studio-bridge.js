@@ -481,6 +481,16 @@ function ensureActiveSession(workspace = '') {
   return createSession('Sesi Baru', workspace);
 }
 
+function isBridgeRequestAuthorized(req) {
+  const expected = String(process.env.CONTENTSTUDIO_BRIDGE_TOKEN || '');
+  if (!expected) return true; // Desktop/dev mode; Android always injects a Keystore-derived token.
+  const supplied = String(req.headers['x-contentstudio-token'] || '');
+  const expectedBuffer = Buffer.from(expected);
+  const suppliedBuffer = Buffer.from(supplied);
+  return expectedBuffer.length === suppliedBuffer.length &&
+    crypto.timingSafeEqual(expectedBuffer, suppliedBuffer);
+}
+
 function sendJson(res, statusCode, data) {
   const body = JSON.stringify(data);
   res.writeHead(statusCode, {
@@ -3850,6 +3860,10 @@ const server = http.createServer(async (req, res) => {
   const pathname = urlObj.pathname;
   const query = Object.fromEntries(urlObj.searchParams.entries());
 
+  if (!isBridgeRequestAuthorized(req)) {
+    return sendJson(res, 401, { status: 'error', error: 'Bridge authentication required' });
+  }
+
   if (req.method === 'GET' && pathname === '/health') {
     const st = readState();
     const active = ensureActiveSession();
@@ -4706,6 +4720,7 @@ if (require.main === module) {
 
 module.exports = {
   server,
+  isBridgeRequestAuthorized,
   stripAnsi,
   cleanStderr,
   resolveRenderDimensions,
