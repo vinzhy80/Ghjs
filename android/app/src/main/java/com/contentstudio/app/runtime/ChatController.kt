@@ -224,6 +224,7 @@ object ChatController {
         val pending = creationDeferredBySession[localSessionKey]
         if (pending != null) {
             val id = pending.await()
+            creationDeferredBySession.remove(localSessionKey, pending)
             if (id.isNotBlank()) return id
         }
         return try {
@@ -544,7 +545,6 @@ object ChatController {
             } catch (_: Exception) {}
             if (sid.isNotBlank()) migrateSessionState(key, sid)
             deferred.complete(sid)
-            creationDeferredBySession.remove(key, deferred)
             refreshSessions()
         }
     }
