@@ -245,7 +245,9 @@ fun ChatScreen(
             scope.launch {
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
-                        LinuxRuntimeManager.uploadHubAttachment(context, uri)
+                        runCatching {
+                            LinuxRuntimeManager.uploadHubAttachment(context, uri)
+                        }.getOrNull()?.takeIf { it.isNotBlank() }
                             ?: LinuxRuntimeManager.copyUriToAttachmentCache(context, uri)
                     }
                 }
