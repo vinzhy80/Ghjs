@@ -46,6 +46,24 @@ CLI_STATUS_CACHE_TTL_SECONDS = 24 * 3600
 
 # Model Gemini AKTIF (Desember 2026). Keluarga 1.0/1.5/2.0 dan 3-pro-preview
 # sudah pensiun, jadi tidak boleh dipakai sebagai default/fallback.
+# Allowlist model chat yang memiliki Free Tier standar terkonfirmasi.
+# API discovery tetap memeriksa model tersebut benar-benar tersedia untuk key ini.
+GEMINI_FREE_CHAT_MODELS = frozenset({
+    "gemini-3.8-flash",
+    "gemini-3.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3-flash-preview",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+})
+
+def is_free_gemini_chat_model(model_id: str) -> bool:
+    return str(model_id or "").strip().lower() in GEMINI_FREE_CHAT_MODELS
+
+def is_openrouter_free_model(model_id: str) -> bool:
+    mid = str(model_id or "").strip().lower()
+    return mid == "openrouter/free" or mid.endswith(":free")
+
 GEMINI_FAST_MODEL = "gemini-3.5-flash-lite"
 GEMINI_FAST_FALLBACK = "gemini-3.1-flash-lite"
 GEMINI_VISION_MODEL = "gemini-3.8-flash"
@@ -948,7 +966,7 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                     mid = str(m.get("name") or "").replace("models/", "")
                     display = str(m.get("displayName") or mid)
                     # Filter dinamis: model pensiun, embedding, AQA, TTS, image/live.
-                    if is_deprecated_model(mid):
+                    if is_deprecated_model(mid) or not is_free_gemini_chat_model(mid):
                         continue
                     caps = _caps(multimodal=True, tools=True, reasoning=False, speed="fast")
                     models.append(_model(mid, display, caps, m.get("inputTokenLimit") or 1000000))
@@ -1016,14 +1034,22 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
             for m in raw_models:
                 mid = str(m.get("id") or "")
                 pricing = m.get("pricing") or {}
-                prompt_price = str(pricing.get("prompt") or "")
-                # Hanya model 100% gratis
-                if prompt_price == "0" or ":free" in mid.lower():
+                # Hanya varian :free yang tidak mensyaratkan saldo/credit.
+                # Model $0 tanpa suffix :free dapat tetap mensyaratkan top-up.
+                if is_openrouter_free_model(mid) and mid != "openrouter/free":
                     name = str(m.get("name") or mid)
                     modality = str((m.get("architecture") or {}).get("modality") or "")
                     caps = _caps(multimodal="image" in modality, tools=True,
                                  reasoning=False, speed="fast")
                     models.append(_model(mid, name, caps, m.get("context_length") or 128000))
+
+            # Router resmi ini memilih model gratis yang sesuai kapabilitas request.
+            if not any(str(m.get("id")) == "openrouter/free" for m in models):
+                models.insert(0, _model(
+                    "openrouter/free", "OpenRouter Free Router",
+                    _caps(multimodal=True, tools=True, reasoning=False, speed="fast"),
+                    200000,
+                ))
 
         elif provider == "custom":
             b_url = (base_url or resolve_base_url("custom", cfg)).strip().rstrip("/")
