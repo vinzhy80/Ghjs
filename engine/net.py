@@ -125,6 +125,30 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
             raise
 
 
+
+def validate_public_url(url: str, allowed_schemes=("http", "https")) -> str:
+    """Validate a URL and resolve its host to public IP space before external-tool use."""
+    if not isinstance(url, str) or not url.strip():
+        raise urllib.error.URLError("URL kosong atau tidak valid")
+    parsed = urllib.parse.urlsplit(url.strip())
+    if (
+        parsed.scheme.lower() not in allowed_schemes
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.hostname.endswith(".")
+    ):
+        raise urllib.error.URLError("URL tidak valid atau skemanya tidak diizinkan")
+    try:
+        port = parsed.port or (443 if parsed.scheme.lower() == "https" else 80)
+    except ValueError as exc:
+        raise urllib.error.URLError("Port URL tidak valid") from exc
+    if not 1 <= port <= 65535:
+        raise urllib.error.URLError("Port URL tidak valid")
+    _resolve_public_ip(parsed.hostname, port)
+    return url.strip()
+
+
 def open_request(req, connect_timeout: float = CONNECT_TIMEOUT_SECONDS,
                  read_timeout: float = READ_TIMEOUT_SECONDS,
                  _redirect_count: int = 0, timeout: float = None) -> _SplitResponse:
