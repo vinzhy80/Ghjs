@@ -44,7 +44,7 @@ object BootstrapInstaller {
         return try {
             val canonicalPrefix = prefix.canonicalFile
             val shell = File(prefix, "bin/sh")
-            if (!shell.exists()) {
+            if (!shell.isFile) {
                 false
             } else {
                 val shellPath = shell.canonicalFile.path
