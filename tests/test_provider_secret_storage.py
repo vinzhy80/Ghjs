@@ -54,6 +54,25 @@ class ProviderSecretStorageTests(unittest.TestCase):
                 with open(config_path, "r", encoding="utf-8") as stream:
                     self.assertEqual(stream.read(), "[]")
 
+    def test_provider_secret_write_does_not_follow_stale_temp_symlink(self):
+        with tempfile.TemporaryDirectory() as root:
+            with patch.object(pc, "get_root_dir", return_value=root):
+                config_dir = os.path.join(root, "config")
+                os.makedirs(config_dir)
+                config_path = os.path.join(config_dir, "providers.json")
+                target = os.path.join(root, "outside.txt")
+                with open(target, "w", encoding="utf-8") as stream:
+                    stream.write("must remain unchanged")
+                os.symlink(target, config_path + ".tmp")
+
+                cfg = pc.default_config()
+                cfg["keys"]["gemini"] = "test-secret"
+                self.assertTrue(pc.save_config(cfg))
+                with open(target, "r", encoding="utf-8") as stream:
+                    self.assertEqual(stream.read(), "must remain unchanged")
+                self.assertTrue(os.path.islink(config_path + ".tmp"))
+                self.assertEqual(os.stat(config_path).st_mode & 0o777, 0o600)
+
     def test_apply_settings_does_not_report_success_when_save_fails(self):
         with patch.object(pc, "save_config", return_value=False):
             with self.assertRaisesRegex(RuntimeError, "Gagal menyimpan konfigurasi provider"):
