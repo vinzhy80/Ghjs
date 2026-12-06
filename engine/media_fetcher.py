@@ -29,6 +29,7 @@ import urllib.request
 import urllib.parse
 import time
 import re
+import tempfile
 from pathlib import Path
 
 def _get_ffmpeg_bin() -> str:
@@ -552,18 +553,23 @@ def download(args):
         _log_step("yt‑dlp not found – updating first")
         update_ytdlp()
 
-    # Destination directory
-    lib_media_dir = Path("library/media")
-    if lib_media_dir.is_symlink():
-        raise RuntimeError("Direktori library/media tidak boleh berupa symlink")
-    lib_media_dir.mkdir(parents=True, exist_ok=True)
-    if lib_media_dir.resolve().parent != Path("library").resolve():
-        raise RuntimeError("Direktori unduhan media keluar dari library")
-    before_files = set(lib_media_dir.iterdir()) if lib_media_dir.exists() else set()
+    # Each download gets a private staging directory. A shared library/media
+    # staging folder lets concurrent jobs mistake one another's output as their own.
+    library_root = Path("library")
+    if library_root.is_symlink():
+        raise RuntimeError("Direktori library tidak boleh berupa symlink")
+    library_root.mkdir(parents=True, exist_ok=True)
+    downloads_root = library_root / ".downloads"
+    if downloads_root.is_symlink():
+        raise RuntimeError("Direktori staging library tidak boleh berupa symlink")
+    downloads_root.mkdir(parents=True, exist_ok=True)
+    if downloads_root.resolve().parent != library_root.resolve():
+        raise RuntimeError("Direktori staging unduhan keluar dari library")
+    stage_dir = Path(tempfile.mkdtemp(prefix="job-", dir=str(downloads_root)))
 
-    # Determine output template
+    # Determine output template inside this job's isolated staging directory.
     out_template = "%(title)s_%(id)s.%(ext)s" if not opts.filename else opts.filename
-    cmd = [str(ytdlp), "--no-playlist", "--no-overwrites", opts.url, "-o", str(lib_media_dir / out_template)]
+    cmd = [str(ytdlp), "--no-playlist", "--no-overwrites", opts.url, "-o", str(stage_dir / out_template)]
     if opts.audio_only:
         cmd.extend(["-x", "--audio-format", "mp3"])
     if opts.start and opts.end:
@@ -572,17 +578,21 @@ def download(args):
     ffmpeg_dir = str(cache_bin)
     cmd.append(f"--ffmpeg-location={ffmpeg_dir}")
     _log_step(f"Running yt‑dlp download: {' '.join(cmd)}")
-    subprocess.run(cmd, check=True)
+    try:
+        subprocess.run(cmd, check=True)
+    except Exception:
+        shutil.rmtree(stage_dir, ignore_errors=True)
+        raise
 
-    after_files = set(lib_media_dir.iterdir()) if lib_media_dir.exists() else set()
     new_files = [
-        p for p in (after_files - before_files)
-        if p.is_file() and p.stat().st_size > 0
+        p for p in stage_dir.iterdir()
+        if p.is_file() and p.stat().st_size > 0 and not p.name.endswith((".part", ".ytdl"))
     ]
     new_files.sort(key=lambda f: f.stat().st_mtime, reverse=True)
     downloaded_file = new_files[0] if new_files else None
     if downloaded_file is None:
-        raise RuntimeError("yt-dlp tidak menghasilkan file baru; tidak ada hasil lama yang akan dilaporkan sebagai unduhan sukses")
+        shutil.rmtree(stage_dir, ignore_errors=True)
+        raise RuntimeError("yt-dlp tidak menghasilkan file baru; hasil lama tidak pernah dilaporkan sebagai unduhan sukses")
 
     # Move from staging into a category the Android Library screen actually lists.
     suffix = downloaded_file.suffix.lower()
@@ -594,7 +604,7 @@ def download(args):
         library_category = "video"
     else:
         library_category = "other"
-    category_dir = Path("library") / library_category
+    category_dir = library_root / library_category
     if category_dir.is_symlink():
         raise RuntimeError(f"Direktori library/{library_category} tidak boleh berupa symlink")
     category_dir.mkdir(parents=True, exist_ok=True)
@@ -609,6 +619,7 @@ def download(args):
         categorized_file = category_dir / f"{stem}_{version}{ext}"
     shutil.move(str(downloaded_file), str(categorized_file))
     downloaded_file = categorized_file
+    shutil.rmtree(stage_dir, ignore_errors=True)
 
     # If a project was supplied, copy to the validated workspace folder
     project_saved_path = None
