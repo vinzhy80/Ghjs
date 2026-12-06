@@ -97,6 +97,47 @@ class RenderOutputConfinementTests(unittest.TestCase):
 
             self.assertEqual(resolved, str(target.resolve()))
 
+    def test_relative_output_dir_resolves_inside_plan_workspace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            workspaces = root / "workspaces"
+            workspace = workspaces / "alpha"
+            (workspace / "plans").mkdir(parents=True)
+            output = root / "configured-output"
+            output.mkdir()
+            plan_file = workspace / "plans" / "plan.json"
+            plan_file.write_text("{}", encoding="utf-8")
+
+            p1, p2 = self._runtime_patches(workspaces, output)
+            with p1, p2:
+                resolved = resolve_plan_output_dir(
+                    {"output": {"out_dir": "renders"}},
+                    str(plan_file),
+                )
+
+            self.assertEqual(resolved, str((workspace / "renders").resolve()))
+
+    def test_relative_output_traversal_cannot_reach_another_workspace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            workspaces = root / "workspaces"
+            alpha = workspaces / "alpha"
+            beta = workspaces / "beta"
+            (alpha / "plans").mkdir(parents=True)
+            beta.mkdir(parents=True)
+            output = root / "configured-output"
+            output.mkdir()
+            plan_file = alpha / "plans" / "plan.json"
+            plan_file.write_text("{}", encoding="utf-8")
+
+            p1, p2 = self._runtime_patches(workspaces, output)
+            with p1, p2:
+                with self.assertRaises(ValueError):
+                    resolve_plan_output_dir(
+                        {"output": {"out_dir": "../beta/renders"}},
+                        str(plan_file),
+                    )
+
     def test_rejects_output_inside_a_different_workspace(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
