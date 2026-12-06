@@ -112,6 +112,41 @@ test("render cancellation terminates the active child process", async () => {
   assert.equal(bridge.renderProcesses.has(job.id), false);
 });
 
+
+test("render cancel HTTP endpoint enforces workspace isolation and returns cancellation", async () => {
+  const job = {
+    id: "render_http_cancel_test",
+    workspace: "api_cancel_test",
+    status: "running",
+    cancelRequested: false,
+  };
+  bridge.renderJobs.set("api_cancel_test", job);
+  await new Promise((resolve) => bridge.server.listen(0, "127.0.0.1", resolve));
+  const port = bridge.server.address().port;
+  try {
+    const invalid = await fetch(`http://127.0.0.1:${port}/workspaces/folder%2F..%2Foutside/render/cancel`, {
+      method: "POST",
+      headers: { "content-type": "application/json", connection: "close" },
+      body: "{}",
+    });
+    assert.equal(invalid.status, 400);
+
+    const response = await fetch(`http://127.0.0.1:${port}/workspaces/api_cancel_test/render/cancel`, {
+      method: "POST",
+      headers: { "content-type": "application/json", connection: "close" },
+      body: "{}",
+    });
+    const payload = await response.json();
+    assert.equal(response.status, 202);
+    assert.equal(payload.status, "ok");
+    assert.equal(job.status, "cancelling");
+  } finally {
+    await new Promise((resolve) => bridge.server.close(resolve));
+    bridge.renderJobs.delete("api_cancel_test");
+    bridge.persistRenderJobs();
+  }
+});
+
 test.after(() => {
   fs.rmSync(home, { recursive: true, force: true });
 });
