@@ -2310,6 +2310,9 @@ async function handleTts(req, res) {
   } catch (e) {
     return sendJson(res, 400, { status: 'error', error: 'JSON tidak valid' });
   }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return sendJson(res, 400, { status: 'error', error: 'Payload TTS harus berupa objek JSON' });
+  }
 
   const rawWorkspace = String(body.workspace || '').trim();
   const workspace = path.basename(rawWorkspace);
@@ -2493,12 +2496,16 @@ async function handleAudioMaster(req, res) {
   } catch (e) {
     return sendJson(res, 400, { status: 'error', error: 'JSON tidak valid' });
   }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return sendJson(res, 400, { status: 'error', error: 'Payload mastering harus berupa objek JSON' });
+  }
 
-  const workspace = path.basename(String(body.workspace || '').trim());
+  const rawWorkspace = String(body.workspace || '').trim();
+  const workspace = path.basename(rawWorkspace);
   const relOrFileName = String(body.file || '').trim();
 
-  if (!workspace) {
-    return sendJson(res, 400, { status: 'error', error: 'Workspace belum dipilih' });
+  if (!workspace || rawWorkspace !== workspace || workspace === '.' || workspace === '..') {
+    return sendJson(res, 400, { status: 'error', error: 'Nama workspace tidak valid' });
   }
   if (!relOrFileName) {
     return sendJson(res, 400, { status: 'error', error: 'Parameter file audio kosong' });
@@ -2509,12 +2516,21 @@ async function handleAudioMaster(req, res) {
     return sendJson(res, 404, { status: 'error', error: `Workspace "${workspace}" tidak ditemukan` });
   }
 
-  let inputPath = path.resolve(wsPath, relOrFileName);
+  const workspaceRoot = fs.realpathSync(wsPath);
+  let inputPath = path.resolve(workspaceRoot, relOrFileName);
   if (!fs.existsSync(inputPath)) {
-    inputPath = path.resolve(wsPath, 'audio', path.basename(relOrFileName));
+    inputPath = path.resolve(workspaceRoot, 'audio', path.basename(relOrFileName));
   }
   if (!fs.existsSync(inputPath) || !fs.statSync(inputPath).isFile()) {
     return sendJson(res, 404, { status: 'error', error: `File audio input tidak ditemukan: ${relOrFileName}` });
+  }
+  try {
+    inputPath = fs.realpathSync(inputPath);
+  } catch (_) {
+    return sendJson(res, 404, { status: 'error', error: 'File audio input tidak dapat diakses' });
+  }
+  if (inputPath !== workspaceRoot && !inputPath.startsWith(workspaceRoot + path.sep)) {
+    return sendJson(res, 403, { status: 'error', error: 'Akses file di luar workspace ditolak' });
   }
 
   const ext = path.extname(inputPath);
@@ -2539,6 +2555,9 @@ async function handleAudioMaster(req, res) {
   const targetFfmpeg = fs.existsSync(ffmpegBin) ? ffmpegBin : 'ffmpeg';
 
   const preset = String(body.preset || 'natural').trim().toLowerCase();
+  if (!['natural', 'deep_doc', 'crisp_reels'].includes(preset)) {
+    return sendJson(res, 400, { status: 'error', error: 'Preset mastering tidak dikenal' });
+  }
   let filterChain = 'highpass=f=80,afftdn=nf=-25,acompressor=threshold=-18dB:ratio=2.5:attack=5:release=50,loudnorm=I=-14:TP=-1.5:LRA=11';
   if (preset === 'deep_doc') {
     filterChain = 'highpass=f=70,afftdn=nf=-25,equalizer=f=120:t=q:w=1:g=3,equalizer=f=3000:t=q:w=1:g=1.5,acompressor=threshold=-16dB:ratio=4:attack=5:release=60,loudnorm=I=-14:TP=-1.5:LRA=11';
