@@ -22,11 +22,14 @@ import json
 import shutil
 import argparse
 import subprocess
+import http.client
 import urllib.request
 import urllib.parse
 import urllib.error
 from datetime import datetime
 from typing import Dict, Any, List, Optional
+
+from engine.net import read_limited
 
 from engine.runtime import (
     get_root_dir,
@@ -59,20 +62,45 @@ def get_bridge_url() -> str:
     return f"http://127.0.0.1:{port}"
 
 def call_bridge(method: str, path: str, payload: Optional[Dict[str, Any]] = None, timeout: float = 10.0) -> Optional[Dict[str, Any]]:
-    """Memanggil endpoint studio-bridge.js jika server aktif."""
-    url = f"{get_bridge_url()}{path}"
-    headers = {"Content-Type": "application/json"}
+    """Call only the app's loopback bridge; redirects are never followed."""
+    method = str(method or "").upper()
+    if method not in ("GET", "POST", "DELETE"):
+        return None
+    if (
+        not isinstance(path, str)
+        or not path.startswith("/")
+        or path.startswith("//")
+        or "\\\\" in path
+        or any(ord(ch) < 32 for ch in path)
+    ):
+        return None
+
+    raw_port = os.environ.get("BRIDGE_PORT") or os.environ.get("PORT") or "18950"
+    try:
+        port = int(raw_port)
+        if not 1 <= port <= 65535:
+            return None
+    except (TypeError, ValueError):
+        return None
+
+    headers = {"Content-Type": "application/json", "Connection": "close"}
     bridge_token = os.environ.get("BRIDGE_AUTH_TOKEN", "").strip()
     if bridge_token:
         headers["X-ContentStudio-Token"] = bridge_token
     data_bytes = json.dumps(payload).encode("utf-8") if payload is not None else None
+
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
     try:
-        req = urllib.request.Request(url, data=data_bytes, headers=headers, method=method)
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            raw = resp.read().decode("utf-8")
-            return json.loads(raw)
+        connection.request(method, path, body=data_bytes, headers=headers)
+        response = connection.getresponse()
+        if response.status < 200 or response.status >= 300:
+            return None
+        raw = read_limited(response, 4 * 1024 * 1024).decode("utf-8")
+        return json.loads(raw)
     except Exception:
         return None
+    finally:
+        connection.close()
 
 # ─── STORAGE & FILE HELPERS ───────────────────────────────────────────────────
 
