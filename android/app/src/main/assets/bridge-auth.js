@@ -9,7 +9,7 @@ delete process.env.CONTENT_STUDIO_BRIDGE_TOKEN;
 
 function isBridgeRequestAuthorized(req, urlObj, expectedToken = BRIDGE_AUTH_TOKEN) {
   const expected = Buffer.from(String(expectedToken), 'utf8');
-  if (expected.length < 32) return false;
+  if (expected.length !== 43) return false;
 
   const bearer = String((req.headers && req.headers.authorization) || '');
   let suppliedToken = bearer.startsWith('Bearer ') ? bearer.slice(7) : '';
