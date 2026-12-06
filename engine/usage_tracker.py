@@ -225,6 +225,7 @@ def update_from_headers(provider: str, headers: Any, model: str = "") -> Dict[st
     else:
         target = live
 
+    retry_after_deadline: Optional[int] = None
     mapping = {
         "requests_limit": ["x-ratelimit-limit-requests", "x-ratelimit-limit"],
         "requests_remaining": ["x-ratelimit-remaining-requests", "x-ratelimit-remaining"],
@@ -244,7 +245,7 @@ def update_from_headers(provider: str, headers: Any, model: str = "") -> Dict[st
                         if out_key == "retry_after":
                             # HTTP-date Retry-After is an absolute Unix timestamp,
                             # not a duration to add to the current time.
-                            target["retry_after_until"] = parsed_time
+                            retry_after_deadline = parsed_time
                         else:
                             target[out_key] = parsed_time
                     elif out_key == "retry_after":
@@ -264,8 +265,8 @@ def update_from_headers(provider: str, headers: Any, model: str = "") -> Dict[st
             live[key] = target[key]
 
     now = int(time.time())
-    if target.get("retry_after_until") is not None:
-        entry["retry_after_until"] = int(target["retry_after_until"])
+    if retry_after_deadline is not None:
+        entry["retry_after_until"] = max(0, retry_after_deadline)
     elif target.get("retry_after"):
         entry["retry_after_until"] = now + max(1, int(target["retry_after"]))
     elif int(target.get("requests_remaining") if target.get("requests_remaining") is not None else 1) <= 0:
