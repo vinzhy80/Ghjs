@@ -205,17 +205,12 @@ def _quota_ok(provider: str, usage_tracker: Any) -> bool:
         if isinstance(usage_tracker, dict):
             row = (usage_tracker.get("providers") or {}).get(provider) or usage_tracker.get(provider)
             if isinstance(row, dict):
-                return str(row.get("status") or "ok") != "exhausted"
-        if isinstance(usage_tracker, dict):
-            row = (usage_tracker.get("providers") or {}).get(provider) or usage_tracker.get(provider)
-            if isinstance(row, dict):
                 status = str(row.get("status") or "ok").lower()
                 return status not in {"exhausted", "cooldown", "unavailable", "disabled", "error"}
         return True
     except Exception:
         # Fail closed: status quota yang tidak dapat dibaca tidak boleh dianggap tersedia.
         return False
-
 
 def _model_matches(model: Dict[str, Any], profile: Dict[str, Any]) -> bool:
     caps = model.get("capabilities") or {}
