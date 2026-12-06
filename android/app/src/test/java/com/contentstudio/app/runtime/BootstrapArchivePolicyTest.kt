@@ -113,6 +113,25 @@ class BootstrapArchivePolicyTest {
     }
 
     @Test
+    fun acceptsHttpsAptSourcesAndRewritesPackageNamespace() {
+        val sources = "# comment http://ignored.example\ndeb https://packages.termux.dev/apt/termux-main stable main"
+        val result = BootstrapArchivePolicy.requireSecureAptSources(sources)
+        assertEquals(
+            "# comment http://ignored.example\ndeb https://packages.termux.dev/apt/termux-main stable main",
+            result,
+        )
+    }
+
+    @Test
+    fun rejectsActiveHttpAptSources() {
+        assertThrows(IllegalArgumentException::class.java) {
+            BootstrapArchivePolicy.requireSecureAptSources(
+                "deb http://packages.example/apt stable main",
+            )
+        }
+    }
+
+    @Test
     fun rejectsRelativeSymlinkTargetsThatEscapeStaging() {
         val root = temporaryFolder.newFolder("staging")
         val prefix = temporaryFolder.newFolder("prefix")
