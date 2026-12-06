@@ -65,6 +65,22 @@ test('bridge HTTP server rejects unauthenticated requests and accepts the app to
   }
 });
 
+test('chat sessions remain bound to their original workspace', () => {
+  const first = bridge.createSession('Project A chat', 'project-a');
+  first.messages.push({ role: 'user', content: 'Project A context' });
+  bridge.saveSession(first);
+
+  assert.equal(bridge.sessionMatchesWorkspace(first, 'project-a'), true);
+  assert.equal(bridge.sessionMatchesWorkspace(first, 'project-b'), false);
+  assert.equal(bridge.sessionMatchesWorkspace(first, ''), true);
+
+  const next = bridge.ensureActiveSession('project-b');
+  assert.notEqual(next.id, first.id);
+  assert.equal(next.workspace, 'project-b');
+  assert.equal(bridge.loadSession(first.id).workspace, 'project-a');
+  assert.equal(bridge.loadSession(first.id).messages.length, 1);
+});
+
 test('media stream query auth is limited to read-only stream and thumb GET routes', () => {
   const token = 'contentstudio-test-token-only';
   assert.equal(
