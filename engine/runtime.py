@@ -86,7 +86,10 @@ def get_assets_dir() -> str:
     return os.path.join(get_root_dir(), "assets")
 
 def get_workspaces_dir() -> str:
-    """Membaca direktori workspaces ContentStudio (memprioritaskan persistent storage jika ada)."""
+    """Resolusi tunggal direktori workspace; override runtime mengalahkan fallback."""
+    configured = os.environ.get("CONTENTSTUDIO_WORKSPACES_DIR", "").strip()
+    if configured:
+        return os.path.abspath(os.path.expanduser(configured))
     if os.path.exists("/sdcard/ContentStudio/workspaces") and os.access("/sdcard/ContentStudio/workspaces", os.W_OK):
         return "/sdcard/ContentStudio/workspaces"
     return os.path.join(get_root_dir(), "workspaces")
