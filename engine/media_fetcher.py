@@ -310,19 +310,19 @@ def _search_pixabay_videos(query: str, limit: int, key: str, orientation: str = 
 
 def _plain_metadata_text(value) -> str:
     raw = value.get("value", "") if isinstance(value, dict) else value
-    return re.sub(r"\\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", str(raw or "")))).strip()
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", str(raw or "")))).strip()
 
 
 def _wikimedia_license_allowed(name: str) -> bool:
-    normalized = re.sub(r"\\s+", " ", str(name or "")).strip()
+    normalized = re.sub(r"\s+", " ", str(name or "")).strip()
     upper = normalized.upper()
     if not upper:
         return False
     if "PUBLIC DOMAIN" in upper or "CC0" in upper:
         return True
-    if re.search(r"\\b(NC|ND)\\b", upper):
+    if re.search(r"\b(NC|ND)\b", upper):
         return False
-    return bool(re.match(r"^CC BY(?:-SA)?(?:\\s|$)", upper))
+    return bool(re.match(r"^CC BY(?:-SA)?(?:\s|$)", upper))
 
 
 def _search_wikimedia(query: str, limit: int):
