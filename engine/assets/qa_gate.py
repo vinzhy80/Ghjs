@@ -13,8 +13,9 @@ Pemeriksaan:
      pekat atau satu warna solid polos.
   5. Metadata ringan untuk clip/stock bila metadata disediakan.
 
-Semua pemeriksaan degradable: bila ffprobe/ffmpeg/Pillow tidak tersedia,
-pemeriksaan terkait dilewati dan alasannya dilaporkan (bukan crash).
+Validasi ffprobe wajib untuk aset video/audio; jika gagal, aset ditolak.
+Pemeriksaan visual opsional dapat dilewati bila ffmpeg/Pillow tidak tersedia,
+dan alasannya dilaporkan tanpa membuat proses QA crash.
 """
 
 import sys
