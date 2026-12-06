@@ -2866,7 +2866,8 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
     try {
       const rendersDir = path.join(wsPath, 'renders');
       for (const name of fs.readdirSync(rendersDir)) {
-        if (/^final_\\d+\\.mp4\\.part$/.test(name)) {
+        if (name.startsWith('final_') && name.endsWith('.mp4.part') &&
+            Number.isFinite(Number(name.slice(6, -9)))) {
           fs.rmSync(path.join(rendersDir, name), { force: true });
         }
       }
