@@ -185,6 +185,13 @@ object ChatController {
         publishToActiveFlow(key)
     }
 
+    private fun activateSessionInWorkspace(key: String, workspace: String) {
+        if (workspace.isNotBlank() && LinuxRuntimeManager.activeWorkspace.value != workspace) {
+            LinuxRuntimeManager.setActiveWorkspace(workspace)
+        }
+        activateSession(key)
+    }
+
     private fun migrateSessionState(from: String, to: String) {
         if (from == to) return
         synchronized(sessionStates) {
@@ -469,11 +476,14 @@ object ChatController {
         synchronized(sendLock) {
             if (id == _activeSessionId.value && !isSessionRunning(id)) {
                 // Tab yang sama: cukup tampilkan state yang sudah tersimpan.
-                activateSession(id)
+                activateSessionInWorkspace(id, stateFor(id).workspace)
                 return
             }
             if (isSessionRunning(id) || sessionStates.containsKey(id) && !isLocalSessionKey(id) && sessionStates[id]?.messages?.isNotEmpty() == true) {
-                activateSession(id)
+                val targetWorkspace = stateFor(id).workspace.ifBlank {
+                    _sessions.value.firstOrNull { it.id == id }?.workspace.orEmpty()
+                }
+                activateSessionInWorkspace(id, targetWorkspace)
                 return
             }
         }
@@ -511,7 +521,10 @@ object ChatController {
                                 )
                             }
                         }
-                        activateSession(sid)
+                        activateSessionInWorkspace(
+                            sid,
+                            sessionObj.optString("workspace", ""),
+                        )
                     }
                 }
             } catch (_: Exception) {}
