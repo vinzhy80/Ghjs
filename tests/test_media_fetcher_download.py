@@ -57,8 +57,9 @@ class MediaDownloadIntegrationTests(unittest.TestCase):
 
             self.assertEqual(result["status"], "ok")
             self.assertEqual(existing.read_bytes(), b"old-media")
-            self.assertTrue(Path(result["file"]).is_file())
-            self.assertNotEqual(Path(result["file"]).resolve(), existing.resolve())
+            downloaded = Path(root) / result["file"]
+            self.assertTrue(downloaded.is_file())
+            self.assertNotEqual(downloaded.resolve(), existing.resolve())
             staging = Path(root) / "library" / ".downloads"
             self.assertEqual(list(staging.iterdir()), [])
 
