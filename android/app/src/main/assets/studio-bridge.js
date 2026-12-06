@@ -1531,11 +1531,16 @@ function createWorkspace(rawName, channelId = null) {
     throw new Error(`Workspace "${cleanName}" sudah ada; gunakan workspace yang tersedia agar data tidak tertimpa`);
   }
   fs.mkdirSync(wsPath);
-  resolveSafeWorkspacePath(cleanName);
-  for (const sub of subdirs) {
-    const subPath = resolveSafeWorkspaceChildPath(wsPath, sub);
-    fs.mkdirSync(subPath, { recursive: true });
-    resolveSafeWorkspaceChildPath(wsPath, sub);
+  try {
+    resolveSafeWorkspacePath(cleanName);
+    for (const sub of subdirs) {
+      const subPath = resolveSafeWorkspaceChildPath(wsPath, sub);
+      fs.mkdirSync(subPath, { recursive: true });
+      resolveSafeWorkspaceChildPath(wsPath, sub);
+    }
+  } catch (err) {
+    try { fs.rmSync(wsPath, { recursive: true, force: true }); } catch (_) {}
+    throw new Error(`Gagal menyiapkan direktori workspace: ${err.message || err}`);
   }
 
   let aspectRatio = '9:16';
