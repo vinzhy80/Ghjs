@@ -5,6 +5,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.OutputStreamWriter
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -43,6 +45,24 @@ data class StudioApiResponse(
  */
 object StudioApiClient {
 
+    private const val MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+
+    private fun readUtf8Bounded(input: java.io.InputStream, maxBytes: Int): String {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            if (total > maxBytes) {
+                throw IOException("Respons bridge melebihi batas ukuran.")
+            }
+            output.write(buffer, 0, count)
+        }
+        return String(output.toByteArray(), Charsets.UTF_8)
+    }
+
     private fun baseUrl(): String = LinuxRuntimeManager.BRIDGE_BASE_URL
 
     private fun execute(
@@ -56,6 +76,7 @@ object StudioApiClient {
             val url = URL(baseUrl() + path)
             val c = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = method
+                instanceFollowRedirects = false
                 connectTimeout = 6_000
                 readTimeout = timeoutMs
                 setRequestProperty("Accept", "application/json")
@@ -71,7 +92,11 @@ object StudioApiClient {
             }
             val code = c.responseCode
             val stream = if (code in 200..299) c.inputStream else c.errorStream
-            val text = stream?.bufferedReader()?.use { it.readText() }
+            val declaredLength = c.getHeaderField("Content-Length")?.toLongOrNull()
+            if (declaredLength != null && declaredLength > MAX_RESPONSE_BYTES) {
+                throw IOException("Respons bridge melebihi batas ukuran.")
+            }
+            val text = stream?.use { readUtf8Bounded(it, MAX_RESPONSE_BYTES) }
             val body = try {
                 if (text.isNullOrBlank()) JSONObject() else JSONObject(text)
             } catch (_: Exception) {
