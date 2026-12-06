@@ -74,6 +74,7 @@ fun SettingsHomeScreen(
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)
         ) {
             SettingsModelSection(onOpenAiKeys = onOpenAiKeys)
+            SettingsMediaSection()
             SettingsAgentsSection(onOpenExtensions = onOpenExtensions)
             SettingsEngineSection(onOpenRuntime = onOpenRuntime)
             SettingsAppSection()
