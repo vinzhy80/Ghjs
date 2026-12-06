@@ -39,6 +39,7 @@ data class ChatSessionSummary(
     val title: String,
     val updatedAt: Long,
     val messageCount: Int,
+    val workspace: String = "",
 )
 
 data class VoiceProfile(
