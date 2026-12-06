@@ -1368,7 +1368,8 @@ fun ChatScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${sess.messageCount} pesan" + if (dateStr.isNotEmpty()) " | $dateStr" else "",
+                                    text = (if (sess.workspace.isNotBlank()) "${sess.workspace} · " else "") +
+                                        "${sess.messageCount} pesan" + if (dateStr.isNotEmpty()) " | $dateStr" else "",
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 11.sp,
                                     color = TextMuted
