@@ -25,6 +25,14 @@ class LegacyRouterFreePolicyTests(unittest.TestCase):
             self.assertNotIn("groq", chain, task)
             self.assertTrue(set(chain).issubset({"gemini", "openrouter"}))
 
+    def test_production_router_reads_keys_saved_by_settings_ui(self):
+        cfg = {"keys": {"gemini": "settings-key"}, "custom": {}}
+        with patch("engine.provider_config.load_config", return_value=cfg):
+            keys = router.parse_keys_for_provider(
+                "gemini", {"GEMINI_API_KEY": "legacy-key,second-env-key"}
+            )
+        self.assertEqual(keys, ["settings-key", "legacy-key", "second-env-key"])
+
     def test_default_openrouter_models_are_free_variants(self):
         self.assertTrue(router.DEFAULT_MODELS["openrouter_text"].endswith(":free"))
         self.assertTrue(router.DEFAULT_MODELS["openrouter_vision"].endswith(":free"))
