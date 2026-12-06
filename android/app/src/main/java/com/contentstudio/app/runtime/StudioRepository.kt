@@ -71,7 +71,13 @@ object StudioRepository {
     // ── Refresh ──────────────────────────────────────────────────────────────
 
     suspend fun refreshWorkspaces(): List<WorkspaceSummary> = withContext(Dispatchers.IO) {
-        val parsed = parseWorkspaces(StudioApiClient.getBlocking("/workspaces"))
+        val response = StudioApiClient.getBlocking("/workspaces")
+        if (!response.isOk || !response.body.has("workspaces")) {
+            val message = response.error.ifBlank { "API workspace tidak mengembalikan daftar workspace." }
+            _runtimeStatus.value = _runtimeStatus.value.copy(lastError = message)
+            return@withContext _workspaces.value
+        }
+        val parsed = parseWorkspaces(response)
         _workspaces.value = parsed
         if (_runtimeStatus.value.activeWorkspace.isBlank() && parsed.isNotEmpty()) {
             LinuxRuntimeManager.setActiveWorkspace(parsed.first().name)
@@ -80,7 +86,12 @@ object StudioRepository {
     }
 
     suspend fun refreshGallery(): GalleryTreeResult = withContext(Dispatchers.IO) {
-        val tree = LinuxRuntimeManager.fetchGalleryTree()
+        val fetched = LinuxRuntimeManager.fetchGalleryTree()
+        val tree = if (fetched.error != null) {
+            _galleryTree.value.copy(error = fetched.error)
+        } else {
+            fetched
+        }
         _galleryTree.value = tree
         tree
     }
