@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from engine.build import resolve_plan_input_path, resolve_plan_output_dir
+from engine.build import resolve_plan_input_path, resolve_plan_output_dir, validate_plan
 
 
 class RenderOutputConfinementTests(unittest.TestCase):
@@ -75,6 +75,10 @@ class RenderOutputConfinementTests(unittest.TestCase):
                     with self.subTest(path=path):
                         with self.assertRaisesRegex(ValueError, "di luar workspace"):
                             resolve_plan_input_path(str(path), str(plan_file))
+
+    def test_malformed_plan_structure_fails_preflight_without_raising(self):
+        self.assertFalse(validate_plan(None, "/tmp/invalid-plan.json"))
+        self.assertFalse(validate_plan({"output": []}, "/tmp/invalid-plan.json"))
 
     def test_allows_output_inside_plan_workspace(self):
         with tempfile.TemporaryDirectory() as tmp:
