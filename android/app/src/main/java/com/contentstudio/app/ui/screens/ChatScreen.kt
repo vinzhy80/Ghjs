@@ -1060,7 +1060,9 @@ fun ChatScreen(
                                                 putExtra(RecognizerIntent.EXTRA_PROMPT, "Bicara sekarang...")
                                             }
                                             speechLauncher.launch(intent)
-                                        } catch (_: Exception) {}
+                                        } catch (err: Exception) {
+                                            scriptSavedToast = "Tidak dapat membuka input suara: ${err.message ?: "layanan pengenal suara tidak tersedia"}"
+                                        }
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -2578,7 +2580,7 @@ private fun InlineMediaPreviewDialog(
                                 .size(48.dp)
                                 .clip(CircleShape)
                                 .background(StudioAccent)
-                                    .clickable(enabled = isPrepared && playbackError == null) {
+                                .clickable(enabled = isPrepared && playbackError == null) {
                                     try {
                                         if (mediaPlayer.isPlaying) {
                                             mediaPlayer.pause()
