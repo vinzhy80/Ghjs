@@ -427,7 +427,7 @@ object LinuxRuntimeManager {
         return mapOf(
             "PREFIX" to paths.prefixDir,
             "HOME" to paths.homeDir,
-            "PATH" to "${paths.prefixDir}/bin:${paths.prefixDir}/bin/applets:/system/bin",
+            "PATH" to "${paths.homeDir}/.cache/bin:${paths.prefixDir}/bin:${paths.prefixDir}/bin/applets:/system/bin",
             "LD_LIBRARY_PATH" to "${paths.prefixDir}/lib",
             "LD_PRELOAD" to "${paths.prefixDir}/lib/libtermux-exec.so",
             "TERMUX_PREFIX" to paths.prefixDir,
