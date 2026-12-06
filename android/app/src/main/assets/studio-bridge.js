@@ -674,7 +674,7 @@ function saveWorkspaceAsPattern(wsName, body) {
 }
 
 function applyPatternToWorkspace(wsName, body) {
-  const cleanWs = path.basename(wsName);
+  const cleanWs = String(wsName || '').trim();
   const proj = readWorkspaceProject(cleanWs);
   let targetBeats = [];
 
@@ -973,7 +973,7 @@ ${text.slice(0, 2000)}`;
 }
 
 function promoteWorkspaceDna(wsName) {
-  const cleanWs = path.basename(wsName);
+  const cleanWs = String(wsName || '').trim();
   const proj = readWorkspaceProject(cleanWs);
   if (!proj) throw new Error(`Workspace "${cleanWs}" tidak ditemukan`);
 
@@ -3142,7 +3142,16 @@ async function handleHubChat(req, res, body, userMsg) {
     : [];
   const requestedSession = String(body.session_id || body.sessionId || '').trim();
 
-  const reqWs = body.workspace ? path.basename(String(body.workspace).trim()) : '';
+  const rawWorkspace = body.workspace ? String(body.workspace).trim() : '';
+  const reqWs = rawWorkspace ? path.basename(rawWorkspace) : '';
+  if (rawWorkspace && (rawWorkspace !== reqWs || !reqWs || reqWs === '.' || reqWs === '..')) {
+    return sendJson(res, 400, { status: 'error', error: 'Nama workspace tidak valid' });
+  }
+  if (reqWs) {
+    try { resolveSafeWorkspacePath(reqWs); } catch (_) {
+      return sendJson(res, 404, { status: 'error', error: 'Workspace tidak ditemukan atau tidak aman' });
+    }
+  }
   let session = requestedSession ? loadSession(requestedSession) : null;
   if (!session) {
     session = ensureActiveSession(reqWs);
