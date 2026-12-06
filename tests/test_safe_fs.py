@@ -3,7 +3,12 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from engine.safe_fs import (\n    UnsafeAgentPath,\n    atomic_write_agent_text,\n    require_regular_file,\n    resolve_agent_path,\n)
+from engine.safe_fs import (
+    UnsafeAgentPath,
+    atomic_write_agent_text,
+    require_regular_file,
+    resolve_agent_path,
+)
 
 
 class AgentFilesystemPolicyTests(unittest.TestCase):
@@ -88,7 +93,6 @@ class AgentFilesystemPolicyTests(unittest.TestCase):
             path,
         )
 
-
     def test_atomic_write_creates_and_replaces_files(self):
         target = os.path.join(self.workspace, "notes.txt")
         self.assertEqual(atomic_write_agent_text(target, "first"), target)
@@ -112,7 +116,8 @@ class AgentFilesystemPolicyTests(unittest.TestCase):
             atomic_write_agent_text(link, "overwrite")
         with open(protected, "r", encoding="utf-8") as stream:
             self.assertEqual(stream.read(), "keep")
-\n    def test_regular_file_guard_rejects_directories(self):
+
+    def test_regular_file_guard_rejects_directories(self):
         with self.assertRaises(UnsafeAgentPath):
             require_regular_file(self.workspace)
         file_path = os.path.join(self.workspace, "note.txt")
