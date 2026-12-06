@@ -2618,7 +2618,7 @@ object LinuxRuntimeManager {
             val conn = (URL("$BRIDGE_BASE_URL/media/update-ytdlp").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 10000
-                readTimeout = 120000
+                readTimeout = 160000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
