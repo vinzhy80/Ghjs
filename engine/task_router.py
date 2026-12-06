@@ -53,41 +53,30 @@ TASK_PRIORITIES: Dict[str, List[Dict[str, Any]]] = {
     "multimodal_visual": [
         {"provider": "gemini", "models": []},
         {"provider": "openrouter", "models": []},
-        {"provider": "antigravity", "models": ["default"]},
-        {"provider": "groq", "models": []},
-        {"provider": "custom", "models": []},
     ],
     "deep_creative": [
-        {"provider": "antigravity", "models": ["default"]},
-        {"provider": "gemini", "models": []},
         {"provider": "groq", "models": []},
         {"provider": "cerebras", "models": []},
+        {"provider": "gemini", "models": []},
         {"provider": "openrouter", "models": []},
-        {"provider": "custom", "models": []},
     ],
     "pipeline_execution": [
-        {"provider": "antigravity", "models": ["default"]},
-        {"provider": "gemini", "models": []},
         {"provider": "groq", "models": []},
+        {"provider": "gemini", "models": []},
         {"provider": "cerebras", "models": []},
         {"provider": "openrouter", "models": []},
-        {"provider": "custom", "models": []},
     ],
     "complex_agent": [
-        {"provider": "antigravity", "models": ["default"]},
-        {"provider": "gemini", "models": []},
         {"provider": "groq", "models": []},
+        {"provider": "gemini", "models": []},
         {"provider": "cerebras", "models": []},
         {"provider": "openrouter", "models": []},
-        {"provider": "custom", "models": []},
     ],
     "fast_chat": [
         {"provider": "groq", "models": []},
         {"provider": "cerebras", "models": []},
         {"provider": "gemini", "models": []},
         {"provider": "openrouter", "models": []},
-        {"provider": "antigravity", "models": ["default"]},
-        {"provider": "custom", "models": []},
     ],
 }
 
@@ -217,9 +206,15 @@ def _quota_ok(provider: str, usage_tracker: Any) -> bool:
             row = (usage_tracker.get("providers") or {}).get(provider) or usage_tracker.get(provider)
             if isinstance(row, dict):
                 return str(row.get("status") or "ok") != "exhausted"
+        if isinstance(usage_tracker, dict):
+            row = (usage_tracker.get("providers") or {}).get(provider) or usage_tracker.get(provider)
+            if isinstance(row, dict):
+                status = str(row.get("status") or "ok").lower()
+                return status not in {"exhausted", "cooldown", "unavailable", "disabled", "error"}
         return True
     except Exception:
-        return True
+        # Fail closed: status quota yang tidak dapat dibaca tidak boleh dianggap tersedia.
+        return False
 
 
 def _model_matches(model: Dict[str, Any], profile: Dict[str, Any]) -> bool:
@@ -294,49 +289,23 @@ def select_best_route(task_profile: Dict[str, Any], catalog: Dict[str, Any],
             seen.add(pid)
 
     if not candidates:
-        for pid, provider in providers.items():
-            route = _route_for(provider, [], task_profile)
-            if route:
-                candidates.append(route)
-                break
-
-    if not candidates:
-        # Jangan pernah memilih CLI yang belum login/binernya tidak ada: itu memicu
-        # pencarian model tanpa akhir. Cek autentikasi nyata lebih dulu.
-        try:
-            from engine.provider_config import is_configured as _is_configured
-            antigravity_ready = bool(_is_configured("antigravity"))
-            readiness_error = "" if antigravity_ready else (
-                "Belum ada provider AI aktif. Isi API Key valid (Gemini/Groq/OpenRouter) "
-                "atau login Antigravity CLI di Pengaturan -> Model AI & API."
-            )
-        except Exception as exc:
-            antigravity_ready = False
-            readiness_error = f"Gagal memeriksa status provider: {exc}"
-        if not antigravity_ready:
-            return {
-                "provider": "",
-                "provider_label": "",
-                "kind": "",
-                "model": "",
-                "model_label": "",
-                "capabilities": {},
-                "fallback_chain": [],
-                "task_type": task_type,
-                "label": task_profile.get("label") or TASK_LABELS.get(task_type),
-                "profile": task_profile,
-                "no_provider_reason": readiness_error,
-            }
-        antigravity_provider = providers.get("antigravity") or {"id": "antigravity", "label": "Antigravity (Bawaan)", "kind": "cli", "configured": True, "models": [{"id": "default", "label": "Antigravity (Bawaan)", "capabilities": {"multimodal": True, "tools": True, "reasoning": False, "speed": "fast"}}]}
-        route = _route_for(antigravity_provider, ["default"], task_profile) or {
-            "provider": "antigravity",
-            "provider_label": "Antigravity (Bawaan)",
-            "kind": "cli",
-            "model": "default",
-            "model_label": "Antigravity (Bawaan)",
-            "capabilities": {"multimodal": True, "tools": True, "reasoning": False, "speed": "fast"},
+        return {
+            "provider": "",
+            "provider_label": "",
+            "kind": "",
+            "model": "",
+            "model_label": "",
+            "capabilities": {},
+            "fallback_chain": [],
+            "task_type": task_type,
+            "label": task_profile.get("label") or TASK_LABELS.get(task_type),
+            "profile": task_profile,
+            "no_provider_reason": (
+                "Tidak ada provider gratis yang terkonfigurasi, memiliki model "
+                "sesuai kapabilitas, dan masih memiliki kuota. Antigravity/Custom "
+                "tidak dipakai sebagai fallback otomatis."
+            ),
         }
-        candidates.append(route)
 
     best = candidates[0]
     return {
