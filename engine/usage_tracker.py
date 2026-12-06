@@ -226,6 +226,7 @@ def update_from_headers(provider: str, headers: Any, model: str = "") -> Dict[st
         target = live
 
     retry_after_deadline: Optional[int] = None
+    retry_after_seconds: Optional[int] = None
     mapping = {
         "requests_limit": ["x-ratelimit-limit-requests", "x-ratelimit-limit"],
         "requests_remaining": ["x-ratelimit-remaining-requests", "x-ratelimit-remaining"],
@@ -249,7 +250,7 @@ def update_from_headers(provider: str, headers: Any, model: str = "") -> Dict[st
                         else:
                             target[out_key] = parsed_time
                     elif out_key == "retry_after":
-                        target[out_key] = int(num)
+                        retry_after_seconds = max(0, int(num))
                     else:
                         target[out_key] = int(num) if num > 1e9 else int(time.time() + num)
                 else:
@@ -260,16 +261,19 @@ def update_from_headers(provider: str, headers: Any, model: str = "") -> Dict[st
 
     # Ringkas batas terakhir ke level provider agar quota_status membacanya.
     for key in ("requests_limit", "requests_remaining", "tokens_limit", "tokens_remaining",
-                "reset_at", "retry_after"):
+                "reset_at"):
         if target.get(key) is not None:
             live[key] = target[key]
 
     now = int(time.time())
+    remaining = target.get("requests_remaining")
     if retry_after_deadline is not None:
         entry["retry_after_until"] = max(0, retry_after_deadline)
-    elif target.get("retry_after"):
-        entry["retry_after_until"] = now + max(1, int(target["retry_after"]))
-    elif int(target.get("requests_remaining") if target.get("requests_remaining") is not None else 1) <= 0:
+    elif retry_after_seconds is not None:
+        entry["retry_after_until"] = now + retry_after_seconds if retry_after_seconds > 0 else 0
+    elif remaining is not None and int(remaining) > 0:
+        entry["retry_after_until"] = 0
+    elif remaining is not None and int(remaining) <= 0:
         reset_at = int(target.get("reset_at") or 0)
         entry["retry_after_until"] = reset_at if reset_at > now else now + 60
     entry["live_limits"] = live
