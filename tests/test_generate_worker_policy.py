@@ -129,6 +129,7 @@ class GenerateWorkerPolicyTests(unittest.TestCase):
         contract = worker.worker_contract()
         self.assertEqual(contract["providers"], ["pollinations"])
         self.assertTrue(contract["requires_paid_opt_in"])
+        self.assertEqual(contract["provider_status"], "legacy_best_effort")
 
 
 if __name__ == "__main__":
