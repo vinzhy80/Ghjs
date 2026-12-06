@@ -3,8 +3,7 @@
 ContentStudio Autonomous Media Engine (engine/media_fetcher.py)
 
 Features:
-  * `update-ytdlp` – download the latest yt‑dlp zipapp into $HOME/.cache/bin/yt‑dlp,
-    make it executable, and ensure FFmpeg/FFprobe shims are available.
+  * `update-ytdlp` – report the runtime-managed yt-dlp Python package and FFmpeg/FFprobe availability.
   * `search` – unified multi‑source stock media search (auto, ytdlp, wikimedia, pexels, pixabay).
   * `download` – download a media URL (direct file or platform video) using yt‑dlp + optional FFmpeg slicing.
 
@@ -94,43 +93,6 @@ def update_ytdlp() -> None:
     ffprobe = _get_ffprobe_bin()
     _log_step("FFmpeg: " + str(ffmpeg) + " | FFprobe: " + str(ffprobe))
 
-
-# ---------------------------------------------------------------------------
-# yt‑dlp setup
-# ---------------------------------------------------------------------------
-
-def update_ytdlp() -> None:
-    cache_bin = _ensure_cache_bin()
-    ytdlp_path = cache_bin / "yt-dlp"
-    if ytdlp_path.exists():
-        _log_step("Removing old yt‑dlp binary")
-        ytdlp_path.unlink()
-    url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
-    _download_file(url, ytdlp_path)
-    ytdlp_path.chmod(0o755)
-    _log_step("yt‑dlp updated and executable")
-
-    # FFmpeg shim – look for libffmpeg.so / ffmpeg in PATH
-    ffmpeg_shim_dir = cache_bin
-    ffmpeg_shim = ffmpeg_shim_dir / "ffmpeg"
-    ffprobe_shim = ffmpeg_shim_dir / "ffprobe"
-    # If real ffmpeg exists in PATH we are fine; otherwise try shared libs.
-    def _create_shim(name: str, lib_name: str):
-        if shutil.which(name):
-            _log_step(f"System {name} found in PATH – no shim needed")
-            return
-        lib_path = shutil.which(lib_name)  # may be None
-        if lib_path:
-            _log_step(f"Creating shim for {name} -> {lib_path}")
-            script = f"#!/usr/bin/env bash\nexec \"{lib_path}\" \"$@\""
-            shim_path = ffmpeg_shim_dir / name
-            shim_path.write_text(script)
-            shim_path.chmod(0o755)
-        else:
-            _log_step(f"Warning: {name} not found and no shared lib {lib_name} – yt‑dlp may fail")
-    _create_shim("ffmpeg", "ffmpeg")
-    _create_shim("ffprobe", "ffprobe")
-    _log_step("FFmpeg/FFprobe shim preparation complete")
 
 # ---------------------------------------------------------------------------
 # Search implementations
