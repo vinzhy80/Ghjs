@@ -36,7 +36,7 @@ class RouterSecretHandlingTests(unittest.TestCase):
             result = router.call_gemini_api("test-secret-key", "hello")
 
         request = captured["request"]
-        self.assertEqual(request.headers.get("x-goog-api-key"), "test-secret-key")
+        self.assertEqual(request.headers.get("X-goog-api-key"), "test-secret-key")
         self.assertNotIn("key=", request.full_url)
         self.assertEqual(result, "ok")
 
