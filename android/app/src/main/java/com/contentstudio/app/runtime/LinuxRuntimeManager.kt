@@ -320,6 +320,11 @@ data class MediaDownloadResult(
     val error: String? = null,
 )
 
+data class MediaIndexResult(
+    val items: List<StudioMediaFile> = emptyList(),
+    val error: String? = null,
+)
+
 object LinuxRuntimeManager {
 
     private const val TAG = "LinuxRuntimeManager"
@@ -2751,42 +2756,47 @@ object LinuxRuntimeManager {
         }
     }
 
-    suspend fun fetchStudioMediaIndex(project: String? = null): List<StudioMediaFile> = withContext(Dispatchers.IO) {
+    suspend fun fetchStudioMediaIndexDetailed(project: String? = null): MediaIndexResult = withContext(Dispatchers.IO) {
         try {
             val q = if (!project.isNullOrBlank()) "?project=${URLEncoder.encode(project, "UTF-8")}" else ""
             val conn = URL("$BRIDGE_BASE_URL/api/media/index$q").openConnection() as HttpURLConnection
             conn.connectTimeout = 8000
             conn.readTimeout = 20000
-            if (conn.responseCode == 200) {
-                val txt = conn.inputStream.bufferedReader().use { it.readText() }
-                val obj = JSONObject(txt)
-                val itemsArr = obj.optJSONArray("items") ?: JSONArray()
-                val list = mutableListOf<StudioMediaFile>()
-                for (i in 0 until itemsArr.length()) {
-                    val it = itemsArr.optJSONObject(i) ?: continue
-                    list.add(
-                        StudioMediaFile(
-                            id = it.optString("id"),
-                            name = it.optString("name"),
-                            type = it.optString("type"),
-                            category = it.optString("category"),
-                            project = it.optString("project"),
-                            relativePath = it.optString("relativePath"),
-                            sizeBytes = it.optLong("sizeBytes", 0L),
-                            updatedAt = it.optLong("updatedAt", 0L),
-                            streamUrl = it.optString("streamUrl"),
-                            thumbUrl = it.optString("thumbUrl")
-                        )
-                    )
-                }
-                list
-            } else {
-                emptyList()
+            val code = conn.responseCode
+            val txt = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val obj = JSONObject(txt.ifBlank { "{}" })
+            if (code !in 200..299 || obj.optString("status", "ok") == "error") {
+                return@withContext MediaIndexResult(error = obj.optString("error", "Media index gagal (HTTP $code)"))
             }
+            val itemsArr = obj.optJSONArray("items")
+                ?: return@withContext MediaIndexResult(error = "Respons media index tidak memiliki daftar items.")
+            val list = mutableListOf<StudioMediaFile>()
+            for (i in 0 until itemsArr.length()) {
+                val it = itemsArr.optJSONObject(i) ?: continue
+                list.add(
+                    StudioMediaFile(
+                        id = it.optString("id"),
+                        name = it.optString("name"),
+                        type = it.optString("type"),
+                        category = it.optString("category"),
+                        project = it.optString("project"),
+                        relativePath = it.optString("relativePath"),
+                        sizeBytes = it.optLong("sizeBytes", 0L),
+                        updatedAt = it.optLong("updatedAt", 0L),
+                        streamUrl = it.optString("streamUrl"),
+                        thumbUrl = it.optString("thumbUrl")
+                    )
+                )
+            }
+            MediaIndexResult(items = list)
         } catch (e: Exception) {
-            emptyList()
+            MediaIndexResult(error = e.message ?: "Gagal memuat media index")
         }
     }
+
+    suspend fun fetchStudioMediaIndex(project: String? = null): List<StudioMediaFile> =
+        fetchStudioMediaIndexDetailed(project).items
 
     fun getFullMediaUrl(streamUrl: String): String {
         return if (streamUrl.startsWith("http://") || streamUrl.startsWith("https://")) {
