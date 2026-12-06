@@ -333,6 +333,16 @@ test("project metadata writes atomically and does not leave temporary files", ()
   assert.equal(afterDuplicate.scenes[0].title, "Persisted scene");
 });
 
+
+test("corrupt pattern library is preserved instead of silently replaced by defaults", () => {
+  const patternsPath = path.join(home, "ContentStudio", "patterns.json");
+  fs.mkdirSync(path.dirname(patternsPath), { recursive: true });
+  const corrupt = "{ broken patterns";
+  fs.writeFileSync(patternsPath, corrupt);
+  assert.throws(() => bridge.readPatterns(), /patterns.json rusak/);
+  assert.equal(fs.readFileSync(patternsPath, "utf8"), corrupt);
+});
+
 test.after(() => {
   fs.rmSync(home, { recursive: true, force: true });
   fs.rmSync(prefix, { recursive: true, force: true });
