@@ -4271,6 +4271,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  server,
   stripAnsi,
   cleanStderr,
   resolveRenderDimensions,
