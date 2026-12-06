@@ -978,27 +978,27 @@ def sanitized_settings(cfg: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
 # ── Live Connection Verification & Model Fetching (V3.8) ────────────────────
 
 def validate_custom_base_url(value: str) -> str:
-    """Require TLS for remote custom endpoints; permit HTTP only on loopback."""
+    """Require a public HTTPS endpoint; local/private targets are not supported."""
     raw = str(value or "").strip()
     try:
         parsed = urllib.parse.urlsplit(raw)
-        host = (parsed.hostname or "").lower()
-        port = parsed.port  # Force validation of malformed ports.
+        host = (parsed.hostname or "").lower().rstrip(".")
+        _port = parsed.port  # Force validation of malformed ports.
     except ValueError as exc:
         raise ValueError(f"Base URL custom tidak valid: {exc}") from exc
-    if parsed.scheme not in ("https", "http") or not host:
-        raise ValueError("Base URL custom harus berupa URL HTTP(S) yang valid")
+    if parsed.scheme != "https" or not host:
+        raise ValueError("Base URL custom harus menggunakan HTTPS")
     if parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise ValueError("Base URL custom tidak boleh memuat kredensial, query, atau fragment")
-    loopback = host == "localhost"
+    if host == "localhost" or host.endswith((".localhost", ".local")):
+        raise ValueError("Endpoint custom tidak boleh mengarah ke host lokal")
     try:
-        loopback = loopback or ipaddress.ip_address(host).is_loopback
+        address = ipaddress.ip_address(host)
     except ValueError:
-        pass
-    if parsed.scheme == "http" and not loopback:
-        raise ValueError("Endpoint custom jarak jauh wajib HTTPS; HTTP hanya diizinkan untuk localhost")
+        address = None
+    if address is not None and not address.is_global:
+        raise ValueError("Endpoint custom tidak boleh menggunakan IP privat atau alamat khusus")
     return raw.rstrip("/")
-
 
 def verify_and_fetch_models(provider: str, api_key: str = "",
                             base_url: Optional[str] = None,
