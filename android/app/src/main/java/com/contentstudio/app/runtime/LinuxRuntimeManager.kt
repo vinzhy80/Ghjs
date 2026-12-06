@@ -287,7 +287,8 @@ data class StockMediaConfig(
     val pexelsConfigured: Boolean,
     val pixabayConfigured: Boolean,
     val ytdlpReady: Boolean,
-    val active: Boolean
+    val active: Boolean,
+    val error: String? = null
 )
 
 data class StockMediaItem(
@@ -2550,42 +2551,62 @@ object LinuxRuntimeManager {
     suspend fun getMediaConfig(): StockMediaConfig? = withContext(Dispatchers.IO) {
         try {
             val conn = URL("$BRIDGE_BASE_URL/media/config").openConnection() as HttpURLConnection
-            conn.connectTimeout = 4000
-            conn.readTimeout = 4000
-            if (conn.responseCode == 200) {
-                val txt = conn.inputStream.bufferedReader().use { it.readText() }
-                val obj = JSONObject(txt)
-                StockMediaConfig(
-                    pexelsConfigured = obj.optBoolean("pexelsConfigured", false),
-                    pixabayConfigured = obj.optBoolean("pixabayConfigured", false),
-                    ytdlpReady = obj.optBoolean("ytdlpReady", false),
-                    active = obj.optBoolean("active", true)
-                )
-            } else null
+            conn.connectTimeout = 8000
+            conn.readTimeout = 8000
+            val code = conn.responseCode
+            val txt = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val obj = JSONObject(txt.ifBlank { "{}" })
+            StockMediaConfig(
+                pexelsConfigured = obj.optBoolean("pexelsConfigured", false),
+                pixabayConfigured = obj.optBoolean("pixabayConfigured", false),
+                ytdlpReady = obj.optBoolean("ytdlpReady", false),
+                active = obj.optBoolean("active", true),
+                error = if (code !in 200..299) obj.optString("error", "Media config gagal (HTTP $code)") else obj.optString("error").takeIf { it.isNotBlank() && it != "null" },
+            )
         } catch (e: Exception) {
-            null
+            StockMediaConfig(false, false, false, false, e.message ?: "Gagal memuat konfigurasi media")
         }
     }
 
-    suspend fun saveMediaConfig(pexelsKey: String, pixabayKey: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun saveMediaConfigDetailed(
+        pexelsKey: String,
+        pixabayKey: String,
+        clearPexels: Boolean = false,
+        clearPixabay: Boolean = false,
+    ): MediaDownloadResult = withContext(Dispatchers.IO) {
         try {
             val conn = (URL("$BRIDGE_BASE_URL/media/config").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 5000
-                readTimeout = 5000
+                connectTimeout = 8000
+                readTimeout = 8000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
             val body = JSONObject().apply {
                 put("pexelsKey", pexelsKey.trim())
                 put("pixabayKey", pixabayKey.trim())
+                put("clearPexels", clearPexels)
+                put("clearPixabay", clearPixabay)
             }.toString()
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body) }
-            conn.responseCode == 200
+            val code = conn.responseCode
+            val txt = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val obj = JSONObject(txt.ifBlank { "{}" })
+            val ok = code in 200..299 && obj.optString("status", "ok") == "ok" && obj.optString("error").isBlank()
+            MediaDownloadResult(
+                success = ok,
+                status = if (ok) "ok" else "error",
+                error = if (ok) null else obj.optString("error", "Gagal menyimpan konfigurasi media (HTTP $code)"),
+            )
         } catch (e: Exception) {
-            false
+            MediaDownloadResult(success = false, error = e.message ?: "Gagal menyimpan konfigurasi media")
         }
     }
+
+    suspend fun saveMediaConfig(pexelsKey: String, pixabayKey: String): Boolean =
+        saveMediaConfigDetailed(pexelsKey, pixabayKey).success
 
     suspend fun updateYtdlpDetailed(): MediaDownloadResult = withContext(Dispatchers.IO) {
         try {
