@@ -1525,13 +1525,17 @@ function createWorkspace(rawName, channelId = null) {
   const wsPath = path.join(WORKSPACES_DIR, cleanName);
   const subdirs = ['scripts', 'assets', 'audio', 'output'];
 
-  if (fs.existsSync(wsPath) && fs.lstatSync(wsPath).isSymbolicLink()) {
-    throw new Error('Workspace symlink tidak diizinkan');
+  fs.mkdirSync(WORKSPACES_DIR, { recursive: true });
+  if (fs.existsSync(wsPath)) {
+    if (fs.lstatSync(wsPath).isSymbolicLink()) throw new Error('Workspace symlink tidak diizinkan');
+    throw new Error(`Workspace "${cleanName}" sudah ada; gunakan workspace yang tersedia agar data tidak tertimpa`);
   }
-  fs.mkdirSync(wsPath, { recursive: true });
+  fs.mkdirSync(wsPath);
   resolveSafeWorkspacePath(cleanName);
   for (const sub of subdirs) {
-    fs.mkdirSync(path.join(wsPath, sub), { recursive: true });
+    const subPath = resolveSafeWorkspaceChildPath(wsPath, sub);
+    fs.mkdirSync(subPath, { recursive: true });
+    resolveSafeWorkspaceChildPath(wsPath, sub);
   }
 
   let aspectRatio = '9:16';
@@ -1561,8 +1565,11 @@ function createWorkspace(rawName, channelId = null) {
     updated_at: new Date().toISOString(),
   };
   try {
-    fs.writeFileSync(path.join(wsPath, 'project.json'), JSON.stringify(proj, null, 2));
+    const projectPath = resolveSafeWorkspaceChildPath(wsPath, 'project.json');
+    resolveSafeWorkspaceChildPath(wsPath, 'project.json.tmp');
+    atomicWriteJsonFile(projectPath, proj);
   } catch (err) {
+    try { fs.rmSync(wsPath, { recursive: true, force: true }); } catch (_) {}
     throw new Error(`Gagal menyimpan project.json: ${err && err.message ? err.message : err}`);
   }
 
