@@ -543,10 +543,10 @@ fun ProjectBoardScreen(
                 renderProgress = statusObj.optInt("progress", 0)
                 renderStep = statusObj.optString("step", "")
                 val warningArray = statusObj.optJSONArray("warnings")
-                renderWarnings = if (warningArray == null) emptyList() else
+                renderWarnings = (if (warningArray == null) emptyList() else
                     (0 until warningArray.length()).mapNotNull { index ->
                         warningArray.optString(index).takeIf { it.isNotBlank() }
-                    }
+                    }) + listOfNotNull(statusObj.optString("persistence_error").takeIf { it.isNotBlank() })
 
                 if (st == "done") {
                     isRendering = false
@@ -583,10 +583,10 @@ fun ProjectBoardScreen(
                 renderProgress = statusObj.optInt("progress", 0)
                 renderStep = statusObj.optString("step", "")
                 val warningArray = statusObj.optJSONArray("warnings")
-                renderWarnings = if (warningArray == null) emptyList() else
+                renderWarnings = (if (warningArray == null) emptyList() else
                     (0 until warningArray.length()).mapNotNull { index ->
                         warningArray.optString(index).takeIf { it.isNotBlank() }
-                    }
+                    }) + listOfNotNull(statusObj.optString("persistence_error").takeIf { it.isNotBlank() })
                 when (st) {
                     "running", "cancelling" -> isRendering = true
                     "done" -> {
