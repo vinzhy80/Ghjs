@@ -28,7 +28,7 @@ import urllib.request
 import urllib.parse
 from typing import Dict, Any, List, Optional, Tuple
 from engine.runtime import get_root_dir
-from engine.net import open_request, validate_public_url
+from engine.net import open_request, read_limited, validate_public_url
 
 def get_skills_dir() -> str:
     """Membaca folder skills di root data persisten (/sdcard/ContentStudio/skills jika writable)."""
@@ -259,30 +259,8 @@ def _fetch_remote_bytes(url: str, max_bytes: int) -> bytes:
         url,
         headers={"User-Agent": "ContentStudio-SkillInstaller/1.0"},
     )
-    chunks = []
-    total = 0
     with open_request(request, timeout=30) as response:
-        content_length = response.getheader("Content-Length")
-        if content_length:
-            try:
-                declared_length = int(content_length)
-            except (TypeError, ValueError) as exc:
-                raise ValueError("Content-Length dari server tidak valid.") from exc
-            if declared_length < 0 or declared_length > max_bytes:
-                raise ValueError("Ukuran unduhan Skill melewati batas yang diizinkan.")
-
-        while True:
-            chunk = response.read(min(64 * 1024, max_bytes - total + 1))
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > max_bytes:
-                raise ValueError("Ukuran unduhan Skill melewati batas yang diizinkan.")
-            chunks.append(chunk)
-
-        if content_length and total != declared_length:
-            raise ValueError("Unduhan Skill terpotong atau ukuran respons tidak cocok.")
-    return b"".join(chunks)
+        return read_limited(response, max_bytes)
 
 
 def _safe_skill_slug(value: str, fallback: str = "custom-skill") -> str:
