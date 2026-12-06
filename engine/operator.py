@@ -478,14 +478,23 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
             os.makedirs(resolve_workspace_child(ws_dir, child), exist_ok=True)
 
         aspect = args.get("aspect_ratio", "9:16")
-        proj_file = os.path.join(ws_dir, "project.json")
+        proj_file = resolve_workspace_child(ws_dir, "project.json")
         if not os.path.exists(proj_file):
-            with open(proj_file, "w", encoding="utf-8") as f:
-                json.dump({
-                    "name": ws_name,
-                    "aspect_ratio": aspect,
-                    "scenes": []
-                }, f, indent=2)
+            tmp_file = resolve_workspace_child(ws_dir, "project.json.tmp")
+            payload = {
+                "name": ws_name,
+                "aspect_ratio": aspect,
+                "scenes": []
+            }
+            with open(tmp_file, "w", encoding="utf-8") as f:
+                json.dump(payload, f, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp_file, proj_file)
+            try:
+                os.chmod(proj_file, 0o600)
+            except OSError:
+                pass
 
         session["active_workspace"] = ws_name
         save_session(session)
