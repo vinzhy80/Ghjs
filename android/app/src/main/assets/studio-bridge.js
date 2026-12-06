@@ -46,6 +46,7 @@ function normalizeAspectRatio(value, fallback = '9:16') {
     square: '1:1',
   };
   if (aliases[raw]) return aliases[raw];
+  if (fallback === '') return '';
   return SUPPORTED_ASPECT_RATIOS.includes(fallback) ? fallback : '9:16';
 }
 
