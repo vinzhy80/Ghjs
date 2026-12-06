@@ -92,6 +92,71 @@ class MediaFetcherIntegrityTests(unittest.TestCase):
             ), patch("engine.media_fetcher.subprocess.run", side_effect=responses):
                 return media_fetcher.run_qa(str(audio_path))
 
+    def test_pexels_video_search_selects_matching_orientation_and_hd_file(self):
+        payload = {
+            "videos": [{
+                "id": 42,
+                "url": "https://www.pexels.com/video/forest-42/",
+                "image": "https://images.pexels.com/forest.jpg",
+                "duration": 18,
+                "user": {"name": "Wildlife Creator"},
+                "video_files": [
+                    {"width": 720, "height": 1280, "quality": "sd", "file_type": "video/mp4", "link": "https://videos.pexels.com/sd.mp4"},
+                    {"width": 1080, "height": 1920, "quality": "hd", "file_type": "video/mp4", "link": "https://videos.pexels.com/hd.mp4"},
+                    {"width": 2160, "height": 3840, "quality": "hd", "file_type": "video/mp4", "link": "https://videos.pexels.com/4k.mp4"},
+                ],
+                "video_pictures": [],
+            }]
+        }
+        response = FakeResponse(json.dumps(payload).encode("utf-8"))
+        with patch("engine.media_fetcher.urllib.request.urlopen", return_value=response):
+            results = media_fetcher._search_pexels_videos("forest", 3, "pexels-key", "portrait")
+
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["provider"], "pexels")
+        self.assertEqual(results[0]["type"], "video")
+        self.assertEqual(results[0]["width"], 1080)
+        self.assertEqual(results[0]["height"], 1920)
+        self.assertEqual(results[0]["downloadUrl"], "https://videos.pexels.com/hd.mp4")
+        self.assertEqual(results[0]["author"], "Wildlife Creator")
+
+    def test_pixabay_video_search_selects_medium_video_and_thumbnail(self):
+        payload = {
+            "hits": [{
+                "id": 73,
+                "pageURL": "https://pixabay.com/videos/id-73/",
+                "tags": "forest deer",
+                "duration": 14,
+                "user": "Nature Creator",
+                "videos": {
+                    "large": {"width": 3840, "height": 2160, "url": "https://cdn.pixabay.com/large.mp4", "thumbnail": "https://cdn.pixabay.com/large.jpg"},
+                    "medium": {"width": 1920, "height": 1080, "url": "https://cdn.pixabay.com/medium.mp4", "thumbnail": "https://cdn.pixabay.com/medium.jpg"},
+                    "small": {"width": 1280, "height": 720, "url": "https://cdn.pixabay.com/small.mp4", "thumbnail": "https://cdn.pixabay.com/small.jpg"},
+                },
+            }]
+        }
+        response = FakeResponse(json.dumps(payload).encode("utf-8"))
+        with patch("engine.media_fetcher.urllib.request.urlopen", return_value=response):
+            results = media_fetcher._search_pixabay_videos("deer", 3, "pixabay-key", "landscape")
+
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["provider"], "pixabay")
+        self.assertEqual(results[0]["width"], 1920)
+        self.assertEqual(results[0]["height"], 1080)
+        self.assertEqual(results[0]["downloadUrl"], "https://cdn.pixabay.com/medium.mp4")
+        self.assertEqual(results[0]["thumbnailUrl"], "https://cdn.pixabay.com/medium.jpg")
+
+    def test_auto_video_search_prioritizes_free_stock_sources_before_ytdlp(self):
+        with (
+            patch.object(media_fetcher, "_load_stock_keys", return_value=("pexels-key", "pixabay-key")),
+            patch.object(media_fetcher, "_search_pexels_videos", return_value=[{"provider": "pexels"}]),
+            patch.object(media_fetcher, "_search_pixabay_videos", return_value=[{"provider": "pixabay"}]),
+            patch.object(media_fetcher, "_search_ytdlp", return_value=[{"provider": "ytdlp"}]),
+        ):
+            results = media_fetcher.search_media("wildlife", media_type="video", limit=6, source="auto")
+
+        self.assertEqual([item["provider"] for item in results], ["pexels", "pixabay", "ytdlp"])
+
     def test_audio_qa_rejects_file_without_audio_stream(self):
         result = self._run_audio_qa([])
         self.assertFalse(result["passed"])
