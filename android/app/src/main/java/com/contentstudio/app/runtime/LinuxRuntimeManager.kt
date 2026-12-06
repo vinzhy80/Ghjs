@@ -673,63 +673,37 @@ object LinuxRuntimeManager {
                     appendLog("[2/4] Catatan instalasi edge-tts: ${e.message}")
                 }
 
-                // TAHAP 3: Unduh Antigravity CLI (ARM64)
+                // TAHAP 3: Verifikasi engine inti. Antigravity bukan dependency wajib.
                 _setupStage.value = 3
-                val agyBin = File(prefix, "bin/antigravity")
-                var agyOk = false
-                if (agyBin.exists()) {
-                    val code = runBinary(context, agyBin.absolutePath, listOf("--help"))
-                    if (code == 0) {
-                        agyOk = true
-                    }
+                _setupMessage.value = "Memverifikasi engine produksi..."
+                val pythonCode = runInPrefix(context, "python3 --version")
+                if (pythonCode != 0) {
+                    throw RuntimeException("Python 3 tidak dapat dijalankan; engine AI/produksi tidak siap.")
                 }
 
-                if (!agyOk) {
-                    _setupMessage.value = "Mengunduh Antigravity CLI (ARM64)..."
-                    appendLog("[3/4] Mengunduh Antigravity CLI (ARM64)...")
+                val ffmpegBin = File(prefix, "bin/ffmpeg")
+                val ffprobeBin = File(prefix, "bin/ffprobe")
+                if (!ffmpegBin.exists() || runBinary(context, ffmpegBin.absolutePath, listOf("-version")) != 0) {
+                    throw RuntimeException("FFmpeg tidak tersedia atau gagal diverifikasi; rendering belum dapat digunakan.")
+                }
+                if (!ffprobeBin.exists() || runBinary(context, ffprobeBin.absolutePath, listOf("-version")) != 0) {
+                    throw RuntimeException("FFprobe tidak tersedia atau gagal diverifikasi; validasi media belum dapat digunakan.")
+                }
 
-                    val manifestUrl = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/android_arm64.json"
-                    val fallbackUrl = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.17-4823843970351104/android-arm/cli_android_arm64.tar.gz"
-
-                    var downloadUrl = fallbackUrl
-                    try {
-                        val conn = URL(manifestUrl).openConnection() as HttpURLConnection
-                        conn.connectTimeout = 8000
-                        conn.readTimeout = 8000
-                        if (conn.responseCode == 200) {
-                            val jsonText = conn.inputStream.bufferedReader().use { it.readText() }
-                            val manifest = JSONObject(jsonText)
-                            val parsedUrl = manifest.optString("url", "")
-                            if (parsedUrl.isNotBlank()) {
-                                downloadUrl = parsedUrl
-                            }
-                        }
-                    } catch (e: Exception) {
-                        appendLog("[3/4] Gagal membaca manifest: ${e.message}, menggunakan fallback URL.")
-                    }
-
-                    appendLog("[3/4] Mengunduh paket dari $downloadUrl...")
-                    val dlScript = """
-                        TMP_DIR="$prefix/tmp/agy_install" &&
-                        mkdir -p "${'$'}TMP_DIR" &&
-                        rm -f "${'$'}TMP_DIR/cli_android_arm64.tar.gz" &&
-                        curl -fsSL --retry 3 "$downloadUrl" -o "${'$'}TMP_DIR/cli_android_arm64.tar.gz" 2>&1 &&
-                        tar -xzf "${'$'}TMP_DIR/cli_android_arm64.tar.gz" -C "$prefix/bin" 2>&1 &&
-                        chmod 755 "$prefix/bin/antigravity" 2>&1 &&
-                        rm -rf "${'$'}TMP_DIR"
-                    """.trimIndent()
-                    val dlCode = runInPrefix(context, dlScript)
-                    if (dlCode != 0 || !agyBin.exists()) {
-                        throw RuntimeException("Gagal mengunduh atau mengekstrak Antigravity CLI (exit=$dlCode)")
-                    }
-                    val verifyCode = runBinary(context, agyBin.absolutePath, listOf("--help"))
-                    if (verifyCode != 0) {
-                        throw RuntimeException("Verifikasi binary Antigravity CLI gagal (exit=$verifyCode)")
-                    }
-                    appendLog("[3/4] Antigravity CLI berhasil dipasang dan diverifikasi.")
+                val ttsCode = runInPrefix(context, "python3 -c \"import edge_tts\"")
+                if (ttsCode == 0) {
+                    appendLog("[3/4] Edge TTS terverifikasi.")
                 } else {
-                    appendLog("[3/4] Antigravity CLI ($prefix/bin/antigravity) sudah terpasang dan siap.")
+                    appendLog("[3/4] Edge TTS tidak tersedia. Fitur TTS harus ditampilkan sebagai tidak tersedia, bukan dianggap berhasil.")
                 }
+
+                val agyBin = File(prefix, "bin/antigravity")
+                val agyReady = agyBin.exists() &&
+                    runCatching { runBinary(context, agyBin.absolutePath, listOf("--help")) == 0 }.getOrDefault(false)
+                appendLog(
+                    if (agyReady) "[3/4] Antigravity tersedia sebagai provider opsional."
+                    else "[3/4] Antigravity tidak terpasang; dilewati karena bukan dependency wajib."
+                )
 
                 patchShebangs(File(prefix, "bin"), prefix)
 
@@ -754,7 +728,7 @@ object LinuxRuntimeManager {
                 }
 
                 _isReady.value = true
-                _setupMessage.value = "Lingkungan Linux & Antigravity CLI siap."
+                _setupMessage.value = "Lingkungan Linux dan engine inti siap."
                 appendLog("[OK] Setup selesai. Bridge aktif di 127.0.0.1:$BRIDGE_PORT")
             } catch (e: Exception) {
                 val msg = e.message ?: "Terjadi kesalahan saat menyiapkan runtime."
