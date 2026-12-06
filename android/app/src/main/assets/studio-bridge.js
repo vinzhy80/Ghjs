@@ -4529,7 +4529,7 @@ async function handleHttpRequest(req, res) {
     const rawName = String(req.headers['x-file-name'] || query.name || 'lampiran');
     const baseName = path.basename(rawName).replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80) || 'lampiran';
     const ext = path.extname(baseName).toLowerCase();
-    const allowed = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.heic', '.mp4', '.mov', '.mkv', '.webm', '.avi'];
+    const allowed = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.heic', '.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v'];
     if (!allowed.includes(ext)) {
       return sendJson(res, 400, { status: 'error', error: 'Format lampiran tidak didukung' });
     }
@@ -4548,7 +4548,7 @@ async function handleHttpRequest(req, res) {
         path: fullPath,
         relative_path: path.join('workspaces', '_attachments', stored),
         name: baseName,
-        kind: ['.mp4', '.mov', '.mkv', '.webm', '.avi'].includes(ext) ? 'video' : 'image',
+        kind: ['.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v'].includes(ext) ? 'video' : 'image',
         size: buf.length,
       });
     } catch (e) {
