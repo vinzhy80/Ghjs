@@ -2158,7 +2158,16 @@ private fun AgentMessageView(
                                         .background(MatteElevated)
                                         .clickable {
                                             ChatController.sendMessage(
-                                                "Unduh media: ${media.downloadUrl}",
+                                                buildString {
+                                                    append("Unduh media untuk workspace aktif.\\n")
+                                                    append("URL unduhan: ${media.downloadUrl}\\n")
+                                                    append("URL sumber: ${media.sourceUrl.ifBlank { "tidak tersedia" }}\\n")
+                                                    append("Provider: ${media.provider}\\n")
+                                                    append("Kreator: ${media.author.ifBlank { "tidak diketahui" }}\\n")
+                                                    append("Lisensi: ${media.licenseName.ifBlank { "belum diverifikasi" }}\\n")
+                                                    append("Ketentuan lisensi: ${media.licenseUrl.ifBlank { "tidak tersedia" }}\\n")
+                                                    append("Simpan metadata sumber dan lisensi bersama catatan aset. Jangan menganggap hak penggunaan terverifikasi jika lisensi tidak tersedia.")
+                                                },
                                                 ""
                                             )
                                         }
