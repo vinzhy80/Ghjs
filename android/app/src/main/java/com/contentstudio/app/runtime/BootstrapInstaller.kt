@@ -242,7 +242,9 @@ object BootstrapInstaller {
             Dpkg::Options:: "--force-configure-any";
             Dpkg::Options:: "--force-bad-path";
             Dpkg::Options:: "--instdir=$prefix";
-            Acquire::AllowInsecureRepositories "true";
+            Acquire::AllowInsecureRepositories "false";
+            Acquire::https::Verify-Peer "true";
+            Acquire::https::Verify-Host "true";
             """.trimIndent() + "\n"
         )
 
@@ -251,11 +253,7 @@ object BootstrapInstaller {
         val sourcesList = File(prefix, "etc/apt/sources.list")
         if (sourcesList.exists()) {
             val content = sourcesList.readText()
-            sourcesList.writeText(
-                content
-                    .replace("https://", "http://")
-                    .replace("com.termux", "com.contentstudio.app")
-            )
+            sourcesList.writeText(BootstrapArchivePolicy.requireSecureAptSources(content))
         }
 
         val dpkgStatus = File(prefix, "var/lib/dpkg/status")
