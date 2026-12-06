@@ -736,8 +736,18 @@ def _execute_tool(name: str, args: Dict[str, Any], workspace: str = "") -> str:
             return f"[OK] Artefak tersimpan: {rel} ({len(str(content))} karakter)"
 
         from engine.operator import execute_local_tool, load_session
+        from engine.runtime import get_workspace_dir
+        tool_session = load_session()
+        if workspace:
+            workspace_dir = get_workspace_dir(workspace)
+            if not os.path.isdir(workspace_dir):
+                raise ValueError("Workspace tool tidak ditemukan")
+            tool_session["active_workspace"] = os.path.basename(workspace_dir)
         _emit_step(f"Menjalankan tool: {name}")
-        return execute_local_tool(name, args, load_session())
+        return execute_local_tool(
+            name, args, tool_session,
+            persist_session=not bool(workspace),
+        )
     except Exception as exc:
         _emit_step(f"Tool {name} gagal: {str(exc)[:160]}")
         return f"[ERR] Tool {name} gagal: {exc}"
