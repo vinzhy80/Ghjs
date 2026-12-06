@@ -2781,8 +2781,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
     fs.writeFileSync(srtPath, srtContent, 'utf8');
 
     if (options && options.burn_subtitles && srtContent.trim()) {
-      job.step = 'Burn-in subtitle ke video...';
-      job.progress = 80;
+      updateRenderJob(job, { step: 'Burn-in subtitle ke video...', progress: 80 });
       const subbedVideoPath = path.join(tmpDir, 'subbed.mp4');
       const escapedSrt = srtPath.replace(/\\/g, '/').replace(/:/g, '\\:');
       const defaultSubPreset = dims.ratio === '16:9' ? 'bottom_169' : (dims.ratio === '9:16' ? 'safe_916' : 'bottom_compact');
