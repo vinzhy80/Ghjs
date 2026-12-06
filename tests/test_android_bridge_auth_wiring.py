@@ -87,6 +87,12 @@ class AndroidBridgeAuthenticationWiringTests(unittest.TestCase):
         self.assertNotIn("it.readBytes()", upload)
         self.assertIn("ByteArrayOutputStream()", upload)
 
+    def test_bridge_upload_and_python_vision_support_m4v_consistently(self):
+        bridge = Path("android/app/src/main/assets/studio-bridge.js").read_text(encoding="utf-8")
+        hub = Path("engine/llm_hub.py").read_text(encoding="utf-8")
+        self.assertIn("'.m4v'", bridge)
+        self.assertIn('".m4v"', hub)
+
     def test_bridge_token_is_derived_from_android_keystore_not_plaintext_preferences(self):
         source = Path("android/app/src/main/java/com/contentstudio/app/data/StudioSettings.kt").read_text(encoding="utf-8")
         self.assertIn('"AndroidKeyStore"', source)
