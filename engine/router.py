@@ -910,7 +910,15 @@ def route_call(task: str, prompt: str, image_path: Optional[str] = None,
                 is_json_task = (task == "json")
 
                 if prov == "gemini":
-                    result_text = call_gemini_api(key, prompt, image_path, is_json=is_json_task)
+                    if task == "vision":
+                        gemini_model = DEFAULT_MODELS["gemini_vision"]
+                    elif task in ("dna", "script"):
+                        gemini_model = DEFAULT_MODELS["gemini_deep"]
+                    else:
+                        gemini_model = DEFAULT_MODELS["gemini"]
+                    result_text = call_gemini_api(
+                        key, prompt, image_path, is_json=is_json_task, model=gemini_model
+                    )
                 elif prov == "groq":
                     result_text = call_groq_api(key, prompt, is_json=is_json_task)
                 elif prov == "openrouter":
