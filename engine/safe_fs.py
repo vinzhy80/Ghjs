@@ -2,6 +2,7 @@
 
 import os
 import stat
+import tempfile
 from typing import Iterable, Optional
 
 from engine.runtime import get_root_dir
@@ -99,3 +100,42 @@ def require_regular_file(path: str) -> None:
         raise UnsafeAgentPath("File tidak dapat diperiksa.") from exc
     if not stat.S_ISREG(mode):
         raise UnsafeAgentPath("Operasi hanya diizinkan pada file biasa.")
+
+
+
+def atomic_write_agent_text(
+    value: str,
+    content: str,
+    *,
+    allowed_roots: Optional[Iterable[str]] = None,
+) -> str:
+    """Atomically replace a regular file inside an approved agent-accessible root."""
+    if not isinstance(content, str):
+        raise UnsafeAgentPath("Konten harus berupa teks.")
+    target = resolve_agent_path(value, allowed_roots=allowed_roots)
+    parent = os.path.dirname(target)
+    os.makedirs(parent, exist_ok=True)
+    target = resolve_agent_path(target, allowed_roots=allowed_roots)
+    if os.path.lexists(target):
+        if os.path.islink(target):
+            raise UnsafeAgentPath("Target symlink tidak diizinkan.")
+        require_regular_file(target)
+
+    fd, temporary = tempfile.mkstemp(prefix=".cs-agent-", suffix=".tmp", dir=parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        # Re-check immediately before replacement. The app-private runtime must
+        # still be treated as the security boundary; this is not race-free OS sandboxing.
+        target = resolve_agent_path(target, allowed_roots=allowed_roots)
+        if os.path.lexists(target):
+            if os.path.islink(target):
+                raise UnsafeAgentPath("Target berubah menjadi symlink; penulisan dibatalkan.")
+            require_regular_file(target)
+        os.replace(temporary, target)
+        return target
+    finally:
+        if os.path.exists(temporary):
+            os.remove(temporary)
