@@ -29,11 +29,19 @@ import urllib.request
 import urllib.error
 import urllib.parse
 from engine.net import open_request, validate_public_url
+from engine.egress import get_ytdlp_proxy_url, redact_egress_secret
 import time
 import re
 from pathlib import Path
 
 from engine.runtime import get_root_dir, get_workspace_dir as resolve_workspace_dir
+
+try:
+    import yt_dlp
+    HAS_YT_DLP = True
+except ImportError:
+    yt_dlp = None
+    HAS_YT_DLP = False
 
 def _get_ffmpeg_bin() -> str:
     cache_bin = _ensure_cache_bin() / "ffmpeg"
@@ -72,18 +80,20 @@ def _ensure_cache_bin() -> Path:
     cache_dir.mkdir(parents=True, exist_ok=True)
     return cache_dir
 
-def _download_file(url: str, dest: Path, timeout: int = 30) -> None:
-    parsed = urllib.parse.urlsplit(url)
-    safe_url = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
-    _log_step(f"Downloading {safe_url} → {dest}")
-    try:
-        with open_request(url, timeout=timeout) as resp, open(dest, "wb") as out:
-            shutil.copyfileobj(resp, out)
-    except urllib.error.HTTPError as exc:
-        raise RuntimeError(f"Media download failed: HTTP {exc.code}") from None
-    except urllib.error.URLError:
-        raise RuntimeError("Media download failed: network or TLS error") from None
-    _log_step(f"Saved {dest.name} ({dest.stat().st_size} bytes)")
+# ---------------------------------------------------------------------------
+# yt-dlp package status
+# ---------------------------------------------------------------------------
+
+def update_ytdlp() -> None:
+    """Report the runtime-managed yt-dlp package; never fetch an unverified binary."""
+    if not HAS_YT_DLP:
+        raise RuntimeError("Pustaka yt-dlp belum terpasang. Instalasi dikelola oleh runtime.")
+    version = getattr(getattr(yt_dlp, "version", None), "__version__", "unknown")
+    _log_step("yt-dlp Python package tersedia (versi " + str(version) + ").")
+    ffmpeg = _get_ffmpeg_bin()
+    ffprobe = _get_ffprobe_bin()
+    _log_step("FFmpeg: " + str(ffmpeg) + " | FFprobe: " + str(ffprobe))
+
 
 # ---------------------------------------------------------------------------
 # yt‑dlp setup
@@ -208,34 +218,47 @@ def _search_pixabay(query: str, limit: int, key: str):
     return results[:limit]
 
 def _search_ytdlp(query: str, limit: int):
-    # yt‑dlp can perform a YouTube search and return JSON lines.
-    cache_bin = _ensure_cache_bin()
-    ytdlp = cache_bin / "yt-dlp"
-    if not ytdlp.exists():
-        _log_step("yt‑dlp not found – running update‑ytdlp first")
-        update_ytdlp()
-    cmd = [str(ytdlp), f"ytsearch{limit}:{query}", "--dump-json", "--skip-download", "--no-warnings"]
-    _log_step(f"yt‑dlp search command: {' '.join(cmd)}")
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    """Search YouTube through yt-dlp's authenticated public-egress proxy."""
+    if not HAS_YT_DLP:
+        raise RuntimeError("Pustaka yt-dlp belum terpasang pada runtime.")
+    search_term = f"ytsearch{max(1, int(limit))}:{query}"
+    options = {
+        "quiet": True,
+        "no_warnings": True,
+        "extract_flat": False,
+        "skip_download": True,
+        "socket_timeout": 30,
+        "proxy": get_ytdlp_proxy_url(),
+        "enable_file_urls": False,
+    }
+    _log_step("yt-dlp search via authenticated egress proxy")
+    try:
+        with yt_dlp.YoutubeDL(options) as downloader:
+            info = downloader.extract_info(search_term, download=False)
+    except Exception as exc:
+        raise RuntimeError("yt-dlp search failed: " + redact_egress_secret(exc)[:240]) from None
+
     results = []
-    for line in proc.stdout.splitlines():
-        try:
-            entry = json.loads(line)
-            results.append({
-                "id": entry.get("id", ""),
-                "provider": "yt-dlp",
-                "type": "video",
-                "title": entry.get("title", ""),
-                "thumbnailUrl": entry.get("thumbnail", ""),
-                "downloadUrl": f"https://www.youtube.com/watch?v={entry.get('id')}",
-                "width": 0,
-                "height": 0,
-                "durationSec": entry.get("duration", 0),
-                "author": entry.get("uploader", ""),
-            })
-        except Exception:
+    for entry in (info or {}).get("entries") or []:
+        if not entry:
             continue
-    return results
+        video_id = str(entry.get("id") or "")
+        results.append({
+            "id": video_id,
+            "provider": "yt-dlp",
+            "type": "video",
+            "title": str(entry.get("title") or ""),
+            "thumbnailUrl": str(entry.get("thumbnail") or ""),
+            "downloadUrl": str(entry.get("webpage_url") or (
+                "https://www.youtube.com/watch?v=" + video_id if video_id else ""
+            )),
+            "width": int(entry.get("width") or 0),
+            "height": int(entry.get("height") or 0),
+            "durationSec": entry.get("duration") or 0,
+            "author": str(entry.get("uploader") or ""),
+        })
+    return results[:max(1, int(limit))]
+
 
 def search(args):
     parser = argparse.ArgumentParser(prog="media_fetcher.py search")
@@ -516,6 +539,17 @@ def qa(args):
 # Download implementation
 # ---------------------------------------------------------------------------
 
+def _parse_time_seconds(value: str) -> float:
+    parts = [float(part) for part in str(value).strip().split(":")]
+    if not parts or len(parts) > 3 or any(part < 0 for part in parts):
+        raise ValueError("Format waktu tidak valid.")
+    if len(parts) == 1:
+        return parts[0]
+    if len(parts) == 2:
+        return parts[0] * 60 + parts[1]
+    return parts[0] * 3600 + parts[1] * 60 + parts[2]
+
+
 def download(args):
     parser = argparse.ArgumentParser(prog="media_fetcher.py download")
     parser.add_argument("--url", required=True)
@@ -526,19 +560,17 @@ def download(args):
     parser.add_argument("--end")
     opts = parser.parse_args(args)
 
-    cache_bin = _ensure_cache_bin()
-    ytdlp = cache_bin / "yt-dlp"
-    if not ytdlp.exists():
-        _log_step("yt‑dlp not found – updating first")
-        update_ytdlp()
+    if not HAS_YT_DLP:
+        return {"ok": False, "error": "Pustaka yt-dlp belum terpasang pada runtime."}
 
     parsed_url = urllib.parse.urlsplit(opts.url)
     if parsed_url.scheme != "https" or not parsed_url.hostname or parsed_url.username or parsed_url.password:
         return {"ok": False, "error": "URL media harus HTTPS dan tidak boleh memuat kredensial"}
     try:
         opts.url = validate_public_url(opts.url, allowed_schemes=("https",))
+        proxy_url = get_ytdlp_proxy_url()
     except Exception as exc:
-        return {"ok": False, "error": f"URL media ditolak: {str(exc)[:160]}"}
+        return {"ok": False, "error": "URL/proxy media ditolak: " + redact_egress_secret(exc)[:160]}
 
     if opts.filename:
         safe_filename = Path(opts.filename).name
@@ -552,29 +584,64 @@ def download(args):
     else:
         out_template = "%(title)s.%(ext)s"
 
-    # Destination directory
     lib_media_dir = Path(get_root_dir()) / "library" / "media"
     lib_media_dir.mkdir(parents=True, exist_ok=True)
-    before_files = set(lib_media_dir.iterdir()) if lib_media_dir.exists() else set()
+    before_files = set(lib_media_dir.iterdir())
 
-    cmd = [str(ytdlp), opts.url, "--no-playlist", "-o", str(lib_media_dir / out_template),
-           "--no-write-thumbnail", "--no-write-subs", "--no-write-auto-subs",
-           "--no-write-description", "--no-write-info-json"]
+    ffmpeg_path = _get_ffmpeg_bin()
+    ydl_options = {
+        "outtmpl": str(lib_media_dir / out_template),
+        "noplaylist": True,
+        "quiet": True,
+        "no_warnings": True,
+        "socket_timeout": 30,
+        "proxy": proxy_url,
+        "enable_file_urls": False,
+        "ffmpeg_location": ffmpeg_path,
+        "writethumbnail": False,
+        "writesubtitles": False,
+        "writeautomaticsub": False,
+        "writedescription": False,
+        "writeinfojson": False,
+    }
+
     if opts.audio_only:
-        cmd.extend(["-x", "--audio-format", "mp3"])
-    if opts.start and opts.end:
-        cmd.append(f"--download-sections=\"*{opts.start}-{opts.end}\"")
-    ffmpeg_dir = str(cache_bin)
-    cmd.append(f"--ffmpeg-location={ffmpeg_dir}")
+        ydl_options["format"] = "bestaudio/best"
+        ydl_options["postprocessors"] = [{
+            "key": "FFmpegExtractAudio",
+            "preferredcodec": "mp3",
+            "preferredquality": "192",
+        }]
+
+    if opts.start or opts.end:
+        if not opts.start or not opts.end:
+            return {"ok": False, "error": "Rentang unduh harus memiliki start dan end."}
+        try:
+            start_seconds = _parse_time_seconds(opts.start)
+            end_seconds = _parse_time_seconds(opts.end)
+            if end_seconds <= start_seconds:
+                raise ValueError("Waktu akhir harus lebih besar dari waktu awal.")
+            from yt_dlp.utils import download_range_func
+            ydl_options["download_ranges"] = download_range_func(
+                None, [(start_seconds, end_seconds)]
+            )
+            ydl_options["force_keyframes_at_cuts"] = True
+        except Exception as exc:
+            return {"ok": False, "error": "Rentang unduh tidak valid: " + str(exc)[:160]}
+
     safe_url = urllib.parse.urlunsplit(
         (parsed_url.scheme, parsed_url.netloc, parsed_url.path, "", "")
     )
-    _log_step(f"Running yt-dlp download for {safe_url}")
-    proc = subprocess.run(cmd, capture_output=True, text=True)
-    if proc.returncode != 0:
-        raise RuntimeError(f"yt-dlp download failed (exit {proc.returncode})")
+    _log_step("Running authenticated yt-dlp download for " + safe_url)
+    try:
+        with yt_dlp.YoutubeDL(ydl_options) as downloader:
+            downloader.download([opts.url])
+    except Exception as exc:
+        raise RuntimeError(
+            "yt-dlp download failed: " + redact_egress_secret(exc)[:240]
+        ) from None
 
-    after_files = set(lib_media_dir.iterdir()) if lib_media_dir.exists() else set()
+    after_files = set(lib_media_dir.iterdir())
     media_exts = {".mp4", ".mkv", ".mov", ".webm", ".m4v", ".mp3", ".wav", ".aac", ".m4a", ".ogg", ".flac"}
     new_files = [
         item for item in (after_files - before_files)
@@ -582,11 +649,8 @@ def download(args):
     ]
     downloaded_file = max(new_files, key=lambda item: item.stat().st_mtime) if new_files else None
     if downloaded_file is None:
-        json.dump({"status": "error", "error": "yt-dlp selesai tanpa menghasilkan file media"}, sys.stdout)
-        sys.stdout.write("\n")
-        return
+        return {"ok": False, "error": "yt-dlp selesai tanpa menghasilkan file media"}
 
-    # If a project was supplied, copy to appropriate workspace folder
     project_saved_path = None
     if opts.project and downloaded_file:
         ws_dir = Path(resolve_workspace_dir(opts.project))
@@ -595,38 +659,35 @@ def download(args):
             audio_dir = ws_dir / "audio"
             assets_dir.mkdir(parents=True, exist_ok=True)
             audio_dir.mkdir(parents=True, exist_ok=True)
-            dest = audio_dir / downloaded_file.name if (opts.audio_only or downloaded_file.suffix.lower() in [".mp3", ".wav", ".aac"]) else assets_dir / downloaded_file.name
+            dest = audio_dir / downloaded_file.name if (
+                opts.audio_only or downloaded_file.suffix.lower() in [".mp3", ".wav", ".aac"]
+            ) else assets_dir / downloaded_file.name
             shutil.copy2(downloaded_file, dest)
             project_saved_path = str(dest)
-            _log_step(f"Copied media into project '{opts.project}' -> {dest.name}")
+            _log_step("Copied media into project '" + opts.project + "' -> " + dest.name)
 
     _log_step("Download completed")
-
-    # Run Auto-QA
     target_check = project_saved_path if project_saved_path else str(downloaded_file)
     qa_res = run_qa(target_check)
     if not qa_res.get("passed", False):
         if project_saved_path and os.path.isfile(project_saved_path):
             os.remove(project_saved_path)
-        json.dump({
+        return {
+            "ok": False,
             "status": "error",
             "error": "Media gagal melewati QA",
             "file": str(downloaded_file),
             "qa": qa_res,
-        }, sys.stdout, ensure_ascii=False)
-        sys.stdout.write("\n")
-        return
+        }
 
-    res_out = {
+    return {
+        "ok": True,
         "status": "ok",
         "file": str(downloaded_file),
         "projectFile": project_saved_path,
         "project": opts.project,
-        "qa": qa_res
+        "qa": qa_res,
     }
-    json.dump(res_out, sys.stdout, indent=2, ensure_ascii=False)
-    sys.stdout.write("\n")
-    sys.stdout.flush()
 
 # ---------------------------------------------------------------------------
 # Hybrid Router wrapper (kompatibel dengan engine/assets/router.py)
