@@ -45,9 +45,9 @@ from engine.net import open_request
 # - json: Groq -> Gemini -> OpenRouter free
 TASK_CHAINS = {
     "vision": ["gemini", "openrouter"],
-    "dna": ["openrouter", "gemini", "groq"],
-    "script": ["openrouter", "gemini", "groq"],
-    "json": ["groq", "gemini", "openrouter"]
+    "dna": ["openrouter", "gemini"],
+    "script": ["openrouter", "gemini"],
+    "json": ["gemini", "openrouter"]
 }
 
 DEFAULT_MODELS = {
@@ -272,7 +272,7 @@ def enforce_pacing(provider: str, pace: float, cache_dir: Optional[str] = None):
 def call_gemini_api(key: str, prompt: str, image_path: Optional[str] = None,
                     is_json: bool = False, model: str = DEFAULT_MODELS["gemini"]) -> str:
     """Panggilan native Google Gemini REST API via urllib."""
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
     parts: List[Dict[str, Any]] = []
     if image_path and os.path.exists(image_path):
@@ -301,7 +301,7 @@ def call_gemini_api(key: str, prompt: str, image_path: Optional[str] = None,
     req = urllib.request.Request(
         url,
         data=body_bytes,
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", "x-goog-api-key": key},
         method="POST"
     )
 
@@ -608,7 +608,7 @@ def call_gemini_tools(key: str, messages: List[Dict[str, Any]], tools: List[Dict
                       system_prompt: Optional[str] = None, model: Optional[str] = None) -> Dict[str, Any]:
     """Panggilan native tool-calling Gemini v1beta REST API via urllib."""
     selected_model = model or DEFAULT_MODELS.get("gemini", "gemini-3.5-flash-lite")
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{selected_model}:generateContent?key={key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{selected_model}:generateContent"
 
     # 1. Konversi tools ke functionDeclarations
     gemini_tools = []
@@ -680,7 +680,7 @@ def call_gemini_tools(key: str, messages: List[Dict[str, Any]], tools: List[Dict
     req = urllib.request.Request(
         url,
         data=body_bytes,
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", "x-goog-api-key": key},
         method="POST"
     )
     with open_request(req, connect_timeout=10, read_timeout=45) as resp:
@@ -739,7 +739,8 @@ def chat_with_tools(messages: List[Dict[str, Any]], tools: List[Dict[str, Any]],
     if provider:
         chain = [provider.lower()]
     else:
-        chain = ["groq", "gemini", "openrouter"]
+        # Auto tool-calling hanya memakai jalur yang memiliki model gratis.
+        chain = ["gemini", "openrouter"]
 
     last_error = None
     has_any_key = False
