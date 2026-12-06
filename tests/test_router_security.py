@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from engine import router
 from engine import llm_hub
+from engine import provider_config
 
 
 class DummyResponse:
@@ -17,6 +18,16 @@ class DummyResponse:
 
 
 class RouterSecretHandlingTests(unittest.TestCase):
+    def test_only_verified_zero_cost_models_are_auto_free(self):
+        self.assertTrue(provider_config.is_free_model_for_auto("gemini", "gemini-3.8-flash"))
+        self.assertTrue(provider_config.is_free_model_for_auto("gemini", "gemini-4-hydrogen"))
+        self.assertFalse(provider_config.is_free_model_for_auto("gemini", "gemini-4-carbon"))
+        self.assertTrue(provider_config.is_free_model_for_auto("openrouter", "openrouter/free"))
+        self.assertTrue(provider_config.is_free_model_for_auto("openrouter", "nvidia/nemotron:free"))
+        self.assertFalse(provider_config.is_free_model_for_auto("openrouter", "nvidia/nemotron"))
+        self.assertFalse(provider_config.is_free_model_for_auto("cerebras", "gpt-oss-120b"))
+        self.assertFalse(provider_config.is_free_model_for_auto("custom", "my-model"))
+
     def test_explicit_empty_environment_is_respected(self):
         self.assertEqual(router.parse_keys_for_provider("gemini", env_vars={}), [])
 
