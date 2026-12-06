@@ -25,6 +25,7 @@ import com.contentstudio.app.data.StudioGuide
 import com.contentstudio.app.data.StudioSettings
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStreamReader
@@ -308,6 +309,7 @@ object LinuxRuntimeManager {
     const val BRIDGE_PORT = 18950
     const val PROXY_PORT = 18924
     const val BRIDGE_BASE_URL = "http://127.0.0.1:$BRIDGE_PORT"
+    private const val MAX_CHAT_ATTACHMENT_BYTES = 25L * 1024L * 1024L
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var setupInProgress = false
@@ -2267,8 +2269,33 @@ object LinuxRuntimeManager {
                     }
                 }
             } catch (_: Exception) {}
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@withContext null
-            if (bytes.isEmpty() || bytes.size > 25 * 1024 * 1024) return@withContext null
+            var declaredSize = -1L
+            try {
+                context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (sizeIndex >= 0 && cursor.moveToFirst()) declaredSize = cursor.getLong(sizeIndex)
+                }
+            } catch (_: Exception) {}
+            if (declaredSize > MAX_CHAT_ATTACHMENT_BYTES) return@withContext null
+
+            var tooLarge = false
+            val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                val buffer = ByteArray(8192)
+                val output = ByteArrayOutputStream()
+                var total = 0L
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > MAX_CHAT_ATTACHMENT_BYTES) {
+                        tooLarge = true
+                        break
+                    }
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            } ?: return@withContext null
+            if (tooLarge || bytes.isEmpty()) return@withContext null
             val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "lampiran" }
             val conn = openBridgeConnection("/api/upload-attachment").apply {
                 requestMethod = "POST"
@@ -2788,6 +2815,7 @@ object LinuxRuntimeManager {
         return try {
             val cursor = context.contentResolver.query(uri, null, null, null, null)
             var displayName = "file_${System.currentTimeMillis()}"
+            var declaredSize = -1L
             cursor?.use {
                 if (it.moveToFirst()) {
                     val nameIdx = it.getColumnIndex(OpenableColumns.DISPLAY_NAME)
@@ -2795,20 +2823,42 @@ object LinuxRuntimeManager {
                         val n = it.getString(nameIdx)
                         if (!n.isNullOrBlank()) displayName = n
                     }
+                    val sizeIdx = it.getColumnIndex(OpenableColumns.SIZE)
+                    if (sizeIdx >= 0) declaredSize = it.getLong(sizeIdx)
                 }
             }
+            if (declaredSize > MAX_CHAT_ATTACHMENT_BYTES) return null
             val cleanName = displayName.replace("[^a-zA-Z0-9._-]".toRegex(), "_")
             val attDir = File(context.cacheDir, "attachments")
-            attDir.mkdirs()
+            if (!attDir.exists() && !attDir.mkdirs()) return null
             val destFile = File(attDir, "${System.currentTimeMillis()}_$cleanName")
-            context.contentResolver.openInputStream(uri)?.use { input ->
+            var tooLarge = false
+            val input = context.contentResolver.openInputStream(uri) ?: return null
+            input.use { source ->
                 FileOutputStream(destFile).use { output ->
-                    input.copyTo(output)
+                    val buffer = ByteArray(8192)
+                    var total = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > MAX_CHAT_ATTACHMENT_BYTES) {
+                            tooLarge = true
+                            break
+                        }
+                        output.write(buffer, 0, count)
+                    }
                 }
             }
-            if (destFile.exists() && destFile.length() > 0) {
+            if (tooLarge) {
+                destFile.delete()
+                null
+            } else if (destFile.exists() && destFile.length() > 0) {
                 destFile.absolutePath
-            } else null
+            } else {
+                destFile.delete()
+                null
+            }
         } catch (e: Exception) {
             null
         }
