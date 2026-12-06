@@ -2311,14 +2311,18 @@ async function handleTts(req, res) {
     return sendJson(res, 400, { status: 'error', error: 'JSON tidak valid' });
   }
 
-  const workspace = path.basename(String(body.workspace || '').trim());
+  const rawWorkspace = String(body.workspace || '').trim();
+  const workspace = path.basename(rawWorkspace);
   const text = String(body.text || '').trim();
 
-  if (!workspace) {
-    return sendJson(res, 400, { status: 'error', error: 'Workspace belum dipilih' });
+  if (!workspace || rawWorkspace !== workspace || workspace === '.' || workspace === '..') {
+    return sendJson(res, 400, { status: 'error', error: 'Nama workspace tidak valid' });
   }
   if (!text) {
     return sendJson(res, 400, { status: 'error', error: 'Teks naskah kosong' });
+  }
+  if (text.length > 50000) {
+    return sendJson(res, 413, { status: 'error', error: 'Teks TTS melebihi batas 50.000 karakter' });
   }
 
   const wsPath = path.join(WORKSPACES_DIR, workspace);
@@ -2344,10 +2348,16 @@ async function handleTts(req, res) {
   };
 
   const voiceKey = String(body.voice || '').trim().toLowerCase();
-  const voice = allowedVoices[voiceKey] || 'en-US-BrianMultilingualNeural';
+  const voice = voiceKey ? allowedVoices[voiceKey] : 'en-US-BrianMultilingualNeural';
+  if (!voice) {
+    return sendJson(res, 400, { status: 'error', error: 'Voice TTS tidak dikenal atau tidak didukung' });
+  }
 
   const rate = String(body.rate || '+0%').trim();
   const pitch = String(body.pitch || '+0Hz').trim();
+  if (!/^[+-]\\d{1,3}%$/.test(rate) || !/^[+-]\\d{1,3}Hz$/.test(pitch)) {
+    return sendJson(res, 400, { status: 'error', error: 'Format rate atau pitch tidak valid' });
+  }
 
   let ttsReady = false;
   try { ttsReady = await ensureEdgeTts(); } catch (err) {
@@ -2360,8 +2370,9 @@ async function handleTts(req, res) {
   const tmpDir = path.join(CONTENT_STUDIO_DIR, 'tmp');
   fs.mkdirSync(tmpDir, { recursive: true });
   const tmpTxt = path.join(tmpDir, `tmp_tts_${Date.now()}_${crypto.randomBytes(3).toString('hex')}.txt`);
-  const outName = `tts_${Date.now()}.mp3`;
+  const outName = `tts_${Date.now()}_${crypto.randomBytes(3).toString('hex')}.mp3`;
   const outMp3 = path.join(audioDir, outName);
+  const outMp3Part = outMp3 + '.part';
 
   try {
     fs.writeFileSync(tmpTxt, text, 'utf8');
@@ -2378,38 +2389,100 @@ async function handleTts(req, res) {
     `--rate=${rate}`,
     `--pitch=${pitch}`,
     '--file', tmpTxt,
-    '--write-media', outMp3,
+    '--write-media', outMp3Part,
   ];
 
-  const proc = spawn(pythonBin, args, {
-    env: getAntigravityEnv(false),
-    cwd: CONTENT_STUDIO_DIR,
-  });
+  let proc;
+  try {
+    proc = spawn(pythonBin, args, {
+      env: getAntigravityEnv(false),
+      cwd: CONTENT_STUDIO_DIR,
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+  } catch (err) {
+    try { fs.unlinkSync(tmpTxt); } catch (_) {}
+    return sendJson(res, 500, { status: 'error', error: `Gagal menjalankan edge-tts: ${err.message}` });
+  }
 
   let procErr = '';
-  proc.stderr.on('data', (d) => { procErr += d.toString('utf8'); });
+  let clientGone = false;
+  let timedOut = false;
+  let responded = false;
+  let killTimer = null;
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    if (proc.exitCode == null && proc.signalCode == null) {
+      try { proc.kill('SIGTERM'); } catch (_) {}
+      killTimer = setTimeout(() => {
+        if (proc.exitCode == null && proc.signalCode == null) {
+          try { proc.kill('SIGKILL'); } catch (_) {}
+        }
+      }, 2000);
+      if (typeof killTimer.unref === 'function') killTimer.unref();
+    }
+  }, 120000);
 
-  proc.on('close', (code) => {
+  const cleanup = () => {
+    clearTimeout(timeout);
+    if (killTimer) clearTimeout(killTimer);
     try { fs.unlinkSync(tmpTxt); } catch (_) {}
-    if (code === 0 && fs.existsSync(outMp3) && fs.statSync(outMp3).size > 0) {
-      const st = fs.statSync(outMp3);
-      return sendJson(res, 200, {
-        status: 'ok',
-        file: {
-          name: outName,
-          rel_path: `audio/${outName}`,
-          size: st.size,
-        },
-      });
-    } else {
-      const errClean = cleanStderr(procErr) || `edge-tts selesai dengan kode ${code}`;
-      return sendJson(res, 500, { status: 'error', error: `Gagal membuat TTS: ${errClean}` });
+  };
+  const respond = (status, payload) => {
+    if (responded || clientGone || res.writableEnded) return;
+    responded = true;
+    sendJson(res, status, payload);
+  };
+
+  proc.stderr.on('data', (d) => {
+    procErr = (procErr + d.toString('utf8')).slice(-12000);
+  });
+  res.once('close', () => {
+    if (!res.writableEnded) {
+      clientGone = true;
+      if (proc.exitCode == null && proc.signalCode == null) {
+        try { proc.kill('SIGTERM'); } catch (_) {}
+        const abortTimer = setTimeout(() => {
+          if (proc.exitCode == null && proc.signalCode == null) {
+            try { proc.kill('SIGKILL'); } catch (_) {}
+          }
+        }, 1500);
+        if (typeof abortTimer.unref === 'function') abortTimer.unref();
+      }
     }
   });
 
-  proc.on('error', (err) => {
-    try { fs.unlinkSync(tmpTxt); } catch (_) {}
-    return sendJson(res, 500, { status: 'error', error: `Gagal menjalankan edge-tts: ${err.message}` });
+  proc.once('close', (code) => {
+    cleanup();
+    if (clientGone) {
+      try { fs.unlinkSync(outMp3Part); } catch (_) {}
+      return;
+    }
+    if (timedOut) {
+      try { fs.unlinkSync(outMp3Part); } catch (_) {}
+      return respond(504, { status: 'error', error: 'TTS melewati batas waktu 120 detik dan dihentikan' });
+    }
+    if (code === 0 && fs.existsSync(outMp3Part) && fs.statSync(outMp3Part).size > 0) {
+      try {
+        fs.renameSync(outMp3Part, outMp3);
+        const st = fs.statSync(outMp3);
+        return respond(200, {
+          status: 'ok',
+          file: { name: outName, rel_path: `audio/${outName}`, size: st.size },
+        });
+      } catch (err) {
+        try { fs.unlinkSync(outMp3Part); } catch (_) {}
+        return respond(500, { status: 'error', error: `Gagal menyimpan hasil TTS: ${err.message}` });
+      }
+    }
+    try { fs.unlinkSync(outMp3Part); } catch (_) {}
+    const errClean = cleanStderr(procErr) || `edge-tts selesai dengan kode ${code}`;
+    return respond(500, { status: 'error', error: `Gagal membuat TTS: ${errClean}` });
+  });
+
+  proc.once('error', (err) => {
+    cleanup();
+    try { fs.unlinkSync(outMp3Part); } catch (_) {}
+    respond(500, { status: 'error', error: `Gagal menjalankan edge-tts: ${err.message}` });
   });
 }
 
