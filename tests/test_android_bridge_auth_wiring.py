@@ -96,6 +96,17 @@ class AndroidBridgeAuthenticationWiringTests(unittest.TestCase):
         self.assertIn("'.m4v'", bridge)
         self.assertIn('".m4v"', hub)
 
+    def test_workspace_refresh_failures_are_preserved_and_visible(self):
+        repository = Path("android/app/src/main/java/com/contentstudio/app/runtime/StudioRepository.kt").read_text(encoding="utf-8")
+        self.assertIn("val workspaceError: StateFlow<String?>", repository)
+        self.assertIn("_workspaceError.value = err.message", repository)
+        for path in (
+            "android/app/src/main/java/com/contentstudio/app/ui/screens/home/HomeScreen.kt",
+            "android/app/src/main/java/com/contentstudio/app/ui/screens/workspace/WorkspaceListScreen.kt",
+            "android/app/src/main/java/com/contentstudio/app/ui/screens/workspace/WorkspaceDetailsScreen.kt",
+        ):
+            self.assertIn("StudioRepository.workspaceError.collectAsState()", Path(path).read_text(encoding="utf-8"))
+
     def test_bridge_token_is_derived_from_android_keystore_not_plaintext_preferences(self):
         source = Path("android/app/src/main/java/com/contentstudio/app/data/StudioSettings.kt").read_text(encoding="utf-8")
         self.assertIn('"AndroidKeyStore"', source)
