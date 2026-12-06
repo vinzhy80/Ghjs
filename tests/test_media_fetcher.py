@@ -1,3 +1,4 @@
+import socket
 import hashlib
 import io
 import json
