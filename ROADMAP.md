@@ -401,3 +401,16 @@ Baseline `main` masih `a3c24864851aad70155d4c580ac560daf840bb52`. Pemeriksaan in
 | Gallery | refresh tree, media delete, preview | file missing/corrupt; delete partial failure; stream auth expiry |
 
 Status Fase 0 tetap IN PROGRESS. Belum dilakukan uji fault injection/device untuk temuan baru ini. Tidak ada perubahan kode produksi, PR merge, atau build APK.
+
+
+## 11. Audit lanjutan — Settings dan pemilihan provider — 2026-12-06
+
+Pemeriksaan tambahan terhadap `SettingsModelSection.kt`, `SettingsScreen.kt`, dan `LinuxRuntimeManager.kt` mengonfirmasi beberapa celah pelaporan kegagalan:
+
+- **[P1] Penyimpanan routing AI tidak memeriksa hasil server.** `SettingsScreen.saveRouting()` langsung memperbarui state lokal `effort/autoFallback` dan `ChatController`, lalu memanggil `LinuxRuntimeManager.saveHubSettings(payload)` tanpa memeriksa response `status`. Kegagalan simpan dapat membuat UI menampilkan effort/fallback baru sementara konfigurasi backend tetap lama. Bukti: `SettingsScreen.kt` baris 100–118; `LinuxRuntimeManager.kt` fungsi `saveHubSettings()` yang mengembalikan JSON status.
+- **[P1] Simpan API key dari SettingsScreen mengabaikan hasil persistensi kedua.** Setelah `testAndSaveProvider()` mengembalikan ok, UI melakukan POST kedua melalui `saveHubSettings()` untuk menulis key ke konfigurasi hub tetapi tidak memeriksa hasil POST itu; UI tetap menyatakan provider terverifikasi dan mengosongkan input. Jika tahap simpan kedua gagal, indikator UI tidak membedakan verifikasi provider dari persistensi konfigurasi hub. Bukti: `SettingsScreen.kt` baris 120–150.
+- **[P1] Konfigurasi custom endpoint mempunyai pola serupa.** Setelah tes endpoint berhasil, UI memanggil `saveHubSettings()` tanpa memeriksa response, kemudian menampilkan “Endpoint terhubung”, mengosongkan key, dan refresh. Status “terhubung” tidak membuktikan seluruh konfigurasi custom berhasil tersimpan. Bukti: `SettingsScreen.kt` baris 152–180.
+- **[P1/P2] Mode provider manual memperbarui beberapa state sebelum simpan terkonfirmasi.** `SettingsModelSection.selectProvider()` mengubah `StudioSettings.autoMode` dan `ChatController` lebih dulu, kemudian memanggil `StudioRepository.setActiveModel()` di coroutine dan membungkusnya dengan `runCatching` tanpa menampilkan kegagalan. Jika server menolak, pilihan lokal dan backend dapat berbeda sampai refresh berikutnya. Bukti: `SettingsModelSection.kt` baris 60–78; konsisten dengan temuan `StudioRepository.setActiveModel()` sebelumnya.
+- **[P2] Refresh workspace pada Home/Workspace list menelan exception.** Kedua layar menjalankan `runCatching { StudioRepository.refreshWorkspaces() }` tanpa state error. Saat bridge gagal, daftar kosong/lama dapat terlihat tanpa membedakan kegagalan jaringan dari memang tidak ada workspace. Bukti: `HomeScreen.kt` baris 84–88; `WorkspaceListScreen.kt` baris 49–55.
+
+Temuan ini adalah bukti implementasi statis atas jalur pelaporan error; belum ada fault injection untuk membuktikan tampilan aktual pada kegagalan HTTP. Status Fase 0 tetap IN PROGRESS. Tidak ada perubahan kode produksi, PR merge, atau build APK.
