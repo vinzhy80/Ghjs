@@ -176,7 +176,7 @@ test("render cancel HTTP endpoint enforces workspace isolation and returns cance
 
     const response = await fetch(`http://127.0.0.1:${port}/workspaces/api_cancel_test/render/cancel`, {
       method: "POST",
-      headers: { "content-type": "application/json", connection: "close" },
+      headers: { "content-type": "application/json", "x-contentstudio-token": "test-bridge-token", connection: "close" },
       body: "{}",
     });
     const payload = await response.json();
@@ -282,28 +282,28 @@ test("TTS and audio mastering reject workspace and file path traversal over HTTP
   try {
     const tts = await fetch(`http://127.0.0.1:${port}/tts`, {
       method: "POST",
-      headers: { "content-type": "application/json", connection: "close" },
+      headers: { "content-type": "application/json", "x-contentstudio-token": "test-bridge-token", connection: "close" },
       body: JSON.stringify({ workspace: "../wildlife_test", text: "hello" }),
     });
     assert.equal(tts.status, 400);
 
     const invalidVoice = await fetch(`http://127.0.0.1:${port}/tts`, {
       method: "POST",
-      headers: { "content-type": "application/json", connection: "close" },
+      headers: { "content-type": "application/json", "x-contentstudio-token": "test-bridge-token", connection: "close" },
       body: JSON.stringify({ workspace, text: "hello", voice: "unknown-voice" }),
     });
     assert.equal(invalidVoice.status, 400);
 
     const invalidRate = await fetch(`http://127.0.0.1:${port}/tts`, {
       method: "POST",
-      headers: { "content-type": "application/json", connection: "close" },
+      headers: { "content-type": "application/json", "x-contentstudio-token": "test-bridge-token", connection: "close" },
       body: JSON.stringify({ workspace, text: "hello", voice: "brian", rate: "fast" }),
     });
     assert.equal(invalidRate.status, 400);
 
     const master = await fetch(`http://127.0.0.1:${port}/audio/master`, {
       method: "POST",
-      headers: { "content-type": "application/json", connection: "close" },
+      headers: { "content-type": "application/json", "x-contentstudio-token": "test-bridge-token", connection: "close" },
       body: JSON.stringify({ workspace, file: outsideFile, preset: "natural" }),
     });
     assert.equal(master.status, 403);
