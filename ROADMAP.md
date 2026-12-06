@@ -378,3 +378,26 @@ Pemeriksaan lanjutan pada baseline `main` yang sama menemukan:
 Bukti file untuk catatan ini: `android/app/src/main/assets/studio-bridge.js` blob `6ff7fd27cef1996a8b4deb08276536047c804fff`; `android/app/src/main/java/com/contentstudio/app/runtime/LinuxRuntimeManager.kt` blob `9dcbabb50d7cfcae47aa95c080bcaf7ee1822f9b`; `StudioApiClient.kt` blob `8b7f07ba97e02178d415f7403679d9e73b1c8e7c`; `StudioRepository.kt` blob `851e6a02022e786a2ff6f7e63d62836f2808f765`.
 
 Status tidak berubah: Fase 0 masih IN PROGRESS. Seluruh temuan di atas memerlukan uji integrasi/perangkat dan/atau fault injection untuk membedakan risiko statis dari kegagalan yang dapat direproduksi. Tidak ada perubahan kode produksi, PR merge, atau build APK.
+
+
+## 10. Audit lanjutan — kontrak aksi UI dan pelaporan kegagalan — 2026-12-06
+
+Baseline `main` masih `a3c24864851aad70155d4c580ac560daf840bb52`. Pemeriksaan ini menelusuri pemanggilan operasi dari layar Android ke repository/runtime. Ini audit statis, bukan uji perangkat.
+
+- **[P1] Pemilihan model tetap memperbarui UI meski server menolak perubahan.** Konfirmasi ulang: `StudioRepository.setActiveModel()` tidak memakai `res.isOk` sebelum memperbarui `_modelsState` dan `ChatController`. Perlu perubahan agar UI hanya mengonfirmasi state server setelah response sukses; jika gagal, tampilkan error dan pertahankan pilihan sebelumnya.
+- **[P1/P2] Hapus sesi chat menghapus state lokal tanpa memeriksa hasil hapus server.** `ChatController.deleteSession()` memanggil `LinuxRuntimeManager.deleteSession(id)` tetapi mengabaikan responsnya, lalu langsung menghapus state lokal, berpindah sesi, dan refresh. Jika backend gagal, sesi dapat tetap ada di server namun menghilang sementara dari UI. `renameSession()` juga mengabaikan respons, kemudian refresh tanpa memberi error eksplisit. Bukti: `ChatController.kt` baris 520–550. Dampak perlu diuji dengan memaksa respons HTTP gagal.
+- **[P2] Kegagalan refresh daftar Extensions tidak ditampilkan.** `ExtensionsScreen.refreshData()` mengganti daftar dengan hasil fungsi list tanpa state error; kegagalan list dapat terlihat seperti daftar kosong. `refreshMediaConfig()` juga mengabaikan kondisi `null` tanpa indikator error. Bukti: `ExtensionsScreen.kt` baris 88–120.
+- **[P2] Beberapa operasi memiliki penanganan hasil yang lebih baik, tetapi belum menutup seluruh kontrak.** Voiceover memeriksa `status == ok` untuk TTS dan mastering, Project Board memeriksa `Result.onSuccess/onFailure` untuk sejumlah penyimpanan dan ekspor. Ini menunjukkan pola error handling berbeda antarfitur; perlu satu matriks aksi yang memeriksa loading, success, failure, timeout, retry, dan state refresh untuk setiap aksi.
+- **Peta aksi UI belum dapat dinyatakan lengkap.** Scan pada Chat, Project Board, Voiceover, Extensions, dan Gallery menemukan banyak handler yang memanggil controller/runtime, tetapi belum menelusuri setiap tombol sampai response parsing dan hasil tampilan. Layar Settings, Home, Workspace, AppShell, serta semua dialog/modals masih perlu pemetaan granular. Tidak ditemukan dasar yang cukup untuk menyatakan seluruh UI action sudah berfungsi.
+
+### Matriks pemeriksaan aksi (status audit, bukan status kelulusan)
+
+| Area | Bukti yang sudah ditelusuri | Celah yang masih harus diuji |
+|---|---|---|
+| Chat | send/stream, sesi, memori, attachment, model selection | HTTP failure untuk delete/rename; reconnect/timeout; state session setelah restart |
+| Project Board | load/save project, import asset, render, status render, publish kit, pattern | response failure tiap aksi; polling job; restart bridge; output final |
+| Voiceover | generate TTS, import audio, record, mastering, script picker | file invalid/zero duration; permission denial; proses mati; response timeout |
+| Extensions | list skills/MCP, yt-dlp update, media config save | list failure vs empty; update timeout; partial credential save |
+| Gallery | refresh tree, media delete, preview | file missing/corrupt; delete partial failure; stream auth expiry |
+
+Status Fase 0 tetap IN PROGRESS. Belum dilakukan uji fault injection/device untuk temuan baru ini. Tidak ada perubahan kode produksi, PR merge, atau build APK.
