@@ -186,13 +186,10 @@ def get_workspace_context(workspace: str) -> Dict[str, str]:
         return context
 
     for k in ["niche", "style", "laws"]:
-        f_path = os.path.join(ws_dir, f"{k}.md")
+        f_path = resolve_workspace_child(ws_dir, f"{k}.md")
         if os.path.exists(f_path):
-            try:
-                with open(f_path, "r", encoding="utf-8") as f:
-                    context[k] = f.read().strip()[:1000]
-            except Exception:
-                pass
+            with open(f_path, "r", encoding="utf-8") as f:
+                context[k] = f.read().strip()[:1000]
 
     # Cari skill director terkait
     skill_data = load_skill(f"{workspace}-director")
@@ -477,11 +474,8 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
             ws_dir = resolve_workspace_dir(ws_name, must_exist=False)
         except ValueError as exc:
             return f"[ERR] {exc}"
-        os.makedirs(os.path.join(ws_dir, "projects"), exist_ok=True)
-        os.makedirs(os.path.join(ws_dir, "scripts"), exist_ok=True)
-        os.makedirs(os.path.join(ws_dir, "assets"), exist_ok=True)
-        os.makedirs(os.path.join(ws_dir, "audio"), exist_ok=True)
-        os.makedirs(os.path.join(ws_dir, "renders"), exist_ok=True)
+        for child in ("projects", "scripts", "assets", "audio", "renders"):
+            os.makedirs(resolve_workspace_child(ws_dir, child), exist_ok=True)
 
         aspect = args.get("aspect_ratio", "9:16")
         proj_file = os.path.join(ws_dir, "project.json")
