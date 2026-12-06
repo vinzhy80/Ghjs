@@ -734,7 +734,7 @@ def download(args):
         cmd.extend(["--download-sections", f"*{opts.start}-{opts.end}"])
 
     _log_step("Mengunduh media melalui yt-dlp")
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600, check=False)
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=540, check=False)
     if proc.returncode != 0:
         raise RuntimeError((proc.stderr or proc.stdout or "Unduhan media gagal").strip()[-1600:])
 
