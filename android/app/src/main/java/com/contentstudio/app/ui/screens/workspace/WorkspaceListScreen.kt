@@ -47,6 +47,7 @@ fun WorkspaceListScreen(
 ) {
     val colors = StudioPalette.current
     val workspaces by StudioRepository.workspaces.collectAsState()
+    val workspaceError by StudioRepository.workspaceError.collectAsState()
     var showCreate by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -108,6 +109,15 @@ fun WorkspaceListScreen(
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 color = colors.textPrimary
+            )
+        }
+
+        if (!workspaceError.isNullOrBlank()) {
+            Text(
+                text = "Workspace tidak dapat dimuat: $workspaceError",
+                color = colors.dangerText,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)
             )
         }
 
