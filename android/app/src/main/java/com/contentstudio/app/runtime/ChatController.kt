@@ -233,7 +233,8 @@ object ChatController {
     }
 
     fun setHubSelection(provider: String, model: String = "smart-auto", effort: String = "medium") {
-        _hubProvider.value = provider.ifBlank { "auto" }.lowercase()
+        val requestedProvider = provider.ifBlank { "auto" }.lowercase()
+        _hubProvider.value = if (requestedProvider == "antigravity") "auto" else requestedProvider
         _hubModel.value = model.ifBlank { "smart-auto" }
         _hubEffort.value = effort.ifBlank { "medium" }.lowercase()
     }
@@ -243,7 +244,8 @@ object ChatController {
     }
 
     fun applyHubSnapshot(provider: String, model: String, effort: String) {
-        _hubProvider.value = provider.ifBlank { "auto" }
+        val requestedProvider = provider.ifBlank { "auto" }.lowercase()
+        _hubProvider.value = if (requestedProvider == "antigravity") "auto" else requestedProvider
         _hubModel.value = model.ifBlank { "smart-auto" }
         _hubEffort.value = effort.ifBlank { "medium" }
     }
