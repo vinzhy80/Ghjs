@@ -61,16 +61,25 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
 
     fun selectProvider(id: String) {
         provider = id
-        StudioSettings.setAutoMode(id.replaceFirstChar { it.uppercase() })
-        ChatController.setHubSelection(id, "smart-auto", models.effort)
-        if (models.configuredProviders.contains(id)) {
-            scope.launch {
-                runCatching {
-                    StudioRepository.setActiveModel(
-                        provider = id,
-                        model = models.verified.firstOrNull { it.provider == id }?.id.orEmpty(),
-                    )
-                }
+        if (!models.configuredProviders.contains(id)) {
+            providerStatusText = providerStatusText + (id to "Provider belum dikonfigurasi. Tambahkan key lalu verifikasi model free-tier.")
+            return
+        }
+        val freeModel = models.verified.firstOrNull { it.provider == id && it.free }
+        if (freeModel == null) {
+            providerStatusText = providerStatusText + (id to "Tidak ada model free-tier yang terverifikasi. Provider ini tidak diaktifkan oleh mode gratis.")
+            return
+        }
+        scope.launch {
+            val result = runCatching {
+                StudioRepository.setActiveModel(provider = id, model = freeModel.id)
+            }.getOrNull()
+            if (result?.optString("status") == "ok") {
+                StudioSettings.setAutoMode(id.replaceFirstChar { it.uppercase() })
+                ChatController.setHubSelection(id, freeModel.id, models.effort)
+                providerStatusText = providerStatusText + (id to "Model gratis aktif: ${freeModel.label}")
+            } else {
+                providerStatusText = providerStatusText + (id to "Gagal mengaktifkan model gratis. Periksa status API.")
             }
         }
     }
@@ -156,6 +165,7 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
                     .border(1.dp, colors.border, RoundedCornerShape(10.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
+                val freeModelCount = info?.models?.count { it.free } ?: models.verified.count { it.provider == id && it.free }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = id.replaceFirstChar { it.uppercase() },
@@ -173,6 +183,12 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
                         color = if (configured) colors.successText else colors.textMuted
                     )
                 }
+                Text(
+                    text = if (freeModelCount > 0) "$freeModelCount model free-tier terverifikasi" else "Tidak ada model gratis terverifikasi",
+                    fontSize = 10.sp,
+                    color = if (freeModelCount > 0) colors.successText else colors.textMuted,
+                    modifier = Modifier.padding(top = 3.dp)
+                )
 
                 val isCli = info?.kind == "cli"
                 Row(
