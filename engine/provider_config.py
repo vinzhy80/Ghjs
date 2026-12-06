@@ -48,12 +48,11 @@ CLI_STATUS_CACHE_TTL_SECONDS = 24 * 3600
 # sudah pensiun, jadi tidak boleh dipakai sebagai default/fallback.
 # Allowlist model chat yang memiliki Free Tier standar terkonfirmasi.
 # API discovery tetap memeriksa model tersebut benar-benar tersedia untuk key ini.
+# Keep only stable Gemini models whose standard API Free Tier is documented
+# without a scheduled near-term transition to paid pricing.
 GEMINI_FREE_CHAT_MODELS = frozenset({
-    "gemini-3.8-flash",
-    "gemini-3.6-flash",
     "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",
-    "gemini-3-flash-preview",
     "gemini-2.5-flash",
     "gemini-2.5-flash-lite",
 })
