@@ -31,6 +31,7 @@ import os
 import re
 import sys
 import threading
+import tempfile
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -149,8 +150,14 @@ def load_state(session_id: Optional[str] = None, project: Optional[str] = None) 
             try:
                 with open(path, "r", encoding="utf-8") as f:
                     data = json.load(f)
-            except Exception:
-                data = {}
+            except Exception as exc:
+                raise RuntimeError(
+                    f"State konteks {path} rusak dan tidak akan direset otomatis: {exc}"
+                ) from exc
+            if not isinstance(data, dict):
+                raise RuntimeError(
+                    f"State konteks {path} bukan objek JSON; file dipertahankan"
+                )
         return normalize_state(data, session_id, project)
 
 
@@ -159,21 +166,34 @@ def save_state(state: Dict[str, Any], session_id: Optional[str] = None,
     project = project or state.get("project") or ""
     session_id = session_id or state.get("session_id") or ""
     path = session_state_path(session_id, project)
-    tmp = f"{path}.{os.getpid()}.tmp"
+    tmp = None
     try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
+        directory = os.path.dirname(path)
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+        # Preserve malformed state rather than replacing a potentially recoverable memory file.
+        if os.path.exists(path):
+            with open(path, "r", encoding="utf-8") as existing:
+                existing_data = json.load(existing)
+            if not isinstance(existing_data, dict):
+                raise ValueError("State konteks bukan objek JSON; penyimpanan dibatalkan")
         state["updated_at"] = _now_iso()
         with _lock_for(path):
-            with open(tmp, "w", encoding="utf-8") as f:
+            fd, tmp = tempfile.mkstemp(prefix=".context-state-", suffix=".tmp", dir=directory)
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(state, f, indent=2, ensure_ascii=False)
+                f.flush()
+                os.fsync(f.fileno())
             os.replace(tmp, path)
+            tmp = None
+            os.chmod(path, 0o600)
         return True
     except Exception:
-        try:
-            if os.path.exists(tmp):
+        if tmp and os.path.exists(tmp):
+            try:
                 os.remove(tmp)
-        except Exception:
-            pass
+            except OSError:
+                pass
         return False
 
 
