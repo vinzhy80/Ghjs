@@ -87,6 +87,7 @@ function persistRenderJobs() {
     const temp = RENDER_JOBS_FILE + '.tmp';
     const rows = Array.from(renderJobs.entries()).map(([workspace, job]) => [workspace, { ...job }]);
     fs.writeFileSync(temp, JSON.stringify(rows, null, 2), { encoding: 'utf8', mode: 0o600 });
+    fs.chmodSync(temp, 0o600);
     fs.renameSync(temp, RENDER_JOBS_FILE);
     return true;
   } catch (err) {
@@ -99,7 +100,11 @@ function trackedRenderJob(data) {
   return new Proxy(data, {
     set(target, key, value) {
       target[key] = value;
-      persistRenderJobs();
+      if (!persistRenderJobs()) {
+        target.persistence_error = 'Penyimpanan status render gagal; status terakhir mungkin tidak pulih setelah runtime berhenti';
+      } else {
+        delete target.persistence_error;
+      }
       return true;
     },
   });
