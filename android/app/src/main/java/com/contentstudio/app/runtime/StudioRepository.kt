@@ -15,6 +15,7 @@ data class VerifiedModel(
     val provider: String,
     val id: String,
     val label: String,
+    val free: Boolean = false,
 )
 
 data class ModelsState(
@@ -91,12 +92,18 @@ object StudioRepository {
         } catch (_: Exception) {
             null
         }
+        val bridgeReady = health?.optString("status") == "ok"
+        val lastError = when {
+            health == null -> "Health check bridge gagal atau tidak merespons."
+            !bridgeReady -> health.optString("error").ifBlank { "Bridge mengembalikan status tidak sehat." }
+            else -> null
+        }
         val status = RuntimeStatus(
             serverRunning = running,
-            bridgeReady = health?.optString("status") == "ok" || health != null,
+            bridgeReady = bridgeReady,
             port = LinuxRuntimeManager.BRIDGE_PORT,
             activeWorkspace = LinuxRuntimeManager.activeWorkspace.value,
-            lastError = null,
+            lastError = lastError,
         )
         _runtimeStatus.value = status
         status
@@ -122,6 +129,7 @@ object StudioRepository {
                             provider = provider.id,
                             id = m.id,
                             label = m.label.ifBlank { m.id },
+                            free = m.free,
                         ),
                     )
                 }
@@ -221,13 +229,20 @@ object StudioRepository {
                 put("auto_fallback", _modelsState.value.autoFallback)
             }
             val res = StudioApiClient.postBlocking("/api/settings/providers", payload)
-            _modelsState.value = _modelsState.value.copy(
-                activeProvider = cleanProvider,
-                activeModel = cleanModel,
-                effort = effort ?: _modelsState.value.effort,
-            )
-            ChatController.setHubSelection(cleanProvider, cleanModel, effort ?: _modelsState.value.effort)
-            scope.launch { refreshModels() }
+            if (res.isOk) {
+                _modelsState.value = _modelsState.value.copy(
+                    activeProvider = cleanProvider,
+                    activeModel = cleanModel,
+                    effort = effort ?: _modelsState.value.effort,
+                    error = null,
+                )
+                ChatController.setHubSelection(cleanProvider, cleanModel, effort ?: _modelsState.value.effort)
+                scope.launch { refreshModels() }
+            } else {
+                _modelsState.value = _modelsState.value.copy(
+                    error = res.body.optString("error").ifBlank { "Gagal menyimpan pilihan model." },
+                )
+            }
             res.body
         }
 
