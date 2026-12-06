@@ -167,6 +167,13 @@ test("render cancel HTTP endpoint enforces workspace isolation and returns cance
     });
     assert.equal(unauthorized.status, 401);
 
+    const malformed = await fetch(`http://127.0.0.1:${port}/channels`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-contentstudio-token": "test-bridge-token", connection: "close" },
+      body: "{ invalid json",
+    });
+    assert.equal(malformed.status, 400);
+
     const invalid = await fetch(`http://127.0.0.1:${port}/workspaces/folder%2F..%2Foutside/render/cancel`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-contentstudio-token": "test-bridge-token", connection: "close" },
