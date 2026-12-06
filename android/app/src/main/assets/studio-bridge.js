@@ -3451,6 +3451,23 @@ async function handleHubChat(req, res, body, userMsg) {
   let stderrAll = '';
   let metaSent = null;
 
+  function saveAssistantReply(content, type, meta = null) {
+    session.messages.push({ role: 'assistant', content, timestamp: Date.now(), ...(meta ? { meta } : {}) });
+    session.updated_at = Date.now();
+    try {
+      saveSession(session);
+    } catch (err) {
+      emit({
+        type: 'error',
+        text: `Jawaban tidak dapat disimpan ke riwayat sesi: ${err.message || err}. Salin hasil yang sudah tampil sebelum menutup sesi.`,
+        session_id: session.id,
+      });
+      return false;
+    }
+    emit({ type, text: content, session_id: session.id, meta });
+    return true;
+  }
+
   function stopTimers() {
     clearInterval(heartbeatTimer);
     clearInterval(watchdog);
@@ -3583,23 +3600,14 @@ async function handleHubChat(req, res, body, userMsg) {
     if (code === 0 && finalReply && /^\[ERR\]/i.test(finalReply)) {
       // Kegagalan provider tidak boleh tampil sebagai jawaban sukses.
       const cleanError = finalReply.replace(/^\[ERR\]\s*/i, '').trim();
-      session.messages.push({ role: 'assistant', content: cleanError, timestamp: Date.now() });
-      session.updated_at = Date.now();
-      saveSession(session);
-      emit({ type: 'error', text: cleanError, session_id: session.id, meta: metaSent });
+      saveAssistantReply(cleanError, 'error', metaSent);
     } else if (code === 0 && finalReply) {
-      session.messages.push({ role: 'assistant', content: finalReply, timestamp: Date.now(), meta: metaSent });
-      session.updated_at = Date.now();
-      saveSession(session);
-      emit({ type: 'done', text: finalReply, session_id: session.id, meta: metaSent });
+      saveAssistantReply(finalReply, 'done', metaSent);
     } else {
       const fallback = String(finalReply || errTail || `Agent Hub keluar dengan ${code == null ? `signal ${signal || 'unknown'}` : `kode ${code}`}`)
         .replace(/^\[ERR\]\s*/i, '')
         .trim();
-      session.messages.push({ role: 'assistant', content: fallback, timestamp: Date.now() });
-      session.updated_at = Date.now();
-      saveSession(session);
-      emit({ type: 'error', text: fallback, session_id: session.id });
+      saveAssistantReply(fallback, 'error');
     }
     if (!res.writableEnded && !res.destroyed) res.end();
   });
