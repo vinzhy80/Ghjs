@@ -159,8 +159,11 @@ def open_request(req, connect_timeout: float = CONNECT_TIMEOUT_SECONDS,
     HTTP status >= 400 continues to raise urllib.error.HTTPError.
     """
     if timeout is not None:
-        # Compatibility with urllib.request.urlopen(..., timeout=...).
-        connect_timeout = read_timeout = max(1.0, float(timeout))
+        # Compatibility with urllib.request.urlopen(..., timeout=...):
+        # retain the requested read limit while keeping connection setup bounded.
+        legacy_timeout = max(1.0, float(timeout))
+        connect_timeout = min(CONNECT_TIMEOUT_SECONDS, legacy_timeout)
+        read_timeout = legacy_timeout
     if isinstance(req, str):
         req = urllib.request.Request(req)
     url = getattr(req, "full_url", "") or req.get_full_url()
