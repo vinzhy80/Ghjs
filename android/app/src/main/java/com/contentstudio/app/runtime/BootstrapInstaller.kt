@@ -39,7 +39,20 @@ object BootstrapInstaller {
 
     fun isBootstrapInstalled(context: Context): Boolean {
         val paths = getPaths(context)
-        return File(paths.prefixDir).isDirectory && File(paths.prefixDir, "bin/sh").exists()
+        val prefix = File(paths.prefixDir)
+        if (isSymbolicLink(prefix) || !prefix.isDirectory) return false
+        return try {
+            val canonicalPrefix = prefix.canonicalFile
+            val shell = File(prefix, "bin/sh")
+            if (!shell.exists()) {
+                false
+            } else {
+                val shellPath = shell.canonicalFile.path
+                shellPath.startsWith(canonicalPrefix.path.trimEnd(File.separatorChar) + File.separator)
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun install(
@@ -49,7 +62,7 @@ object BootstrapInstaller {
         val paths = getPaths(context)
         val prefixFile = File(paths.prefixDir)
 
-        if (prefixFile.isDirectory && File(prefixFile, "bin/sh").exists()) {
+        if (isBootstrapInstalled(context)) {
             Log.i(TAG, "Bootstrap sudah terpasang di ${paths.prefixDir}")
             File(paths.homeDir).mkdirs()
             File(paths.tmpDir).mkdirs()
