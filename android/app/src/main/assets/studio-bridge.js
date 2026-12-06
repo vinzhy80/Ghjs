@@ -3556,7 +3556,7 @@ async function updateYtdlp() {
   const { stdout } = await execFileAsync(pythonBin, [fetcherScript, 'update-ytdlp'], {
     env: studioPythonEnv(),
     cwd: CONTENT_STUDIO_DIR,
-    timeout: 120000,
+    timeout: 150000,
     maxBuffer: 1024 * 1024,
   });
   const cleanOut = stripAnsi(stdout).trim();
