@@ -99,6 +99,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -1842,6 +1843,7 @@ private fun UserMessageBubble(
     onEdit: () -> Unit,
     onUndo: () -> Unit
 ) {
+    val uriHandler = LocalUriHandler.current
     var copied by remember { mutableStateOf(false) }
 
     LaunchedEffect(copied) {
@@ -2053,6 +2055,40 @@ private fun AgentMessageView(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (media.author.isNotBlank() || media.sourceUrl.isNotBlank()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (media.author.isNotBlank()) {
+                                    Text(
+                                        text = "By ${media.author}",
+                                        fontSize = 9.sp,
+                                        color = TextMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (media.sourceUrl.startsWith("https://") || media.sourceUrl.startsWith("http://")) {
+                                    val sourceLabel = when (media.provider.lowercase()) {
+                                        "pexels" -> "View on Pexels"
+                                        "pixabay" -> "View on Pixabay"
+                                        else -> "Source"
+                                    }
+                                    Text(
+                                        text = sourceLabel,
+                                        fontSize = 9.sp,
+                                        color = StudioAccent,
+                                        maxLines = 1,
+                                        modifier = Modifier.clickable {
+                                            runCatching { uriHandler.openUri(media.sourceUrl) }
+                                        }
+                                    )
+                                }
+                            }
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
