@@ -26,7 +26,6 @@ import zipfile
 import tempfile
 import urllib.request
 import urllib.parse
-import urllib.request
 from typing import Dict, Any, List, Optional, Tuple
 from engine.runtime import get_root_dir
 from engine.net import open_request, validate_public_url
@@ -308,11 +307,11 @@ def install_skill(source: str) -> Dict[str, Any]:
     source_clean = source.strip()
 
     # 1. URL Web / GitHub
-    if source_clean.startswith("http://") or source_clean.startswith("https://"):
-        parsed_source = urllib.parse.urlsplit(source_clean)
-        if parsed_source.scheme.lower() != "https":
-            return {"status": "error", "message": "Instalasi Skill jarak jauh hanya menerima HTTPS."}
+    if source_clean.lower().startswith(("http://", "https://")):
         try:
+            parsed_source = urllib.parse.urlsplit(source_clean)
+            if parsed_source.scheme.lower() != "https":
+                return {"status": "error", "message": "Instalasi Skill jarak jauh hanya menerima HTTPS."}
             host = (parsed_source.hostname or "").lower()
             path = parsed_source.path or ""
 
