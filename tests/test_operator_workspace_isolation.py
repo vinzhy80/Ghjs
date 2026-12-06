@@ -66,6 +66,43 @@ class OperatorWorkspaceIsolationTests(unittest.TestCase):
         self.assertEqual(local_tool.call_args.args[2]["active_workspace"], "alpha")
         self.assertFalse(local_tool.call_args.kwargs["persist_session"])
 
+    def test_artifact_tool_rejects_parent_traversal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            workspace_dir = root / "alpha"
+            outside_dir = root / "outside"
+            workspace_dir.mkdir()
+            outside_dir.mkdir()
+            with patch("engine.runtime.get_workspaces_dir", return_value=str(root)):
+                from engine import llm_hub
+                result = llm_hub._execute_tool(
+                    "workspace_read_write_artifact",
+                    {"path": "../outside/escape.txt", "content": "must not be written"},
+                    workspace="alpha",
+                )
+
+            self.assertIn("Path artefak harus berada", result)
+            self.assertFalse((outside_dir / "escape.txt").exists())
+
+    def test_artifact_tool_rejects_symlink_escape(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            workspace_dir = root / "alpha"
+            outside_dir = root / "outside"
+            workspace_dir.mkdir()
+            outside_dir.mkdir()
+            (workspace_dir / "link").symlink_to(outside_dir, target_is_directory=True)
+            with patch("engine.runtime.get_workspaces_dir", return_value=str(root)):
+                from engine import llm_hub
+                result = llm_hub._execute_tool(
+                    "workspace_read_write_artifact",
+                    {"path": "link/escape.txt", "content": "must not be written"},
+                    workspace="alpha",
+                )
+
+            self.assertIn("Path artefak harus berada", result)
+            self.assertFalse((outside_dir / "escape.txt").exists())
+
     def test_bridge_slash_command_cannot_change_global_workspace(self):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "beta").mkdir()
