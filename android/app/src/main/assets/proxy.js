@@ -149,6 +149,7 @@ function createProxyServer(options = {}) {
     }
 
     resolvePublicHost(url.hostname, lookupImpl).then((target) => {
+      if (req.aborted || res.destroyed) return;
       const headers = { ...req.headers };
       [
         "host",
@@ -188,6 +189,7 @@ function createProxyServer(options = {}) {
       res.on("close", () => upstream.destroy());
       req.pipe(upstream);
     }).catch((error) => {
+      if (res.destroyed) return;
       if (!res.headersSent) res.writeHead(403, { Connection: "close" });
       res.end(error.message);
     });
