@@ -31,6 +31,7 @@ from engine.runtime import (
     get_output_base_dir,
     get_workspaces_dir,
     resolve_workspace_dir,
+    resolve_workspace_child,
     get_inbox_dir,
     get_assets_dir,
     resolve_path,
@@ -532,7 +533,7 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
         m_type = args.get("media_type", "clip")
         dur = float(args.get("duration", 6.0))
         ws = session.get("active_workspace", "default")
-        target_dir = os.path.join(resolve_workspace_dir(ws), "inbox") if m_type == "clip" else None
+        target_dir = resolve_workspace_child(resolve_workspace_dir(ws), "inbox") if m_type == "clip" else None
         res = hunt_media(query=q, media_type=m_type, duration=dur, out_dir=target_dir)
         if res.get("status") == "ok":
             cached_flag = "[DARI CACHE]" if res.get("cached") else "[UNDUHAN BARU]"
@@ -696,7 +697,7 @@ def execute_autonomous_agent(
         ws_dir = resolve_workspace_dir(active_ws, must_exist=False)
     except ValueError:
         ws_dir = ""
-    mem_proj_file = os.path.join(ws_dir, "memory.json") if ws_dir else ""
+    mem_proj_file = resolve_workspace_child(ws_dir, "memory.json") if ws_dir else ""
     if mem_proj_file and os.path.exists(mem_proj_file):
         try:
             with open(mem_proj_file, "r", encoding="utf-8") as f:
