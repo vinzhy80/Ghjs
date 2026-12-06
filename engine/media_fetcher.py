@@ -44,27 +44,32 @@ except ImportError:
     HAS_YT_DLP = False
 
 def _get_ffmpeg_bin() -> str:
-    cache_bin = _ensure_cache_bin() / "ffmpeg"
-    if cache_bin.exists():
-        return str(cache_bin)
-    which = shutil.which("ffmpeg")
-    if which:
-        return which
-    for p in ["/data/user/0/com.agy/files/usr/bin/ffmpeg", "/data/data/com.agy/files/usr/bin/ffmpeg", "/system/bin/ffmpeg"]:
-        if os.path.exists(p):
-            return p
+    located = shutil.which("ffmpeg")
+    if located:
+        return located
+    prefix = os.environ.get("PREFIX", "").strip()
+    if prefix:
+        candidate = Path(prefix) / "bin" / "ffmpeg"
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    system_candidate = Path("/system/bin/ffmpeg")
+    if system_candidate.is_file() and os.access(system_candidate, os.X_OK):
+        return str(system_candidate)
     return "ffmpeg"
 
+
 def _get_ffprobe_bin() -> str:
-    cache_bin = _ensure_cache_bin() / "ffprobe"
-    if cache_bin.exists():
-        return str(cache_bin)
-    which = shutil.which("ffprobe")
-    if which:
-        return which
-    for p in ["/data/user/0/com.agy/files/usr/bin/ffprobe", "/data/data/com.agy/files/usr/bin/ffprobe", "/system/bin/ffprobe"]:
-        if os.path.exists(p):
-            return p
+    located = shutil.which("ffprobe")
+    if located:
+        return located
+    prefix = os.environ.get("PREFIX", "").strip()
+    if prefix:
+        candidate = Path(prefix) / "bin" / "ffprobe"
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    system_candidate = Path("/system/bin/ffprobe")
+    if system_candidate.is_file() and os.access(system_candidate, os.X_OK):
+        return str(system_candidate)
     return "ffprobe"
 
 # ---------------------------------------------------------------------------
@@ -74,11 +79,6 @@ def _get_ffprobe_bin() -> str:
 def _log_step(message: str) -> None:
     sys.stderr.write(f"[STEP] {message}\n")
     sys.stderr.flush()
-
-def _ensure_cache_bin() -> Path:
-    cache_dir = Path(os.getenv("HOME", "~")) / ".cache" / "bin"
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    return cache_dir
 
 # ---------------------------------------------------------------------------
 # yt-dlp package status
