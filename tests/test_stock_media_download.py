@@ -1,5 +1,6 @@
 import os
 import tempfile
+import urllib.error
 import unittest
 from unittest.mock import patch
 
@@ -58,7 +59,7 @@ class StockMediaDownloadTests(unittest.TestCase):
         with patch("engine.assets.stock_worker.validate_public_url"), patch(
             "engine.assets.stock_worker.open_request", return_value=response
         ):
-            with self.assertRaises(Exception):
+            with self.assertRaises(urllib.error.URLError):
                 _download("https://media.example/large.mp4", self.target)
         self.assertFalse(os.path.exists(self.target))
         self.assertEqual(os.listdir(self.temp.name), [])
