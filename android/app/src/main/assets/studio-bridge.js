@@ -2732,7 +2732,8 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
 
     const timestamp = Date.now();
     const finalName = `final_${timestamp}.mp4`;
-    const finalOutPath = path.join(rendersDir, finalName);
+    const finalOutPath = path.join(rendersDir, finalName + '.part');
+    const publishedOutPath = path.join(rendersDir, finalName);
 
     if (voPath && bgmPath) {
       const filterComplex = autoDuck
@@ -2844,7 +2845,9 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
       throw new Error('Validasi output gagal: stream video, durasi, atau resolusi tidak sesuai');
     }
 
-    const st = fs.statSync(finalOutPath);
+    // Publish atomically only after FFprobe validates the complete output.
+    fs.renameSync(finalOutPath, publishedOutPath);
+    const st = fs.statSync(publishedOutPath);
 
     proj.output_file = `renders/${finalName}`;
     proj.stage = 'render';
@@ -2860,6 +2863,14 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
     job.error = null;
   } catch (err) {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+    try {
+      const rendersDir = path.join(wsPath, 'renders');
+      for (const name of fs.readdirSync(rendersDir)) {
+        if (/^final_\\d+\\.mp4\\.part$/.test(name)) {
+          fs.rmSync(path.join(rendersDir, name), { force: true });
+        }
+      }
+    } catch (_) {}
     if (job.cancelRequested || err.code === 'RENDER_CANCELLED' || err.signal === 'SIGTERM' || err.signal === 'SIGKILL') {
       job.status = 'cancelled';
       job.error = null;
