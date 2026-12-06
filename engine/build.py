@@ -269,10 +269,12 @@ def resolve_plan_input_path(raw_path: Any, plan_file: str) -> str:
     raw = str(raw_path or "").strip()
     if not raw:
         raise ValueError("Path sumber media kosong.")
+    root_dir = get_root_dir()
     candidate = os.path.realpath(resolve_path(raw))
     allowed_roots = [
         get_assets_dir(),
-        os.path.join(get_root_dir(), "assets"),
+        os.path.join(root_dir, "assets"),
+        os.path.join(root_dir, "library", "media"),
         get_inbox_dir(),
         get_output_base_dir(),
     ]
