@@ -30,7 +30,7 @@ const STATE_FILE = path.join(HOME_DIR, '.contentstudio', 'state.json');
 const CHANNELS_FILE = path.join(CONTENT_STUDIO_DIR, 'channels.json');
 const PATTERNS_FILE = path.join(CONTENT_STUDIO_DIR, 'patterns.json');
 const LIBRARY_DIR = path.join(CONTENT_STUDIO_DIR, 'library');
-const LIBRARY_CATEGORIES = ['video', 'audio', 'image', 'other'];
+const LIBRARY_CATEGORIES = ['video', 'audio', 'image', 'other', 'media'];
 
 const ANTIGRAVITY_BIN = path.join(PREFIX_DIR, 'bin', 'antigravity');
 const AUTH_MARKER_FILE = path.join(HOME_DIR, '.antigravity_auth_ok');
@@ -3678,9 +3678,11 @@ async function searchMedia(body) {
   const { stdout } = await execFileAsync(pythonBin, args, { env, cwd: CONTENT_STUDIO_DIR, timeout: 45000 });
   const cleanOut = stripAnsi(stdout).trim();
   try {
-    return JSON.parse(cleanOut);
+    const parsed = JSON.parse(cleanOut);
+    if (!Array.isArray(parsed)) throw new Error('Format hasil pencarian media bukan array');
+    return parsed;
   } catch (e) {
-    return [];
+    throw new Error(`Pencarian media gagal menghasilkan JSON yang valid: ${e.message || e}`);
   }
 }
 
@@ -3696,7 +3698,14 @@ async function downloadMedia(body) {
 
   const args = [fetcherScript, 'download', '--url', url];
   if (body.filename) args.push('--filename', String(body.filename).trim());
-  if (body.project) args.push('--project', path.basename(String(body.project).trim()));
+  if (body.project) {
+    const rawProject = String(body.project).trim();
+    if (path.basename(rawProject) !== rawProject || !rawProject || rawProject === '.' || rawProject === '..') {
+      throw new Error('Nama workspace unduhan tidak valid');
+    }
+    resolveSafeWorkspacePath(rawProject);
+    args.push('--project', rawProject);
+  }
   if (body.audioOnly || body.audio_only) args.push('--audio-only');
   if (body.start) args.push('--start', String(body.start).trim());
   if (body.end) args.push('--end', String(body.end).trim());
@@ -3708,9 +3717,13 @@ async function downloadMedia(body) {
   const { stdout } = await execFileAsync(pythonBin, args, { env, cwd: CONTENT_STUDIO_DIR, timeout: 600000 });
   const cleanOut = stripAnsi(stdout).trim();
   try {
-    return JSON.parse(cleanOut);
+    const parsed = JSON.parse(cleanOut);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || parsed.status !== 'ok' || !parsed.file) {
+      throw new Error(parsed && parsed.error ? parsed.error : 'Unduhan tidak menghasilkan file media');
+    }
+    return parsed;
   } catch (e) {
-    return { status: 'ok', raw: cleanOut };
+    throw new Error(`Unduhan media gagal menghasilkan hasil valid: ${e.message || e}`);
   }
 }
 
@@ -3727,9 +3740,13 @@ async function updateYtdlp() {
   const { stdout } = await execFileAsync(pythonBin, [fetcherScript, 'update-ytdlp'], { env, cwd: CONTENT_STUDIO_DIR, timeout: 90000 });
   const cleanOut = stripAnsi(stdout).trim();
   try {
-    return JSON.parse(cleanOut);
+    const parsed = JSON.parse(cleanOut);
+    if (!parsed || typeof parsed !== 'object' || parsed.status !== 'ok') {
+      throw new Error(parsed && parsed.error ? parsed.error : 'yt-dlp update tidak berhasil');
+    }
+    return parsed;
   } catch (e) {
-    return { status: 'ok', raw: cleanOut };
+    throw new Error(`Pembaruan yt-dlp gagal menghasilkan hasil valid: ${e.message || e}`);
   }
 }
 
