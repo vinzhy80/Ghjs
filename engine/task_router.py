@@ -280,7 +280,8 @@ def select_best_route(task_profile: Dict[str, Any], catalog: Dict[str, Any],
     fallback_order = catalog.get("fallback_order") or list(providers.keys())
     for pid in fallback_order:
         pid = str(pid).lower()
-        if pid in seen:
+        # Auto mode must never silently consume credit or use an unverified custom endpoint.
+        if pid in {"antigravity", "custom"} or pid in seen:
             continue
         provider = providers.get(pid) or {}
         route = _route_for(provider, [], task_profile)
