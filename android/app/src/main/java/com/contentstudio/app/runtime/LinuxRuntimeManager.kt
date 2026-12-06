@@ -983,6 +983,7 @@ object LinuxRuntimeManager {
 
         try {
             copyAssetToHome(context, "bionic-compat.js", "${paths.homeDir}/bionic-compat.js")
+            copyAssetToHome(context, "bridge-auth.js", "${paths.homeDir}/bridge-auth.js")
             copyAssetToHome(context, "studio-bridge.js", "${paths.homeDir}/studio-bridge.js")
             copyAssetToHome(context, "pty-bridge.py", "${paths.homeDir}/pty-bridge.py")
             File("${paths.homeDir}/pty-bridge.py").setExecutable(true)
