@@ -1040,28 +1040,43 @@ CLI_HEARTBEAT_SECONDS = 10
 
 def run_cli_agent(provider: str, model: str, handoff_block: str, prompt: str,
                   effort: str = "medium", timeout: int = 900,
-                  on_delta: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
-    """Jalankan Antigravity/Cline headless dengan blok handoff dari context_manager.
+                  on_delta: Optional[Callable[[str], None]] = None,
+                  workspace: str = "") -> Dict[str, Any]:
+    """Run CLI agents only with explicit owner opt-in and workspace-scoped cwd.
 
-    Output dibaca STREAMING (bukan capture_output): setiap potongan stdout
-    diteruskan ke bridge lewat `on_delta`, dan heartbeat `[THINK]` dikirim setiap
-    10 detik selama proses masih hidup. Dengan begitu watchdog bridge tidak
-    mematikan agen yang sah hanya karena agen butuh waktu lama tanpa output.
+    CLI execution is disabled by default until a proper OS sandbox is available.
+    No permission-bypass or auto-approval flags are ever passed.
     """
     provider = (provider or "").lower()
+    if os.environ.get("CONTENTSTUDIO_ENABLE_UNSANDBOXED_CLI") != "1":
+        raise HubError(
+            403,
+            "CLI agent dinonaktifkan: sandbox workspace belum tersedia. Gunakan provider API free-tier.",
+            provider,
+        )
+    if not workspace:
+        raise HubError(400, "Workspace wajib ditentukan untuk CLI agent", provider)
+    try:
+        from engine.runtime import get_workspaces_dir
+        workspace_root = os.path.realpath(get_workspaces_dir())
+        workspace_path = os.path.realpath(os.path.join(workspace_root, workspace))
+        if not workspace_path.startswith(workspace_root + os.sep) or not os.path.isdir(workspace_path):
+            raise ValueError("Workspace CLI tidak valid")
+    except Exception as exc:
+        raise HubError(400, f"Workspace CLI tidak valid: {exc}", provider)
     binary = _cli_binary(provider)
     if not binary:
         raise HubError(0, f"CLI {provider} tidak ditemukan", provider)
     full_prompt = handoff_block + "\n\n" + prompt if handoff_block else prompt
     if provider == "antigravity":
-        args = [binary, "--dangerously-skip-permissions"]
+        args = [binary]
         if model and model not in ("default", "smart-auto"):
             args += ["--model", model]
         if effort in ("low", "medium", "high"):
             args += ["--effort", effort]
         args += ["-p", full_prompt]
     else:
-        args = [binary, "--json", "--auto-approve", "true"]
+        args = [binary, "--json"]
         if model and model not in ("default", "smart-auto"):
             args += ["--model", model]
         args += ["-p", full_prompt]
@@ -1073,7 +1088,7 @@ def run_cli_agent(provider: str, model: str, handoff_block: str, prompt: str,
             stderr=subprocess.PIPE,
             text=True,
             bufsize=1,
-            cwd=_ROOT_DIR,
+            cwd=workspace_path,
             env={**os.environ, "PYTHONUNBUFFERED": "1"},
         )
     except FileNotFoundError:
@@ -1411,7 +1426,8 @@ def run_agent_turn(
             if pid in pc.CLI_PROVIDERS:
                 result = run_cli_agent(pid, mid, handoff.get("handoff_block", ""),
                                        user_prompt, effort,
-                                       on_delta=_tracked_delta if on_delta else None)
+                                       on_delta=_tracked_delta if on_delta else None,
+                                       workspace=workspace)
             else:
                 result = direct_chat(pid, mid, handoff, user_prompt, attachments, effort,
                                      on_delta=_tracked_delta if on_delta else None,
