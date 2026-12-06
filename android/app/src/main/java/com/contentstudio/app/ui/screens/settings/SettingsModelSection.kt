@@ -179,7 +179,6 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
                     "openrouter" -> "Auto hanya memakai varian :free atau Free Router; batas pemakaian provider tetap berlaku."
                     "groq", "cerebras" -> "BYOK opsional. Tier akun tidak dapat dideteksi; pemilihan manual dapat dikenai biaya."
                     "custom" -> "Biaya endpoint pihak ketiga tidak dapat diverifikasi; tidak dipakai oleh Auto Router."
-                    "antigravity" -> "Kuota dan model yang tersedia mengikuti status akun Antigravity."
                     else -> ""
                 }
                 if (billingNote.isNotBlank()) {
