@@ -80,6 +80,20 @@ internal object BootstrapArchivePolicy {
         return rewritten
     }
 
+    fun requireSecureAptSources(content: String): String {
+        val rewritten = content.replace("com.termux", "com.contentstudio.app")
+        val insecureLine = rewritten.lineSequence().firstOrNull { line ->
+            val trimmed = line.trim()
+            trimmed.isNotEmpty() &&
+                !trimmed.startsWith("#") &&
+                trimmed.contains("http://", ignoreCase = true)
+        }
+        require(insecureLine == null) {
+            "Repository apt harus menggunakan HTTPS; sumber HTTP ditolak."
+        }
+        return rewritten
+    }
+
     private fun isWithin(root: File, candidate: File): Boolean {
         val rootPath = root.path.trimEnd(File.separatorChar)
         val candidatePath = candidate.path
