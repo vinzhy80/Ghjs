@@ -144,6 +144,21 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
             }
         }
 
+        if (models.loading) {
+            Text(
+                text = "Memuat katalog model terverifikasi...",
+                color = colors.textSecondary,
+                fontSize = 11.sp
+            )
+        }
+        models.error?.let { message ->
+            Text(
+                text = "Gagal memuat pengaturan/model AI: $message",
+                color = colors.dangerText,
+                fontSize = 11.sp
+            )
+        }
+
         providers.forEach { id ->
             val info = models.providers.firstOrNull { it.id == id }
             val configured = info?.isReady ?: models.configuredProviders.contains(id)
