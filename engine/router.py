@@ -59,8 +59,8 @@ DEFAULT_MODELS = {
     "gemini_vision_fallback": "gemini-4-hydrogen",
     "gemini_deep": "gemini-4-hydrogen",
     "groq": "openai/gpt-oss-120b",
-    "openrouter_text": "meta-llama/llama-3.3-70b-instruct:free",
-    "openrouter_vision": "google/gemini-3.8-flash:free"
+    "openrouter_text": "openrouter/free",
+    "openrouter_vision": "openrouter/free"
 }
 
 CACHE_DIR_DEFAULT = get_cache_dir()
@@ -78,7 +78,7 @@ def load_env() -> Dict[str, str]:
 
 def parse_keys_for_provider(provider: str, env_vars: Optional[Dict[str, str]] = None) -> List[str]:
     """Mengambil daftar key per provider dari env (dipisah koma)."""
-    env = env_vars or load_env()
+    env = load_env() if env_vars is None else env_vars
     key_name = f"{provider.upper()}_API_KEY"
     raw = env.get(key_name, "").strip()
     if not raw:
@@ -89,8 +89,7 @@ def parse_keys_for_provider(provider: str, env_vars: Optional[Dict[str, str]] = 
 def get_key_id(key: str, index: int) -> str:
     """Mengenerate safe identifier untuk key tanpa membocorkan isi key."""
     h = hashlib.sha256(key.encode()).hexdigest()[:8]
-    suffix = key[-4:] if len(key) >= 4 else "x"
-    return f"key_{index + 1}_{h}_{suffix}"
+    return f"key_{index + 1}_{h}"
 
 def load_state(cache_dir: Optional[str] = None) -> Dict[str, Any]:
     """Membaca quota_state.json dari cache."""
@@ -272,7 +271,7 @@ def enforce_pacing(provider: str, pace: float, cache_dir: Optional[str] = None):
 def call_gemini_api(key: str, prompt: str, image_path: Optional[str] = None,
                     is_json: bool = False, model: str = DEFAULT_MODELS["gemini"]) -> str:
     """Panggilan native Google Gemini REST API via urllib."""
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
     parts: List[Dict[str, Any]] = []
     if image_path and os.path.exists(image_path):
@@ -301,7 +300,7 @@ def call_gemini_api(key: str, prompt: str, image_path: Optional[str] = None,
     req = urllib.request.Request(
         url,
         data=body_bytes,
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", "x-goog-api-key": key},
         method="POST"
     )
 
@@ -541,7 +540,7 @@ def call_openrouter_tools(key: str, messages: List[Dict[str, Any]], tools: List[
                           system_prompt: Optional[str] = None, model: Optional[str] = None) -> Dict[str, Any]:
     """Panggilan native tool-calling OpenRouter via urllib."""
     url = "https://openrouter.ai/api/v1/chat/completions"
-    selected_model = model or DEFAULT_MODELS.get("openrouter_text", "meta-llama/llama-3.3-70b-instruct:free")
+    selected_model = model or DEFAULT_MODELS.get("openrouter_text", "openrouter/free")
 
     full_msgs = []
     if system_prompt:
@@ -608,7 +607,7 @@ def call_gemini_tools(key: str, messages: List[Dict[str, Any]], tools: List[Dict
                       system_prompt: Optional[str] = None, model: Optional[str] = None) -> Dict[str, Any]:
     """Panggilan native tool-calling Gemini v1beta REST API via urllib."""
     selected_model = model or DEFAULT_MODELS.get("gemini", "gemini-3.5-flash-lite")
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{selected_model}:generateContent?key={key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{selected_model}:generateContent"
 
     # 1. Konversi tools ke functionDeclarations
     gemini_tools = []
@@ -680,7 +679,7 @@ def call_gemini_tools(key: str, messages: List[Dict[str, Any]], tools: List[Dict
     req = urllib.request.Request(
         url,
         data=body_bytes,
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", "x-goog-api-key": key},
         method="POST"
     )
     with open_request(req, connect_timeout=10, read_timeout=45) as resp:

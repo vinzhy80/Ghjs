@@ -41,7 +41,7 @@ data class ChatSessionSummary(
 )
 
 data class VoiceProfile(
-    val voice: String = "en-US-BrianMultilingualNeural",
+    val voice: String = "id-ID-GadisNeural",
     val rate: String = "+0%",
     val pitch: String = "+0Hz",
     val masterPreset: String = "natural",
@@ -166,6 +166,7 @@ data class GalleryGeneralFolder(
 data class GalleryTreeResult(
     val projects: List<GalleryProjectFolder> = emptyList(),
     val general: GalleryGeneralFolder = GalleryGeneralFolder(),
+    val error: String? = null,
 )
 
 data class ActionPlanCardData(
@@ -209,6 +210,7 @@ data class HubModelOption(
     val reasoning: Boolean = false,
     val coding: Boolean = false,
     val speed: String = "fast",
+    val free: Boolean = false,
 )
 
 data class HubProviderInfo(
@@ -285,7 +287,8 @@ data class StockMediaConfig(
     val pexelsConfigured: Boolean,
     val pixabayConfigured: Boolean,
     val ytdlpReady: Boolean,
-    val active: Boolean
+    val active: Boolean,
+    val error: String? = null
 )
 
 data class StockMediaItem(
@@ -301,12 +304,33 @@ data class StockMediaItem(
     val author: String
 )
 
+data class MediaSearchResponse(
+    val items: List<StockMediaItem> = emptyList(),
+    val errors: List<String> = emptyList(),
+    val warnings: List<String> = emptyList(),
+    val error: String? = null,
+)
+
+data class MediaDownloadResult(
+    val success: Boolean,
+    val status: String = "error",
+    val projectFile: String? = null,
+    val file: String? = null,
+    val warnings: List<String> = emptyList(),
+    val error: String? = null,
+)
+
+data class MediaIndexResult(
+    val items: List<StudioMediaFile> = emptyList(),
+    val error: String? = null,
+)
+
 object LinuxRuntimeManager {
 
     private const val TAG = "LinuxRuntimeManager"
     const val BRIDGE_PORT = 18950
     const val PROXY_PORT = 18924
-    const val BRIDGE_BASE_URL = "http://127.0.0.1:$BRIDGE_PORT"
+    const val BRIDGE_BASE_URL = "http://localhost:$BRIDGE_PORT"
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var setupInProgress = false
@@ -588,30 +612,34 @@ object LinuxRuntimeManager {
                     appendLog("[2/4] Verifikasi awal: nodeOk=$nodeExecOk, npmValid=$npmValid, python=$pythonExists. Memasang paket...")
                     val termuxPrefix = "/data/data/com.termux/files/usr"
                     val installPkgsCmd = """
-                        cd "$prefix/tmp" &&
-                        rm -rf _stage *.deb "$prefix/var/cache/apt/archives/"*.deb 2>/dev/null || true &&
-                        rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true &&
-                        apt-get update --allow-insecure-repositories 2>&1;
-                        apt-get install -y --no-install-recommends --download-only --reinstall --allow-unauthenticated libc++ nodejs-lts npm python ca-certificates 2>&1 || true;
-                        apt-get download --allow-unauthenticated libc++ c-ares libicu libsqlite openssl ca-certificates nodejs-lts npm python libexpat gdbm libffi zlib readline ncurses bzip2 xz-utils 2>&1 || true;
-                        mkdir -p _stage &&
+                        set -e
+                        cd "$prefix/tmp"
+                        rm -rf _stage *.deb "$prefix/var/cache/apt/archives/"*.deb 2>/dev/null || true
+                        rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true
+                        apt-get update 2>&1
+                        apt-get install -y --no-install-recommends --download-only --reinstall libc++ nodejs-lts npm python ca-certificates 2>&1 ||                             apt-get download libc++ c-ares libicu libsqlite openssl ca-certificates nodejs-lts npm python libexpat gdbm libffi zlib readline ncurses bzip2 xz-utils 2>&1
+                        mkdir -p _stage
                         for deb in "$prefix/var/cache/apt/archives/"*.deb "$prefix/tmp/"*.deb; do
-                            [ -f "${'$'}deb" ] && echo "Mengekstrak ${'$'}(basename "${'$'}deb")..." && dpkg-deb -x "${'$'}deb" _stage/ 2>&1
-                        done &&
+                            if [ -f "${'$'}deb" ]; then
+                                echo "Mengekstrak ${'$'}(basename "${'$'}deb")..."
+                                dpkg-deb -x "${'$'}deb" _stage/
+                            fi
+                        done
                         if [ -d "_stage$termuxPrefix" ]; then
                             if [ -f "_stage$termuxPrefix/lib/libc++_shared.so" ]; then
                                 rm -f "$prefix/lib/libc++_shared.so" 2>/dev/null || true
-                            fi &&
-                            rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true &&
-                            cp -af _stage$termuxPrefix/* "$prefix/" 2>&1
+                            fi
+                            cp -af "_stage$termuxPrefix/"* "$prefix/"
                         elif [ -d "_stage/usr" ]; then
                             if [ -f "_stage/usr/lib/libc++_shared.so" ]; then
                                 rm -f "$prefix/lib/libc++_shared.so" 2>/dev/null || true
-                            fi &&
-                            rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true &&
-                            cp -af _stage/usr/* "$prefix/" 2>&1
-                        fi &&
-                        chmod 755 "$prefix/lib/libc++_shared.so" 2>/dev/null || true;
+                            fi
+                            cp -af _stage/usr/* "$prefix/"
+                        else
+                            echo "Paket tidak menghasilkan direktori usr yang dapat diekstrak."
+                            exit 1
+                        fi
+                        chmod 755 "$prefix/lib/libc++_shared.so" 2>/dev/null || true
                         rm -rf _stage *.deb "$prefix/var/cache/apt/archives/"*.deb 2>/dev/null || true
                     """.trimIndent()
                     val code = runInPrefix(context, installPkgsCmd)
@@ -638,21 +666,18 @@ object LinuxRuntimeManager {
                     appendLog("[2/4] Memeriksa ffmpeg: belum terpasang. Mengunduh ffmpeg...")
                     try {
                         val installFfmpegCmd = """
-                            cd "$prefix/tmp" &&
-                            apt-get update --allow-insecure-repositories 2>&1 || true;
-                            apt-get install -y --no-install-recommends ffmpeg 2>&1 || apt-get download ffmpeg 2>&1 || true;
-                            for deb in "$prefix/var/cache/apt/archives/"*ffmpeg*.deb "$prefix/tmp/"*ffmpeg*.deb; do
-                                [ -f "${'$'}deb" ] && dpkg-deb -x "${'$'}deb" "$prefix/" 2>&1 || true
-                            done;
-                            chmod 755 "$prefix/bin/ffmpeg" 2>/dev/null || true;
-                            rm -f "$prefix/tmp/"*.deb 2>/dev/null || true
+                            set -e
+                            cd "$prefix/tmp"
+                            apt-get update 2>&1
+                            apt-get install -y --no-install-recommends ffmpeg 2>&1
+                            "$prefix/bin/ffmpeg" -version
+                            "$prefix/bin/ffprobe" -version
                         """.trimIndent()
-                        runInPrefix(context, installFfmpegCmd)
-                        if (ffmpegBin.exists()) {
-                            appendLog("[2/4] ffmpeg berhasil dipasang di $prefix/bin/ffmpeg")
-                        } else {
-                            appendLog("[2/4] Peringatan: ffmpeg belum terpasang, proses setup tetap dilanjutkan.")
+                        val ffmpegInstallCode = runInPrefix(context, installFfmpegCmd)
+                        if (ffmpegInstallCode != 0 || !ffmpegBin.exists() || !File(prefix, "bin/ffprobe").exists()) {
+                            throw RuntimeException("Instalasi/verifikasi FFmpeg dan FFprobe gagal (exit=$ffmpegInstallCode).")
                         }
+                        appendLog("[2/4] FFmpeg dan FFprobe berhasil dipasang dan diverifikasi.")
                     } catch (e: Exception) {
                         appendLog("[2/4] Peringatan saat memasang ffmpeg: ${e.message}")
                     }
@@ -664,72 +689,52 @@ object LinuxRuntimeManager {
                 appendLog("[2/4] Memeriksa modul edge-tts...")
                 try {
                     val installEdgeTtsCmd = """
-                        python3 -m pip --version >/dev/null 2>&1 || python3 -m ensurepip >/dev/null 2>&1 || true;
-                        python3 -c "import edge_tts" >/dev/null 2>&1 || python3 -m pip install --no-cache-dir --break-system-packages edge-tts 2>&1 || python3 -m pip install --no-cache-dir edge-tts 2>&1 || true
+                        set -e
+                        python3 -m pip --version >/dev/null 2>&1 || python3 -m ensurepip --upgrade
+                        python3 -c "import edge_tts" >/dev/null 2>&1 ||                             python3 -m pip install --no-cache-dir --break-system-packages edge-tts 2>&1 ||                             python3 -m pip install --no-cache-dir edge-tts 2>&1
+                        python3 -c "import edge_tts"
                     """.trimIndent()
-                    runInPrefix(context, installEdgeTtsCmd)
-                    appendLog("[2/4] edge-tts terverifikasi.")
+                    val ttsInstallCode = runInPrefix(context, installEdgeTtsCmd)
+                    if (ttsInstallCode == 0) {
+                        appendLog("[2/4] edge-tts berhasil diverifikasi.")
+                    } else {
+                        appendLog("[2/4] edge-tts gagal dipasang (exit=$ttsInstallCode); fitur TTS akan ditandai tidak tersedia.")
+                    }
                 } catch (e: Exception) {
                     appendLog("[2/4] Catatan instalasi edge-tts: ${e.message}")
                 }
 
-                // TAHAP 3: Unduh Antigravity CLI (ARM64)
+                // TAHAP 3: Verifikasi engine inti. Antigravity bukan dependency wajib.
                 _setupStage.value = 3
-                val agyBin = File(prefix, "bin/antigravity")
-                var agyOk = false
-                if (agyBin.exists()) {
-                    val code = runBinary(context, agyBin.absolutePath, listOf("--help"))
-                    if (code == 0) {
-                        agyOk = true
-                    }
+                _setupMessage.value = "Memverifikasi engine produksi..."
+                val pythonCode = runInPrefix(context, "python3 --version")
+                if (pythonCode != 0) {
+                    throw RuntimeException("Python 3 tidak dapat dijalankan; engine AI/produksi tidak siap.")
                 }
 
-                if (!agyOk) {
-                    _setupMessage.value = "Mengunduh Antigravity CLI (ARM64)..."
-                    appendLog("[3/4] Mengunduh Antigravity CLI (ARM64)...")
+                val ffmpegBin = File(prefix, "bin/ffmpeg")
+                val ffprobeBin = File(prefix, "bin/ffprobe")
+                if (!ffmpegBin.exists() || runBinary(context, ffmpegBin.absolutePath, listOf("-version")) != 0) {
+                    throw RuntimeException("FFmpeg tidak tersedia atau gagal diverifikasi; rendering belum dapat digunakan.")
+                }
+                if (!ffprobeBin.exists() || runBinary(context, ffprobeBin.absolutePath, listOf("-version")) != 0) {
+                    throw RuntimeException("FFprobe tidak tersedia atau gagal diverifikasi; validasi media belum dapat digunakan.")
+                }
 
-                    val manifestUrl = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/android_arm64.json"
-                    val fallbackUrl = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.17-4823843970351104/android-arm/cli_android_arm64.tar.gz"
-
-                    var downloadUrl = fallbackUrl
-                    try {
-                        val conn = URL(manifestUrl).openConnection() as HttpURLConnection
-                        conn.connectTimeout = 8000
-                        conn.readTimeout = 8000
-                        if (conn.responseCode == 200) {
-                            val jsonText = conn.inputStream.bufferedReader().use { it.readText() }
-                            val manifest = JSONObject(jsonText)
-                            val parsedUrl = manifest.optString("url", "")
-                            if (parsedUrl.isNotBlank()) {
-                                downloadUrl = parsedUrl
-                            }
-                        }
-                    } catch (e: Exception) {
-                        appendLog("[3/4] Gagal membaca manifest: ${e.message}, menggunakan fallback URL.")
-                    }
-
-                    appendLog("[3/4] Mengunduh paket dari $downloadUrl...")
-                    val dlScript = """
-                        TMP_DIR="$prefix/tmp/agy_install" &&
-                        mkdir -p "${'$'}TMP_DIR" &&
-                        rm -f "${'$'}TMP_DIR/cli_android_arm64.tar.gz" &&
-                        curl -fsSL --retry 3 "$downloadUrl" -o "${'$'}TMP_DIR/cli_android_arm64.tar.gz" 2>&1 &&
-                        tar -xzf "${'$'}TMP_DIR/cli_android_arm64.tar.gz" -C "$prefix/bin" 2>&1 &&
-                        chmod 755 "$prefix/bin/antigravity" 2>&1 &&
-                        rm -rf "${'$'}TMP_DIR"
-                    """.trimIndent()
-                    val dlCode = runInPrefix(context, dlScript)
-                    if (dlCode != 0 || !agyBin.exists()) {
-                        throw RuntimeException("Gagal mengunduh atau mengekstrak Antigravity CLI (exit=$dlCode)")
-                    }
-                    val verifyCode = runBinary(context, agyBin.absolutePath, listOf("--help"))
-                    if (verifyCode != 0) {
-                        throw RuntimeException("Verifikasi binary Antigravity CLI gagal (exit=$verifyCode)")
-                    }
-                    appendLog("[3/4] Antigravity CLI berhasil dipasang dan diverifikasi.")
+                val ttsCode = runInPrefix(context, "python3 -c \"import edge_tts\"")
+                if (ttsCode == 0) {
+                    appendLog("[3/4] Edge TTS terverifikasi.")
                 } else {
-                    appendLog("[3/4] Antigravity CLI ($prefix/bin/antigravity) sudah terpasang dan siap.")
+                    appendLog("[3/4] Edge TTS tidak tersedia. Fitur TTS harus ditampilkan sebagai tidak tersedia, bukan dianggap berhasil.")
                 }
+
+                val agyBin = File(prefix, "bin/antigravity")
+                val agyReady = agyBin.exists() &&
+                    runCatching { runBinary(context, agyBin.absolutePath, listOf("--help")) == 0 }.getOrDefault(false)
+                appendLog(
+                    if (agyReady) "[3/4] Antigravity tersedia sebagai provider opsional."
+                    else "[3/4] Antigravity tidak terpasang; dilewati karena bukan dependency wajib."
+                )
 
                 patchShebangs(File(prefix, "bin"), prefix)
 
@@ -754,7 +759,7 @@ object LinuxRuntimeManager {
                 }
 
                 _isReady.value = true
-                _setupMessage.value = "Lingkungan Linux & Antigravity CLI siap."
+                _setupMessage.value = "Lingkungan Linux dan engine inti siap."
                 appendLog("[OK] Setup selesai. Bridge aktif di 127.0.0.1:$BRIDGE_PORT")
             } catch (e: Exception) {
                 val msg = e.message ?: "Terjadi kesalahan saat menyiapkan runtime."
@@ -1589,6 +1594,19 @@ object LinuxRuntimeManager {
         }
     }
 
+    fun cancelRender(workspace: String): Result<JSONObject> {
+        return try {
+            val res = httpRequest("POST", "/workspaces/$workspace/render/cancel", "{}")
+            if (res.optString("status") == "ok") {
+                Result.success(res)
+            } else {
+                Result.failure(Exception(res.optString("error", "Gagal membatalkan render")))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     // ── Asset Library API ────────────────────────────────────────────────────
 
     fun listLibraryAssets(category: String? = null): JSONObject {
@@ -1719,7 +1737,7 @@ object LinuxRuntimeManager {
                 put("rate", rate)
                 put("pitch", pitch)
             }.toString()
-            httpRequest("POST", "/tts", body, timeoutMs = 120_000)
+            httpRequest("POST", "/tts", body, timeoutMs = 210_000)
         } catch (e: Exception) {
             JSONObject().apply {
                 put("status", "error")
@@ -1735,7 +1753,7 @@ object LinuxRuntimeManager {
                 put("file", fileNameOrRelPath)
                 put("preset", preset)
             }.toString()
-            httpRequest("POST", "/audio/master", body, timeoutMs = 120_000)
+            httpRequest("POST", "/audio/master", body, timeoutMs = 330_000)
         } catch (e: Exception) {
             JSONObject().apply {
                 put("status", "error")
@@ -1757,33 +1775,65 @@ object LinuxRuntimeManager {
 
     fun listWorkspaceFiles(workspace: String): JSONObject = getWorkspaceFiles(workspace)
 
+    private fun validatedWorkspaceName(workspaceName: String): String {
+        val clean = workspaceName.trim()
+        require(clean.isNotBlank() && clean != "." && clean != ".." &&
+            !clean.contains('/') && !clean.contains('\\\\') && File(clean).name == clean) {
+            "Nama workspace tidak valid"
+        }
+        return clean
+    }
+
+    private fun resolveWorkspaceFile(root: File, relPath: String): File {
+        require(relPath.isNotBlank() && !File(relPath).isAbsolute) {
+            "Path file harus relatif terhadap workspace"
+        }
+        val canonicalRoot = root.canonicalFile
+        val target = File(canonicalRoot, relPath).canonicalFile
+        require(target.path.startsWith(canonicalRoot.path + File.separator)) {
+            "Akses file di luar workspace dilarang"
+        }
+        return target
+    }
+
+    private fun workspaceSubdir(context: Context, workspaceName: String, subdir: String): File {
+        val root = getWorkspaceDir(context, workspaceName).canonicalFile
+        require(root.exists() && root.isDirectory) { "Workspace tidak ditemukan" }
+        val target = File(root, subdir).canonicalFile
+        require(target.path.startsWith(root.path + File.separator)) {
+            "Subdirektori workspace berada di luar root"
+        }
+        if (!target.exists() && !target.mkdirs()) error("Gagal membuat direktori workspace")
+        require(target.isDirectory) { "Path workspace bukan direktori" }
+        return target
+    }
+
     fun getWorkspaceDir(workspaceName: String): File {
+        val clean = validatedWorkspaceName(workspaceName)
         val homeDir = appContext?.let { BootstrapInstaller.getPaths(it).homeDir }
             ?: (System.getenv("HOME") ?: "/data/user/0/com.agy/files")
-        return File(homeDir, "ContentStudio/workspaces/$workspaceName")
+        return File(homeDir, "ContentStudio/workspaces/$clean")
     }
 
     fun getWorkspaceDir(context: Context, workspaceName: String): File {
         setApplicationContext(context)
+        val clean = validatedWorkspaceName(workspaceName)
         val paths = BootstrapInstaller.getPaths(context)
-        return File(paths.homeDir, "ContentStudio/workspaces/$workspaceName")
+        return File(paths.homeDir, "ContentStudio/workspaces/$clean")
     }
 
     fun getWorkspaceFile(workspaceName: String, relPath: String): File {
-        return File(getWorkspaceDir(workspaceName), relPath)
+        return resolveWorkspaceFile(getWorkspaceDir(workspaceName), relPath)
     }
 
     fun getWorkspaceFile(context: Context, workspaceName: String, relPath: String): File {
-        return File(getWorkspaceDir(context, workspaceName), relPath)
+        return resolveWorkspaceFile(getWorkspaceDir(context, workspaceName), relPath)
     }
 
     fun readWorkspaceTextFile(workspace: String, relPath: String): Result<String> {
         return runCatching {
             val wsDir = getWorkspaceDir(workspace).canonicalFile
-            val targetFile = File(wsDir, relPath).canonicalFile
-            if (!targetFile.path.startsWith(wsDir.path)) {
-                error("Akses file di luar workspace dilarang")
-            }
+            val targetFile = resolveWorkspaceFile(wsDir, relPath)
             if (!targetFile.exists() || !targetFile.isFile) {
                 error("File tidak ditemukan")
             }
@@ -1799,10 +1849,7 @@ object LinuxRuntimeManager {
     fun deleteWorkspaceFile(workspace: String, relPath: String): Boolean {
         return try {
             val wsDir = getWorkspaceDir(workspace).canonicalFile
-            val targetFile = File(wsDir, relPath).canonicalFile
-            if (!targetFile.path.startsWith(wsDir.path)) {
-                return false
-            }
+            val targetFile = resolveWorkspaceFile(wsDir, relPath)
             if (targetFile.exists() && targetFile.isFile) {
                 targetFile.delete()
             } else {
@@ -1898,22 +1945,19 @@ object LinuxRuntimeManager {
     }
 
     fun getWorkspaceAudioDir(context: Context, workspaceName: String): File {
-        val dir = File(getWorkspaceDir(context, workspaceName), "audio")
-        if (!dir.exists()) dir.mkdirs()
-        return dir
+        return workspaceSubdir(context, workspaceName, "audio")
     }
 
     fun getWorkspaceAssetsDir(context: Context, workspaceName: String): File {
-        val dir = File(getWorkspaceDir(context, workspaceName), "assets")
-        if (!dir.exists()) dir.mkdirs()
-        return dir
+        return workspaceSubdir(context, workspaceName, "assets")
     }
 
     /** Persist Panduan (3 blok) ke file guide.json di workspace agar engine bisa menyuntikkannya. */
     fun saveWorkspaceGuide(context: Context, workspaceName: String, guide: StudioGuide) {
         setApplicationContext(context)
-        val dir = getWorkspaceDir(context, workspaceName)
-        if (!dir.exists()) dir.mkdirs()
+        val dir = getWorkspaceDir(context, workspaceName).canonicalFile
+        require(dir.exists() && dir.isDirectory) { "Workspace tidak ditemukan" }
+        val guideFile = resolveWorkspaceFile(dir, "guide.json")
         val json = JSONObject().apply {
             put("niche", guide.niche)
             put("audience", guide.audience)
@@ -1924,13 +1968,11 @@ object LinuxRuntimeManager {
             put("referenceAssets", guide.referenceAssets)
             put("agentPresets", guide.agentPresets)
         }
-        File(dir, "guide.json").writeText(json.toString(2))
+        guideFile.writeText(json.toString(2))
     }
 
     fun getWorkspaceScriptsDir(context: Context, workspaceName: String): File {
-        val dir = File(getWorkspaceDir(context, workspaceName), "scripts")
-        if (!dir.exists()) dir.mkdirs()
-        return dir
+        return workspaceSubdir(context, workspaceName, "scripts")
     }
 
     fun importAssetToWorkspace(context: Context, workspaceName: String, uri: Uri): Result<File> {
@@ -2017,6 +2059,7 @@ object LinuxRuntimeManager {
             reasoning = caps.optBoolean("reasoning", false),
             coding = caps.optBoolean("coding", false),
             speed = caps.optString("speed", "fast"),
+            free = obj.optBoolean("free", false),
         )
     }
 
@@ -2513,58 +2556,89 @@ object LinuxRuntimeManager {
     suspend fun getMediaConfig(): StockMediaConfig? = withContext(Dispatchers.IO) {
         try {
             val conn = URL("$BRIDGE_BASE_URL/media/config").openConnection() as HttpURLConnection
-            conn.connectTimeout = 4000
-            conn.readTimeout = 4000
-            if (conn.responseCode == 200) {
-                val txt = conn.inputStream.bufferedReader().use { it.readText() }
-                val obj = JSONObject(txt)
-                StockMediaConfig(
-                    pexelsConfigured = obj.optBoolean("pexelsConfigured", false),
-                    pixabayConfigured = obj.optBoolean("pixabayConfigured", false),
-                    ytdlpReady = obj.optBoolean("ytdlpReady", false),
-                    active = obj.optBoolean("active", true)
-                )
-            } else null
+            conn.connectTimeout = 8000
+            conn.readTimeout = 8000
+            val code = conn.responseCode
+            val txt = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val obj = JSONObject(txt.ifBlank { "{}" })
+            StockMediaConfig(
+                pexelsConfigured = obj.optBoolean("pexelsConfigured", false),
+                pixabayConfigured = obj.optBoolean("pixabayConfigured", false),
+                ytdlpReady = obj.optBoolean("ytdlpReady", false),
+                active = obj.optBoolean("active", true),
+                error = if (code !in 200..299) obj.optString("error", "Media config gagal (HTTP $code)") else obj.optString("error").takeIf { it.isNotBlank() && it != "null" },
+            )
         } catch (e: Exception) {
-            null
+            StockMediaConfig(false, false, false, false, e.message ?: "Gagal memuat konfigurasi media")
         }
     }
 
-    suspend fun saveMediaConfig(pexelsKey: String, pixabayKey: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun saveMediaConfigDetailed(
+        pexelsKey: String,
+        pixabayKey: String,
+        clearPexels: Boolean = false,
+        clearPixabay: Boolean = false,
+    ): MediaDownloadResult = withContext(Dispatchers.IO) {
         try {
             val conn = (URL("$BRIDGE_BASE_URL/media/config").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 5000
-                readTimeout = 5000
+                connectTimeout = 8000
+                readTimeout = 8000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
             val body = JSONObject().apply {
                 put("pexelsKey", pexelsKey.trim())
                 put("pixabayKey", pixabayKey.trim())
+                put("clearPexels", clearPexels)
+                put("clearPixabay", clearPixabay)
             }.toString()
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body) }
-            conn.responseCode == 200
+            val code = conn.responseCode
+            val txt = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val obj = JSONObject(txt.ifBlank { "{}" })
+            val ok = code in 200..299 && obj.optString("status", "ok") == "ok" && obj.optString("error").isBlank()
+            MediaDownloadResult(
+                success = ok,
+                status = if (ok) "ok" else "error",
+                error = if (ok) null else obj.optString("error", "Gagal menyimpan konfigurasi media (HTTP $code)"),
+            )
         } catch (e: Exception) {
-            false
+            MediaDownloadResult(success = false, error = e.message ?: "Gagal menyimpan konfigurasi media")
         }
     }
 
-    suspend fun updateYtdlp(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun saveMediaConfig(pexelsKey: String, pixabayKey: String): Boolean =
+        saveMediaConfigDetailed(pexelsKey, pixabayKey).success
+
+    suspend fun updateYtdlpDetailed(): MediaDownloadResult = withContext(Dispatchers.IO) {
         try {
             val conn = (URL("$BRIDGE_BASE_URL/media/update-ytdlp").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 5000
-                readTimeout = 120000
+                connectTimeout = 10000
+                readTimeout = 160000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
             conn.outputStream.close()
-            conn.responseCode == 200
+            val code = conn.responseCode
+            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val obj = JSONObject(text.ifBlank { "{}" })
+            val ok = code in 200..299 && obj.optString("status") == "ok"
+            MediaDownloadResult(
+                success = ok,
+                status = obj.optString("status", if (ok) "ok" else "error"),
+                error = if (ok) null else obj.optString("error", "Update yt-dlp gagal (HTTP $code)"),
+            )
         } catch (e: Exception) {
-            false
+            MediaDownloadResult(success = false, error = e.message ?: "Update yt-dlp gagal")
         }
     }
+
+    suspend fun updateYtdlp(): Boolean = updateYtdlpDetailed().success
 
     suspend fun searchMedia(
         query: String,
@@ -2572,12 +2646,12 @@ object LinuxRuntimeManager {
         type: String = "video",
         orientation: String = "all",
         limit: Int = 8
-    ): List<StockMediaItem> = withContext(Dispatchers.IO) {
+    ): MediaSearchResponse = withContext(Dispatchers.IO) {
         try {
             val conn = (URL("$BRIDGE_BASE_URL/media/search").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 8000
-                readTimeout = 50000
+                connectTimeout = 10000
+                readTimeout = 65000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
@@ -2586,37 +2660,51 @@ object LinuxRuntimeManager {
                 put("source", source)
                 put("type", type)
                 put("orientation", orientation)
-                put("limit", limit)
+                put("limit", limit.coerceIn(1, 20))
             }.toString()
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body) }
-            if (conn.responseCode == 200) {
-                val txt = conn.inputStream.bufferedReader().use { it.readText() }
-                val obj = JSONObject(txt)
-                val itemsArr = obj.optJSONArray("items") ?: JSONArray()
-                val list = mutableListOf<StockMediaItem>()
-                for (i in 0 until itemsArr.length()) {
-                    val it = itemsArr.optJSONObject(i) ?: continue
-                    list.add(
-                        StockMediaItem(
-                            id = it.optString("id"),
-                            provider = it.optString("provider"),
-                            type = it.optString("type"),
-                            title = it.optString("title"),
-                            thumbnailUrl = it.optString("thumbnailUrl"),
-                            downloadUrl = it.optString("downloadUrl"),
-                            width = it.optInt("width", 1080),
-                            height = it.optInt("height", 1920),
-                            durationSec = it.optInt("durationSec", 0),
-                            author = it.optString("author")
-                        )
+            val code = conn.responseCode
+            val txt = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val obj = JSONObject(txt.ifBlank { "{}" })
+            val itemsArr = obj.optJSONArray("items") ?: JSONArray()
+            val list = mutableListOf<StockMediaItem>()
+            for (i in 0 until itemsArr.length()) {
+                val item = itemsArr.optJSONObject(i) ?: continue
+                list.add(
+                    StockMediaItem(
+                        id = item.optString("id"),
+                        provider = item.optString("provider"),
+                        type = item.optString("type"),
+                        title = item.optString("title"),
+                        thumbnailUrl = item.optString("thumbnailUrl"),
+                        downloadUrl = item.optString("downloadUrl"),
+                        width = item.optInt("width", 0),
+                        height = item.optInt("height", 0),
+                        durationSec = item.optInt("durationSec", 0),
+                        author = item.optString("author"),
                     )
-                }
-                list
-            } else {
-                emptyList()
+                )
             }
+            fun readStrings(key: String): List<String> {
+                val array = obj.optJSONArray(key) ?: JSONArray()
+                return (0 until array.length()).mapNotNull { idx ->
+                    array.optString(idx).takeIf { it.isNotBlank() }
+                }
+            }
+            val errors = readStrings("errors")
+            val warnings = readStrings("warnings")
+            val status = obj.optString("status", if (code in 200..299) "ok" else "error")
+            MediaSearchResponse(
+                items = list,
+                errors = errors,
+                warnings = warnings,
+                error = if (code !in 200..299 || status == "error") {
+                    errors.joinToString("; ").ifBlank { obj.optString("error", "Pencarian media gagal (HTTP $code)") }
+                } else null,
+            )
         } catch (e: Exception) {
-            emptyList()
+            MediaSearchResponse(error = e.message ?: "Pencarian media gagal")
         }
     }
 
@@ -2627,7 +2715,7 @@ object LinuxRuntimeManager {
         audioOnly: Boolean = false,
         start: String = "",
         end: String = ""
-    ): Boolean = withContext(Dispatchers.IO) {
+    ): MediaDownloadResult = withContext(Dispatchers.IO) {
         try {
             val conn = (URL("$BRIDGE_BASE_URL/media/download").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -2645,48 +2733,70 @@ object LinuxRuntimeManager {
                 if (end.isNotBlank()) put("end", end)
             }.toString()
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body) }
-            conn.responseCode == 200
+            val code = conn.responseCode
+            val txt = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val obj = JSONObject(txt.ifBlank { "{}" })
+            val status = obj.optString("status", "error")
+            val warningsArray = obj.optJSONArray("warnings") ?: JSONArray()
+            val warnings = (0 until warningsArray.length()).mapNotNull { idx ->
+                warningsArray.optString(idx).takeIf { it.isNotBlank() }
+            }
+            val ok = code in 200..299 && status in listOf("ok", "warning")
+            MediaDownloadResult(
+                success = ok,
+                status = status,
+                projectFile = obj.optString("projectFile").takeIf { it.isNotBlank() && it != "null" },
+                file = obj.optString("file").takeIf { it.isNotBlank() && it != "null" },
+                warnings = warnings,
+                error = if (ok) null else obj.optString("error", "Unduhan media gagal (HTTP $code)"),
+            )
         } catch (e: Exception) {
-            false
+            MediaDownloadResult(success = false, error = e.message ?: "Unduhan media gagal")
         }
     }
 
-    suspend fun fetchStudioMediaIndex(project: String? = null): List<StudioMediaFile> = withContext(Dispatchers.IO) {
+    suspend fun fetchStudioMediaIndexDetailed(project: String? = null): MediaIndexResult = withContext(Dispatchers.IO) {
         try {
             val q = if (!project.isNullOrBlank()) "?project=${URLEncoder.encode(project, "UTF-8")}" else ""
             val conn = URL("$BRIDGE_BASE_URL/api/media/index$q").openConnection() as HttpURLConnection
             conn.connectTimeout = 8000
             conn.readTimeout = 20000
-            if (conn.responseCode == 200) {
-                val txt = conn.inputStream.bufferedReader().use { it.readText() }
-                val obj = JSONObject(txt)
-                val itemsArr = obj.optJSONArray("items") ?: JSONArray()
-                val list = mutableListOf<StudioMediaFile>()
-                for (i in 0 until itemsArr.length()) {
-                    val it = itemsArr.optJSONObject(i) ?: continue
-                    list.add(
-                        StudioMediaFile(
-                            id = it.optString("id"),
-                            name = it.optString("name"),
-                            type = it.optString("type"),
-                            category = it.optString("category"),
-                            project = it.optString("project"),
-                            relativePath = it.optString("relativePath"),
-                            sizeBytes = it.optLong("sizeBytes", 0L),
-                            updatedAt = it.optLong("updatedAt", 0L),
-                            streamUrl = it.optString("streamUrl"),
-                            thumbUrl = it.optString("thumbUrl")
-                        )
-                    )
-                }
-                list
-            } else {
-                emptyList()
+            val code = conn.responseCode
+            val txt = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val obj = JSONObject(txt.ifBlank { "{}" })
+            if (code !in 200..299 || obj.optString("status", "ok") == "error") {
+                return@withContext MediaIndexResult(error = obj.optString("error", "Media index gagal (HTTP $code)"))
             }
+            val itemsArr = obj.optJSONArray("items")
+                ?: return@withContext MediaIndexResult(error = "Respons media index tidak memiliki daftar items.")
+            val list = mutableListOf<StudioMediaFile>()
+            for (i in 0 until itemsArr.length()) {
+                val it = itemsArr.optJSONObject(i) ?: continue
+                list.add(
+                    StudioMediaFile(
+                        id = it.optString("id"),
+                        name = it.optString("name"),
+                        type = it.optString("type"),
+                        category = it.optString("category"),
+                        project = it.optString("project"),
+                        relativePath = it.optString("relativePath"),
+                        sizeBytes = it.optLong("sizeBytes", 0L),
+                        updatedAt = it.optLong("updatedAt", 0L),
+                        streamUrl = it.optString("streamUrl"),
+                        thumbUrl = it.optString("thumbUrl")
+                    )
+                )
+            }
+            MediaIndexResult(items = list)
         } catch (e: Exception) {
-            emptyList()
+            MediaIndexResult(error = e.message ?: "Gagal memuat media index")
         }
     }
+
+    suspend fun fetchStudioMediaIndex(project: String? = null): List<StudioMediaFile> =
+        fetchStudioMediaIndexDetailed(project).items
 
     fun getFullMediaUrl(streamUrl: String): String {
         return if (streamUrl.startsWith("http://") || streamUrl.startsWith("https://")) {
@@ -2846,10 +2956,11 @@ object LinuxRuntimeManager {
                     )
                 )
             } else {
-                GalleryTreeResult()
+                val errorBody = runCatching { conn.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty() }.getOrDefault("")
+                GalleryTreeResult(error = "Gallery API HTTP ${conn.responseCode}: ${errorBody.take(240)}")
             }
         } catch (e: Exception) {
-            GalleryTreeResult()
+            GalleryTreeResult(error = "Gagal memuat galeri: ${e.message ?: e::class.java.simpleName}")
         }
     }
 

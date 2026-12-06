@@ -252,7 +252,10 @@ def extract_reasoning(text: str, reasoning_content: str = "") -> Tuple[str, str]
 def _headers_for(provider: str, key: str, model: str) -> Dict[str, str]:
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
     if key and key != "cli":
-        headers["Authorization"] = f"Bearer {key}"
+        if provider == "gemini":
+            headers["x-goog-api-key"] = key
+        else:
+            headers["Authorization"] = f"Bearer {key}"
     if provider == "openrouter":
         headers["HTTP-Referer"] = "https://contentstudio.local"
         headers["X-Title"] = "ContentStudio V3.7"
@@ -264,9 +267,9 @@ def _endpoint(provider: str, model: str, cfg: Dict[str, Any], stream: bool = Fal
     base = pc.resolve_base_url(provider, cfg).rstrip("/")
     headers = _headers_for(provider, key, model)
     if provider == "gemini":
-        action = "streamGenerateContent?alt=sse" if stream else "generateContent"
-        sep = "&" if "?" in action else "?"
-        return f"{base}/models/{model}:{action}{sep}key={key}", headers
+        action = "streamGenerateContent" if stream else "generateContent"
+        suffix = "?alt=sse" if stream else ""
+        return f"{base}/models/{model}:{action}{suffix}", headers
     if not base:
         raise HubError(0, "Base URL provider kosong", provider)
     return f"{base}/chat/completions", headers
@@ -1037,28 +1040,43 @@ CLI_HEARTBEAT_SECONDS = 10
 
 def run_cli_agent(provider: str, model: str, handoff_block: str, prompt: str,
                   effort: str = "medium", timeout: int = 900,
-                  on_delta: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
-    """Jalankan Antigravity/Cline headless dengan blok handoff dari context_manager.
+                  on_delta: Optional[Callable[[str], None]] = None,
+                  workspace: str = "") -> Dict[str, Any]:
+    """Run CLI agents only with explicit owner opt-in and workspace-scoped cwd.
 
-    Output dibaca STREAMING (bukan capture_output): setiap potongan stdout
-    diteruskan ke bridge lewat `on_delta`, dan heartbeat `[THINK]` dikirim setiap
-    10 detik selama proses masih hidup. Dengan begitu watchdog bridge tidak
-    mematikan agen yang sah hanya karena agen butuh waktu lama tanpa output.
+    CLI execution is disabled by default until a proper OS sandbox is available.
+    No permission-bypass or auto-approval flags are ever passed.
     """
     provider = (provider or "").lower()
+    if os.environ.get("CONTENTSTUDIO_ENABLE_UNSANDBOXED_CLI") != "1":
+        raise HubError(
+            403,
+            "CLI agent dinonaktifkan: sandbox workspace belum tersedia. Gunakan provider API free-tier.",
+            provider,
+        )
+    if not workspace:
+        raise HubError(400, "Workspace wajib ditentukan untuk CLI agent", provider)
+    try:
+        from engine.runtime import get_workspaces_dir
+        workspace_root = os.path.realpath(get_workspaces_dir())
+        workspace_path = os.path.realpath(os.path.join(workspace_root, workspace))
+        if not workspace_path.startswith(workspace_root + os.sep) or not os.path.isdir(workspace_path):
+            raise ValueError("Workspace CLI tidak valid")
+    except Exception as exc:
+        raise HubError(400, f"Workspace CLI tidak valid: {exc}", provider)
     binary = _cli_binary(provider)
     if not binary:
         raise HubError(0, f"CLI {provider} tidak ditemukan", provider)
     full_prompt = handoff_block + "\n\n" + prompt if handoff_block else prompt
     if provider == "antigravity":
-        args = [binary, "--dangerously-skip-permissions"]
+        args = [binary]
         if model and model not in ("default", "smart-auto"):
             args += ["--model", model]
         if effort in ("low", "medium", "high"):
             args += ["--effort", effort]
         args += ["-p", full_prompt]
     else:
-        args = [binary, "--json", "--auto-approve", "true"]
+        args = [binary, "--json"]
         if model and model not in ("default", "smart-auto"):
             args += ["--model", model]
         args += ["-p", full_prompt]
@@ -1070,7 +1088,7 @@ def run_cli_agent(provider: str, model: str, handoff_block: str, prompt: str,
             stderr=subprocess.PIPE,
             text=True,
             bufsize=1,
-            cwd=_ROOT_DIR,
+            cwd=workspace_path,
             env={**os.environ, "PYTHONUNBUFFERED": "1"},
         )
     except FileNotFoundError:
@@ -1250,23 +1268,21 @@ def _resolve_route(provider: str, model: Optional[str], effort: str,
         model = "default"
 
     configured = pc.is_configured(provider, cfg)
-    if not configured and provider != "antigravity":
-        provider = "antigravity"
-        chosen_model = "default"
-        configured = True
-    else:
-        chosen_model = model or (
-            cfg.get("active_model") if cfg.get("active_provider") == provider and cfg.get("active_model") != "smart-auto"
-            else None
+    if not configured:
+        raise HubError(
+            0,
+            f"Provider {provider} belum terkonfigurasi atau belum terverifikasi. "
+            "Pilih provider gratis yang siap; sistem tidak akan diam-diam beralih "
+            "ke layanan berbasis kredit.",
+            provider,
         )
+    chosen_model = model or (
+        cfg.get("active_model") if cfg.get("active_provider") == provider and cfg.get("active_model") != "smart-auto"
+        else None
+    )
     model_info = pc.get_model(provider, chosen_model, cfg)
     if not model_info:
-        if provider != "antigravity":
-            provider = "antigravity"
-            model_info = pc.get_model("antigravity", "default", cfg)
-            configured = True
-        if not model_info:
-            raise HubError(0, f"Model untuk {provider} tidak tersedia", provider)
+        raise HubError(0, f"Model untuk {provider} tidak tersedia atau belum terverifikasi", provider)
     profile = tr.classify_task(user_prompt, attachments, {"active_project": workspace})
     return {
         "provider": provider,
@@ -1410,7 +1426,8 @@ def run_agent_turn(
             if pid in pc.CLI_PROVIDERS:
                 result = run_cli_agent(pid, mid, handoff.get("handoff_block", ""),
                                        user_prompt, effort,
-                                       on_delta=_tracked_delta if on_delta else None)
+                                       on_delta=_tracked_delta if on_delta else None,
+                                       workspace=workspace)
             else:
                 result = direct_chat(pid, mid, handoff, user_prompt, attachments, effort,
                                      on_delta=_tracked_delta if on_delta else None,

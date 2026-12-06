@@ -2,7 +2,7 @@
 """
 ContentStudio Autonomous Director Engine (engine/director.py)
 Sprint G: Otak Mandiri Sutradara Konten & Calon Backend APK Android
-- Standar Produksi Wajib 1080p Full HD (1080x1920)
+- Rasio dan resolusi output mengikuti Reference DNA workspace
 - Subcommands:
     * workspaces : Menampilkan daftar akun & status DNA Skill (.agents/skills/<ws>-director/SKILL.md)
     * plan       : Menyusun plan.json & contract.json otonom berbasis LLM + Guardrails + Self-Healing
@@ -23,6 +23,7 @@ if _root_dir not in sys.path:
 import re
 import json
 import time
+import math
 import argparse
 import subprocess
 import shutil
@@ -30,6 +31,12 @@ from typing import Dict, Any, List, Optional, Tuple, Callable
 
 # Import router untuk pemanggilan AI multi-provider
 from engine.router import route_call
+from engine.reference_dna import (
+    load_reference_dna,
+    normalize_aspect_ratio,
+    resolution_for,
+    resolution_matches_aspect,
+)
 from engine.runtime import (
     get_root_dir,
     get_ffmpeg_bin,
@@ -72,6 +79,16 @@ def emit_event(stage: str, pct: int, msg: str, json_events: bool = False,
         print(json.dumps(event, ensure_ascii=False), flush=True)
     elif not on_event:
         print(f"[{pct:>3}%] [{stage.upper():<12}] {msg}", flush=True)
+
+def get_production_output_contract(workspace: str) -> Tuple[str, str]:
+    """Resolve rasio dan resolusi dari Reference DNA workspace, bukan preset global."""
+    dna = load_reference_dna(workspace)
+    ratio = normalize_aspect_ratio(dna.get("aspect_ratio"), "16:9")
+    resolution = str(dna.get("resolution") or "").strip().lower()
+    if not resolution_matches_aspect(resolution, ratio):
+        resolution = resolution_for(ratio, "1080p")
+    return ratio, resolution
+
 
 # ==============================================================================
 # MEDIA INSPECTION & PROBING
@@ -250,16 +267,16 @@ def apply_hard_guardrails(plan: Dict[str, Any], workspace: str, project: str,
                           vo_path: Optional[str] = None, bgm_path: Optional[str] = None) -> Dict[str, Any]:
     """
     Menerapkan Hard Guardrail Python untuk mengunci kualitas & mencegah halusinasi:
-    1. Output resolution wajib minimal 1080p (1080x1920)
+    1. Output resolution dan aspect wajib mengikuti Reference DNA workspace
     2. Path segmen dipetakan ke media fisik nyata
     3. Gambar statis diberi properti motion & durasi
     4. Guardrail audio vo/bgm
     """
-    # 1. Output Guardrail
+    # 1. Output Guardrail: kontrak proyek menjadi sumber kebenaran rasio/resolusi.
     out_cfg = plan.setdefault("output", {})
-    # KUNCI 1080P: Jika LLM menulis 720p atau nilai lain di bawah 1080p, paksa 1080p
-    out_cfg["resolution"] = "1080p"
-    out_cfg["aspect"] = "9:16"
+    ratio, resolution = get_production_output_contract(workspace)
+    out_cfg["resolution"] = resolution
+    out_cfg["aspect"] = ratio
     out_cfg["fps"] = 30
     out_cfg["quality"] = "balanced"
 
@@ -274,40 +291,28 @@ def apply_hard_guardrails(plan: Dict[str, Any], workspace: str, project: str,
         v_polish["color_preset"] = "vibrant_gameplay"
 
     # 3. Segments Guardrail & Source Matching
-    valid_paths = [m["path"] for m in media_specs]
     segments = plan.get("segments", [])
     if not isinstance(segments, list) or len(segments) == 0:
-        # Buat segmen default dari media yang ada jika LLM gagal menulis segmen
-        segments = []
-        seg_dur = target_duration / max(1, len(media_specs))
-        cur_t = 0.0
-        for m in media_specs:
-            seg = {
-                "source": m["path"],
-                "start": 0.0,
-                "end": round(cur_t + seg_dur, 2),
-                "framing": "blur_fill" if m["aspect"] == "16:9" else "crop"
-            }
-            if m["is_image"]:
-                seg["motion"] = "zoom_in"
-                seg["duration"] = round(seg_dur, 2)
-            segments.append(seg)
-            cur_t += seg_dur
+        raise ValueError("AI tidak menghasilkan daftar adegan. Rencana tidak boleh dibuat dari adegan generik otomatis.")
 
     normalized_segments = []
     current_time = 0.0
 
     for idx, seg in enumerate(segments):
-        src = seg.get("source", "")
-        # Cocokkan src dengan file media terdekat
+        if not isinstance(seg, dict):
+            raise ValueError(f"Format adegan ke-{idx + 1} bukan objek.")
+        src = str(seg.get("source", "") or "").strip()
+        # Sumber harus cocok persis dengan media yang sudah lolos inspeksi.
         matched_spec = None
-        for m in media_specs:
-            if src == m["path"] or os.path.basename(src) == m["filename"] or m["filename"] in src:
-                matched_spec = m
+        for media in media_specs:
+            if src and (src == media["path"] or os.path.basename(src) == media["filename"]):
+                matched_spec = media
                 break
         if not matched_spec:
-            # Fallback ke index segmen modulo media
-            matched_spec = media_specs[idx % len(media_specs)]
+            raise ValueError(
+                f"Adegan ke-{idx + 1} merujuk media yang tidak tersedia/terverifikasi: "
+                f"{os.path.basename(src) or '(kosong)'}"
+            )
 
         seg["source"] = matched_spec["path"]
 
@@ -430,7 +435,7 @@ Berikut adalah isi plan.json yang bermasalah:
 
 Instruksi Perbaikan:
 1. Perbaiki kesalahan spesifik yang disebutkan di atas.
-2. Pastikan 'resolution' tetap '1080p', 'aspect' tetap '9:16'.
+2. Pertahankan resolution dan aspect sesuai kontrak proyek yang diberikan.
 3. Seluruh path file harus sesuai dengan file asli.
 4. Keluarkan HANYA satu JSON objek lengkap yang telah diperbaiki tanpa kata pengantar atau markdown.
 """
@@ -449,19 +454,34 @@ def create_plan_pipeline(req_dict: Dict[str, Any],
                          on_event: Optional[Callable[[Dict[str, Any]], None]] = None,
                          json_events: bool = False) -> Dict[str, Any]:
     """Menyusun plan.json & contract.json secara in-process berbasis LLM + Guardrails + Self-Healing."""
-    workspace = req_dict.get("workspace", "")
-    project = req_dict.get("project", "")
-    topic = req_dict.get("topic", "")
+    workspace = str(req_dict.get("workspace", "")).strip()
+    project = str(req_dict.get("project", "")).strip()
+    topic = str(req_dict.get("topic", "")).strip()
     media_paths = req_dict.get("media") or []
+    if isinstance(media_paths, str):
+        media_paths = [media_paths]
     vo_path = req_dict.get("vo")
     bgm_path = req_dict.get("bgm")
-    target_duration = float(req_dict.get("duration", 45.0) or 45.0)
+    try:
+        target_duration = float(req_dict.get("duration", 45.0) or 45.0)
+    except (TypeError, ValueError):
+        target_duration = 0.0
+
+    if (not workspace or workspace in (".", "..") or os.path.basename(workspace) != workspace
+            or not project or project in (".", "..") or os.path.basename(project) != project):
+        msg = "Nama workspace/proyek tidak valid. Gunakan nama folder sederhana tanpa path."
+        emit_event("failed", 0, msg, json_events, on_event=on_event)
+        return {"status": "error", "message": msg}
+    if not math.isfinite(target_duration) or target_duration <= 0:
+        msg = "Durasi target harus berupa angka positif yang valid."
+        emit_event("failed", 0, msg, json_events, on_event=on_event)
+        return {"status": "error", "message": msg}
 
     # 1. INIT & BACA KONSTITUSI WORKSPACE
     emit_event("init", 5, f"Menginisialisasi workspace '{workspace}' untuk proyek '{project}'...", json_events, on_event=on_event)
     ws_dir = os.path.join(WORKSPACES_DIR, workspace)
-    if not os.path.exists(ws_dir):
-        msg = f"Workspace '{workspace}' tidak ditemukan di {ws_dir}"
+    if not os.path.isdir(ws_dir):
+        msg = f"Workspace '{workspace}' tidak ditemukan."
         emit_event("failed", 0, msg, json_events, on_event=on_event)
         return {"status": "error", "message": msg}
 
@@ -481,8 +501,23 @@ def create_plan_pipeline(req_dict: Dict[str, Any],
         try:
             with open(proj_file, "r", encoding="utf-8") as f:
                 style_content = f.read()
-        except Exception:
-            pass
+        except Exception as e:
+            emit_event("warn", 10, f"Project metadata tidak dapat dibaca: {e}", json_events, on_event=on_event)
+
+    workspace_guide = {}
+    guide_file = os.path.join(ws_dir, "guide.json")
+    if os.path.exists(guide_file):
+        try:
+            with open(guide_file, "r", encoding="utf-8") as f:
+                loaded_guide = json.load(f)
+            if isinstance(loaded_guide, dict):
+                workspace_guide = {
+                    str(key): str(value or "")[:1200]
+                    for key, value in loaded_guide.items()
+                    if isinstance(key, str)
+                }
+        except Exception as e:
+            emit_event("warn", 10, f"Panduan workspace tidak dapat dibaca; engine tidak akan menganggapnya aktif: {e}", json_events, on_event=on_event)
 
     # 2. INSPEKSI MEDIA
     emit_event("inspect", 15, f"Menginspeksi {len(media_paths)} file media sumber...", json_events, on_event=on_event)
@@ -490,9 +525,18 @@ def create_plan_pipeline(req_dict: Dict[str, Any],
     for p in media_paths:
         try:
             spec = probe_media_file(p)
+            if spec.get("error") or not (spec.get("is_image") or spec.get("has_video")):
+                raise ValueError(spec.get("error") or "File bukan media visual yang dapat dipakai")
             media_specs.append(spec)
         except Exception as e:
-            emit_event("warn", 15, f"Gagal inspeksi media {p}: {e}", json_events, on_event=on_event)
+            emit_event("warn", 15, f"Media diabaikan karena inspeksi gagal ({os.path.basename(str(p))}): {e}", json_events, on_event=on_event)
+
+    if not media_specs:
+        msg = "Tidak ada media visual valid. Periksa file sumber dan ketersediaan FFprobe sebelum membuat rencana."
+        emit_event("failed", 15, msg, json_events, on_event=on_event)
+        return {"status": "error", "message": msg}
+
+    aspect_ratio, target_resolution = get_production_output_contract(workspace)
 
     vo_transcript = ""
     if vo_path and os.path.exists(vo_path):
@@ -519,7 +563,7 @@ def create_plan_pipeline(req_dict: Dict[str, Any],
         })
 
     # 4. SUSUN PROMPT KETAT UNTUK ROUTER LLM
-    emit_event("prompting", 50, "Menyusun skenario kontrak video sesuai standar Full HD 1080p...", json_events, on_event=on_event)
+    emit_event("prompting", 50, f"Menyusun skenario {target_resolution} dengan rasio {aspect_ratio}...", json_events, on_event=on_event)
     prompt_builder = f"""Kamu adalah Sutradara Konten Otomatis & Video Editor Pro di ContentStudio.
 Tugasmu adalah membuat file 'plan.json' yang valid 100% untuk dieksekusi oleh 'engine/build.py'.
 
@@ -528,11 +572,14 @@ INFORMASI PROYEK:
 - Proyek: {project}
 - Topik / Ide Konten: "{topic}"
 - Target Total Durasi: {target_duration} detik
-- Standar Wajib: Full HD 1080p (resolution="1080p", aspect="9:16", fps=30)
+- Kontrak output wajib: resolution="{target_resolution}", aspect="{aspect_ratio}", fps=30
 
 SKILL DNA & PEDOMAN GAYA WORKSPACE:
 {skill_dna_content[:1500]}
 {style_content[:1000]}
+
+PANDUAN WORKSPACE DARI PEMILIK (gunakan sebagai preferensi kreatif; jangan melanggar kontrak output atau fakta):
+{json.dumps(workspace_guide, ensure_ascii=False, indent=2)}
 
 MEDIA FISIK YANG TERSEDIA (DILARANG MENGARANG PATH LAIN!):
 {json.dumps(media_specs, indent=2)}
@@ -547,8 +594,8 @@ AUDIO:
 
 ATURAN STRUKTUR PLAN.JSON UNTUK ENGINE/BUILD.PY:
 1. "output":
-   "resolution": "1080p" (Wajib 1080p)
-   "aspect": "9:16"
+   "resolution": "{target_resolution}" (sesuai Reference DNA)
+   "aspect": "{aspect_ratio}"
    "fps": 30
    "quality": "balanced"
    "audio_strategy": "balanced"
@@ -578,27 +625,35 @@ Hanya keluarkan 1 JSON object lengkap tanpa markdown, tanpa ```json, tanpa penje
     try:
         raw_response = route_call(task="json", prompt=prompt_builder)
     except Exception as e:
-        emit_event("warn", 65, f"AI Router call fallback: {e}", json_events, on_event=on_event)
-        raw_response = "{}"
+        msg = f"AI tidak dapat menyusun rencana: {e}"
+        emit_event("failed", 65, msg, json_events, on_event=on_event)
+        return {"status": "error", "message": msg}
 
     # 6. PARSING & HARD GUARDRAIL PYTHON
-    emit_event("guardrail", 75, "Menerapkan Hard Guardrail 1080p & normalisasi path...", json_events, on_event=on_event)
+    emit_event("guardrail", 75, f"Menerapkan kontrak output {target_resolution} ({aspect_ratio}) dan normalisasi path...", json_events, on_event=on_event)
     cleaned_json = clean_llm_json(raw_response)
     try:
         raw_plan_dict = json.loads(cleaned_json)
     except Exception as e:
-        emit_event("warn", 75, f"Gagal parse JSON murni dari LLM ({e}), menerapkan guardrail fallback...", json_events, on_event=on_event)
-        raw_plan_dict = {}
+        msg = f"Respons AI bukan JSON rencana yang valid: {e}"
+        emit_event("failed", 75, msg, json_events, on_event=on_event)
+        return {"status": "error", "message": msg}
 
-    guarded_plan = apply_hard_guardrails(
-        plan=raw_plan_dict,
-        workspace=workspace,
-        project=project,
-        media_specs=media_specs,
-        target_duration=target_duration,
-        vo_path=vo_path,
-        bgm_path=bgm_path
-    )
+    try:
+        raw_plan_dict["workspace_guide"] = workspace_guide
+        guarded_plan = apply_hard_guardrails(
+            plan=raw_plan_dict,
+            workspace=workspace,
+            project=project,
+            media_specs=media_specs,
+            target_duration=target_duration,
+            vo_path=vo_path,
+            bgm_path=bgm_path
+        )
+    except Exception as e:
+        msg = f"Rencana AI gagal melewati guardrail produksi: {e}"
+        emit_event("failed", 75, msg, json_events, on_event=on_event)
+        return {"status": "error", "message": msg}
 
     plan_file_path = os.path.join(project_dir, "plan.json")
     with open(plan_file_path, "w", encoding="utf-8") as f:
@@ -621,8 +676,8 @@ Hanya keluarkan 1 JSON object lengkap tanpa markdown, tanpa ```json, tanpa penje
         "project": project,
         "workspace": workspace,
         "topic": topic,
-        "target_resolution": final_plan.get("output", {}).get("resolution", "1080p"),
-        "aspect": final_plan.get("output", {}).get("aspect", "9:16"),
+        "target_resolution": final_plan.get("output", {}).get("resolution"),
+        "aspect": final_plan.get("output", {}).get("aspect"),
         "total_segments": len(final_plan.get("segments", [])),
         "target_duration": target_duration,
         "segments_summary": [
@@ -703,7 +758,7 @@ def cmd_render(args, on_event: Optional[Callable[[Dict[str, Any]], None]] = None
 # ==============================================================================
 def main():
     parser = argparse.ArgumentParser(
-        description="ContentStudio Autonomous Director Engine (Sprint G)",
+        description="ContentStudio Autonomous Director Engine",
         formatter_class=argparse.RawDescriptionHelpFormatter
     )
     subparsers = parser.add_subparsers(dest="subcommand", help="Subcommand")
@@ -713,7 +768,7 @@ def main():
     p_ws.add_argument("--json", action="store_true", help="Keluarkan output JSON murni")
 
     # 2. plan
-    p_plan = subparsers.add_parser("plan", help="Susun rencana video 1080p secara mandiri berbasis AI")
+    p_plan = subparsers.add_parser("plan", help="Susun rencana konten secara mandiri berbasis AI")
     p_plan.add_argument("--workspace", required=True, help="Nama workspace target (misal: my_channel)")
     p_plan.add_argument("--project", required=True, help="Nama proyek baru")
     p_plan.add_argument("--topic", required=True, help="Judul atau ide konten video")

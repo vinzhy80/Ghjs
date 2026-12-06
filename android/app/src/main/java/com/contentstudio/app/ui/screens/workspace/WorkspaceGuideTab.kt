@@ -34,6 +34,9 @@ import com.contentstudio.app.runtime.LinuxRuntimeManager
 import com.contentstudio.app.data.StudioGuide
 import com.contentstudio.app.data.StudioSettings
 import com.contentstudio.app.ui.theme.StudioPalette
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 @Composable
 fun WorkspaceGuideTab(workspaceName: String, modifier: Modifier = Modifier) {
@@ -41,11 +44,21 @@ fun WorkspaceGuideTab(workspaceName: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var guide by remember(workspaceName) { mutableStateOf(StudioSettings.loadGuide(workspaceName)) }
     var openBlock by remember(workspaceName) { mutableIntStateOf(0) }
+    var saveError by remember(workspaceName) { mutableStateOf<String?>(null) }
 
     fun update(next: StudioGuide) {
         guide = next
         StudioSettings.saveGuide(workspaceName, next)
-        runCatching { LinuxRuntimeManager.saveWorkspaceGuide(context, workspaceName, next) }
+        saveError = null
+    }
+
+    LaunchedEffect(workspaceName, guide) {
+        delay(350)
+        val error = withContext(Dispatchers.IO) {
+            runCatching { LinuxRuntimeManager.saveWorkspaceGuide(context, workspaceName, guide) }
+                .exceptionOrNull()
+        }
+        saveError = error?.message
     }
 
     Column(
@@ -134,6 +147,14 @@ fun WorkspaceGuideTab(workspaceName: String, modifier: Modifier = Modifier) {
             fontSize = 11.sp,
             color = colors.textMuted
         )
+        if (saveError != null) {
+            Text(
+                text = "Gagal menyimpan panduan ke engine: ${saveError}",
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 11.sp,
+                color = colors.dangerText
+            )
+        }
     }
 }
 

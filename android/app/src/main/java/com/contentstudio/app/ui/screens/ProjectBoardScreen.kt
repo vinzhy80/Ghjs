@@ -66,6 +66,7 @@ import com.contentstudio.app.runtime.ChatController
 import com.contentstudio.app.runtime.LinuxRuntimeManager
 import com.contentstudio.app.runtime.PatternBeat
 import com.contentstudio.app.runtime.PatternItem
+import com.contentstudio.app.runtime.StockMediaItem
 import com.contentstudio.app.runtime.WorkspaceFileItem
 import com.contentstudio.app.ui.theme.StudioAccent
 import com.contentstudio.app.ui.theme.StudioBadge
@@ -185,6 +186,7 @@ fun ProjectBoardScreen(
     val resolutionOptions = listOf("720p Fast", "1080p HD")
 
     var isRendering by remember { mutableStateOf(false) }
+    var isCancellingRender by remember { mutableStateOf(false) }
     var renderProgress by remember { mutableIntStateOf(0) }
     var renderStep by remember { mutableStateOf("Idle") }
     var outputFile by remember { mutableStateOf<String?>(null) }
@@ -199,6 +201,7 @@ fun ProjectBoardScreen(
 
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var mediaIndexError by remember { mutableStateOf<String?>(null) }
 
     fun exitMediaSelection() {
         mediaSelectionMode = false
@@ -209,15 +212,101 @@ fun ProjectBoardScreen(
         if (paths.isEmpty()) return
         scope.launch(Dispatchers.IO) {
             val ok = LinuxRuntimeManager.deleteStudioMediaFiles(paths)
-            val refreshed = LinuxRuntimeManager.fetchStudioMediaIndex(project = workspaceName)
+            val refreshed = LinuxRuntimeManager.fetchStudioMediaIndexDetailed(project = workspaceName)
             withContext(Dispatchers.Main) {
                 projectMedia.clear()
-                projectMedia.addAll(refreshed)
+                projectMedia.addAll(refreshed.items)
+                mediaIndexError = refreshed.error
                 exitMediaSelection()
                 if (ok) {
                     statusMessage = "${paths.size} file dihapus"
                 } else {
                     errorMessage = "Sebagian file gagal dihapus"
+                }
+            }
+        }
+    }
+
+    fun runMediaSearch() {
+        val query = mediaSearchQuery.trim()
+        if (query.isBlank()) {
+            mediaSearchError = "Masukkan kata kunci pencarian media."
+            return
+        }
+        val source = mediaSearchSource
+        val type = mediaSearchType
+        val orientation = mediaSearchOrientation
+        mediaSearchLoading = true
+        mediaSearchError = null
+        mediaSearchErrors = emptyList()
+        mediaSearchWarnings = emptyList()
+        scope.launch(Dispatchers.IO) {
+            val result = LinuxRuntimeManager.searchMedia(
+                query = query,
+                source = source,
+                type = type,
+                orientation = orientation,
+                limit = 12
+            )
+            withContext(Dispatchers.Main) {
+                mediaSearchResults = result.items
+                mediaSearchErrors = result.errors
+                mediaSearchWarnings = result.warnings
+                mediaSearchError = result.error
+                mediaSearchLoading = false
+            }
+        }
+    }
+
+    fun downloadSearchResult(item: StockMediaItem, targetSceneIdx: Int) {
+        if (mediaDownloading) return
+        mediaDownloading = true
+        mediaSearchError = null
+        scope.launch(Dispatchers.IO) {
+            val result = LinuxRuntimeManager.downloadMedia(
+                url = item.downloadUrl,
+                project = workspaceName,
+                audioOnly = item.type == "audio"
+            )
+            val refreshed = LinuxRuntimeManager.fetchStudioMediaIndexDetailed(project = workspaceName)
+            withContext(Dispatchers.Main) {
+                projectMedia.clear()
+                projectMedia.addAll(refreshed.items)
+                mediaIndexError = refreshed.error
+                mediaDownloading = false
+                if (result.success) {
+                    val rel = result.projectFile
+                    if (item.type != "audio" && !rel.isNullOrBlank() && targetSceneIdx in scenesList.indices) {
+                        scenesList[targetSceneIdx] = scenesList[targetSceneIdx].copy(visual = rel)
+                        saveProjectData()
+                        statusMessage = "Media berhasil diunduh dan dipasang ke Scene ${targetSceneIdx + 1}"
+                        showLibraryPickerForScene = null
+                    } else {
+                        statusMessage = "Media berhasil diunduh ke workspace"
+                    }
+                    if (result.warnings.isNotEmpty()) {
+                        errorMessage = "Peringatan QA media: ${result.warnings.joinToString("; ")}"
+                    }
+                } else {
+                    mediaSearchError = result.error ?: "Unduhan media gagal."
+                }
+            }
+        }
+    }
+
+    fun updateYtdlpForSearch() {
+        if (isUpdatingYtdlp) return
+        isUpdatingYtdlp = true
+        mediaSearchError = null
+        scope.launch(Dispatchers.IO) {
+            val result = LinuxRuntimeManager.updateYtdlpDetailed()
+            withContext(Dispatchers.Main) {
+                isUpdatingYtdlp = false
+                if (result.success) {
+                    statusMessage = "yt-dlp berhasil diperbarui: ${result.file ?: result.status}"
+                    runMediaSearch()
+                } else {
+                    mediaSearchError = result.error ?: "Pemasangan yt-dlp gagal."
                 }
             }
         }
@@ -244,6 +333,18 @@ fun ProjectBoardScreen(
     var newPatternNameInput by remember { mutableStateOf("") }
 
     val libraryAssets = remember { mutableStateListOf<Pair<String, String>>() } // cat, name
+    var libraryPickerTab by remember { mutableStateOf("library") }
+    var mediaSearchQuery by remember { mutableStateOf("") }
+    var mediaSearchType by remember { mutableStateOf("video") }
+    var mediaSearchSource by remember { mutableStateOf("auto") }
+    var mediaSearchOrientation by remember { mutableStateOf("all") }
+    var mediaSearchResults by remember { mutableStateOf<List<StockMediaItem>>(emptyList()) }
+    var mediaSearchErrors by remember { mutableStateOf<List<String>>(emptyList()) }
+    var mediaSearchWarnings by remember { mutableStateOf<List<String>>(emptyList()) }
+    var mediaSearchError by remember { mutableStateOf<String?>(null) }
+    var mediaSearchLoading by remember { mutableStateOf(false) }
+    var mediaDownloading by remember { mutableStateOf(false) }
+    var isUpdatingYtdlp by remember { mutableStateOf(false) }
     val rawFiles = remember { mutableStateListOf<WorkspaceFileItem>() }
     val projectAudioFiles = remember { mutableStateListOf<String>() }
 
@@ -377,6 +478,36 @@ fun ProjectBoardScreen(
 
     LaunchedEffect(workspaceName) {
         loadProject()
+        val savedRender = withContext(Dispatchers.IO) { LinuxRuntimeManager.getRenderStatus(workspaceName) }
+        savedRender.onSuccess { statusObj ->
+            val savedStatus = statusObj.optString("status", "idle")
+            renderProgress = statusObj.optInt("progress", 0)
+            renderStep = statusObj.optString("step", "")
+            when (savedStatus) {
+                "running" -> {
+                    isRendering = true
+                    renderError = null
+                }
+                "done" -> {
+                    isRendering = false
+                    outputFile = statusObj.optString("output_file").takeIf { it.isNotBlank() }
+                    outputFileSize = statusObj.optLong("size", 0L)
+                    renderProgress = 100
+                }
+                "interrupted", "error" -> {
+                    isRendering = false
+                    renderError = statusObj.optString("error", "Render tidak selesai.")
+                    errorMessage = renderError
+                }
+                "cancelled" -> {
+                    isRendering = false
+                    isCancellingRender = false
+                    statusMessage = "Render sebelumnya dibatalkan"
+                }
+            }
+        }.onFailure { err ->
+            errorMessage = "Status render tidak dapat dipulihkan: ${err.message}"
+        }
     }
 
     fun saveProjectData(onDone: (() -> Unit)? = null) {
@@ -532,32 +663,48 @@ fun ProjectBoardScreen(
 
     // Polling render status
     LaunchedEffect(isRendering) {
+        var consecutiveFailures = 0
         while (isRendering) {
             delay(1000)
-            val res = LinuxRuntimeManager.getRenderStatus(workspaceName)
+            val res = withContext(Dispatchers.IO) { LinuxRuntimeManager.getRenderStatus(workspaceName) }
             res.onSuccess { statusObj ->
+                consecutiveFailures = 0
                 val st = statusObj.optString("status", "idle")
                 renderProgress = statusObj.optInt("progress", 0)
                 renderStep = statusObj.optString("step", "")
 
-                if (st == "done") {
+                when (st) {
+                    "done" -> {
+                        isRendering = false
+                        isCancellingRender = false
+                        outputFile = statusObj.optString("output_file", "")
+                        outputFileSize = statusObj.optLong("size", 0L)
+                        renderProgress = 100
+                        statusMessage = "Render selesai dan tervalidasi"
+                        loadProject()
+                    }
+                    "cancelled" -> {
+                        isRendering = false
+                        isCancellingRender = false
+                        statusMessage = "Render dibatalkan"
+                    }
+                    "interrupted", "error" -> {
+                        isRendering = false
+                        isCancellingRender = false
+                        renderError = statusObj.optString("error", "Render gagal atau terputus")
+                        errorMessage = renderError
+                    }
+                }
+            }.onFailure { err ->
+                consecutiveFailures++
+                if (consecutiveFailures >= 3) {
                     isRendering = false
-                    outputFile = statusObj.optString("output_file", "")
-                    outputFileSize = statusObj.optLong("size", 0L)
-                    renderProgress = 100
-                    statusMessage = "Render completed successfully"
-                    loadProject()
-                } else if (st == "error") {
-                    isRendering = false
-                    renderError = statusObj.optString("error", "Render failed")
+                    isCancellingRender = false
+                    renderError = "Koneksi status render gagal setelah 3 percobaan: ${err.message}"
                     errorMessage = renderError
                 }
             }
         }
-    }
-
-    LaunchedEffect(Unit) {
-        loadProject()
     }
 
     val uiSyncVersion by LinuxRuntimeManager.uiSyncVersion.collectAsState()
@@ -568,8 +715,10 @@ fun ProjectBoardScreen(
     }
     LaunchedEffect(selectedBoardTab) {
         if (selectedBoardTab == BOARD_ASSETS) {
+            val refreshed = LinuxRuntimeManager.fetchStudioMediaIndexDetailed(project = workspaceName)
             projectMedia.clear()
-            projectMedia.addAll(LinuxRuntimeManager.fetchStudioMediaIndex(project = workspaceName))
+            projectMedia.addAll(refreshed.items)
+            mediaIndexError = refreshed.error
         }
     }
 
@@ -1466,7 +1615,36 @@ fun ProjectBoardScreen(
                             }
                         }
 
-                        if (filteredProjectMedia.isEmpty()) {
+                        if (mediaIndexError != null) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Gagal memuat media project: ${mediaIndexError.orEmpty()}",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFFE57373)
+                                )
+                                Text(
+                                    text = "Coba lagi",
+                                    modifier = Modifier.clickable {
+                                        scope.launch(Dispatchers.IO) {
+                                            val result = LinuxRuntimeManager.fetchStudioMediaIndexDetailed(project = workspaceName)
+                                            withContext(Dispatchers.Main) {
+                                                projectMedia.clear()
+                                                projectMedia.addAll(result.items)
+                                                mediaIndexError = result.error
+                                            }
+                                        }
+                                    },
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = TextPrimary
+                                )
+                            }
+                        } else if (filteredProjectMedia.isEmpty()) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -1841,6 +2019,26 @@ fun ProjectBoardScreen(
                                         color = StudioAccent
                                     )
                                 }
+                                Spacer(modifier = Modifier.height(10.dp))
+                                StudioSecondaryButton(
+                                    text = if (isCancellingRender) "Membatalkan..." else "Batalkan Render",
+                                    enabled = !isCancellingRender,
+                                    onClick = {
+                                        isCancellingRender = true
+                                        scope.launch(Dispatchers.IO) {
+                                            val cancelRes = LinuxRuntimeManager.cancelRender(workspaceName)
+                                            withContext(Dispatchers.Main) {
+                                                cancelRes.onSuccess {
+                                                    renderStep = "Permintaan pembatalan dikirim..."
+                                                }.onFailure { err ->
+                                                    isCancellingRender = false
+                                                    errorMessage = err.message ?: "Gagal membatalkan render"
+                                                }
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                             }
                         } else {
                             StudioPrimaryButton(
@@ -2527,64 +2725,216 @@ fun ProjectBoardScreen(
                 )
             },
             text = {
+                val sourceOptions = if (mediaSearchType == "video") {
+                    listOf("Auto", "YouTube", "Pexels", "Pixabay")
+                } else {
+                    listOf("Auto", "Wikimedia", "Pexels", "Pixabay")
+                }
+                val sourceValues = if (mediaSearchType == "video") {
+                    listOf("auto", "ytdlp", "pexels", "pixabay")
+                } else {
+                    listOf("auto", "wikimedia", "pexels", "pixabay")
+                }
+                val selectedSourceIndex = sourceValues.indexOf(mediaSearchSource).coerceAtLeast(0)
+                val orientationValues = listOf("all", "portrait", "landscape")
+                val orientationOptions = listOf("Semua", "Portrait", "Landscape")
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(260.dp)
+                        .height(350.dp)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (libraryAssets.isEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Pustaka aset kosong. Impor aset di tab Library terlebih dahulu.",
-                            fontFamily = FontFamily.Default,
-                            fontSize = 12.sp,
+                            text = "Library",
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (libraryPickerTab == "library") StudioSurfaceElevated else Color.Transparent)
+                                .clickable { libraryPickerTab = "library" }
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (libraryPickerTab == "library") TextPrimary else TextSecondary
+                        )
+                        Text(
+                            text = "Cari media online",
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (libraryPickerTab == "online") StudioSurfaceElevated else Color.Transparent)
+                                .clickable { libraryPickerTab = "online" }
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (libraryPickerTab == "online") TextPrimary else TextSecondary
+                        )
+                    }
+
+                    if (libraryPickerTab == "library") {
+                        if (libraryAssets.isEmpty()) {
+                            Text(
+                                text = "Pustaka aset kosong. Impor aset di tab Library terlebih dahulu.",
+                                fontFamily = FontFamily.Default,
+                                fontSize = 12.sp,
+                                color = TextSecondary
+                            )
+                        } else {
+                            libraryAssets.forEach { (cat, assetName) ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(StudioSurfaceElevated)
+                                        .border(0.5.dp, StudioBorder, RoundedCornerShape(6.dp))
+                                        .clickable {
+                                            scope.launch(Dispatchers.IO) {
+                                                val res = LinuxRuntimeManager.copyLibraryAssetToWorkspace(cat, assetName, workspaceName)
+                                                withContext(Dispatchers.Main) {
+                                                    if (res.optString("status") == "ok") {
+                                                        val finalCopiedName = res.optString("copied", res.optString("filename", assetName))
+                                                        val rel = "assets/$finalCopiedName"
+                                                        if (targetSceneIdx in scenesList.indices) {
+                                                            scenesList[targetSceneIdx] = scenesList[targetSceneIdx].copy(visual = rel)
+                                                            saveProjectData()
+                                                            statusMessage = "Attached $finalCopiedName to Scene ${targetSceneIdx + 1}"
+                                                        }
+                                                    }
+                                                    showLibraryPickerForScene = null
+                                                }
+                                            }
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = assetName,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    StudioBadge(text = cat.uppercase())
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "Cari video atau foto dari provider yang tersedia. Hasil unduhan akan masuk ke workspace dan divalidasi FFprobe.",
+                            fontSize = 10.sp,
                             color = TextSecondary
                         )
-                    } else {
-                        libraryAssets.forEach { (cat, assetName) ->
-                            Row(
+                        StudioTextField(
+                            value = mediaSearchQuery,
+                            onValueChange = { mediaSearchQuery = it },
+                            placeholder = "Contoh: rusa di hutan berkabut",
+                            singleLine = true,
+                            minLines = 1,
+                            maxLines = 1,
+                        )
+                        StudioSegmentedControl(
+                            options = listOf("Video", "Foto"),
+                            selectedIndex = if (mediaSearchType == "video") 0 else 1,
+                            onSelect = { index ->
+                                mediaSearchType = if (index == 0) "video" else "photo"
+                                mediaSearchSource = "auto"
+                                mediaSearchResults = emptyList()
+                                mediaSearchErrors = emptyList()
+                                mediaSearchWarnings = emptyList()
+                                mediaSearchError = null
+                            }
+                        )
+                        StudioSegmentedControl(
+                            options = sourceOptions,
+                            selectedIndex = selectedSourceIndex,
+                            onSelect = { index -> mediaSearchSource = sourceValues[index] }
+                        )
+                        StudioSegmentedControl(
+                            options = orientationOptions,
+                            selectedIndex = orientationValues.indexOf(mediaSearchOrientation).coerceAtLeast(0),
+                            onSelect = { index -> mediaSearchOrientation = orientationValues[index] }
+                        )
+                        StudioSmallButton(
+                            text = if (mediaSearchLoading) "Mencari..." else "Cari media",
+                            onClick = { if (!mediaSearchLoading) runMediaSearch() },
+                            height = 34.dp
+                        )
+                        if (mediaSearchLoading) {
+                            Text("Menghubungi provider media...", fontSize = 10.sp, color = TextSecondary)
+                        }
+                        if (mediaSearchError != null) {
+                            Text(
+                                text = mediaSearchError.orEmpty(),
+                                fontSize = 10.sp,
+                                color = Color(0xFFE57373)
+                            )
+                            if (mediaSearchError.orEmpty().contains("yt-dlp", ignoreCase = true)) {
+                                StudioSmallButton(
+                                    text = if (isUpdatingYtdlp) "Memasang yt-dlp..." else "Pasang / perbarui yt-dlp",
+                                    onClick = { if (!isUpdatingYtdlp) updateYtdlpForSearch() },
+                                    height = 32.dp
+                                )
+                            }
+                        }
+                        mediaSearchWarnings.forEach { warning ->
+                            Text(text = warning, fontSize = 10.sp, color = TextSecondary)
+                        }
+                        mediaSearchErrors.forEach { error ->
+                            Text(text = error, fontSize = 10.sp, color = Color(0xFFE57373))
+                        }
+                        if (mediaSearchResults.isEmpty() && !mediaSearchLoading && mediaSearchError == null && mediaSearchQuery.isNotBlank()) {
+                            Text("Tidak ada hasil yang cocok.", fontSize = 11.sp, color = TextSecondary)
+                        }
+                        mediaSearchResults.forEach { item ->
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(StudioSurfaceElevated)
                                     .border(0.5.dp, StudioBorder, RoundedCornerShape(6.dp))
-                                    .clickable {
-                                        scope.launch(Dispatchers.IO) {
-                                            val res = LinuxRuntimeManager.copyLibraryAssetToWorkspace(cat, assetName, workspaceName)
-                                            withContext(Dispatchers.Main) {
-                                                if (res.optString("status") == "ok") {
-                                                    val finalCopiedName = res.optString("copied", res.optString("filename", assetName))
-                                                    val rel = "assets/$finalCopiedName"
-                                                    if (targetSceneIdx in scenesList.indices) {
-                                                        scenesList[targetSceneIdx] = scenesList[targetSceneIdx].copy(visual = rel)
-                                                        saveProjectData()
-                                                        statusMessage = "Attached $finalCopiedName to Scene ${targetSceneIdx + 1}"
-                                                    }
-                                                }
-                                                showLibraryPickerForScene = null
-                                            }
-                                        }
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                    .padding(9.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Text(
-                                    text = assetName,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 12.sp,
+                                    text = item.title.ifBlank { "Media tanpa judul" },
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                                StudioBadge(text = cat.uppercase())
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    StudioBadge(text = item.provider.uppercase())
+                                    Text(
+                                        text = listOfNotNull(
+                                            item.author.takeIf { it.isNotBlank() },
+                                            if (item.width > 0 && item.height > 0) "${item.width}×${item.height}" else null,
+                                            if (item.durationSec > 0) "${item.durationSec}s" else null
+                                        ).joinToString(" · "),
+                                        fontSize = 9.sp,
+                                        color = TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                StudioSmallButton(
+                                    text = if (mediaDownloading) "Mengunduh..." else "Unduh & pasang ke Scene",
+                                    onClick = { if (!mediaDownloading) downloadSearchResult(item, targetSceneIdx) },
+                                    height = 30.dp
+                                )
                             }
+                        }
+                        if (mediaDownloading) {
+                            Text("Mengunduh, memeriksa file, lalu menyimpan ke workspace...", fontSize = 10.sp, color = TextSecondary)
                         }
                     }
                 }
-            },
+            }
             confirmButton = {},
             dismissButton = {
                 StudioSecondaryButton(

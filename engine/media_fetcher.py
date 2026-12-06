@@ -3,12 +3,14 @@
 ContentStudio Autonomous Media Engine (engine/media_fetcher.py)
 
 Features:
-  * `update-ytdlp` – download the latest yt‑dlp zipapp into $HOME/.cache/bin/yt‑dlp,
-    make it executable, and ensure FFmpeg/FFprobe shims are available.
-  * `search` – unified multi‑source stock media search (auto, ytdlp, wikimedia, pexels, pixabay).
-  * `download` – download a media URL (direct file or platform video) using yt‑dlp + optional FFmpeg slicing.
+  * `update-ytdlp` – explicitly download yt-dlp into ContentStudio's private cache,
+    verify the release SHA-256 checksum, and replace the binary atomically.
+  * `search` – multi-source stock video/photo search (YouTube, Wikimedia, Pexels, Pixabay).
+  * `download` – download only supported HTTPS media hosts, validate workspace paths,
+    and verify the resulting media with FFprobe before reporting success.
 
-All steps print to *stderr* with a `[STEP] …` prefix and flush immediately.
+Progress and diagnostics print to *stderr* with a `[STEP] …` prefix; machine-readable
+results are emitted as JSON on *stdout*.
 """
 
 import sys
@@ -29,31 +31,19 @@ import urllib.request
 import urllib.parse
 import time
 import re
+import ipaddress
+import socket
+import hashlib
+import hmac
 from pathlib import Path
 
 def _get_ffmpeg_bin() -> str:
-    cache_bin = _ensure_cache_bin() / "ffmpeg"
-    if cache_bin.exists():
-        return str(cache_bin)
     which = shutil.which("ffmpeg")
-    if which:
-        return which
-    for p in ["/data/user/0/com.agy/files/usr/bin/ffmpeg", "/data/data/com.agy/files/usr/bin/ffmpeg", "/system/bin/ffmpeg"]:
-        if os.path.exists(p):
-            return p
-    return "ffmpeg"
+    return which or "ffmpeg"
 
 def _get_ffprobe_bin() -> str:
-    cache_bin = _ensure_cache_bin() / "ffprobe"
-    if cache_bin.exists():
-        return str(cache_bin)
     which = shutil.which("ffprobe")
-    if which:
-        return which
-    for p in ["/data/user/0/com.agy/files/usr/bin/ffprobe", "/data/data/com.agy/files/usr/bin/ffprobe", "/system/bin/ffprobe"]:
-        if os.path.exists(p):
-            return p
-    return "ffprobe"
+    return which or "ffprobe"
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -64,9 +54,15 @@ def _log_step(message: str) -> None:
     sys.stderr.flush()
 
 def _ensure_cache_bin() -> Path:
-    cache_dir = Path(os.getenv("HOME", "~")) / ".cache" / "bin"
+    content_root = Path(os.getenv("CONTENTSTUDIO_ROOT", "")).expanduser()
+    base = content_root if str(content_root) not in ("", ".") else Path(os.getenv("HOME", "~")).expanduser()
+    root = base.resolve()
+    cache_dir = root / ".cache" / "bin"
     cache_dir.mkdir(parents=True, exist_ok=True)
-    return cache_dir
+    resolved = cache_dir.resolve()
+    if os.path.commonpath([str(root), str(resolved)]) != str(root):
+        raise RuntimeError("Direktori cache yt-dlp berada di luar root ContentStudio.")
+    return resolved
 
 def _download_file(url: str, dest: Path, timeout: int = 30) -> None:
     _log_step(f"Downloading {url} → {dest}")
@@ -81,36 +77,51 @@ def _download_file(url: str, dest: Path, timeout: int = 30) -> None:
 def update_ytdlp() -> None:
     cache_bin = _ensure_cache_bin()
     ytdlp_path = cache_bin / "yt-dlp"
-    if ytdlp_path.exists():
-        _log_step("Removing old yt‑dlp binary")
-        ytdlp_path.unlink()
+    temp_path = cache_bin / f"yt-dlp.part.{os.getpid()}"
     url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
-    _download_file(url, ytdlp_path)
-    ytdlp_path.chmod(0o755)
-    _log_step("yt‑dlp updated and executable")
+    try:
+        if temp_path.exists():
+            temp_path.unlink()
+        checksum_url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS"
+        request = urllib.request.Request(checksum_url, headers={"User-Agent": "ContentStudio/1.0"})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            checksum_text = response.read(1024 * 1024).decode("utf-8", errors="strict")
+        expected = None
+        for line in checksum_text.splitlines():
+            fields = line.strip().split()
+            if len(fields) >= 2 and fields[-1].lstrip("*") == "yt-dlp":
+                expected = fields[0].lower()
+                break
+        if not expected or not re.fullmatch(r"[a-f0-9]{64}", expected):
+            raise RuntimeError("Checksum SHA2-256 untuk yt-dlp tidak ditemukan.")
+        _download_file(url, temp_path, timeout=60)
+        actual = hashlib.sha256(temp_path.read_bytes()).hexdigest().lower()
+        if not hmac.compare_digest(actual, expected):
+            raise RuntimeError("Checksum yt-dlp tidak cocok; file ditolak.")
+        temp_path.chmod(0o755)
+        check = subprocess.run(
+            [str(temp_path), "--version"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
+        )
+        version = (check.stdout or "").strip()
+        if not version:
+            raise RuntimeError("yt-dlp tidak mengembalikan nomor versi.")
+        os.replace(temp_path, ytdlp_path)
+    except Exception:
+        try:
+            temp_path.unlink(missing_ok=True)
+        except Exception:
+            pass
+        raise
 
-    # FFmpeg shim – look for libffmpeg.so / ffmpeg in PATH
-    ffmpeg_shim_dir = cache_bin
-    ffmpeg_shim = ffmpeg_shim_dir / "ffmpeg"
-    ffprobe_shim = ffmpeg_shim_dir / "ffprobe"
-    # If real ffmpeg exists in PATH we are fine; otherwise try shared libs.
-    def _create_shim(name: str, lib_name: str):
-        if shutil.which(name):
-            _log_step(f"System {name} found in PATH – no shim needed")
-            return
-        lib_path = shutil.which(lib_name)  # may be None
-        if lib_path:
-            _log_step(f"Creating shim for {name} -> {lib_path}")
-            script = f"#!/usr/bin/env bash\nexec \"{lib_path}\" \"$@\""
-            shim_path = ffmpeg_shim_dir / name
-            shim_path.write_text(script)
-            shim_path.chmod(0o755)
-        else:
-            _log_step(f"Warning: {name} not found and no shared lib {lib_name} – yt‑dlp may fail")
-    _create_shim("ffmpeg", "ffmpeg")
-    _create_shim("ffprobe", "ffprobe")
-    _log_step("FFmpeg/FFprobe shim preparation complete")
-
+    _log_step(f"yt-dlp {version} berhasil dipasang secara atomik")
+    _log_step("FFmpeg/FFprobe disediakan oleh runtime ContentStudio")
+    json.dump({"status": "ok", "version": version}, sys.stdout, ensure_ascii=False)
+    sys.stdout.write("\n")
+    sys.stdout.flush()
 # ---------------------------------------------------------------------------
 # Search implementations
 # ---------------------------------------------------------------------------
@@ -191,27 +202,93 @@ def _search_pixabay(query: str, limit: int, key: str):
         })
     return results[:limit]
 
+def _search_pexels_videos(query: str, limit: int, key: str):
+    url = f"https://api.pexels.com/videos/search?query={urllib.parse.quote(query)}&per_page={limit}"
+    req = urllib.request.Request(url, headers={"Authorization": key})
+    _log_step("Pexels video search")
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        data = json.load(resp)
+    results = []
+    for video in data.get("videos", []):
+        files = [item for item in video.get("video_files", []) if item.get("link") and item.get("file_type") == "video/mp4"]
+        if not files:
+            continue
+        best = max(files, key=lambda item: int(item.get("width", 0)) * int(item.get("height", 0)))
+        results.append({
+            "id": str(video.get("id")),
+            "provider": "pexels",
+            "type": "video",
+            "title": f"Pexels video {video.get('id')}",
+            "thumbnailUrl": video.get("image", ""),
+            "downloadUrl": best.get("link", ""),
+            "width": best.get("width", 0),
+            "height": best.get("height", 0),
+            "durationSec": video.get("duration", 0),
+            "author": (video.get("user") or {}).get("name", ""),
+        })
+    return results[:limit]
+
+
+def _search_pixabay_videos(query: str, limit: int, key: str):
+    params = {"key": key, "q": query, "per_page": limit, "safesearch": "true"}
+    url = "https://pixabay.com/api/videos/?" + urllib.parse.urlencode(params)
+    _log_step("Pixabay video search")
+    with urllib.request.urlopen(url, timeout=20) as resp:
+        data = json.load(resp)
+    results = []
+    for video in data.get("hits", []):
+        files = video.get("videos") or {}
+        choices = [files.get(name) for name in ("large", "medium", "small")]
+        choices = [item for item in choices if isinstance(item, dict) and item.get("url")]
+        if not choices:
+            continue
+        best = max(choices, key=lambda item: int(item.get("width", 0)) * int(item.get("height", 0)))
+        results.append({
+            "id": str(video.get("id")),
+            "provider": "pixabay",
+            "type": "video",
+            "title": video.get("tags", ""),
+            "thumbnailUrl": "",
+            "downloadUrl": best.get("url", ""),
+            "width": best.get("width", 0),
+            "height": best.get("height", 0),
+            "durationSec": video.get("duration", 0),
+            "author": video.get("user", ""),
+        })
+    return results[:limit]
+
 def _search_ytdlp(query: str, limit: int):
-    # yt‑dlp can perform a YouTube search and return JSON lines.
     cache_bin = _ensure_cache_bin()
     ytdlp = cache_bin / "yt-dlp"
     if not ytdlp.exists():
-        _log_step("yt‑dlp not found – running update‑ytdlp first")
-        update_ytdlp()
-    cmd = [str(ytdlp), f"ytsearch{limit}:{query}", "--dump-json", "--skip-download", "--no-warnings"]
-    _log_step(f"yt‑dlp search command: {' '.join(cmd)}")
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+        raise RuntimeError("yt-dlp belum terpasang. Jalankan Update yt-dlp secara manual terlebih dahulu.")
+    cmd = [
+        str(ytdlp),
+        f"ytsearch{limit}:{query}",
+        "--dump-json",
+        "--skip-download",
+        "--no-warnings",
+        "--no-playlist",
+        "--ignore-errors",
+    ]
+    _log_step("Menjalankan pencarian video YouTube melalui yt-dlp")
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=45, check=False)
+    if proc.returncode != 0 and not proc.stdout.strip():
+        raise RuntimeError((proc.stderr or "yt-dlp search gagal").strip()[-1000:])
     results = []
     for line in proc.stdout.splitlines():
         try:
             entry = json.loads(line)
+            video_id = str(entry.get("id") or "")
+            if not video_id:
+                continue
             results.append({
-                "id": entry.get("id", ""),
+                "id": video_id,
                 "provider": "yt-dlp",
                 "type": "video",
                 "title": entry.get("title", ""),
                 "thumbnailUrl": entry.get("thumbnail", ""),
-                "downloadUrl": f"https://www.youtube.com/watch?v={entry.get('id')}",
+                "downloadUrl": f"https://www.youtube.com/watch?v={video_id}",
                 "width": 0,
                 "height": 0,
                 "durationSec": entry.get("duration", 0),
@@ -219,6 +296,8 @@ def _search_ytdlp(query: str, limit: int):
             })
         except Exception:
             continue
+    if proc.returncode != 0:
+        raise RuntimeError((proc.stderr or "Sebagian pencarian yt-dlp gagal").strip()[-1000:])
     return results
 
 def search(args):
@@ -230,40 +309,83 @@ def search(args):
     parser.add_argument("--limit", type=int, default=8)
     opts = parser.parse_args(args)
 
-    # Resolve BYOK keys
-    key_path = Path(os.getenv("HOME", "~")) / ".cache" / "media_keys.json"
+    query = opts.query.strip()
+    if not query or len(query) > 200:
+        raise ValueError("Query harus berisi 1-200 karakter.")
+    limit = max(1, min(20, int(opts.limit or 8)))
+
+    content_root = Path(os.getenv("CONTENTSTUDIO_ROOT", "")).expanduser()
+    key_path = content_root / ".cache" / "media_keys.json" if str(content_root) not in ("", ".") else Path(os.getenv("HOME", "~")) / ".cache" / "media_keys.json"
+    if not key_path.exists():
+        key_path = Path(os.getenv("HOME", "~")) / ".cache" / "media_keys.json"
     pexels_key = pixabay_key = None
+    warnings = []
+    errors = []
     if key_path.exists():
         try:
-            keys = json.load(open(key_path))
+            with key_path.open("r", encoding="utf-8") as key_file:
+                keys = json.load(key_file)
             pexels_key = keys.get("pexelsKey")
             pixabay_key = keys.get("pixabayKey")
-        except Exception:
-            pass
+        except Exception as exc:
+            warnings.append(f"Konfigurasi media key tidak dapat dibaca: {exc}")
 
-    results = []
-    sources = []
     if opts.source == "auto":
-        sources = ["ytdlp", "wikimedia", "pexels", "pixabay"]
+        sources = ["ytdlp", "pexels", "pixabay"] if opts.type == "video" else (["wikimedia", "pexels", "pixabay"] if opts.type == "photo" else [])
     else:
         sources = [opts.source]
 
+    results = []
+    if opts.type == "audio":
+        errors.append("Pencarian audio belum didukung oleh provider media yang terpasang.")
     for src in sources:
         try:
             if src == "wikimedia" and opts.type == "photo":
-                results.extend(_search_wikimedia(opts.query, opts.limit))
-            elif src == "pexels" and pexels_key and opts.type == "photo":
-                results.extend(_search_pexels(opts.query, opts.limit, pexels_key))
-            elif src == "pixabay" and pixabay_key and opts.type == "photo":
-                results.extend(_search_pixabay(opts.query, opts.limit, pixabay_key))
+                results.extend(_search_wikimedia(query, limit))
+            elif src == "pexels":
+                if pexels_key:
+                    results.extend(_search_pexels_videos(query, limit, pexels_key) if opts.type == "video" else _search_pexels(query, limit, pexels_key))
+                else:
+                    warnings.append("Pexels belum dikonfigurasi; tambahkan API key gratis untuk mengaktifkannya.")
+            elif src == "pixabay":
+                if pixabay_key:
+                    results.extend(_search_pixabay_videos(query, limit, pixabay_key) if opts.type == "video" else _search_pixabay(query, limit, pixabay_key))
+                else:
+                    warnings.append("Pixabay belum dikonfigurasi; tambahkan API key gratis untuk mengaktifkannya.")
             elif src == "ytdlp" and opts.type == "video":
-                results.extend(_search_ytdlp(opts.query, opts.limit))
-        except Exception as e:
-            _log_step(f"Error during {src} search: {e}")
+                results.extend(_search_ytdlp(query, limit))
+            elif src == "ytdlp":
+                errors.append("yt-dlp hanya digunakan untuk pencarian video.")
+        except Exception as exc:
+            errors.append(f"{src}: {str(exc)[:300]}")
 
-    # Trim to limit overall
-    results = results[: opts.limit]
-    json.dump(results, sys.stdout, ensure_ascii=False, indent=2)
+    if opts.orientation != "all":
+        def matches_orientation(item):
+            width, height = int(item.get("width") or 0), int(item.get("height") or 0)
+            if width <= 0 or height <= 0:
+                return True
+            return height > width if opts.orientation == "portrait" else width > height
+        results = [item for item in results if matches_orientation(item)]
+
+    # Deduplicate results and respect the requested cap.
+    seen = set()
+    unique_results = []
+    for item in results:
+        identity = (item.get("provider"), item.get("id"), item.get("downloadUrl"))
+        if identity in seen:
+            continue
+        seen.add(identity)
+        unique_results.append(item)
+    unique_results = unique_results[:limit]
+
+    status = "error" if errors and not unique_results else ("partial" if errors else "ok")
+    json.dump({
+        "status": status,
+        "results": unique_results,
+        "errors": errors,
+        "warnings": warnings,
+    }, sys.stdout, ensure_ascii=False, indent=2)
+    sys.stdout.write("\n")
     sys.stdout.flush()
 
 def _load_stock_keys() -> tuple:
@@ -291,7 +413,7 @@ def search_media(query: str, media_type: str = "video", limit: int = 6,
     pexels_key, pixabay_key = _load_stock_keys()
 
     if source == "auto":
-        sources = ["ytdlp", "wikimedia", "pexels", "pixabay"]
+        sources = ["ytdlp", "pexels", "pixabay"] if media_type == "video" else (["wikimedia", "pexels", "pixabay"] if media_type == "photo" else [])
     else:
         sources = [source]
 
@@ -300,10 +422,10 @@ def search_media(query: str, media_type: str = "video", limit: int = 6,
         try:
             if src == "wikimedia" and media_type == "photo":
                 results.extend(_search_wikimedia(q, limit))
-            elif src == "pexels" and pexels_key and media_type == "photo":
-                results.extend(_search_pexels(q, limit, pexels_key))
-            elif src == "pixabay" and pixabay_key and media_type == "photo":
-                results.extend(_search_pixabay(q, limit, pixabay_key))
+            elif src == "pexels" and pexels_key:
+                results.extend(_search_pexels_videos(q, limit, pexels_key) if media_type == "video" else _search_pexels(q, limit, pexels_key))
+            elif src == "pixabay" and pixabay_key:
+                results.extend(_search_pixabay_videos(q, limit, pixabay_key) if media_type == "video" else _search_pixabay(q, limit, pixabay_key))
             elif src == "ytdlp" and media_type == "video":
                 results.extend(_search_ytdlp(q, limit))
         except Exception as exc:
@@ -500,6 +622,53 @@ def qa(args):
 # Download implementation
 # ---------------------------------------------------------------------------
 
+def _validate_public_media_url(raw_url: str) -> str:
+    value = str(raw_url or "").strip()
+    if len(value) > 2048:
+        raise ValueError("URL media terlalu panjang.")
+    parsed = urllib.parse.urlsplit(value)
+    if parsed.scheme.lower() != "https" or not parsed.hostname:
+        raise ValueError("URL media harus menggunakan HTTPS dan memiliki hostname.")
+    if parsed.username or parsed.password or (parsed.port not in (None, 443)):
+        raise ValueError("URL dengan kredensial atau port khusus tidak diizinkan.")
+    host = parsed.hostname.lower().rstrip(".")
+    allowed_suffixes = (
+        "youtube.com", "youtu.be", "vimeo.com",
+        "wikimedia.org", "pexels.com", "pixabay.com",
+    )
+    if not any(host == suffix or host.endswith("." + suffix) for suffix in allowed_suffixes):
+        raise ValueError("Host media belum didukung. Gunakan YouTube, Vimeo, Wikimedia, Pexels, atau Pixabay.")
+    try:
+        addresses = {item[4][0] for item in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)}
+    except OSError as exc:
+        raise ValueError(f"Hostname media tidak dapat diverifikasi: {exc}")
+    if not addresses:
+        raise ValueError("Hostname media tidak memiliki alamat IP.")
+    for address in addresses:
+        ip = ipaddress.ip_address(address.split("%", 1)[0])
+        if not ip.is_global:
+            raise ValueError("URL media mengarah ke jaringan privat atau alamat khusus.")
+    return value
+
+
+def _ensure_safe_subdir(root: Path, name: str) -> Path:
+    base = root.resolve()
+    if not name or Path(name).name != name or name in (".", ".."):
+        raise ValueError("Nama direktori tidak valid.")
+    candidate = (base / name).resolve()
+    if os.path.commonpath([str(base), str(candidate)]) != str(base):
+        raise ValueError("Direktori tujuan berada di luar root.")
+    candidate.mkdir(parents=True, exist_ok=True)
+    resolved = candidate.resolve()
+    if os.path.commonpath([str(base), str(resolved)]) != str(base) or not resolved.is_dir():
+        raise ValueError("Direktori tujuan berada di luar root atau bukan direktori.")
+    return resolved
+
+
+def _valid_timestamp(value: str) -> bool:
+    return bool(re.fullmatch(r"(?:\d{1,3}:)?\d{1,2}:\d{2}(?:\.\d{1,3})?|\d+(?:\.\d{1,3})?", value or ""))
+
+
 def download(args):
     parser = argparse.ArgumentParser(prog="media_fetcher.py download")
     parser.add_argument("--url", required=True)
@@ -510,71 +679,115 @@ def download(args):
     parser.add_argument("--end")
     opts = parser.parse_args(args)
 
+    url = _validate_public_media_url(opts.url)
+    if bool(opts.start) != bool(opts.end):
+        raise ValueError("Start dan end harus diisi bersamaan.")
+    if opts.start and (not _valid_timestamp(opts.start) or not _valid_timestamp(opts.end)):
+        raise ValueError("Format start/end tidak valid.")
+
+    project_name = None
+    workspace_dir = None
+    if opts.project:
+        project_name = str(opts.project).strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", project_name) or project_name in (".", "..", "_attachments"):
+            raise ValueError("Nama workspace untuk unduhan tidak valid.")
+        workspaces_root = Path("workspaces").resolve()
+        workspace_dir = (workspaces_root / project_name).resolve()
+        if (os.path.commonpath([str(workspaces_root), str(workspace_dir)]) != str(workspaces_root)
+                or workspace_dir.parent != workspaces_root
+                or workspace_dir.name != project_name
+                or not workspace_dir.is_dir()):
+            raise ValueError("Workspace tujuan tidak ditemukan atau berada di luar root.")
+
     cache_bin = _ensure_cache_bin()
     ytdlp = cache_bin / "yt-dlp"
     if not ytdlp.exists():
-        _log_step("yt‑dlp not found – updating first")
-        update_ytdlp()
+        raise RuntimeError("yt-dlp belum terpasang. Jalankan Update yt-dlp terlebih dahulu.")
 
-    # Destination directory
-    lib_media_dir = Path("library/media")
-    lib_media_dir.mkdir(parents=True, exist_ok=True)
-    before_files = set(lib_media_dir.iterdir()) if lib_media_dir.exists() else set()
+    library_root = Path("library").resolve()
+    library_root.mkdir(parents=True, exist_ok=True)
+    media_root = _ensure_safe_subdir(library_root, "media")
+    request_dir = _ensure_safe_subdir(media_root, f"download_{int(time.time() * 1000)}_{os.getpid()}")
 
-    # Determine output template
-    out_template = "%(title)s.%(ext)s" if not opts.filename else opts.filename
-    cmd = [str(ytdlp), opts.url, "-o", str(lib_media_dir / out_template)]
+    out_template = "%(title)s.%(ext)s"
+    if opts.filename:
+        raw_name = str(opts.filename).strip()
+        if raw_name != Path(raw_name).name or any(ch in raw_name for ch in ("/", "\\")) or ".." in raw_name:
+            raise ValueError("Nama file unduhan tidak boleh berisi path.")
+        safe_stem = re.sub(r"[^A-Za-z0-9_-]+", "_", Path(raw_name).stem).strip("_")[:80]
+        if not safe_stem:
+            raise ValueError("Nama file unduhan tidak valid.")
+        out_template = f"{safe_stem}.%(ext)s"
+
+    cmd = [
+        str(ytdlp), url,
+        "-o", str(request_dir / out_template),
+        "--no-playlist",
+        "--no-write-thumbnail",
+        "--no-write-subs",
+        "--no-write-info-json",
+        "--restrict-filenames",
+        "--no-progress",
+        "--ffmpeg-location", str(Path(_get_ffmpeg_bin()).parent),
+    ]
     if opts.audio_only:
         cmd.extend(["-x", "--audio-format", "mp3"])
     if opts.start and opts.end:
-        cmd.append(f"--download-sections=\"*{opts.start}-{opts.end}\"")
-    # Ensure ffmpeg location when needed
-    ffmpeg_dir = str(cache_bin)
-    cmd.append(f"--ffmpeg-location={ffmpeg_dir}")
-    _log_step(f"Running yt‑dlp download: {' '.join(cmd)}")
-    subprocess.run(cmd, check=True)
+        cmd.extend(["--download-sections", f"*{opts.start}-{opts.end}"])
 
-    after_files = set(lib_media_dir.iterdir()) if lib_media_dir.exists() else set()
-    new_files = list(after_files - before_files)
-    downloaded_file = new_files[0] if new_files else None
-    if not downloaded_file and lib_media_dir.exists():
-        files_by_mtime = sorted(lib_media_dir.iterdir(), key=lambda f: f.stat().st_mtime, reverse=True)
-        if files_by_mtime:
-            downloaded_file = files_by_mtime[0]
+    _log_step("Mengunduh media melalui yt-dlp")
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=540, check=False)
+    if proc.returncode != 0:
+        raise RuntimeError((proc.stderr or proc.stdout or "Unduhan media gagal").strip()[-1600:])
 
-    # If a project was supplied, copy to appropriate workspace folder
+    allowed_exts = {".mp4", ".mov", ".mkv", ".webm", ".mp3", ".m4a", ".wav", ".jpg", ".jpeg", ".png", ".webp"}
+    downloaded_candidates = [
+        item for item in request_dir.iterdir()
+        if item.is_file() and item.suffix.lower() in allowed_exts and item.stat().st_size > 0
+    ]
+    if not downloaded_candidates:
+        raise RuntimeError("yt-dlp selesai tetapi tidak menghasilkan file media yang dapat digunakan.")
+    downloaded_file = max(downloaded_candidates, key=lambda item: (item.stat().st_mtime, item.stat().st_size))
+
     project_saved_path = None
-    if opts.project and downloaded_file:
-        ws_dir = Path("workspaces") / opts.project
-        if ws_dir.is_dir():
-            assets_dir = ws_dir / "assets"
-            audio_dir = ws_dir / "audio"
-            assets_dir.mkdir(parents=True, exist_ok=True)
-            audio_dir.mkdir(parents=True, exist_ok=True)
-            dest = audio_dir / downloaded_file.name if (opts.audio_only or downloaded_file.suffix.lower() in [".mp3", ".wav", ".aac"]) else assets_dir / downloaded_file.name
-            shutil.copy2(downloaded_file, dest)
-            project_saved_path = str(dest)
-            _log_step(f"Copied media into project '{opts.project}' -> {dest.name}")
+    qa_target = downloaded_file
+    if workspace_dir is not None:
+        subdir = "audio" if (opts.audio_only or downloaded_file.suffix.lower() in {".mp3", ".wav", ".m4a"}) else "assets"
+        dest_dir = _ensure_safe_subdir(workspace_dir, subdir)
+        dest = dest_dir / downloaded_file.name
+        if dest.exists():
+            stem, suffix = downloaded_file.stem, downloaded_file.suffix
+            counter = 1
+            while (dest_dir / f"{stem}_{counter}{suffix}").exists():
+                counter += 1
+            dest = dest_dir / f"{stem}_{counter}{suffix}"
+        shutil.copy2(downloaded_file, dest)
+        project_saved_path = dest.relative_to(workspace_dir).as_posix()
+        qa_target = dest
+        _log_step(f"Media disimpan ke workspace {project_name}/{project_saved_path}")
 
-    _log_step("Download completed")
+    qa_res = run_qa(str(qa_target))
+    if not qa_res.get("ok"):
+        try:
+            qa_target.unlink(missing_ok=True)
+            downloaded_file.unlink(missing_ok=True)
+        except Exception:
+            pass
+        raise RuntimeError("File hasil unduhan tidak dapat dibaca FFprobe; file ditolak.")
 
-    # Run Auto-QA
-    qa_res = None
-    if downloaded_file:
-        target_check = project_saved_path if project_saved_path else str(downloaded_file)
-        qa_res = run_qa(target_check)
-
+    warnings = qa_res.get("issues", []) if not qa_res.get("passed") else []
+    status = "warning" if warnings else "ok"
     res_out = {
-        "status": "ok",
-        "file": str(downloaded_file) if downloaded_file else None,
+        "status": status,
+        "file": downloaded_file.relative_to(Path.cwd()).as_posix(),
         "projectFile": project_saved_path,
-        "project": opts.project,
-        "qa": qa_res
+        "project": project_name,
+        "qa": qa_res,
+        "warnings": warnings,
     }
     json.dump(res_out, sys.stdout, indent=2, ensure_ascii=False)
     sys.stdout.write("\n")
     sys.stdout.flush()
-
 # ---------------------------------------------------------------------------
 # Hybrid Router wrapper (kompatibel dengan engine/assets/router.py)
 # ---------------------------------------------------------------------------

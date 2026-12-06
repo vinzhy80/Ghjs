@@ -176,7 +176,6 @@ object BootstrapInstaller {
             Dpkg::Options:: "--force-configure-any";
             Dpkg::Options:: "--force-bad-path";
             Dpkg::Options:: "--instdir=$prefix";
-            Acquire::AllowInsecureRepositories "true";
             """.trimIndent() + "\n"
         )
 
@@ -186,9 +185,8 @@ object BootstrapInstaller {
         if (sourcesList.exists()) {
             val content = sourcesList.readText()
             sourcesList.writeText(
-                content
-                    .replace("https://", "http://")
-                    .replace("com.termux", "com.contentstudio.app")
+                // Pertahankan HTTPS dan validasi TLS; hanya sesuaikan namespace paket.
+                content.replace("com.termux", "com.contentstudio.app")
             )
         }
 

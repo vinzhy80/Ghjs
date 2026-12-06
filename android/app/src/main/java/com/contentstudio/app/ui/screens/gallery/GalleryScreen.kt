@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +47,7 @@ import com.contentstudio.app.ui.screens.workspace.StudioAssetSheet
 import com.contentstudio.app.ui.screens.workspace.StudioSectionTitle
 import com.contentstudio.app.ui.screens.workspace.studioAssetKindLabel
 import com.contentstudio.app.ui.theme.StudioPalette
+import kotlinx.coroutines.launch
 
 private val GALLERY_FILTERS = listOf("Semua", "Hasil", "Bahan")
 private val TYPE_FILTERS = listOf("Semua jenis", "Video", "Gambar", "Audio")
@@ -55,6 +57,7 @@ private val TYPE_FILTERS = listOf("Semua jenis", "Video", "Gambar", "Audio")
 fun GalleryScreen(modifier: Modifier = Modifier) {
     val colors = StudioPalette.current
     val tree by StudioRepository.galleryTree.collectAsState()
+    val scope = rememberCoroutineScope()
 
     var filter by remember { mutableIntStateOf(0) }
     var typeFilter by remember { mutableStateOf(TYPE_FILTERS.first()) }
@@ -159,6 +162,40 @@ fun GalleryScreen(modifier: Modifier = Modifier) {
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (tree.error != null) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.surface)
+                            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Galeri gagal dimuat",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary
+                        )
+                        Text(
+                            text = tree.error.orEmpty(),
+                            fontSize = 11.sp,
+                            color = colors.textSecondary
+                        )
+                        Text(
+                            text = "Coba lagi",
+                            modifier = Modifier.clickable {
+                                scope.launch { StudioRepository.refreshGallery() }
+                            },
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary
+                        )
+                    }
+                }
+            }
             item {
                 StudioSectionTitle("ALBUM", modifier = Modifier.padding(bottom = 4.dp))
             }
@@ -214,7 +251,7 @@ fun GalleryScreen(modifier: Modifier = Modifier) {
                 StudioSectionTitle("TERBARU", modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
             }
 
-            if (latest.isEmpty()) {
+            if (latest.isEmpty() && tree.error == null) {
                 item {
                     Column(
                         modifier = Modifier

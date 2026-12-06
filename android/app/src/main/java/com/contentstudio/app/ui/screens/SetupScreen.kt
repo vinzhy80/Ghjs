@@ -98,7 +98,8 @@ fun SetupScreen(
         val paths = BootstrapInstaller.getPaths(context)
         BootstrapInstaller.isBootstrapInstalled(context) &&
             File(paths.prefixDir, "bin/node").exists() &&
-            File(paths.prefixDir, "bin/antigravity").exists()
+            File(paths.prefixDir, "bin/ffmpeg").exists() &&
+            File(paths.prefixDir, "bin/ffprobe").exists()
     }
 
     val progressAnim = remember { Animatable(0.05f) }
@@ -222,7 +223,7 @@ fun SetupScreen(
                 text = if (isAlreadyInstalled) {
                     "Menyalakan layanan lokal..."
                 } else {
-                    "Menyiapkan lingkungan Linux lokal, Node.js, Python, dan Antigravity CLI (hanya sekali saat pemasangan pertama)."
+                    "Menyiapkan runtime lokal, Node.js, Python, FFmpeg, FFprobe, dan layanan produksi. Provider AI gratis dikonfigurasi terpisah."
                 },
                 fontFamily = FontFamily.Default,
                 fontSize = 13.sp,

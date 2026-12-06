@@ -16,6 +16,7 @@ awalnya kosong ([]) dan hanya terisi setelah live verifikasi koneksi API sukses.
 
 import os
 import sys
+import secrets
 
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if sys.path and sys.path[0] == _SCRIPT_DIR:
@@ -49,8 +50,21 @@ CLI_STATUS_CACHE_TTL_SECONDS = 24 * 3600
 GEMINI_FAST_MODEL = "gemini-3.5-flash-lite"
 GEMINI_FAST_FALLBACK = "gemini-3.1-flash-lite"
 GEMINI_VISION_MODEL = "gemini-3.8-flash"
-GEMINI_VISION_FALLBACKS = ("gemini-4-hydrogen", "gemini-omni-1.2-flash")
-GEMINI_DEEP_MODELS = ("gemini-4-hydrogen", "gemini-4-carbon")
+GEMINI_VISION_FALLBACKS = ("gemini-4-hydrogen", "gemini-3.8-flash")
+GEMINI_DEEP_MODELS = ("gemini-4-hydrogen", "gemini-3.8-flash")
+# Allowlist eksplisit untuk model Gemini yang tercantum memiliki Free Tier.
+# Model lain (termasuk Gemini 4 Carbon dan Gemini Omni) tidak boleh masuk Auto Router.
+GEMINI_FREE_MODEL_IDS = frozenset({
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-4-hydrogen",
+})
+GROQ_FREE_MODEL_IDS = frozenset({
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b",
+})
 GEMINI_RETIRED_PREFIXES = (
     "gemini-1.0", "gemini-1.5", "gemini-2.0-flash", "gemini-3-pro-preview",
     "text-embedding-004",
@@ -384,17 +398,65 @@ def read_cli_login_state() -> Dict[str, Any]:
         return {}
 
 
-def _write_json_atomic(path: str, payload: Dict[str, Any]) -> bool:
+def _ensure_private_config_path(path: str, create_parent: bool = False) -> str:
+    root = os.path.realpath(get_root_dir())
+    parent = os.path.dirname(path)
+    if create_parent:
+        os.makedirs(parent, mode=0o700, exist_ok=True)
+    if not os.path.isdir(parent):
+        raise RuntimeError("Direktori konfigurasi provider tidak tersedia.")
+    real_parent = os.path.realpath(parent)
+    if os.path.commonpath([root, real_parent]) != root:
+        raise RuntimeError("Direktori konfigurasi provider berada di luar root ContentStudio.")
     try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(payload, f, indent=2, ensure_ascii=False)
-        os.replace(tmp, path)
-        return True
-    except Exception:
-        return False
+        os.chmod(real_parent, 0o700)
+    except OSError:
+        pass
+    if os.path.lexists(path):
+        if os.path.islink(path):
+            raise RuntimeError("File konfigurasi provider tidak boleh berupa symlink.")
+        real_file = os.path.realpath(path)
+        if os.path.commonpath([root, real_file]) != root or not os.path.isfile(real_file):
+            raise RuntimeError("File konfigurasi provider berada di luar root atau bukan file.")
+        try:
+            os.chmod(real_file, 0o600)
+        except OSError:
+            pass
+    return path
 
+
+def _write_json_atomic(path: str, payload: Dict[str, Any]) -> bool:
+    temp_path = ""
+    try:
+        _ensure_private_config_path(path, create_parent=True)
+        temp_path = path + "." + secrets.token_hex(8) + ".tmp"
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        fd = os.open(temp_path, flags, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temp_path, path)
+        os.chmod(path, 0o600)
+        try:
+            dir_fd = os.open(os.path.dirname(path), os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
+        except OSError:
+            pass
+        return True
+    except Exception as exc:
+        print(f"[PROVIDER_CONFIG_WRITE_ERROR] {str(exc)[:300]}", file=sys.stderr, flush=True)
+        try:
+            if temp_path and os.path.exists(temp_path):
+                os.unlink(temp_path)
+        except OSError:
+            pass
+        return False
 
 def start_cli_login_session(provider: str, wait_seconds: int = CLI_LOGIN_URL_WAIT_SECONDS) -> Dict[str, Any]:
     """
@@ -561,12 +623,12 @@ def _caps(multimodal: bool = False, tools: bool = False, reasoning: bool = False
     }
 
 def _model(model_id: str, label: str, caps: Dict[str, Any],
-           context_window: Optional[int] = None) -> Dict[str, Any]:
+           context_window: Optional[int] = None, free: bool = False) -> Dict[str, Any]:
     item: Dict[str, Any] = {
         "id": model_id,
         "label": label,
         "capabilities": caps,
-        "free": True,
+        "free": bool(free),
     }
     if context_window:
         item["context_window"] = context_window
@@ -576,7 +638,7 @@ def _model(model_id: str, label: str, caps: Dict[str, Any],
 # Provider BYOK (gemini, groq, openrouter, custom) awalnya KOSONG ([]).
 PROVIDER_MODELS: Dict[str, List[Dict[str, Any]]] = {
     "antigravity": [
-        _model("default", "Antigravity (Bawaan)", _caps(True, True, False, "fast"), 200000),
+        _model("default", "Antigravity (Bawaan)", _caps(True, True, False, "fast"), 200000, free=False),
     ],
     "gemini": [],
     "groq": [],
@@ -586,14 +648,10 @@ PROVIDER_MODELS: Dict[str, List[Dict[str, Any]]] = {
 }
 
 DEFAULT_FALLBACK_ORDER = [
-    # Antigravity adalah mesin UTAMA untuk tugas berat; provider gratis/BYOK
-    # hanya tambahan/opsional saat API Key diisi.
-    "antigravity",
+    # Hanya provider yang memiliki jalur free-tier permanen dan model gratis terverifikasi.
     "gemini",
     "groq",
-    "cerebras",
     "openrouter",
-    "custom",
 ]
 
 def default_config() -> Dict[str, Any]:
@@ -644,28 +702,26 @@ def _merge_defaults(data: Any) -> Dict[str, Any]:
 
 def load_config() -> Dict[str, Any]:
     path = get_config_path()
-    data: Any = {}
-    if os.path.exists(path):
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-        except Exception:
-            data = {}
+    if not os.path.exists(path):
+        return default_config()
+    _ensure_private_config_path(path, create_parent=False)
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data: Any = json.load(f)
+    except Exception as exc:
+        raise RuntimeError(f"File konfigurasi provider rusak atau tidak dapat dibaca: {exc}") from exc
+    if not isinstance(data, dict):
+        raise RuntimeError("File konfigurasi provider harus berupa objek JSON.")
     return _merge_defaults(data)
 
 def save_config(config: Dict[str, Any]) -> bool:
-    path = get_config_path()
     try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
         payload = _merge_defaults(config)
         import time
         payload["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
-        tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(payload, f, indent=2, ensure_ascii=False)
-        os.replace(tmp, path)
-        return True
-    except Exception:
+        return _write_json_atomic(get_config_path(), payload)
+    except Exception as exc:
+        print(f"[PROVIDER_CONFIG_SAVE_ERROR] {str(exc)[:300]}", file=sys.stderr, flush=True)
         return False
 
 def _env_lookup(names: List[str]) -> str:
@@ -721,6 +777,21 @@ def is_configured(provider: str, config: Optional[Dict[str, Any]] = None) -> boo
         return True
     return False
 
+def is_free_model_for_auto(provider: str, model_id: str) -> bool:
+    """Strict allowlist: only recurring zero-cost routes enter automatic selection."""
+    pid = str(provider or "").lower()
+    mid = str(model_id or "").strip().lower()
+    if pid == "gemini":
+        return mid in GEMINI_FREE_MODEL_IDS
+    if pid == "groq":
+        return mid in GROQ_FREE_MODEL_IDS
+    if pid == "openrouter":
+        return mid == "openrouter/free" or mid.endswith(":free")
+    # Antigravity, Cerebras trial credits, and arbitrary custom endpoints are not
+    # recurring free inference and must never be treated as free automatically.
+    return False
+
+
 def provider_models(provider: str, config: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     provider = (provider or "").lower()
     cfg = config or load_config()
@@ -730,11 +801,25 @@ def provider_models(provider: str, config: Optional[Dict[str, Any]] = None) -> L
         custom = cfg.get("custom") or {}
         mid = str(custom.get("model_id") or custom.get("model") or "").strip()
         if mid and resolve_base_url(provider, cfg):
-            return [_model(mid, mid, _caps(bool(custom.get("multimodal")), True, False, "fast"))]
+            return [_model(mid, mid, _caps(bool(custom.get("multimodal")), True, False, "fast"), free=False)]
         return []
     verified = (cfg.get("verified_models") or {}).get(provider)
     if isinstance(verified, list) and len(verified) > 0:
-        return [dict(m) for m in verified]
+        models = []
+        for item in verified:
+            if not isinstance(item, dict):
+                continue
+            model = dict(item)
+            model_id = str(model.get("id") or "")
+            model["free"] = is_free_model_for_auto(provider, model_id)
+            models.append(model)
+        if provider == "openrouter" and not any(m.get("id") == "openrouter/free" for m in models):
+            models.append(_model(
+                "openrouter/free", "OpenRouter Free Router",
+                _caps(multimodal=True, tools=True, reasoning=False, speed="fast"),
+                200000, free=True,
+            ))
+        return models
     return []
 
 def get_model(provider: str, model_id: Optional[str], config: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
@@ -934,8 +1019,11 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
         models: List[Dict[str, Any]] = []
 
         if provider == "gemini":
-            url = f"https://generativelanguage.googleapis.com/v1beta/models?key={key}"
-            req = urllib.request.Request(url, headers={"User-Agent": "ContentStudio/3.8"})
+            url = "https://generativelanguage.googleapis.com/v1beta/models"
+            req = urllib.request.Request(
+                url,
+                headers={"User-Agent": "ContentStudio/3.8", "x-goog-api-key": key},
+            )
             with urllib.request.urlopen(req, timeout=15) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             raw_models = data.get("models") or []
@@ -945,10 +1033,10 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                     mid = str(m.get("name") or "").replace("models/", "")
                     display = str(m.get("displayName") or mid)
                     # Filter dinamis: model pensiun, embedding, AQA, TTS, image/live.
-                    if is_deprecated_model(mid):
+                    if is_deprecated_model(mid) or mid not in GEMINI_FREE_MODEL_IDS:
                         continue
                     caps = _caps(multimodal=True, tools=True, reasoning=False, speed="fast")
-                    models.append(_model(mid, display, caps, m.get("inputTokenLimit") or 1000000))
+                    models.append(_model(mid, display, caps, m.get("inputTokenLimit") or 1000000, free=True))
 
         elif provider == "groq":
             url = "https://api.groq.com/openai/v1/models"
@@ -965,10 +1053,10 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
             discard = ("whisper", "tts", "guard", "safeguard", "audio", "distil")
             for m in raw_models:
                 mid = str(m.get("id") or "")
-                if not mid or any(d in mid.lower() for d in discard):
+                if not mid or any(d in mid.lower() for d in discard) or mid not in GROQ_FREE_MODEL_IDS:
                     continue
                 caps = _caps(multimodal=False, tools=True, reasoning=False, speed="ultra")
-                models.append(_model(mid, mid, caps, m.get("context_window") or 131072))
+                models.append(_model(mid, mid, caps, m.get("context_window") or 131072, free=True))
 
         elif provider == "cerebras":
             url = "https://api.cerebras.ai/v1/models"
@@ -988,7 +1076,8 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                 if not mid or any(d in mid.lower() for d in discard):
                     continue
                 caps = _caps(multimodal=False, tools=True, reasoning=False, speed="ultra")
-                models.append(_model(mid, mid, caps, m.get("context_window") or 131072))
+                # Cerebras kini hanya memberi kredit trial satu kali, bukan free tier permanen.
+                models.append(_model(mid, mid, caps, m.get("context_window") or 131072, free=False))
 
         elif provider == "openrouter":
             # 1. Cek autentikasi key
@@ -1014,13 +1103,22 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                 mid = str(m.get("id") or "")
                 pricing = m.get("pricing") or {}
                 prompt_price = str(pricing.get("prompt") or "")
-                # Hanya model 100% gratis
-                if prompt_price == "0" or ":free" in mid.lower():
+                completion_price = str(pricing.get("completion") or "")
+                # Hanya varian :free dengan harga input DAN output nol.
+                if mid.lower().endswith(":free") and prompt_price == "0" and completion_price == "0":
                     name = str(m.get("name") or mid)
                     modality = str((m.get("architecture") or {}).get("modality") or "")
-                    caps = _caps(multimodal="image" in modality, tools=True,
+                    supported = set(m.get("supported_parameters") or [])
+                    caps = _caps(multimodal="image" in modality, tools="tools" in supported,
                                  reasoning=False, speed="fast")
-                    models.append(_model(mid, name, caps, m.get("context_length") or 128000))
+                    models.append(_model(mid, name, caps, m.get("context_length") or 128000, free=True))
+            # Router gratis resmi: memilih model :free yang mendukung kapabilitas request.
+            if not any(m.get("id") == "openrouter/free" for m in models):
+                models.append(_model(
+                    "openrouter/free", "OpenRouter Free Router",
+                    _caps(multimodal=True, tools=True, reasoning=False, speed="fast"),
+                    200000, free=True,
+                ))
 
         elif provider == "custom":
             b_url = (base_url or resolve_base_url("custom", cfg)).strip().rstrip("/")

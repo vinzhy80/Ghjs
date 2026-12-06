@@ -15,6 +15,7 @@ data class VerifiedModel(
     val provider: String,
     val id: String,
     val label: String,
+    val free: Boolean = false,
 )
 
 data class ModelsState(
@@ -70,7 +71,13 @@ object StudioRepository {
     // ── Refresh ──────────────────────────────────────────────────────────────
 
     suspend fun refreshWorkspaces(): List<WorkspaceSummary> = withContext(Dispatchers.IO) {
-        val parsed = parseWorkspaces(StudioApiClient.getBlocking("/workspaces"))
+        val response = StudioApiClient.getBlocking("/workspaces")
+        if (!response.isOk || !response.body.has("workspaces")) {
+            val message = response.error.ifBlank { "API workspace tidak mengembalikan daftar workspace." }
+            _runtimeStatus.value = _runtimeStatus.value.copy(lastError = message)
+            return@withContext _workspaces.value
+        }
+        val parsed = parseWorkspaces(response)
         _workspaces.value = parsed
         if (_runtimeStatus.value.activeWorkspace.isBlank() && parsed.isNotEmpty()) {
             LinuxRuntimeManager.setActiveWorkspace(parsed.first().name)
@@ -79,7 +86,12 @@ object StudioRepository {
     }
 
     suspend fun refreshGallery(): GalleryTreeResult = withContext(Dispatchers.IO) {
-        val tree = LinuxRuntimeManager.fetchGalleryTree()
+        val fetched = LinuxRuntimeManager.fetchGalleryTree()
+        val tree = if (fetched.error != null) {
+            _galleryTree.value.copy(error = fetched.error)
+        } else {
+            fetched
+        }
         _galleryTree.value = tree
         tree
     }
@@ -91,12 +103,18 @@ object StudioRepository {
         } catch (_: Exception) {
             null
         }
+        val bridgeReady = health?.optString("status") == "ok"
+        val lastError = when {
+            health == null -> "Health check bridge gagal atau tidak merespons."
+            !bridgeReady -> health.optString("error").ifBlank { "Bridge mengembalikan status tidak sehat." }
+            else -> null
+        }
         val status = RuntimeStatus(
             serverRunning = running,
-            bridgeReady = health?.optString("status") == "ok" || health != null,
+            bridgeReady = bridgeReady,
             port = LinuxRuntimeManager.BRIDGE_PORT,
             activeWorkspace = LinuxRuntimeManager.activeWorkspace.value,
-            lastError = null,
+            lastError = lastError,
         )
         _runtimeStatus.value = status
         status
@@ -122,6 +140,7 @@ object StudioRepository {
                             provider = provider.id,
                             id = m.id,
                             label = m.label.ifBlank { m.id },
+                            free = m.free,
                         ),
                     )
                 }
@@ -221,13 +240,20 @@ object StudioRepository {
                 put("auto_fallback", _modelsState.value.autoFallback)
             }
             val res = StudioApiClient.postBlocking("/api/settings/providers", payload)
-            _modelsState.value = _modelsState.value.copy(
-                activeProvider = cleanProvider,
-                activeModel = cleanModel,
-                effort = effort ?: _modelsState.value.effort,
-            )
-            ChatController.setHubSelection(cleanProvider, cleanModel, effort ?: _modelsState.value.effort)
-            scope.launch { refreshModels() }
+            if (res.isOk) {
+                _modelsState.value = _modelsState.value.copy(
+                    activeProvider = cleanProvider,
+                    activeModel = cleanModel,
+                    effort = effort ?: _modelsState.value.effort,
+                    error = null,
+                )
+                ChatController.setHubSelection(cleanProvider, cleanModel, effort ?: _modelsState.value.effort)
+                scope.launch { refreshModels() }
+            } else {
+                _modelsState.value = _modelsState.value.copy(
+                    error = res.body.optString("error").ifBlank { "Gagal menyimpan pilihan model." },
+                )
+            }
             res.body
         }
 

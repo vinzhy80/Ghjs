@@ -27,6 +27,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.contentstudio.app.runtime.StudioRepository
 import com.contentstudio.app.runtime.WorkspaceSummary
 import com.contentstudio.app.ui.theme.StudioPalette
+import kotlinx.coroutines.launch
 
 @Composable
 fun WorkspaceListScreen(
@@ -47,6 +49,8 @@ fun WorkspaceListScreen(
 ) {
     val colors = StudioPalette.current
     val workspaces by StudioRepository.workspaces.collectAsState()
+    val runtimeStatus by StudioRepository.runtimeStatus.collectAsState()
+    val scope = rememberCoroutineScope()
     var showCreate by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -118,7 +122,44 @@ fun WorkspaceListScreen(
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (workspaces.isEmpty()) {
+            if (runtimeStatus.lastError != null) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.surface)
+                            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Koneksi engine bermasalah",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary
+                        )
+                        Text(
+                            text = runtimeStatus.lastError.orEmpty(),
+                            fontSize = 11.sp,
+                            color = colors.textSecondary
+                        )
+                        Text(
+                            text = "Coba lagi",
+                            modifier = Modifier.clickable {
+                                scope.launch {
+                                    StudioRepository.refreshRuntime()
+                                    StudioRepository.refreshWorkspaces()
+                                }
+                            },
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary
+                        )
+                    }
+                }
+            }
+            if (workspaces.isEmpty() && runtimeStatus.lastError == null) {
                 item {
                     Column(
                         modifier = Modifier
