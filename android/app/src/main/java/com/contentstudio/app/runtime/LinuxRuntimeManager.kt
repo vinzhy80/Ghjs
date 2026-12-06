@@ -779,27 +779,28 @@ object LinuxRuntimeManager {
                     throw RuntimeException("FFmpeg atau FFprobe tidak dapat dijalankan; rendering belum siap")
                 }
 
-                // Pastikan edge-tts benar-benar dapat diimpor; jangan menandai siap jika pip gagal.
-                appendLog("[2/4] Memeriksa modul edge-tts...")
-                try {
-                    val installEdgeTtsCmd = """
-                        python3 -m pip --version >/dev/null 2>&1 || python3 -m ensurepip >/dev/null 2>&1 || true
-                        if ! python3 -c "import edge_tts" >/dev/null 2>&1; then
-                            python3 -m pip install --no-cache-dir --break-system-packages edge-tts 2>&1 ||
-                            python3 -m pip install --no-cache-dir edge-tts 2>&1
-                        fi
-                        python3 -c "import edge_tts"
-                    """.trimIndent()
-                    val installExitCode = runInPrefix(context, installEdgeTtsCmd)
-                    val verifyExitCode = runInPrefix(context, "python3 -c 'import edge_tts'")
-                    if (installExitCode == 0 && verifyExitCode == 0) {
-                        appendLog("[2/4] edge-tts terverifikasi dan siap.")
-                    } else {
-                        appendLog("[2/4] TTS belum siap: edge-tts gagal dipasang atau diimpor (exit=$verifyExitCode).")
-                    }
-                } catch (e: Exception) {
-                    appendLog("[2/4] TTS belum siap: ${e.message}")
+                // TTS dan yt-dlp adalah dependensi inti pipeline media; runtime tidak boleh
+                // menyatakan siap jika salah satunya gagal dipasang atau diimpor.
+                appendLog("[2/4] Memeriksa edge-tts dan yt-dlp...")
+                val installMediaPythonCmd = """
+                    python3 -m pip --version >/dev/null 2>&1 || python3 -m ensurepip >/dev/null 2>&1 || true
+                    if ! python3 -c 'import edge_tts, yt_dlp.version as yv; assert yv.__version__ == "2026.12.06"' >/dev/null 2>&1; then
+                        python3 -m pip install --no-cache-dir --break-system-packages edge-tts yt-dlp==2026.12.06 2>&1 ||
+                        python3 -m pip install --no-cache-dir edge-tts yt-dlp==2026.12.06 2>&1
+                    fi
+                    python3 -c 'import edge_tts, yt_dlp.version as yv; assert yv.__version__ == "2026.12.06"'
+                """.trimIndent()
+                val installMediaExitCode = runInPrefix(context, installMediaPythonCmd)
+                val verifyMediaExitCode = runInPrefix(
+                    context,
+                    "python3 -c 'import edge_tts, yt_dlp.version as yv; assert yv.__version__ == \"2026.12.06\"'"
+                )
+                if (installMediaExitCode != 0 || verifyMediaExitCode != 0) {
+                    throw RuntimeException(
+                        "Dependensi media gagal diverifikasi: edge-tts/yt-dlp (install=$installMediaExitCode, verify=$verifyMediaExitCode)"
+                    )
                 }
+                appendLog("[2/4] edge-tts dan yt-dlp 2026.12.06 terverifikasi dan siap.")
 
                 // TAHAP 3: Unduh Antigravity CLI (ARM64)
                 _setupStage.value = 3
