@@ -35,6 +35,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from engine.net import open_request
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 
@@ -301,7 +302,7 @@ def _post_json(provider: str, url: str, headers: Dict[str, str],
     data = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(url, data=data, headers=headers, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with open_request(req, timeout=timeout) as resp:
             ut.update_from_headers(provider, _headers_to_dict(resp.headers))
             body = resp.read().decode("utf-8", errors="replace")
     except urllib.error.HTTPError as exc:
@@ -326,7 +327,7 @@ def _post_sse(provider: str, url: str, headers: Dict[str, str],
     send_headers["Accept"] = "text/event-stream"
     req = urllib.request.Request(url, data=data, headers=send_headers, method="POST")
     try:
-        resp = urllib.request.urlopen(req, timeout=timeout)
+        resp = open_request(req, timeout=timeout)
     except urllib.error.HTTPError as exc:
         try:
             ut.update_from_headers(provider, _headers_to_dict(exc.headers))
