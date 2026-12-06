@@ -1,0 +1,297 @@
+# Content Studio — Roadmap Pengerjaan & Quality Gates
+
+> Dokumen kendali proyek. Roadmap ini mengatur urutan audit, perbaikan, validasi, dan kesiapan rilis Content Studio. Status hanya boleh berubah berdasarkan pekerjaan yang benar-benar selesai dan bukti yang dapat diperiksa.
+
+- Repository: `vinzhy80/Ghjs`
+- Baseline audit: branch `main`, commit `ca2a5287167e40b5908f9310cf3f8b10d8af34af`
+- Dokumen dibuat pada: 2026-12-06
+- Status keseluruhan: **IN PROGRESS — belum siap digunakan**
+- Urutan fase: 0 → 1 → 2 → 3 → 4 → 5 → 6 → 7
+- Aturan kendali: **fase berikutnya tidak boleh dimulai tanpa persetujuan pemilik proyek.**
+
+---
+
+## 1. Prinsip pengendalian
+
+1. **Satu fase pada satu waktu.** Kerjakan hanya fase yang sedang disetujui. Jangan mulai fase berikutnya sebelum fase aktif memenuhi acceptance criteria dan pemilik menyetujuinya.
+2. **Tidak ada kelulusan berdasarkan klaim.** Status DONE/COMPLETE hanya boleh diberikan jika implementasi, pengujian, dan bukti hasilnya tersedia.
+3. **Tidak menyamakan keberadaan UI dengan fungsi.** Setiap fitur harus ditelusuri dari UI ke API/bridge, backend/engine, provider atau worker, hasil, dan persistensi.
+4. **Tidak menyembunyikan kegagalan.** Error, timeout, kuota, output tidak valid, dan proses yang berhenti harus ditampilkan serta dicatat secara benar. Jangan mengganti kegagalan dengan status sukses atau data contoh.
+5. **Gratis sebagai persyaratan inti.** Fitur AI harus mempunyai jalur penggunaan gratis yang nyata. API berbayar tidak boleh menjadi dependensi wajib atau fallback otomatis yang menimbulkan biaya.
+6. **Keamanan dan privasi sejak awal.** API key tidak boleh ditanam di source code, APK, URL, atau log. Validasi path, input, unduhan, arsip, dan akses workspace harus diuji.
+7. **Regresi wajib dicegah.** Perubahan harus mempertahankan fungsi yang sebelumnya sudah benar. Jalankan pengujian relevan sebelum dan sesudah perubahan.
+8. **Jangan mengejar APK lebih dahulu.** Build/distribusi bukan ukuran kesiapan produk. Fase 7 hanya dimulai setelah produk lolos validasi fungsional dan persetujuan.
+9. **Catat keterbatasan secara jujur.** Jika layanan gratis memiliki kuota, batas wilayah, antrean, atau ketergantungan jaringan, tampilkan dan dokumentasikan.
+10. **Perubahan roadmap berbasis bukti.** Jangan mengubah status, persentase, hasil, atau tanggal selesai hanya karena pekerjaan direncanakan, sedang dicoba, atau kode telah ditulis.
+
+## 2. Definisi status dan aturan pembaruan
+
+| Status | Arti |
+|---|---|
+| NOT STARTED | Belum dikerjakan |
+| IN PROGRESS | Sedang dikerjakan; belum memenuhi seluruh kriteria |
+| BLOCKED | Tidak dapat dilanjutkan; alasan dan dependensi dicatat |
+| NEEDS FIX | Pengujian menemukan kegagalan; fase belum lulus |
+| READY FOR REVIEW | Kriteria fase telah diuji dan bukti tersedia; menunggu pemeriksaan/persetujuan |
+| COMPLETE | Seluruh kriteria lulus, bukti dicatat, dan pemilik menyetujui penutupan fase |
+
+### Kapan roadmap boleh diperbarui
+
+Roadmap boleh diperbarui hanya setelah salah satu kejadian nyata berikut:
+- pekerjaan yang direncanakan benar-benar selesai dan diverifikasi;
+- hasil pengujian berubah dan hasil terbaru dapat dibuktikan;
+- ditemukan bug, risiko, atau dependensi baru yang terkonfirmasi;
+- pemilik proyek menyetujui perubahan ruang lingkup atau urutan.
+
+Setiap pembaruan harus mencatat tanggal, perubahan, alasan, bukti (commit/PR/test run/file), dan dampaknya pada acceptance criteria. Rencana, niat, percobaan yang belum tuntas, atau kode yang belum diuji **tidak** boleh dicatat sebagai selesai.
+
+Persentase progres fase hanya dihitung dari deliverable yang sudah selesai dan diverifikasi dibandingkan seluruh deliverable fase. Jangan menggunakan estimasi impresi. Progres keseluruhan tidak boleh dihitung dari jumlah file, jumlah commit, atau jumlah tes yang lulus saja.
+
+## 3. Urutan fase dan gerbang kelulusan
+
+### Fase 0 — Audit menyeluruh dan baseline produk
+
+**Status: IN PROGRESS**
+
+Tujuan: membangun peta kondisi produk yang faktual sebelum mengubah implementasi.
+
+Ruang lingkup:
+- [x] Mengidentifikasi repository, baseline branch, dan commit audit.
+- [x] Menginventarisasi struktur repository dan kelompok file utama.
+- [x] Mengidentifikasi dua PR draft dan area file yang saling tumpang tindih.
+- [x] Memeriksa sebagian workflow CI dan beberapa modul inti.
+- [ ] Meninjau seluruh layar UI dan memetakan setiap aksi/tombol ke handler.
+- [ ] Menelusuri semua endpoint, bridge action, engine route, worker, provider, dan penyimpanan.
+- [ ] Membuat matriks fitur: berfungsi, parsial, UI-only, rusak, belum terhubung, belum diuji.
+- [ ] Audit keamanan menyeluruh: autentikasi, otorisasi, secrets, network, path traversal, arsip, unduhan, file upload, workspace, dan log.
+- [ ] Audit provider AI gratis: model yang benar-benar tersedia, kuota, rate limit, fallback, dan perilaku saat provider gagal.
+- [ ] Audit pipeline media: fetch, image, audio/TTS, video, FFmpeg/FFprobe, render, QA, dan output.
+- [ ] Memeriksa konflik, basis commit, perubahan, dan status CI dari PR draft sebelum menyarankan integrasi.
+- [ ] Menjalankan atau mengumpulkan pengujian yang relevan tanpa mengubah kode.
+- [ ] Menyusun backlog bug dengan tingkat keparahan, bukti reproduksi, dampak, dan kriteria perbaikan.
+- [ ] Menetapkan baseline hasil tes dan keterbatasan yang belum dapat diverifikasi.
+
+**Acceptance criteria Fase 0:**
+- Semua modul/fitur yang terlihat pengguna tercatat dalam matriks audit.
+- Semua alur inti memiliki peta dependensi UI → bridge/API → engine/backend → layanan → hasil → penyimpanan.
+- Setiap temuan kritis memiliki lokasi kode, bukti, dampak, dan langkah reproduksi atau alasan belum dapat direproduksi.
+- PR tertunda telah dibandingkan dengan baseline; tidak ada asumsi bahwa perubahan draft sudah aktif di main.
+- Daftar pengujian dan hasilnya dapat diulang.
+- Backlog prioritas dan rencana Fase 1 disetujui pemilik.
+
+**Tidak lulus jika:** audit hanya mencakup struktur file atau sampel modul, alur inti belum ditelusuri, atau temuan belum memiliki bukti yang cukup.
+
+### Fase 1 — Stabilitas fondasi dan kontrak integrasi
+
+**Status: NOT STARTED**
+
+Tujuan: memperbaiki fondasi aplikasi sebelum menambah atau memperluas fitur.
+
+Ruang lingkup:
+- Menangani crash, lifecycle, threading, foreground/background process, dan pemulihan proses.
+- Menyatukan resolusi path dan konfigurasi runtime; menghapus path aplikasi lama yang terbukti tidak valid.
+- Menetapkan kontrak API/bridge yang konsisten: request, response, error, timeout, cancellation, dan status.
+- Memperbaiki autentikasi, sesi, otorisasi, dan batas akses data.
+- Memperbaiki persistensi, migrasi, dan konsistensi data.
+- Memastikan loading, empty state, retry, dan error state mencerminkan kondisi backend sebenarnya.
+- Memperbaiki logging tanpa membocorkan secrets atau data sensitif.
+- Menambah regression tests untuk setiap bug fondasi yang diperbaiki.
+
+**Acceptance criteria Fase 1:**
+- Tidak ada bug kritis fondasi yang belum terselesaikan atau memiliki mitigasi yang disetujui.
+- Kontrak UI/API/bridge terdokumentasi dan diuji.
+- Kegagalan backend tidak dilaporkan sebagai sukses.
+- Data dan sesi tetap konsisten pada restart, timeout, dan pemulihan yang diuji.
+- Tes unit, integrasi, keamanan relevan, dan regresi lulus.
+
+### Fase 2 — Platform AI gratis, routing, dan fallback
+
+**Status: NOT STARTED**
+
+Tujuan: memastikan fitur AI dapat digunakan tanpa ketergantungan wajib pada API berbayar.
+
+Ruang lingkup:
+- Inventarisasi provider/model berdasarkan dokumentasi dan uji koneksi aktual.
+- Adapter provider yang konsisten dan konfigurasi model yang dapat diperbarui.
+- Validasi status gratis, batas kuota, rate limit, wilayah, dan syarat penggunaan.
+- Routing berdasarkan kapabilitas tugas, bukan sekadar nama model.
+- Fallback hanya ke provider gratis yang kompatibel dan telah diverifikasi.
+- Penanganan 401/403, 404, 429, 5xx, timeout, malformed response, dan network failure.
+- Circuit breaker/backoff yang wajar serta pencegahan retry berulang.
+- Penyimpanan API key secara aman dan redaksi secrets dari log.
+- UI untuk status provider, kuota bila tersedia, kegagalan, dan pilihan manual.
+- Pengujian nyata untuk text, planning, prompt, dan setiap tugas AI yang didukung.
+
+**Acceptance criteria Fase 2:**
+- Jalur gratis untuk setiap fitur AI yang dinyatakan tersedia telah diuji berhasil.
+- Tidak ada pemanggilan provider berbayar otomatis.
+- Fallback tidak mengubah tugas menjadi keluaran yang tidak kompatibel atau menutupi error.
+- Kuota habis dan provider gagal ditangani secara transparan.
+- Tidak ada API key pada source, APK asset, URL, atau log yang diuji.
+
+### Fase 3 — Penyelesaian alur kerja inti dan persistensi
+
+**Status: NOT STARTED**
+
+Tujuan: memastikan pengguna dapat menyelesaikan pekerjaan dari awal sampai hasil tersimpan dan dapat dibuka kembali.
+
+Ruang lingkup:
+- Onboarding dan konfigurasi awal.
+- Membuat, membuka, mengganti, dan menghapus project dengan konfirmasi yang aman.
+- Workspace dan isolasi file per project.
+- Input pengguna, validasi, pengiriman, progress, pembatalan, dan retry.
+- Riwayat percakapan/tugas dan pemuatan ulang hasil.
+- Penyimpanan output, metadata, dan referensi aset.
+- Penanganan proses terputus, aplikasi ditutup, dan jaringan hilang.
+- Sinkronisasi status UI dengan status proses sebenarnya.
+
+**Acceptance criteria Fase 3:**
+- Skenario pengguna utama selesai dari input hingga output tersimpan.
+- Hasil tetap tersedia setelah aplikasi ditutup dan dibuka kembali.
+- Tidak ada kebocoran data antar-project/workspace.
+- Retry dan cancellation tidak menghasilkan pekerjaan ganda atau status palsu.
+- Alur diuji pada kondisi normal dan kondisi gagal.
+
+### Fase 4 — Pipeline produksi konten dan media
+
+**Status: NOT STARTED**
+
+Tujuan: membuat pipeline produksi benar-benar menghasilkan aset yang valid.
+
+Ruang lingkup:
+- Research dan pengembangan konsep konten.
+- Content planning, scene planning, continuity, dan prompt generation.
+- Produksi/generasi gambar dan pengelolaan sumber visual.
+- Audio, TTS, voiceover, dan sinkronisasi.
+- Video fetch/import, pemotongan, komposisi, dan render.
+- FFmpeg/FFprobe discovery dan pemeriksaan binary.
+- Job queue, progress, cancellation, retry, recovery, dan cleanup.
+- Validasi output: format, stream, codec, resolusi, durasi, ukuran, dan integritas.
+- QA aset dan penolakan output yang rusak/tidak sesuai.
+- Pengelolaan lisensi/sumber aset dan metadata hasil.
+
+**Acceptance criteria Fase 4:**
+- Setiap pipeline yang ditampilkan sebagai fitur dapat menyelesaikan contoh pekerjaan end-to-end.
+- Output dapat dibuka/diputar dan lolos pemeriksaan teknis yang relevan.
+- Kegagalan render tidak meninggalkan output final palsu atau file sementara yang dianggap selesai.
+- Job dapat dipulihkan atau gagal secara eksplisit setelah restart.
+- Keterbatasan perangkat dan layanan eksternal didokumentasikan.
+
+### Fase 5 — Penyempurnaan UI/UX, aksesibilitas, keamanan, dan QA regresi
+
+**Status: NOT STARTED**
+
+Tujuan: menghilangkan hambatan penggunaan dan memastikan kualitas lintas perangkat.
+
+Ruang lingkup:
+- Audit semua layar, navigasi, tombol, formulir, dialog, dan state.
+- Konsistensi desain, hierarki informasi, responsivitas, dan aksesibilitas.
+- Optimasi performa, penggunaan memori, penyimpanan, dan jaringan.
+- Pengujian Android dengan variasi ukuran layar dan kondisi perangkat.
+- Pengujian keamanan aplikasi dan data.
+- Regression suite untuk semua fitur yang telah dinyatakan selesai.
+- Pemeriksaan crash, ANR, kebocoran resource, dan perilaku background.
+- Perbaikan dokumentasi pengguna dan troubleshooting.
+
+**Acceptance criteria Fase 5:**
+- Tidak ada defect blocker/critical yang terbuka.
+- Semua alur utama lolos regression suite.
+- Tidak ada kontrol UI yang tampak aktif tetapi tidak memiliki aksi nyata.
+- Penggunaan pada perangkat sasaran memenuhi batas performa yang ditetapkan berdasarkan pengukuran.
+- Masalah minor yang tersisa dicatat, diprioritaskan, dan tidak menghalangi penggunaan inti.
+
+### Fase 6 — Validasi kesiapan penggunaan
+
+**Status: NOT STARTED**
+
+Tujuan: membuktikan produk layak dipakai secara nyata, bukan hanya lolos tes terisolasi.
+
+Ruang lingkup:
+- Uji acceptance berdasarkan skenario pengguna lengkap.
+- Uji stabilitas dan ketahanan untuk sesi panjang.
+- Uji jaringan lambat/terputus, kuota habis, provider gagal, dan restart.
+- Uji data persistence, backup/recovery bila didukung, serta upgrade.
+- Uji keamanan final dan pemeriksaan dependency/license.
+- Verifikasi semua klaim fitur, gratis, kompatibilitas, dan keterbatasan.
+- Menutup seluruh blocker/critical dan menilai risiko residual.
+- Menyusun laporan kelayakan final.
+
+**Acceptance criteria Fase 6:**
+- Seluruh skenario acceptance utama lulus dengan bukti.
+- Tidak ada blocker/critical yang terbuka.
+- Tidak ada dependensi wajib pada API berbayar.
+- Kegagalan layanan eksternal ditangani dengan aman dan transparan.
+- Pemilik menyetujui laporan kesiapan penggunaan.
+
+### Fase 7 — Distribusi dan build Android (opsional, paling akhir)
+
+**Status: NOT STARTED — DILARANG DIPRIORITASKAN SEBELUM FASE 6 LULUS**
+
+Tujuan: menyiapkan distribusi setelah produk dinyatakan layak.
+
+Ruang lingkup:
+- Finalisasi konfigurasi release dan signing yang aman.
+- Build APK/AAB sesuai target distribusi.
+- Verifikasi checksum, signature, dependency, dan artefak.
+- Uji instalasi, upgrade, permission, dan runtime pada perangkat sasaran.
+- Uji ulang smoke test setelah instalasi release.
+- Dokumentasi instalasi dan distribusi.
+
+**Acceptance criteria Fase 7:**
+- Build berhasil tanpa menyembunyikan atau mengabaikan kegagalan.
+- Artefak terverifikasi dan dapat dipasang.
+- Smoke test release lulus pada perangkat sasaran.
+- Tidak ada secrets atau konfigurasi debug yang ikut terdistribusi.
+
+---
+
+## 4. Prioritas bug
+
+Gunakan klasifikasi berikut secara konsisten:
+
+- **P0 — Blocker/Critical:** kehilangan/kebocoran data, kompromi secrets, aplikasi tidak dapat digunakan, output berbahaya/korup yang dianggap valid, atau alur inti gagal total.
+- **P1 — High:** fungsi utama gagal, fallback gratis tidak bekerja, data tidak tersimpan, atau kegagalan berulang tanpa pemulihan.
+- **P2 — Medium:** fungsi sekunder terganggu, masalah UX yang menghambat, atau keterbatasan yang memiliki workaround.
+- **P3 — Low:** kosmetik, dokumentasi minor, atau penyempurnaan yang tidak menghalangi alur utama.
+
+Setiap entri backlog harus berisi: ID, severity, modul, bukti/lokasi, langkah reproduksi, dampak, akar masalah (jika sudah diketahui), tindakan, tes regresi, status, dan referensi commit/PR.
+
+## 5. Format laporan setiap fase
+
+Setiap laporan fase harus menyertakan:
+1. Fase dan ruang lingkup yang disetujui.
+2. Pekerjaan yang benar-benar dilakukan.
+3. File/modul yang berubah (atau penegasan bahwa tidak ada perubahan).
+4. Bug ditemukan dan akar masalah.
+5. Commit/PR yang terkait.
+6. Perintah/skenario pengujian dan hasil aktual.
+7. Tes yang gagal, belum dijalankan, atau tidak dapat diverifikasi.
+8. Risiko dan pekerjaan tersisa.
+9. Status acceptance criteria satu per satu.
+10. Keputusan: lanjut diperbolehkan atau tetap tertahan.
+
+Tidak boleh menyatakan fase COMPLETE jika masih ada acceptance criteria yang belum terpenuhi. Jika ada pengujian yang tidak dapat dijalankan, statusnya harus tetap terbuka atau diberi pengecualian eksplisit yang disetujui pemilik.
+
+## 6. Log pembaruan roadmap
+
+| Tanggal | Perubahan | Dasar/bukti |
+|---|---|---|
+| 2026-12-06 | Dokumen roadmap dibuat. Fase 0 dicatat IN PROGRESS; inventaris awal dan pemeriksaan sebagian modul telah dilakukan, tetapi audit menyeluruh belum selesai. | Baseline `main` commit `ca2a5287167e40b5908f9310cf3f8b10d8af34af`; pemeriksaan struktur repository, workflow, sebagian file inti, dan PR draft #1/#2. |
+
+Tambahkan entri baru hanya setelah perubahan nyata diverifikasi. Jangan menghapus riwayat pembaruan sebelumnya; koreksi harus dicatat sebagai entri baru.
+
+## 7. Kondisi saat dokumen ini dibuat
+
+Temuan awal yang perlu diverifikasi lebih lanjut dalam Fase 0:
+- Referensi path package lama `com.agy` ditemukan di beberapa file runtime.
+- QA audio memiliki jalur yang perlu diperiksa ketika FFprobe tidak tersedia.
+- Konfigurasi cleartext HTTP Android perlu ditinjau terhadap kebutuhan bridge lokal.
+- README belum berisi dokumentasi operasional yang memadai.
+- Dua PR draft memiliki irisan file dan belum boleh dianggap sebagai perubahan yang sudah aktif di `main`.
+- CI yang terlihat lulus belum membuktikan seluruh alur produk atau pengujian perangkat nyata.
+
+Temuan di atas adalah indikasi dari pemeriksaan kode awal, bukan klaim bahwa seluruh dampak sudah direproduksi. Fase 0 harus menyelesaikan verifikasi sebelum implementasi Fase 1 dimulai.
+
+---
+
+**Aturan final:** Roadmap ini adalah alat kendali kualitas, bukan target untuk mengejar persentase. Keberhasilan diukur dari fitur yang benar-benar bekerja, aman, gratis sesuai persyaratan, dapat dipulihkan ketika gagal, dan telah dibuktikan melalui pengujian.
