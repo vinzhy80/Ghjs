@@ -24,7 +24,7 @@ class MediaDownloadSafetyTests(unittest.TestCase):
         url = "https://user:password@example.com/private/video.mp4?token=secret&signature=private#fragment"
         redacted = redact_url_for_log(url)
         self.assertEqual(redacted, "https://example.com/private/video.mp4?REDACTED")
-        for secret in ("user", "password", "secret", "private", "fragment"):
+        for secret in ("user", "password", "secret", "signature", "fragment"):
             self.assertNotIn(secret, redacted)
 
     def test_download_filename_cannot_escape_media_directory(self):
