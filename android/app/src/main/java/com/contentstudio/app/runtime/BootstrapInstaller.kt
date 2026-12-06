@@ -60,7 +60,7 @@ object BootstrapInstaller {
         val stagingPath = "${paths.filesDir}/usr-staging"
         val stagingFile = File(stagingPath)
 
-        if (stagingFile.exists()) {
+        if (stagingFile.exists() || isSymbolicLink(stagingFile)) {
             deleteRecursive(stagingFile)
         }
 
@@ -72,44 +72,89 @@ object BootstrapInstaller {
 
         val buffer = ByteArray(8192)
         val symlinks = mutableListOf<Pair<String, String>>()
+        val seenEntries = mutableSetOf<String>()
+        val seenSymlinkPaths = mutableSetOf<String>()
+        var entryCount = 0
+        var totalUncompressedBytes = 0L
+        val maxEntries = 100_000
+        val maxTotalBytes = 1024L * 1024L * 1024L
+        val maxSingleEntryBytes = 512L * 1024L * 1024L
+        val maxSymlinkMetadataBytes = 1024L * 1024L
 
         context.assets.open(assetName).use { assetStream ->
             ZipInputStream(assetStream).use { zip ->
                 var entry = zip.nextEntry
                 while (entry != null) {
+                    entryCount += 1
+                    if (entryCount > maxEntries) {
+                        throw RuntimeException("Arsip bootstrap berisi terlalu banyak entri.")
+                    }
+
+                    val entryKey = entry.name.removeSuffix("/")
+                    if (!seenEntries.add(entryKey)) {
+                        throw RuntimeException("Entri bootstrap duplikat: " + entryKey)
+                    }
+
                     if (entry.name == "SYMLINKS.txt") {
+                        if (entry.size > maxSymlinkMetadataBytes) {
+                            throw RuntimeException("Metadata symlink bootstrap terlalu besar.")
+                        }
                         val reader = BufferedReader(InputStreamReader(zip))
                         var line = reader.readLine()
                         while (line != null) {
+                            totalUncompressedBytes += line.toByteArray(Charsets.UTF_8).size + 1L
+                            if (totalUncompressedBytes > maxTotalBytes ||
+                                totalUncompressedBytes > maxSymlinkMetadataBytes) {
+                                throw RuntimeException("Metadata bootstrap melewati batas ukuran.")
+                            }
                             val parts = line.split("\u2190")
                             if (parts.size == 2) {
-                                var target = parts[0]
-                                if (target.startsWith(termuxPrefix)) {
-                                    target = target.replace(termuxPrefix, paths.prefixDir)
+                                val linkFile = BootstrapArchivePolicy.resolveEntryFile(stagingFile, parts[1])
+                                val target = BootstrapArchivePolicy.validateSymlinkTarget(
+                                    stagingFile,
+                                    prefixFile,
+                                    linkFile,
+                                    parts[0],
+                                    termuxPrefix,
+                                )
+                                if (!seenSymlinkPaths.add(linkFile.absolutePath)) {
+                                    throw RuntimeException("Path symlink bootstrap duplikat: " + parts[1])
                                 }
-                                val linkPath = "$stagingPath/${parts[1]}"
-                                symlinks.add(target to linkPath)
-                                val parentFile = File(linkPath).parentFile
-                                if (parentFile != null) {
-                                    ensureParentDir(parentFile)
-                                }
+                                symlinks.add(target to linkFile.absolutePath)
+                                linkFile.parentFile?.let { ensureParentDir(it) }
+                            } else if (line.isNotBlank()) {
+                                throw RuntimeException("Format SYMLINKS.txt tidak valid.")
                             }
                             line = reader.readLine()
                         }
                     } else {
-                        val targetFile = File(stagingPath, entry.name)
+                        if (entry.size > maxSingleEntryBytes) {
+                            throw RuntimeException("File bootstrap terlalu besar: " + entry.name)
+                        }
+                        val targetFile = BootstrapArchivePolicy.resolveEntryFile(stagingFile, entry.name)
                         val isDir = entry.isDirectory
 
                         ensureParentDir(if (isDir) targetFile else targetFile.parentFile!!)
                         if (isDir) {
-                            targetFile.mkdirs()
+                            if (!targetFile.exists() && !targetFile.mkdirs()) {
+                                throw RuntimeException("Gagal membuat direktori bootstrap: " + entry.name)
+                            }
                         } else {
                             FileOutputStream(targetFile).use { out ->
+                                var entryBytes = 0L
                                 var len = zip.read(buffer)
                                 while (len != -1) {
+                                    entryBytes += len
+                                    totalUncompressedBytes += len
+                                    if (entryBytes > maxSingleEntryBytes || totalUncompressedBytes > maxTotalBytes) {
+                                        throw RuntimeException("Ukuran hasil ekstraksi bootstrap melewati batas.")
+                                    }
                                     out.write(buffer, 0, len)
                                     len = zip.read(buffer)
                                 }
+                            }
+                            if (entry.size >= 0 && targetFile.length() != entry.size) {
+                                throw RuntimeException("Ukuran entri bootstrap tidak cocok: " + entry.name)
                             }
                             if (shouldBeExecutable(entry.name)) {
                                 Os.chmod(targetFile.absolutePath, 0b111_000_000)
@@ -127,18 +172,14 @@ object BootstrapInstaller {
 
         onProgress("Membangun symlink sistem...")
         for ((target, linkPath) in symlinks) {
-            try {
-                val linkFile = File(linkPath)
-                if (linkFile.exists() || linkFile.isDirectory) {
-                    deleteRecursive(linkFile)
-                }
-                Os.symlink(target, linkPath)
-            } catch (e: Exception) {
-                Log.w(TAG, "Gagal membuat symlink $linkPath -> $target: ${e.message}")
+            val linkFile = File(linkPath)
+            if (linkFile.exists() || isSymbolicLink(linkFile)) {
+                deleteRecursive(linkFile)
             }
+            Os.symlink(target, linkPath)
         }
 
-        if (prefixFile.exists()) {
+        if (prefixFile.exists() || isSymbolicLink(prefixFile)) {
             deleteRecursive(prefixFile)
         }
         if (!stagingFile.renameTo(prefixFile)) {
@@ -252,12 +293,27 @@ object BootstrapInstaller {
         )
     }
 
+    private fun isSymbolicLink(file: File): Boolean {
+        return try {
+            val mode = Os.lstat(file.absolutePath).st_mode
+            (mode and OsConstants.S_IFMT) == OsConstants.S_IFLNK
+        } catch (_: ErrnoException) {
+            false
+        }
+    }
+
     private fun deleteRecursive(fileOrDir: File) {
+        if (isSymbolicLink(fileOrDir)) {
+            Os.unlink(fileOrDir.absolutePath)
+            return
+        }
         if (fileOrDir.isDirectory) {
             fileOrDir.listFiles()?.forEach { child ->
                 deleteRecursive(child)
             }
         }
-        fileOrDir.delete()
+        if (fileOrDir.exists() && !fileOrDir.delete()) {
+            throw RuntimeException("Gagal menghapus path bootstrap: " + fileOrDir.absolutePath)
+        }
     }
 }
