@@ -894,7 +894,7 @@ object LinuxRuntimeManager {
                                 name = member.name
                                 while name.startswith("./"):
                                     name = name[2:]
-                                if not name and member.isdir():
+                                if (not name or name == ".") and member.isdir():
                                     continue
                                 if not name or chr(0) in name or chr(92) in name or name.startswith("/"):
                                     raise SystemExit("Path arsip tidak valid.")
