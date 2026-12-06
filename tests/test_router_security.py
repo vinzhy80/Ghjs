@@ -1,5 +1,7 @@
 import unittest
 import os
+import stat
+import tempfile
 from unittest.mock import patch
 
 from engine import router
@@ -42,6 +44,34 @@ class RouterSecretHandlingTests(unittest.TestCase):
         key_id = router.get_key_id(secret, 0)
         self.assertNotIn(secret[-4:], key_id)
         self.assertTrue(key_id.startswith("key_1_"))
+
+    def test_provider_config_is_private_and_round_trips(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(provider_config, "get_root_dir", return_value=root):
+            config = provider_config.default_config()
+            config["keys"]["gemini"] = "test-secret-value"
+            self.assertTrue(provider_config.save_config(config))
+            config_path = provider_config.get_config_path()
+            self.assertEqual(stat.S_IMODE(os.stat(config_path).st_mode), 0o600)
+            self.assertEqual(stat.S_IMODE(os.stat(os.path.dirname(config_path)).st_mode), 0o700)
+            loaded = provider_config.load_config()
+            self.assertEqual(loaded["keys"]["gemini"], "test-secret-value")
+
+    def test_corrupt_provider_config_fails_closed_instead_of_resetting(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(provider_config, "get_root_dir", return_value=root):
+            config_path = provider_config.get_config_path()
+            os.makedirs(os.path.dirname(config_path), exist_ok=True)
+            with open(config_path, "w", encoding="utf-8") as handle:
+                handle.write("{broken")
+            with self.assertRaisesRegex(RuntimeError, "rusak"):
+                provider_config.load_config()
+
+    def test_provider_config_symlink_escape_is_rejected(self):
+        with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as outside, patch.object(provider_config, "get_root_dir", return_value=root):
+            config_dir = os.path.join(root, os.path.dirname(provider_config.CONFIG_REL_PATH))
+            os.makedirs(root, exist_ok=True)
+            os.symlink(outside, config_dir)
+            self.assertFalse(provider_config.save_config(provider_config.default_config()))
+            self.assertEqual(os.listdir(outside), [])
 
 
     def test_llm_hub_gemini_endpoint_uses_header_authentication(self):
