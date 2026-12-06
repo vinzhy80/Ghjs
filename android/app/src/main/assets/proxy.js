@@ -55,6 +55,7 @@ function isPublicIp(address) {
 function normalizeHost(host) {
   let value = String(host || "").trim().toLowerCase();
   if (value.startsWith("[") && value.endsWith("]")) value = value.slice(1, -1);
+  if (value.endsWith(".")) value = value.slice(0, -1);
   if (!value || value.includes("%")) throw new Error("Invalid proxy destination host.");
   if (
     value === "localhost" ||
