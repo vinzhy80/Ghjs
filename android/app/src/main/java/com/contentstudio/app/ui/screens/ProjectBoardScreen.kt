@@ -560,7 +560,10 @@ fun ProjectBoardScreen(
                 renderWarnings = (if (warningArray == null) emptyList() else
                     (0 until warningArray.length()).mapNotNull { index ->
                         warningArray.optString(index).takeIf { it.isNotBlank() }
-                    }) + listOfNotNull(statusObj.optString("persistence_error").takeIf { it.isNotBlank() })
+                    }) + listOfNotNull(
+                    statusObj.optString("persistence_error").takeIf { it.isNotBlank() },
+                    statusObj.optString("restore_error").takeIf { it.isNotBlank() }
+                )
 
                 if (st == "done") {
                     isRendering = false
@@ -600,7 +603,10 @@ fun ProjectBoardScreen(
                 renderWarnings = (if (warningArray == null) emptyList() else
                     (0 until warningArray.length()).mapNotNull { index ->
                         warningArray.optString(index).takeIf { it.isNotBlank() }
-                    }) + listOfNotNull(statusObj.optString("persistence_error").takeIf { it.isNotBlank() })
+                    }) + listOfNotNull(
+                    statusObj.optString("persistence_error").takeIf { it.isNotBlank() },
+                    statusObj.optString("restore_error").takeIf { it.isNotBlank() }
+                )
                 when (st) {
                     "running", "cancelling" -> isRendering = true
                     "done" -> {
