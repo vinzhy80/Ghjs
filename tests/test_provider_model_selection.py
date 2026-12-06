@@ -18,10 +18,10 @@ class ExplicitModelSelectionTests(unittest.TestCase):
         self.assertEqual(get_model("gemini", "smart-auto", self.config)["id"], "gemini-3.8-flash")
 
     def test_default_selects_first_verified_model(self):
-        self.assertEqual(get_model("gemini", "default", self.config)["id"], "model-a")
+        self.assertEqual(get_model("gemini", "default", self.config)["id"], "gemini-3.8-flash")
 
     def test_explicit_existing_model_is_preserved(self):
-        self.assertEqual(get_model("gemini", "gemini-3.5-flash-lite", self.config)["id"], "model-b")
+        self.assertEqual(get_model("gemini", "gemini-3.5-flash-lite", self.config)["id"], "gemini-3.5-flash-lite")
 
     def test_removed_explicit_model_is_not_silently_replaced(self):
         self.assertIsNone(get_model("gemini", "removed-model", self.config))
