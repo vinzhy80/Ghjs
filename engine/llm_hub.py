@@ -175,7 +175,7 @@ def encode_attachment(path: str) -> Dict[str, Any]:
         if ext in VIDEO_EXTENSIONS:
             sheet = make_contact_sheet(path)
             if not sheet:
-                raise HubError(503, f"Video {os.path.basename(path)} tidak dapat dianalisis karena FFmpeg/FFprobe tidak tersedia atau gagal membuat contact sheet")
+                raise HubError(400, f"Video {os.path.basename(path)} tidak dapat dianalisis karena FFmpeg/FFprobe tidak tersedia atau gagal membuat contact sheet")
             source = sheet
             frames = [sheet]
         if os.path.getsize(source) > MAX_IMAGE_BYTES:
