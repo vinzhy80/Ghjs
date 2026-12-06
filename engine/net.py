@@ -1,20 +1,16 @@
 #!/usr/bin/env python3
 """
-ContentStudio Network Helper (V3.8)
+ContentStudio Network Helper.
 
-Pemisahan timeout koneksi dan timeout baca untuk permintaan HTTP:
-
-- connect timeout : 10 detik (jaringan seluler lambat tidak menahan lama saat
-                     handshake/DNS).
-- read timeout    : maksimal 45 detik (menunggu balasan model/API).
-
-Modul ini TIDAK memakai proxy environment (tidak diperlukan di APK) dan tidak
-mengubah header permintaan; ia hanya mengatur dua fase timeout secara terpisah,
-sesuatu yang tidak bisa dilakukan `urllib.request.urlopen(timeout=...)`.
+HTTP requests use separate connect/read timeouts and pin the socket to a
+validated public IP address. Pinning prevents a second DNS lookup at connect
+time from redirecting a request to a private address (DNS rebinding).
 """
 
 import http.client
 import io
+import ipaddress
+import socket
 import urllib.error
 import urllib.parse
 
@@ -23,7 +19,7 @@ READ_TIMEOUT_SECONDS = 45.0
 
 
 class _SplitResponse:
-    """Pembungkus respons http.client agar mendukung `with ... as resp` + read()."""
+    """Response wrapper compatible with the urllib-style context manager API."""
 
     def __init__(self, resp: http.client.HTTPResponse, conn: http.client.HTTPConnection):
         self._resp = resp
@@ -57,21 +53,101 @@ class _SplitResponse:
         self.close()
 
 
+def _resolve_public_ip(hostname: str, port: int) -> str:
+    """Resolve once and reject every non-public result before opening a socket."""
+    try:
+        records = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise urllib.error.URLError("DNS resolution failed") from exc
+
+    addresses = []
+    for record in records:
+        raw_ip = record[4][0]
+        try:
+            address = ipaddress.ip_address(raw_ip.split("%", 1)[0])
+        except ValueError as exc:
+            raise urllib.error.URLError("DNS returned an invalid address") from exc
+        # Reject the whole hostname if any answer is non-public. This avoids
+        # selecting a public answer while an alternate private answer exists.
+        if not address.is_global:
+            raise urllib.error.URLError("Requests to private or special-use IP addresses are blocked")
+        if raw_ip not in addresses:
+            addresses.append(raw_ip)
+
+    if not addresses:
+        raise urllib.error.URLError("DNS returned no usable address")
+    return addresses[0]
+
+
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, host, port=None, *, pinned_ip, timeout, source_address=None):
+        super().__init__(host, port=port, timeout=timeout, source_address=source_address)
+        self._pinned_ip = pinned_ip
+
+    def connect(self):
+        self.sock = socket.create_connection(
+            (self._pinned_ip, self.port), self.timeout, self.source_address
+        )
+        if self._tunnel_host:
+            self._tunnel()
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, host, port=None, *, pinned_ip, timeout, source_address=None,
+                 context=None, check_hostname=None):
+        super().__init__(
+            host, port=port, timeout=timeout, source_address=source_address,
+            context=context, check_hostname=check_hostname
+        )
+        self._pinned_ip = pinned_ip
+
+    def connect(self):
+        raw_sock = socket.create_connection(
+            (self._pinned_ip, self.port), self.timeout, self.source_address
+        )
+        try:
+            if self._tunnel_host:
+                self.sock = raw_sock
+                self._tunnel()
+                raw_sock = self.sock
+            self.sock = self._context.wrap_socket(raw_sock, server_hostname=self.host)
+        except Exception:
+            raw_sock.close()
+            raise
+
+
 def open_request(req, connect_timeout: float = CONNECT_TIMEOUT_SECONDS,
                  read_timeout: float = READ_TIMEOUT_SECONDS) -> _SplitResponse:
     """
-    Buka `urllib.request.Request` dengan connect timeout terpisah dari read
-    timeout. Status >= 400 tetap melempar `urllib.error.HTTPError` seperti
-    urlopen, sehingga pemanggil lama tidak perlu berubah.
+    Open a urllib.request.Request with split timeouts and DNS-rebinding
+    protection. Each redirect must be validated by the caller before opening
+    its next request; this function intentionally does not follow redirects.
+    HTTP status >= 400 continues to raise urllib.error.HTTPError.
     """
     url = getattr(req, "full_url", "") or req.get_full_url()
     parsed = urllib.parse.urlsplit(url)
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
-        raise urllib.error.URLError(f"URL tidak valid: {url[:120]}")
+    if (
+        parsed.scheme not in ("http", "https")
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.hostname.endswith(".")
+    ):
+        raise urllib.error.URLError("URL HTTP(S) tidak valid atau memuat kredensial")
 
-    conn_cls = (http.client.HTTPSConnection if parsed.scheme == "https"
-                else http.client.HTTPConnection)
-    conn = conn_cls(parsed.hostname, parsed.port, timeout=max(1.0, connect_timeout))
+    try:
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    except ValueError as exc:
+        raise urllib.error.URLError("Port URL tidak valid") from exc
+    if not 1 <= port <= 65535:
+        raise urllib.error.URLError("Port URL tidak valid")
+
+    pinned_ip = _resolve_public_ip(parsed.hostname, port)
+    conn_cls = _PinnedHTTPSConnection if parsed.scheme == "https" else _PinnedHTTPConnection
+    conn = conn_cls(
+        parsed.hostname, port, pinned_ip=pinned_ip,
+        timeout=max(1.0, connect_timeout)
+    )
     try:
         conn.connect()
         if conn.sock is not None:
@@ -99,7 +175,7 @@ def open_request(req, connect_timeout: float = CONNECT_TIMEOUT_SECONDS,
             pass
         if isinstance(exc, urllib.error.URLError):
             raise
-        raise urllib.error.URLError(exc)
+        raise urllib.error.URLError(exc) from exc
 
     if int(getattr(resp, "status", 0) or 0) >= 400:
         try:
