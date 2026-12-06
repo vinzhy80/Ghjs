@@ -192,6 +192,115 @@ def update_ytdlp() -> None:
 # Search implementations
 # ---------------------------------------------------------------------------
 
+def _orientation_matches(width: int, height: int, orientation: str) -> bool:
+    if width <= 0 or height <= 0:
+        return False
+    if orientation == "portrait":
+        return height > width
+    if orientation == "landscape":
+        return width > height
+    return True
+
+
+def _choose_video_file(files: list, orientation: str):
+    candidates = []
+    for item in files:
+        if not isinstance(item, dict) or not item.get("url") and not item.get("link"):
+            continue
+        width = int(item.get("width") or 0)
+        height = int(item.get("height") or 0)
+        if not _orientation_matches(width, height, orientation):
+            continue
+        candidates.append(item)
+    if not candidates:
+        return None
+    efficient = [
+        item for item in candidates
+        if max(int(item.get("width") or 0), int(item.get("height") or 0)) <= 1920
+    ]
+    return max(
+        efficient or candidates,
+        key=lambda item: int(item.get("width") or 0) * int(item.get("height") or 0),
+    )
+
+
+def _search_pexels_videos(query: str, limit: int, key: str, orientation: str = "all"):
+    params = {"query": query, "per_page": min(max(1, limit * 2), 30)}
+    if orientation in ("portrait", "landscape"):
+        params["orientation"] = orientation
+    url = "https://api.pexels.com/v1/videos/search?" + urllib.parse.urlencode(params)
+    req = urllib.request.Request(url, headers={"Authorization": key, "User-Agent": "ContentStudio/2.0"})
+    _log_step("Pexels video search")
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        data = json.load(resp)
+
+    results = []
+    for video in data.get("videos", []):
+        selected = _choose_video_file(video.get("video_files") or [], orientation)
+        if not selected:
+            continue
+        pictures = video.get("video_pictures") or []
+        thumbnail = video.get("image") or (pictures[0].get("picture", "") if pictures else "")
+        results.append({
+            "id": str(video.get("id")),
+            "provider": "pexels",
+            "type": "video",
+            "title": video.get("url", ""),
+            "thumbnailUrl": thumbnail,
+            "downloadUrl": selected.get("link", ""),
+            "sourceUrl": video.get("url", ""),
+            "width": int(selected.get("width") or 0),
+            "height": int(selected.get("height") or 0),
+            "durationSec": float(video.get("duration") or 0),
+            "author": (video.get("user") or {}).get("name", ""),
+        })
+        if len(results) >= limit:
+            break
+    return results
+
+
+def _search_pixabay_videos(query: str, limit: int, key: str, orientation: str = "all"):
+    params = {
+        "key": key,
+        "q": query,
+        "per_page": min(max(3, limit * 2), 30),
+        "video_type": "film",
+        "safesearch": "true",
+    }
+    url = "https://pixabay.com/api/videos/?" + urllib.parse.urlencode(params)
+    _log_step("Pixabay video search")
+    try:
+        with urllib.request.urlopen(url, timeout=15) as resp:
+            data = json.load(resp)
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"Pixabay video API request failed: HTTP {exc.code}") from None
+    except urllib.error.URLError:
+        raise RuntimeError("Pixabay video API request failed: network or TLS error") from None
+
+    results = []
+    for hit in data.get("hits", []):
+        variants = list((hit.get("videos") or {}).values())
+        selected = _choose_video_file(variants, orientation)
+        if not selected:
+            continue
+        results.append({
+            "id": str(hit.get("id")),
+            "provider": "pixabay",
+            "type": "video",
+            "title": hit.get("tags", ""),
+            "thumbnailUrl": selected.get("thumbnail", ""),
+            "downloadUrl": selected.get("url", ""),
+            "sourceUrl": hit.get("pageURL", ""),
+            "width": int(selected.get("width") or 0),
+            "height": int(selected.get("height") or 0),
+            "durationSec": float(hit.get("duration") or 0),
+            "author": hit.get("user", ""),
+        })
+        if len(results) >= limit:
+            break
+    return results
+
+
 def _search_wikimedia(query: str, limit: int):
     params = {
         "action": "query",
@@ -373,7 +482,12 @@ def search_media(query: str, media_type: str = "video", limit: int = 6,
     pexels_key, pixabay_key = _load_stock_keys()
 
     if source == "auto":
-        sources = ["ytdlp", "wikimedia", "pexels", "pixabay"]
+        if media_type == "video":
+            sources = ["pexels", "pixabay", "ytdlp"]
+        elif media_type == "photo":
+            sources = ["wikimedia", "pexels", "pixabay"]
+        else:
+            sources = []
     else:
         sources = [source]
 
@@ -386,6 +500,10 @@ def search_media(query: str, media_type: str = "video", limit: int = 6,
                 results.extend(_search_pexels(q, limit, pexels_key))
             elif src == "pixabay" and pixabay_key and media_type == "photo":
                 results.extend(_search_pixabay(q, limit, pixabay_key))
+            elif src == "pexels" and pexels_key and media_type == "video":
+                results.extend(_search_pexels_videos(q, limit, pexels_key, orientation))
+            elif src == "pixabay" and pixabay_key and media_type == "video":
+                results.extend(_search_pixabay_videos(q, limit, pixabay_key, orientation))
             elif src == "ytdlp" and media_type == "video":
                 results.extend(_search_ytdlp(q, limit))
         except Exception as exc:
