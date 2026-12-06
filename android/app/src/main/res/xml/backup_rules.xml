@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Provider keys are stored in app-private runtime files; never copy secrets to cloud backup. -->
+    <exclude domain="file" path="home/ContentStudio/.env" />
+    <exclude domain="file" path="home/ContentStudio/config/providers.json" />
+</full-backup-content>
