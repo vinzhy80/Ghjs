@@ -369,6 +369,7 @@ object LinuxRuntimeManager {
         }
         val token = bridgeAuthToken()
         return (parsed.openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
             setRequestProperty("Authorization", "Bearer $token")
         }
     }
