@@ -106,6 +106,7 @@ def get_workspace_dir(ws_name: str) -> str:
 def read_project_json(ws_name: str) -> Dict[str, Any]:
     ws_dir = get_workspace_dir(ws_name)
     pj_path = resolve_workspace_child(ws_dir, "project.json")
+    resolve_workspace_child(ws_dir, "project.json.tmp")
     if os.path.exists(pj_path):
         try:
             with open(pj_path, "r", encoding="utf-8") as f:
@@ -189,10 +190,8 @@ def cmd_project_create(name: str, ratio: str = "9:16", channel: Optional[str] = 
     created = res.get("workspace") if isinstance(res.get("workspace"), dict) else {}
     clean_name = str(created.get("name") or clean_name)
     ws_dir = get_workspace_dir(clean_name)
-    os.makedirs(os.path.join(ws_dir, "scripts"), exist_ok=True)
-    os.makedirs(os.path.join(ws_dir, "assets"), exist_ok=True)
-    os.makedirs(os.path.join(ws_dir, "audio"), exist_ok=True)
-    os.makedirs(os.path.join(ws_dir, "renders"), exist_ok=True)
+    for child in ("scripts", "assets", "audio", "renders"):
+        os.makedirs(resolve_workspace_child(ws_dir, child), exist_ok=True)
 
     pj = read_project_json(clean_name)
     from engine.reference_dna import normalize_aspect_ratio, resolution_for
