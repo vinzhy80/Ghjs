@@ -119,7 +119,7 @@ def _download_section(target: str, raw_path: str, start: float, end: float) -> T
             "noplaylist": True,
             "quiet": True,
             "no_warnings": True,
-            "no_progress": True,
+            "noprogress": True,
             "retries": 2,
             "fragment_retries": 2,
             "max_filesize": MAX_CLIP_BYTES,
