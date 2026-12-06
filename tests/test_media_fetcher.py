@@ -120,6 +120,8 @@ class MediaFetcherIntegrityTests(unittest.TestCase):
         self.assertEqual(results[0]["downloadUrl"], "https://videos.pexels.com/hd.mp4")
         self.assertEqual(results[0]["author"], "Wildlife Creator")
         self.assertEqual(results[0]["sourceUrl"], "https://www.pexels.com/video/forest-42/")
+        self.assertEqual(results[0]["licenseName"], "Pexels License")
+        self.assertEqual(results[0]["licenseUrl"], "https://www.pexels.com/license/")
 
     def test_pixabay_video_search_selects_medium_video_and_thumbnail(self):
         payload = {
@@ -147,6 +149,8 @@ class MediaFetcherIntegrityTests(unittest.TestCase):
         self.assertEqual(results[0]["downloadUrl"], "https://cdn.pixabay.com/medium.mp4")
         self.assertEqual(results[0]["thumbnailUrl"], "https://cdn.pixabay.com/medium.jpg")
         self.assertEqual(results[0]["sourceUrl"], "https://pixabay.com/videos/id-73/")
+        self.assertEqual(results[0]["licenseName"], "Pixabay License")
+        self.assertEqual(results[0]["licenseUrl"], "https://pixabay.com/service/license-summary/")
 
     def test_wikimedia_search_filters_noncommercial_and_unverified_licenses(self):
         payload = {
