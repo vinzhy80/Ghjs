@@ -149,7 +149,7 @@ function restoreRenderJobs() {
           const rendersPath = workspacePath ? path.join(workspacePath, 'renders') : null;
           if (rendersPath && fs.existsSync(rendersPath)) {
             for (const name of fs.readdirSync(rendersPath)) {
-              if (name.startsWith('final_') && name.endsWith('.mp4.part') &&
+              if (name.startsWith('final_') && name.endsWith('.part.mp4') &&
                   Number.isFinite(Number(name.slice(6, -9)))) {
                 fs.rmSync(path.join(rendersPath, name), { force: true });
               }
@@ -2913,7 +2913,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
 
     const timestamp = Date.now();
     const finalName = `final_${timestamp}.mp4`;
-    const finalOutPath = path.join(rendersDir, finalName + '.part');
+    const finalOutPath = path.join(rendersDir, finalName.replace(/\\.mp4$/, '.part.mp4'));
     const publishedOutPath = path.join(rendersDir, finalName);
 
     if (voPath && bgmPath) {
