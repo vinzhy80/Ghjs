@@ -1695,28 +1695,24 @@ function walkMedia(currentDir, baseDir, project, items) {
 function resolveSafeMediaPath(relPath) {
   if (!relPath) return null;
   let decoded;
-  try { decoded = decodeURIComponent(relPath); } catch (_) { decoded = relPath; }
-  // Normalize separators
-  decoded = decoded.replace(/\\/g, '/');
-  // Remove leading slashes
-  decoded = decoded.replace(/^\/+/, '');
-  // Prevent traversal
+  try { decoded = decodeURIComponent(String(relPath)); } catch (_) { return null; }
+  decoded = decoded.replace(/\\/g, '/').replace(/^\/+/, '');
   const parts = decoded.split('/');
-  if (parts.some(p => p === '..' || p === '' && false)) {
-    // allow single empty? no
+  if (parts.length < 2 || parts.some((part) => !part || part === '.' || part === '..')) return null;
+  // Stream hanya boleh membaca folder media yang memang dipublikasikan ke Gallery.
+  if (!MEDIA_DELETE_ROOTS.includes(parts[0])) return null;
+  try {
+    const root = fs.realpathSync(CONTENT_STUDIO_DIR);
+    const full = path.resolve(root, decoded);
+    if (!isPathWithin(root, full) || !fs.existsSync(full)) return null;
+    const resolved = fs.realpathSync(full);
+    if (!isPathWithin(root, resolved) || !fs.statSync(resolved).isFile()) return null;
+    const resolvedRoot = path.relative(root, resolved).split(path.sep)[0];
+    if (!MEDIA_DELETE_ROOTS.includes(resolvedRoot)) return null;
+    return resolved;
+  } catch (_) {
+    return null;
   }
-  if (decoded.includes('..')) return null;
-  // Candidate bases
-  const candidates = [CONTENT_STUDIO_DIR, HOME_DIR];
-  for (const base of candidates) {
-    const full = path.resolve(base, decoded);
-    const baseResolved = path.resolve(base);
-    if (full === baseResolved) continue;
-    if (!full.startsWith(baseResolved + path.sep)) continue;
-    if (!fs.existsSync(full) || !fs.statSync(full).isFile()) continue;
-    return full;
-  }
-  return null;
 }
 
 function buildGalleryTree() {
@@ -2280,6 +2276,41 @@ function resolveLibraryInputFile(requestedPath) {
     throw new Error('Aset library berada di luar root atau bukan file');
   }
   return resolved;
+}
+
+function ensureWorkspaceSubdir(workspaceRoot, subdir) {
+  const root = fs.realpathSync(workspaceRoot);
+  const name = String(subdir || '').trim();
+  if (!name || path.basename(name) !== name || name === '.' || name === '..') {
+    throw new Error('Nama subdirektori workspace tidak valid');
+  }
+  const candidate = path.resolve(root, name);
+  if (!isPathWithin(root, candidate)) throw new Error('Subdirektori berada di luar workspace');
+  fs.mkdirSync(candidate, { recursive: true });
+  const resolved = fs.realpathSync(candidate);
+  if (!isPathWithin(root, resolved) || !fs.statSync(resolved).isDirectory()) {
+    throw new Error('Subdirektori workspace berada di luar root atau bukan direktori');
+  }
+  return resolved;
+}
+
+function writeAtomicWorkspaceJson(workspaceRoot, filename, data) {
+  const root = fs.realpathSync(workspaceRoot);
+  const name = String(filename || '').trim();
+  if (!name || path.basename(name) !== name || name === '.' || name === '..') {
+    throw new Error('Nama file workspace tidak valid');
+  }
+  const target = path.resolve(root, name);
+  if (!isPathWithin(root, target)) throw new Error('File target berada di luar workspace');
+  const part = path.join(root, `.${name}.${crypto.randomBytes(6).toString('hex')}.part`);
+  try {
+    fs.writeFileSync(part, JSON.stringify(data, null, 2), { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+    fs.renameSync(part, target);
+    try { fs.chmodSync(target, 0o600); } catch (_) {}
+  } catch (err) {
+    try { if (fs.existsSync(part)) fs.unlinkSync(part); } catch (_) {}
+    throw err;
+  }
 }
 
 // ── Audio Studio (TTS & Mastering) ─────────────────────────────────────────
