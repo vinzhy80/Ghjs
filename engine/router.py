@@ -75,14 +75,28 @@ def load_env() -> Dict[str, str]:
     return load_runtime_env()
 
 def parse_keys_for_provider(provider: str, env_vars: Optional[Dict[str, str]] = None) -> List[str]:
-    """Mengambil daftar key per provider dari env (dipisah koma)."""
-    env = env_vars or load_env()
+    """Ambil key dari konfigurasi provider UI, lalu gabungkan key environment."""
+    env = env_vars if env_vars is not None else load_env()
     key_name = f"{provider.upper()}_API_KEY"
-    raw = env.get(key_name, "").strip()
-    if not raw:
-        return []
+    raw = str(env.get(key_name, "") or "").strip()
     keys = [k.strip() for k in raw.split(",") if k.strip()]
-    return keys
+
+    # Router produksi lama sebelumnya hanya membaca .env. Kunci yang disimpan
+    # melalui Settings UI berada di provider_config.json; ambil juga dari sana.
+    try:
+        from engine.provider_config import load_config
+        cfg = load_config()
+        if provider == "custom":
+            configured_key = str((cfg.get("custom") or {}).get("api_key") or "").strip()
+        else:
+            configured_key = str((cfg.get("keys") or {}).get(provider) or "").strip()
+        if configured_key:
+            keys.insert(0, configured_key)
+    except Exception:
+        pass
+
+    # Urutan deterministik: key Settings UI lebih dulu, lalu key .env tanpa duplikat.
+    return list(dict.fromkeys(keys))
 
 def get_key_id(key: str, index: int) -> str:
     """Mengenerate safe identifier untuk key tanpa membocorkan isi key."""
