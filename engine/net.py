@@ -127,13 +127,16 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
 
 def open_request(req, connect_timeout: float = CONNECT_TIMEOUT_SECONDS,
                  read_timeout: float = READ_TIMEOUT_SECONDS,
-                 _redirect_count: int = 0) -> _SplitResponse:
+                 _redirect_count: int = 0, timeout: float = None) -> _SplitResponse:
     """
     Open a urllib.request.Request with split timeouts and DNS-rebinding
     protection. Each redirect must be validated by the caller before opening
     its next request; this function intentionally does not follow redirects.
     HTTP status >= 400 continues to raise urllib.error.HTTPError.
     """
+    if timeout is not None:
+        # Compatibility with urllib.request.urlopen(..., timeout=...).
+        connect_timeout = read_timeout = max(1.0, float(timeout))
     if isinstance(req, str):
         req = urllib.request.Request(req)
     url = getattr(req, "full_url", "") or req.get_full_url()
