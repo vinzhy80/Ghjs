@@ -165,8 +165,9 @@ def analyze_youtube_url(url: str, limit: int = 8, sort_mode: str = "latest",
         result["kind"] = youtube_url_kind(clean_url)
         if not HAS_YT_DLP:
             raise RuntimeError("Pustaka yt-dlp belum terpasang pada runtime.")
+        proxy_url = get_ytdlp_proxy_url()
 
-        fetch_count = max(int(limit or 8) * 3, 20)
+        fetch_count = min(max(int(limit or 8) * 3, 20), 200)
         ydl_opts = {
             "extract_flat": "in_playlist",
             "playlistend": fetch_count,
@@ -216,7 +217,7 @@ def analyze_youtube_url(url: str, limit: int = 8, sort_mode: str = "latest",
     elif any(x.get("timestamp") for x in items):
         items.sort(key=lambda x: (x.get("timestamp") or 0), reverse=True)
 
-    result["items"] = items[:max(1, int(limit or 8))]
+    result["items"] = items[:min(max(1, int(limit or 8)), 100)]
     result["count"] = len(result["items"])
     result["status"] = "ok"
     return result
@@ -324,7 +325,7 @@ def cmd_channel(args):
             "duration_str": format_duration(duration),
             "view_count": entry.get("view_count"),
             "view_count_str": format_views(entry.get("view_count")),
-            "url": entry.get("url") or entry.get("webpage_url") or "",
+            "url": entry.get("url") or entry.get("webpage_url") or (("https://www.youtube.com/watch?v=" + str(entry.get("id"))) if entry.get("id") else ""),
             "timestamp": entry.get("timestamp") or 0,
         })
 
@@ -811,10 +812,6 @@ def hunt_media(
     except Exception as exc:
         return {"status": "error", "message": "Proxy egress media tidak tersedia: " + redact_egress_secret(exc)[:200]}
 
-    try:
-        proxy_url = get_ytdlp_proxy_url()
-    except Exception as exc:
-        return {"status": "error", "message": "Proxy egress media tidak tersedia: " + redact_egress_secret(exc)[:200]}
 
     search_opts = {
         "quiet": True,
