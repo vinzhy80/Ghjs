@@ -138,6 +138,7 @@ class MediaFetcherIntegrityTests(unittest.TestCase):
             with (
                 patch.object(media_fetcher, "get_root_dir", return_value=str(root)),
                 patch.object(media_fetcher, "resolve_workspace_dir", return_value=str(workspace)),
+                patch("engine.runtime.get_workspaces_dir", return_value=str(root / "workspaces")),
                 patch.object(media_fetcher, "_ensure_cache_bin", return_value=cache_bin),
                 patch.object(media_fetcher, "_sha256_file", return_value=media_fetcher.YTDLP_SHA256),
                 patch("engine.media_fetcher.socket.getaddrinfo", return_value=[public_info]),
