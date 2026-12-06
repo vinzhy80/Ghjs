@@ -3626,11 +3626,15 @@ const MEDIA_KEYS_FILE = path.join(CONTENT_STUDIO_DIR, '.cache', 'media_keys.json
 
 function getMediaConfig() {
   let keys = { pexelsKey: '', pixabayKey: '' };
-  try {
-    if (fs.existsSync(MEDIA_KEYS_FILE)) {
+  if (fs.existsSync(MEDIA_KEYS_FILE)) {
+    if (fs.lstatSync(MEDIA_KEYS_FILE).isSymbolicLink()) throw new Error('media_keys.json symlink tidak diizinkan');
+    try {
       keys = JSON.parse(fs.readFileSync(MEDIA_KEYS_FILE, 'utf8'));
+    } catch (err) {
+      throw new Error(`media_keys.json rusak; konfigurasi tidak akan direset otomatis: ${err.message || err}`);
     }
-  } catch (_) {}
+    if (!keys || typeof keys !== 'object' || Array.isArray(keys)) throw new Error('Format media_keys.json tidak valid');
+  }
 
   const binDir = path.join(CONTENT_STUDIO_DIR, '.cache', 'bin');
   const ytdlpFile = path.join(binDir, 'yt-dlp');
@@ -3647,20 +3651,25 @@ function getMediaConfig() {
 }
 
 function saveMediaConfig(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Konfigurasi media harus berupa objek');
   fs.mkdirSync(path.dirname(MEDIA_KEYS_FILE), { recursive: true });
   let existing = {};
-  try {
-    if (fs.existsSync(MEDIA_KEYS_FILE)) {
+  if (fs.existsSync(MEDIA_KEYS_FILE)) {
+    if (fs.lstatSync(MEDIA_KEYS_FILE).isSymbolicLink()) throw new Error('media_keys.json symlink tidak diizinkan');
+    try {
       existing = JSON.parse(fs.readFileSync(MEDIA_KEYS_FILE, 'utf8'));
+    } catch (err) {
+      throw new Error(`media_keys.json rusak; penyimpanan dibatalkan agar key lama tidak hilang: ${err.message || err}`);
     }
-  } catch (_) {}
+    if (!existing || typeof existing !== 'object' || Array.isArray(existing)) throw new Error('Format media_keys.json tidak valid');
+  }
   const merged = {
     ...existing,
     pexelsKey: typeof data.pexelsKey === 'string' ? data.pexelsKey.trim() : (existing.pexelsKey || ''),
     pixabayKey: typeof data.pixabayKey === 'string' ? data.pixabayKey.trim() : (existing.pixabayKey || ''),
     updated_at: new Date().toISOString(),
   };
-  fs.writeFileSync(MEDIA_KEYS_FILE, JSON.stringify(merged, null, 2));
+  atomicWriteJsonFile(MEDIA_KEYS_FILE, merged);
   return getMediaConfig();
 }
 
@@ -4745,6 +4754,8 @@ if (require.main === module) {
 module.exports = {
   server,
   isBridgeRequestAuthorized,
+  getMediaConfig,
+  saveMediaConfig,
   stripAnsi,
   cleanStderr,
   resolveRenderDimensions,
