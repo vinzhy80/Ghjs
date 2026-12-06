@@ -24,6 +24,36 @@ class ProviderSecretStorageTests(unittest.TestCase):
                 self.assertEqual(mode, 0o600)
                 self.assertNotIn("secret-value-that-must-not-leak", pc.sanitized_settings(cfg)["keys_masked"]["gemini"])
 
+    def test_corrupt_provider_config_is_preserved_and_never_silently_reset(self):
+        with tempfile.TemporaryDirectory() as root:
+            with patch.object(pc, "get_root_dir", return_value=root):
+                config_dir = os.path.join(root, "config")
+                os.makedirs(config_dir)
+                config_path = os.path.join(config_dir, "providers.json")
+                corrupt = "{ broken provider secrets"
+                with open(config_path, "w", encoding="utf-8") as stream:
+                    stream.write(corrupt)
+
+                with self.assertRaisesRegex(RuntimeError, "rusak dan tidak akan direset otomatis"):
+                    pc.load_config()
+                self.assertFalse(pc.save_config(pc.default_config()))
+                with open(config_path, "r", encoding="utf-8") as stream:
+                    self.assertEqual(stream.read(), corrupt)
+
+    def test_non_object_provider_config_is_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as root:
+            with patch.object(pc, "get_root_dir", return_value=root):
+                config_dir = os.path.join(root, "config")
+                os.makedirs(config_dir)
+                config_path = os.path.join(config_dir, "providers.json")
+                with open(config_path, "w", encoding="utf-8") as stream:
+                    stream.write("[]")
+                with self.assertRaisesRegex(RuntimeError, "bukan objek JSON"):
+                    pc.load_config()
+                self.assertFalse(pc.save_config(pc.default_config()))
+                with open(config_path, "r", encoding="utf-8") as stream:
+                    self.assertEqual(stream.read(), "[]")
+
     def test_apply_settings_does_not_report_success_when_save_fails(self):
         with patch.object(pc, "save_config", return_value=False):
             with self.assertRaisesRegex(RuntimeError, "Gagal menyimpan konfigurasi provider"):
