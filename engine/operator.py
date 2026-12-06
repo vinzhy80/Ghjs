@@ -404,7 +404,12 @@ def describe_plan_output(plan_path: str) -> str:
     return f"{res} ({ratio}) {fps}fps"
 
 
-def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any]) -> str:
+def execute_local_tool(
+    name: str,
+    args: Dict[str, Any],
+    session: Dict[str, Any],
+    persist_session: bool = True,
+) -> str:
     """Mengeksekusi tool lokal bawaan secara in-process."""
     root_d = get_root_dir()
 
@@ -486,7 +491,8 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
                 }, f, indent=2)
 
         session["active_workspace"] = ws_name
-        save_session(session)
+        if persist_session:
+            save_session(session)
         return f"[OK] Workspace '{ws_name}' berhasil dibuat dan dijadikan workspace aktif."
 
     elif name == "list_assets":
@@ -584,7 +590,8 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
             is_valid = validate_plan(plan_dict, target_p)
             if is_valid:
                 session["last_plan_path"] = target_p
-                save_session(session)
+                if persist_session:
+            save_session(session)
                 return "[OK] Preflight validation SUKSES 100%. File plan.json siap dirender."
             return "[ERR] Preflight validation gagal. Periksa kembali segmen sumber, durasi, atau framing."
         except Exception as e:
@@ -595,7 +602,8 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
         summary = args.get("summary", "")
         target_p = os.path.abspath(os.path.join(root_d, p_path)) if not os.path.isabs(p_path) else p_path
         session["last_plan_path"] = target_p
-        save_session(session)
+        if persist_session:
+            save_session(session)
         return f"[RENDER_READY] Rencana video siap dirender:\nPath: {target_p}\nRingkasan: {summary}"
 
     elif name == "run_studio_cli":
