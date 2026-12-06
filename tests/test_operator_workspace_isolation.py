@@ -66,6 +66,46 @@ class OperatorWorkspaceIsolationTests(unittest.TestCase):
         self.assertEqual(local_tool.call_args.args[2]["active_workspace"], "alpha")
         self.assertFalse(local_tool.call_args.kwargs["persist_session"])
 
+    def test_inspect_media_tool_rejects_files_outside_workspace_and_attachments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            workspace_dir = root / "alpha"
+            attachment_dir = root / "_attachments"
+            outside_dir = root / "private"
+            workspace_dir.mkdir()
+            attachment_dir.mkdir()
+            outside_dir.mkdir()
+            outside_file = outside_dir / "private.mp4"
+            outside_file.write_bytes(b"not a real video")
+            with patch("engine.runtime.get_workspaces_dir", return_value=str(root)), \
+                 patch("engine.inspect.inspect_media") as inspect_media:
+                from engine import llm_hub
+                result = llm_hub._execute_tool(
+                    "inspect_media_file", {"path": str(outside_file)}, workspace="alpha"
+                )
+
+        self.assertIn("hanya boleh diperiksa", result)
+        inspect_media.assert_not_called()
+
+    def test_inspect_media_tool_accepts_uploaded_chat_attachment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            workspace_dir = root / "alpha"
+            attachment_dir = root / "_attachments"
+            workspace_dir.mkdir()
+            attachment_dir.mkdir()
+            uploaded = attachment_dir / "clip.mp4"
+            uploaded.write_bytes(b"test media")
+            with patch("engine.runtime.get_workspaces_dir", return_value=str(root)), \
+                 patch("engine.inspect.inspect_media", return_value={"status": "ok", "duration": 1.0}) as inspect_media:
+                from engine import llm_hub
+                result = llm_hub._execute_tool(
+                    "inspect_media_file", {"path": str(uploaded)}, workspace="alpha"
+                )
+
+        self.assertIn('"duration": 1.0', result)
+        inspect_media.assert_called_once_with(str(uploaded.resolve()))
+
     def test_artifact_tool_rejects_parent_traversal(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
