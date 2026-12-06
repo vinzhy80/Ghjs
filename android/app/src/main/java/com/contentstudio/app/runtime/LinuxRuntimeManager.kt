@@ -2712,39 +2712,43 @@ object LinuxRuntimeManager {
     }
 
     suspend fun fetchStudioMediaIndex(project: String? = null): List<StudioMediaFile> = withContext(Dispatchers.IO) {
+        val q = if (!project.isNullOrBlank()) "?project=${URLEncoder.encode(project, "UTF-8")}" else ""
+        val conn = openBridgeConnection("/api/media/index$q").apply {
+            connectTimeout = 8000
+            readTimeout = 20000
+        }
         try {
-            val q = if (!project.isNullOrBlank()) "?project=${URLEncoder.encode(project, "UTF-8")}" else ""
-            val conn = openBridgeConnection("/api/media/index$q")
-            conn.connectTimeout = 8000
-            conn.readTimeout = 20000
-            if (conn.responseCode == 200) {
-                val txt = conn.inputStream.bufferedReader().use { it.readText() }
-                val obj = JSONObject(txt)
-                val itemsArr = obj.optJSONArray("items") ?: JSONArray()
-                val list = mutableListOf<StudioMediaFile>()
-                for (i in 0 until itemsArr.length()) {
-                    val it = itemsArr.optJSONObject(i) ?: continue
-                    list.add(
-                        StudioMediaFile(
-                            id = it.optString("id"),
-                            name = it.optString("name"),
-                            type = it.optString("type"),
-                            category = it.optString("category"),
-                            project = it.optString("project"),
-                            relativePath = it.optString("relativePath"),
-                            sizeBytes = it.optLong("sizeBytes", 0L),
-                            updatedAt = it.optLong("updatedAt", 0L),
-                            streamUrl = it.optString("streamUrl"),
-                            thumbUrl = it.optString("thumbUrl")
-                        )
-                    )
-                }
-                list
-            } else {
-                emptyList()
+            val code = conn.responseCode
+            if (code != 200) {
+                val detail = runCatching { conn.errorStream?.bufferedReader()?.use { it.readText() } }.getOrNull().orEmpty()
+                throw IllegalStateException("Gagal memuat indeks media (HTTP $code): ${detail.take(300)}")
             }
-        } catch (e: Exception) {
-            emptyList()
+            val txt = conn.inputStream.bufferedReader().use { it.readText() }
+            val obj = JSONObject(txt)
+            val itemsArr = obj.optJSONArray("items")
+                ?: throw IllegalStateException("Respons indeks media tidak memiliki daftar items")
+            val list = mutableListOf<StudioMediaFile>()
+            for (i in 0 until itemsArr.length()) {
+                val it = itemsArr.optJSONObject(i)
+                    ?: throw IllegalStateException("Entri indeks media ke-${i + 1} tidak valid")
+                list.add(
+                    StudioMediaFile(
+                        id = it.optString("id"),
+                        name = it.optString("name"),
+                        type = it.optString("type"),
+                        category = it.optString("category"),
+                        project = it.optString("project"),
+                        relativePath = it.optString("relativePath"),
+                        sizeBytes = it.optLong("sizeBytes", 0L),
+                        updatedAt = it.optLong("updatedAt", 0L),
+                        streamUrl = it.optString("streamUrl"),
+                        thumbUrl = it.optString("thumbUrl")
+                    )
+                )
+            }
+            list
+        } finally {
+            conn.disconnect()
         }
     }
 
