@@ -3873,8 +3873,15 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && pathname === '/channels') {
-    let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      return sendJson(res, 400, { status: 'error', error: 'JSON request tidak valid: ' + (err.message || err) });
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return sendJson(res, 400, { status: 'error', error: 'Payload harus berupa objek JSON' });
+    }
     try {
       const chan = createChannel(body);
       return sendJson(res, 200, { status: 'ok', channel: chan });
@@ -3886,8 +3893,15 @@ const server = http.createServer(async (req, res) => {
   const chanMatch = pathname.match(/^\/channels\/([^\/]+)$/);
   if (req.method === 'PUT' && chanMatch) {
     const chanId = decodeURIComponent(chanMatch[1]);
-    let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      return sendJson(res, 400, { status: 'error', error: 'JSON request tidak valid: ' + (err.message || err) });
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return sendJson(res, 400, { status: 'error', error: 'Payload harus berupa objek JSON' });
+    }
     try {
       const updated = updateChannel(chanId, body);
       return sendJson(res, 200, { status: 'ok', channel: updated });
@@ -3909,8 +3923,15 @@ const server = http.createServer(async (req, res) => {
   const chanDnaMatch = pathname.match(/^\/channels\/([^\/]+)\/extract-dna$/);
   if (req.method === 'POST' && chanDnaMatch) {
     const chanId = decodeURIComponent(chanDnaMatch[1]);
-    let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      return sendJson(res, 400, { status: 'error', error: 'JSON request tidak valid: ' + (err.message || err) });
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return sendJson(res, 400, { status: 'error', error: 'Payload harus berupa objek JSON' });
+    }
     try {
       const updated = await extractChannelDna(chanId, body.reference_text || body.text || '');
       return sendJson(res, 200, { status: 'ok', channel: updated });
@@ -3931,8 +3952,15 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && pathname === '/workspaces') {
-    let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      return sendJson(res, 400, { status: 'error', error: 'JSON request tidak valid: ' + (err.message || err) });
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return sendJson(res, 400, { status: 'error', error: 'Payload harus berupa objek JSON' });
+    }
     try {
       const created = createWorkspace(body.name, body.channel_id || body.channelId || null);
       const st = readState();
@@ -3957,8 +3985,15 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'PUT' && wsProjMatch) {
     const wsName = decodeURIComponent(wsProjMatch[1]);
-    let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      return sendJson(res, 400, { status: 'error', error: 'JSON request tidak valid: ' + (err.message || err) });
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return sendJson(res, 400, { status: 'error', error: 'Payload harus berupa objek JSON' });
+    }
     try {
       const updated = writeWorkspaceProject(wsName, body.project || body);
       return sendJson(res, 200, { status: 'ok', workspace: wsName, project: updated });
@@ -4089,8 +4124,15 @@ const server = http.createServer(async (req, res) => {
   const wsSavePatMatch = pathname.match(/^\/workspaces\/([^\/]+)\/save-as-pattern$/);
   if (req.method === 'POST' && wsSavePatMatch) {
     const wsName = decodeURIComponent(wsSavePatMatch[1]);
-    let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      return sendJson(res, 400, { status: 'error', error: 'JSON request tidak valid: ' + (err.message || err) });
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return sendJson(res, 400, { status: 'error', error: 'Payload harus berupa objek JSON' });
+    }
     try {
       const pat = saveWorkspaceAsPattern(wsName, body);
       return sendJson(res, 200, { status: 'ok', pattern: pat });
@@ -4102,8 +4144,15 @@ const server = http.createServer(async (req, res) => {
   const wsApplyPatMatch = pathname.match(/^\/workspaces\/([^\/]+)\/apply-pattern$/);
   if (req.method === 'POST' && wsApplyPatMatch) {
     const wsName = decodeURIComponent(wsApplyPatMatch[1]);
-    let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      return sendJson(res, 400, { status: 'error', error: 'JSON request tidak valid: ' + (err.message || err) });
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return sendJson(res, 400, { status: 'error', error: 'Payload harus berupa objek JSON' });
+    }
     try {
       const updatedProj = applyPatternToWorkspace(wsName, body);
       return sendJson(res, 200, { status: 'ok', project: updatedProj, scenes: updatedProj.scenes || [] });
@@ -4152,8 +4201,15 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && pathname === '/patterns') {
-    let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      return sendJson(res, 400, { status: 'error', error: 'JSON request tidak valid: ' + (err.message || err) });
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return sendJson(res, 400, { status: 'error', error: 'Payload harus berupa objek JSON' });
+    }
     try {
       const created = createPattern(body);
       return sendJson(res, 200, { status: 'ok', pattern: created });
@@ -4193,8 +4249,15 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && pathname === '/library/copy-to-workspace') {
-    let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      return sendJson(res, 400, { status: 'error', error: 'JSON request tidak valid: ' + (err.message || err) });
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return sendJson(res, 400, { status: 'error', error: 'Payload harus berupa objek JSON' });
+    }
     try {
       const result = copyLibraryAssetToWorkspace(
         body.category,
@@ -4232,8 +4295,15 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && pathname === '/sessions') {
-    let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      return sendJson(res, 400, { status: 'error', error: 'JSON request tidak valid: ' + (err.message || err) });
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return sendJson(res, 400, { status: 'error', error: 'Payload harus berupa objek JSON' });
+    }
     if (body.id) {
       const existing = loadSession(body.id);
       if (existing) {
@@ -4432,8 +4502,15 @@ const server = http.createServer(async (req, res) => {
 
   // ── Chat Endpoints ────────────────────────────────────────────────────────
   if (req.method === 'POST' && pathname === '/chat/stop') {
-    let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      return sendJson(res, 400, { status: 'error', error: 'JSON request tidak valid: ' + (err.message || err) });
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return sendJson(res, 400, { status: 'error', error: 'Payload harus berupa objek JSON' });
+    }
     const stopSession = String(body.session_id || body.sessionId || query.session_id || '').trim();
     if (!stopSession) {
       return sendJson(res, 400, {
