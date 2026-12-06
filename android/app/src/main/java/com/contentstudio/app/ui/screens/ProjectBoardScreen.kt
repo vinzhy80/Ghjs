@@ -201,6 +201,7 @@ fun ProjectBoardScreen(
 
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var mediaIndexError by remember { mutableStateOf<String?>(null) }
 
     fun exitMediaSelection() {
         mediaSelectionMode = false
@@ -211,10 +212,11 @@ fun ProjectBoardScreen(
         if (paths.isEmpty()) return
         scope.launch(Dispatchers.IO) {
             val ok = LinuxRuntimeManager.deleteStudioMediaFiles(paths)
-            val refreshed = LinuxRuntimeManager.fetchStudioMediaIndex(project = workspaceName)
+            val refreshed = LinuxRuntimeManager.fetchStudioMediaIndexDetailed(project = workspaceName)
             withContext(Dispatchers.Main) {
                 projectMedia.clear()
-                projectMedia.addAll(refreshed)
+                projectMedia.addAll(refreshed.items)
+                mediaIndexError = refreshed.error
                 exitMediaSelection()
                 if (ok) {
                     statusMessage = "${paths.size} file dihapus"
@@ -266,10 +268,11 @@ fun ProjectBoardScreen(
                 project = workspaceName,
                 audioOnly = item.type == "audio"
             )
-            val refreshed = LinuxRuntimeManager.fetchStudioMediaIndex(project = workspaceName)
+            val refreshed = LinuxRuntimeManager.fetchStudioMediaIndexDetailed(project = workspaceName)
             withContext(Dispatchers.Main) {
                 projectMedia.clear()
-                projectMedia.addAll(refreshed)
+                projectMedia.addAll(refreshed.items)
+                mediaIndexError = refreshed.error
                 mediaDownloading = false
                 if (result.success) {
                     val rel = result.projectFile
@@ -712,8 +715,10 @@ fun ProjectBoardScreen(
     }
     LaunchedEffect(selectedBoardTab) {
         if (selectedBoardTab == BOARD_ASSETS) {
+            val refreshed = LinuxRuntimeManager.fetchStudioMediaIndexDetailed(project = workspaceName)
             projectMedia.clear()
-            projectMedia.addAll(LinuxRuntimeManager.fetchStudioMediaIndex(project = workspaceName))
+            projectMedia.addAll(refreshed.items)
+            mediaIndexError = refreshed.error
         }
     }
 
