@@ -35,6 +35,13 @@ class AndroidBridgeAuthenticationWiringTests(unittest.TestCase):
         source = Path("android/app/src/main/java/com/contentstudio/app/ui/screens/ChatScreen.kt").read_text(encoding="utf-8")
         self.assertIn("Tidak dapat membuka input suara:", source)
 
+
+    def test_chat_attachment_failure_is_not_saved_as_a_fake_filename(self):
+        source = Path("android/app/src/main/java/com/contentstudio/app/ui/screens/ChatScreen.kt").read_text(encoding="utf-8")
+        self.assertIn("if (!localPath.isNullOrBlank())", source)
+        self.assertIn("Gagal menambahkan lampiran:", source)
+        self.assertNotIn("ChatController.addAttachment(label)", source)
+
     def test_bridge_token_is_derived_from_android_keystore_not_plaintext_preferences(self):
         source = Path("android/app/src/main/java/com/contentstudio/app/data/StudioSettings.kt").read_text(encoding="utf-8")
         self.assertIn('"AndroidKeyStore"', source)
