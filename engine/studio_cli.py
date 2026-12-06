@@ -32,6 +32,8 @@ from engine.runtime import (
     get_root_dir,
     get_cache_dir,
     get_workspaces_dir,
+    resolve_workspace_dir,
+    resolve_workspace_child,
     get_ffmpeg_bin,
     get_ffprobe_bin,
     resolve_path
@@ -99,13 +101,20 @@ def write_json_file(file_path: str, data: Any) -> bool:
         return False
 
 def get_workspace_dir(ws_name: str) -> str:
-    return os.path.join(get_workspaces_dir(), os.path.basename(ws_name.strip()))
+    return resolve_workspace_dir(ws_name, must_exist=False)
 
 def read_project_json(ws_name: str) -> Dict[str, Any]:
     ws_dir = get_workspace_dir(ws_name)
-    pj_path = os.path.join(ws_dir, "project.json")
-    data = read_json_file(pj_path, {})
-    if not isinstance(data, dict):
+    pj_path = resolve_workspace_child(ws_dir, "project.json")
+    if os.path.exists(pj_path):
+        try:
+            with open(pj_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception as exc:
+            raise ValueError(f"project.json rusak; data tidak akan direset otomatis: {exc}") from exc
+        if not isinstance(data, dict):
+            raise ValueError("project.json tidak berisi objek proyek yang valid")
+    else:
         data = {}
     data.setdefault("version", 1)
     data.setdefault("name", os.path.basename(ws_name))
@@ -119,11 +128,23 @@ def read_project_json(ws_name: str) -> Dict[str, Any]:
     return data
 
 def write_project_json(ws_name: str, data: Dict[str, Any]) -> bool:
+    if not isinstance(data, dict):
+        raise ValueError("Data project harus berupa objek")
     ws_dir = get_workspace_dir(ws_name)
-    pj_path = os.path.join(ws_dir, "project.json")
-    data["name"] = os.path.basename(ws_name)
+    pj_path = resolve_workspace_child(ws_dir, "project.json")
+    if os.path.exists(pj_path):
+        try:
+            with open(pj_path, "r", encoding="utf-8") as f:
+                existing = json.load(f)
+        except Exception as exc:
+            raise ValueError(f"project.json rusak; penyimpanan dibatalkan agar data lama tidak tertimpa: {exc}") from exc
+        if not isinstance(existing, dict):
+            raise ValueError("project.json tidak valid; penyimpanan dibatalkan")
+    data["name"] = ws_name
     data["updated_at"] = datetime.now().isoformat()
-    return write_json_file(pj_path, data)
+    if not write_json_file(pj_path, data):
+        raise OSError("Gagal menyimpan project.json secara atomik")
+    return True
 
 # ─── PROJECTS MANAGEMENT ──────────────────────────────────────────────────────
 
@@ -138,7 +159,7 @@ def cmd_project_list() -> List[Dict[str, Any]]:
     if os.path.exists(ws_base):
         for name in sorted(os.listdir(ws_base)):
             p_dir = os.path.join(ws_base, name)
-            if os.path.isdir(p_dir) and not name.startswith("."):
+            if os.path.isdir(p_dir) and not os.path.islink(p_dir) and not name.startswith("."):
                 pj = read_project_json(name)
                 scenes = pj.get("scenes", [])
                 projects.append({
@@ -618,7 +639,7 @@ def cmd_publish_set(project: str, title: str, description: str, tags: str) -> Di
 
 def get_project_memory_path(project: str) -> str:
     clean_p = os.path.basename(project.strip())
-    return os.path.join(get_workspace_dir(clean_p), "memory.json")
+    return resolve_workspace_child(get_workspace_dir(clean_p), "memory.json")
 
 def get_global_memory_path() -> str:
     return os.path.join(get_cache_dir(), "user_preferences.json")
@@ -805,7 +826,7 @@ def cmd_generate_media(
     emit_step(f"Menyiapkan generate media untuk '{clean_p}'...")
     if not out_path:
         target_name = f"gen_scene_{scene + 1:02d}.png" if scene is not None else f"gen_{datetime.now().strftime('%H%M%S')}.png"
-        out_path = os.path.join(get_workspace_dir(clean_p), "assets", target_name)
+        out_path = resolve_workspace_child(get_workspace_dir(clean_p), os.path.join("assets", target_name))
     res = generate_image(
         out_path, prompt, dna=dna,
         aspect_ratio=aspect_ratio or dna.get("aspect_ratio"),
@@ -845,7 +866,7 @@ def cmd_render_graphic(
     emit_step(f"Merender kartu grafis '{template}' untuk '{clean_p}'...")
     if not out_path:
         suffix = ".mp4" if as_video else ".png"
-        out_path = os.path.join(get_workspace_dir(clean_p), "assets", f"graphic_{template}{suffix}")
+        out_path = resolve_workspace_child(get_workspace_dir(clean_p), os.path.join("assets", f"graphic_{template}{suffix}"))
     if as_video:
         res = render_graphic_video(out_path, template, payload, duration, dna, aspect_ratio)
     else:
