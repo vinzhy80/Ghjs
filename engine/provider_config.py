@@ -418,6 +418,10 @@ def _ensure_private_config_path(path: str, create_parent: bool = False) -> str:
         real_file = os.path.realpath(path)
         if os.path.commonpath([root, real_file]) != root or not os.path.isfile(real_file):
             raise RuntimeError("File konfigurasi provider berada di luar root atau bukan file.")
+        try:
+            os.chmod(real_file, 0o600)
+        except OSError:
+            pass
     return path
 
 
