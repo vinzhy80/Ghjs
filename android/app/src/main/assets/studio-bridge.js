@@ -2819,23 +2819,35 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
 
     let voPath = null;
     if (proj.audio && proj.audio.vo_file) {
-      const c1 = path.join(wsPath, 'audio', proj.audio.vo_file);
-      const c2 = path.join(wsPath, proj.audio.vo_file);
-      if (fs.existsSync(c1) && fs.statSync(c1).isFile()) voPath = c1;
-      else if (fs.existsSync(c2) && fs.statSync(c2).isFile()) voPath = c2;
+      const requestedVo = String(proj.audio.vo_file).trim();
+      let resolvedVo = null;
+      for (const candidate of [path.join('audio', requestedVo), requestedVo]) {
+        try { resolvedVo = resolveWorkspaceAssetFile(wsPath, candidate); break; } catch (_) {}
+      }
+      if (!resolvedVo) throw new Error(`File voice-over tidak ditemukan di workspace: ${path.basename(requestedVo)}`);
+      voPath = resolvedVo;
     }
 
     let bgmPath = null;
     if (proj.audio && proj.audio.bgm_file) {
-      const c1 = path.join(wsPath, 'audio', proj.audio.bgm_file);
-      const c2 = path.join(wsPath, proj.audio.bgm_file);
-      const c3 = path.join(LIBRARY_DIR, 'audio', proj.audio.bgm_file);
-      if (fs.existsSync(c1) && fs.statSync(c1).isFile()) bgmPath = c1;
-      else if (fs.existsSync(c2) && fs.statSync(c2).isFile()) bgmPath = c2;
-      else if (fs.existsSync(c3) && fs.statSync(c3).isFile()) bgmPath = c3;
+      const requestedBgm = String(proj.audio.bgm_file).trim();
+      let resolvedBgm = null;
+      for (const candidate of [path.join('audio', requestedBgm), requestedBgm]) {
+        try { resolvedBgm = resolveWorkspaceAssetFile(wsPath, candidate); break; } catch (_) {}
+      }
+      if (!resolvedBgm) {
+        for (const candidate of [path.join('audio', requestedBgm), requestedBgm]) {
+          try { resolvedBgm = resolveLibraryInputFile(candidate); break; } catch (_) {}
+        }
+      }
+      if (!resolvedBgm) throw new Error(`File musik latar tidak ditemukan di workspace/library: ${path.basename(requestedBgm)}`);
+      bgmPath = resolvedBgm;
     }
 
     const bgmVol = (proj.audio && proj.audio.bgm_volume != null) ? Number(proj.audio.bgm_volume) : 0.18;
+    if (!Number.isFinite(bgmVol) || bgmVol < 0 || bgmVol > 1) {
+      throw new Error('Volume BGM harus berada pada rentang 0 sampai 1.');
+    }
     const autoDuck = !!(proj.audio && proj.audio.auto_duck);
 
     const timestamp = Date.now();
