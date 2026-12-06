@@ -42,6 +42,13 @@ class AndroidBridgeAuthenticationWiringTests(unittest.TestCase):
         self.assertIn("Gagal menambahkan lampiran:", source)
         self.assertNotIn("ChatController.addAttachment(label)", source)
 
+
+    def test_project_audio_preview_releases_failed_player_and_reports_errors(self):
+        source = Path("android/app/src/main/java/com/contentstudio/app/ui/screens/ProjectBoardScreen.kt").read_text(encoding="utf-8")
+        self.assertIn('errorMessage = "File audio tidak ditemukan:', source)
+        self.assertIn("player?.let { runCatching { it.release() } }", source)
+        self.assertIn('errorMessage = "Gagal memutar audio', source)
+
     def test_bridge_token_is_derived_from_android_keystore_not_plaintext_preferences(self):
         source = Path("android/app/src/main/java/com/contentstudio/app/data/StudioSettings.kt").read_text(encoding="utf-8")
         self.assertIn('"AndroidKeyStore"', source)
