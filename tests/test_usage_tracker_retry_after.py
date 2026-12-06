@@ -37,6 +37,19 @@ class RetryAfterHeaderTests(unittest.TestCase):
         actual = self._run_header("45", now)
         self.assertEqual(actual, now + 45)
 
+    def test_positive_remaining_quota_clears_previous_retry_lock(self):
+        now = 1_700_000_000
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger_path = str(Path(tmp) / "usage.json")
+            with patch("engine.usage_tracker.get_ledger_path", return_value=ledger_path), patch(
+                "engine.usage_tracker.time.time", return_value=now
+            ):
+                usage_tracker.update_from_headers("gemini", {"Retry-After": "45"})
+                entry = usage_tracker.update_from_headers(
+                    "gemini", {"x-ratelimit-remaining-requests": "5"}
+                )
+                self.assertEqual(int(entry.get("retry_after_until") or 0), 0)
+
 
 if __name__ == "__main__":
     unittest.main()
