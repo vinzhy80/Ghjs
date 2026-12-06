@@ -60,17 +60,14 @@ class UsageTrackerAccuracyTests(unittest.TestCase):
             pc.validate_custom_base_url("https://api.example.com/v1/"),
             "https://api.example.com/v1",
         )
-        self.assertEqual(
-            pc.validate_custom_base_url("http://127.0.0.1:8080/v1"),
-            "http://127.0.0.1:8080/v1",
-        )
-        self.assertEqual(
-            pc.validate_custom_base_url("http://localhost:8080/v1"),
-            "http://localhost:8080/v1",
-        )
         for unsafe in (
             "http://api.example.com/v1",
+            "http://127.0.0.1:8080/v1",
+            "http://localhost:8080/v1",
             "http://192.168.1.5:8080/v1",
+            "https://127.0.0.1:8080/v1",
+            "https://192.168.1.5:8080/v1",
+            "https://localhost:8080/v1",
             "https://user:password@example.com/v1",
             "https://api.example.com/v1?key=secret",
         ):
