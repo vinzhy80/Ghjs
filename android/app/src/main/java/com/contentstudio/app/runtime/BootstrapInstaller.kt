@@ -243,6 +243,7 @@ object BootstrapInstaller {
             Dpkg::Options:: "--force-bad-path";
             Dpkg::Options:: "--instdir=$prefix";
             Acquire::AllowInsecureRepositories "false";
+            Acquire::AllowDowngradeToInsecureRepositories "false";
             Acquire::https::Verify-Peer "true";
             Acquire::https::Verify-Host "true";
             """.trimIndent() + "\n"
