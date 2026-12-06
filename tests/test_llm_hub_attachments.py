@@ -29,6 +29,14 @@ class ChatAttachmentValidationTests(unittest.TestCase):
                 with self.assertRaisesRegex(llm_hub.HubError, "FFmpeg/FFprobe"):
                     llm_hub.prepare_attachments([str(video)])
 
+    def test_unsupported_file_is_rejected_instead_of_mislabeled_as_jpeg(self):
+        with tempfile.TemporaryDirectory() as root:
+            document = Path(root) / "brief.pdf"
+            document.write_bytes(b"%PDF-1.7")
+            with self.assertRaisesRegex(llm_hub.HubError, "Format lampiran .pdf tidak didukung") as caught:
+                llm_hub.prepare_attachments([str(document)])
+            self.assertEqual(caught.exception.status, 415)
+
     def test_valid_attachment_is_encoded_for_vision_provider(self):
         with tempfile.TemporaryDirectory() as root:
             image = Path(root) / "wildlife.jpg"
