@@ -427,7 +427,6 @@ object LinuxRuntimeManager {
     }
 
     fun buildEnvironment(paths: BootstrapInstaller.Paths, context: Context? = appContext, includeBridgeToken: Boolean = false): Map<String, String> {
-        val bridgeToken = bridgeAuthToken(context ?: throw IllegalStateException("Application context belum tersedia"))
         val bionicCompat = "${paths.homeDir}/bionic-compat.js"
         val bionicOpt = if (File(bionicCompat).exists()) " -r $bionicCompat" else ""
         val opensslConf = "${paths.prefixDir}/etc/tls/openssl.cnf"
@@ -461,7 +460,11 @@ object LinuxRuntimeManager {
             "NO_BROWSER" to "true",
             "CONTAINER" to "1",
         )
-        if (includeBridgeToken) environment["CONTENT_STUDIO_BRIDGE_TOKEN"] = bridgeToken
+        if (includeBridgeToken) {
+            environment["CONTENT_STUDIO_BRIDGE_TOKEN"] = bridgeAuthToken(
+                context ?: throw IllegalStateException("Application context belum tersedia")
+            )
+        }
         return environment
     }
 
