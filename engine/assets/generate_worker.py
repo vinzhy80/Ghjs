@@ -36,6 +36,7 @@ import urllib.request
 from typing import Any, Dict, Optional, Tuple
 
 from engine.runtime import get_ffmpeg_bin
+from engine.net import open_request, validate_public_url
 from engine.reference_dna import generation_size, normalize_aspect_ratio, normalize_format_scale
 
 POLLINATIONS_ENDPOINT = "https://image.pollinations.ai/prompt/"
@@ -90,9 +91,16 @@ def build_prompt(visual_goal: str, dna: Optional[Dict[str, Any]] = None, shorten
 
 
 def _download_bytes(url: str, timeout: int = DEFAULT_TIMEOUT) -> bytes:
+    validate_public_url(url, allowed_schemes=("https",))
     req = urllib.request.Request(url, headers={"User-Agent": "ContentStudio/3.6"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read()
+    with open_request(req, timeout=timeout) as resp:
+        content_length = resp.getheader("Content-Length")
+        if content_length and int(content_length) > 25 * 1024 * 1024:
+            raise ValueError("Ukuran gambar melebihi batas 25 MiB.")
+        data = resp.read(25 * 1024 * 1024 + 1)
+    if len(data) > 25 * 1024 * 1024:
+        raise ValueError("Ukuran gambar melebihi batas 25 MiB.")
+    return data
 
 
 def _looks_like_image(data: bytes) -> bool:
@@ -142,8 +150,12 @@ def _gemini(prompt: str, out_path: str, seed: int) -> None:
         "generationConfig": {"seed": seed},
     }).encode("utf-8")
     req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=DEFAULT_TIMEOUT) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+    validate_public_url(url, allowed_schemes=("https",))
+    with open_request(req, timeout=DEFAULT_TIMEOUT) as resp:
+        response_bytes = resp.read(32 * 1024 * 1024 + 1)
+    if len(response_bytes) > 32 * 1024 * 1024:
+        raise ValueError("Respons provider gambar melewati batas 32 MiB.")
+    data = json.loads(response_bytes.decode("utf-8"))
     for candidate in data.get("candidates", []):
         for part in (candidate.get("content") or {}).get("parts", []):
             inline = part.get("inlineData") or part.get("inline_data")
@@ -182,8 +194,12 @@ def _openai(prompt: str, out_path: str, aspect_ratio: str) -> None:
         data=body,
         headers={"Content-Type": "application/json", "Authorization": "Bearer " + key},
     )
-    with urllib.request.urlopen(req, timeout=DEFAULT_TIMEOUT) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+    validate_public_url(base + "/images/generations", allowed_schemes=("https",))
+    with open_request(req, timeout=DEFAULT_TIMEOUT) as resp:
+        response_bytes = resp.read(32 * 1024 * 1024 + 1)
+    if len(response_bytes) > 32 * 1024 * 1024:
+        raise ValueError("Respons provider gambar melewati batas 32 MiB.")
+    data = json.loads(response_bytes.decode("utf-8"))
     item = (data.get("data") or [{}])[0]
     if item.get("b64_json"):
         raw = base64.b64decode(item["b64_json"])
