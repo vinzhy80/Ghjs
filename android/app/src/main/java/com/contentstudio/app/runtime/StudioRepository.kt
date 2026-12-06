@@ -221,10 +221,16 @@ object StudioRepository {
                 put("auto_fallback", _modelsState.value.autoFallback)
             }
             val res = StudioApiClient.postBlocking("/api/settings/providers", payload)
+            // Jangan tampilkan pilihan model sebagai aktif sebelum backend mengonfirmasi.
+            // Respons gagal harus mempertahankan state yang sebelumnya valid.
+            if (!res.isOk) {
+                return@withContext res.body
+            }
             _modelsState.value = _modelsState.value.copy(
                 activeProvider = cleanProvider,
                 activeModel = cleanModel,
                 effort = effort ?: _modelsState.value.effort,
+                error = null,
             )
             ChatController.setHubSelection(cleanProvider, cleanModel, effort ?: _modelsState.value.effort)
             scope.launch { refreshModels() }
