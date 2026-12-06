@@ -8,8 +8,9 @@ const BRIDGE_AUTH_TOKEN = String(process.env.CONTENT_STUDIO_BRIDGE_TOKEN || '');
 delete process.env.CONTENT_STUDIO_BRIDGE_TOKEN;
 
 function isBridgeRequestAuthorized(req, urlObj, expectedToken = BRIDGE_AUTH_TOKEN) {
-  const expected = Buffer.from(String(expectedToken), 'utf8');
-  if (expected.length !== 43) return false;
+  const expectedText = String(expectedToken);
+  if (!/^[A-Za-z0-9_-]{43}$/.test(expectedText)) return false;
+  const expected = Buffer.from(expectedText, 'utf8');
 
   const bearer = String((req.headers && req.headers.authorization) || '');
   let suppliedToken = bearer.startsWith('Bearer ') ? bearer.slice(7) : '';
