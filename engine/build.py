@@ -322,7 +322,7 @@ def resolve_plan_output_dir(plan: Dict[str, Any], plan_file: str) -> str:
     return out_real
 
 
-def validate_plan(plan: Dict[str, Any], plan_file: str) -> bool:
+def _validate_plan_impl(plan: Dict[str, Any], plan_file: str) -> bool:
     """Validasi ketat detik ke-0 tanpa menjalankan FFmpeg."""
     print("[1/5] Memvalidasi rencana (Preflight Check)...")
 
@@ -549,6 +549,18 @@ def validate_plan(plan: Dict[str, Any], plan_file: str) -> bool:
 
     print("  ✓ Preflight validation sukses. Seluruh parameter dan sumber daya valid.")
     return True
+
+def validate_plan(plan: Dict[str, Any], plan_file: str) -> bool:
+    """Fail closed on malformed plans instead of leaking parser exceptions."""
+    try:
+        return _validate_plan_impl(plan, plan_file)
+    except Exception as exc:
+        print(
+            f"[!] ERROR PREFLIGHT: Struktur plan tidak valid ({type(exc).__name__}): {exc}",
+            file=sys.stderr,
+        )
+        return False
+
 
 # ==============================================================================
 # 2. RESOLUSI & ASPEK RASIO DINAMIS
