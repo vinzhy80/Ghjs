@@ -1,5 +1,7 @@
 import json
 import unittest
+from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime
 from unittest.mock import patch
 
 from engine import router
@@ -24,6 +26,15 @@ class LegacyRouterFreePolicyTests(unittest.TestCase):
         for task, chain in router.TASK_CHAINS.items():
             self.assertNotIn("groq", chain, task)
             self.assertTrue(set(chain).issubset({"gemini", "openrouter"}))
+
+    def test_retry_after_supports_delta_seconds_and_http_dates(self):
+        now = datetime(2026, 12, 6, 12, 0, 0, tzinfo=timezone.utc)
+        self.assertEqual(router.parse_retry_after_seconds("120", now), 120)
+        future = format_datetime(now + timedelta(seconds=75), usegmt=True)
+        past = format_datetime(now - timedelta(seconds=75), usegmt=True)
+        self.assertEqual(router.parse_retry_after_seconds(future, now), 75)
+        self.assertEqual(router.parse_retry_after_seconds(past, now), 0)
+        self.assertIsNone(router.parse_retry_after_seconds("invalid", now))
 
     def test_router_key_identifiers_do_not_expose_key_suffixes(self):
         key = "secret-api-key-1234"
