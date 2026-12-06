@@ -55,6 +55,7 @@ private val TYPE_FILTERS = listOf("Semua jenis", "Video", "Gambar", "Audio")
 fun GalleryScreen(modifier: Modifier = Modifier) {
     val colors = StudioPalette.current
     val tree by StudioRepository.galleryTree.collectAsState()
+    val galleryError by StudioRepository.galleryError.collectAsState()
 
     var filter by remember { mutableIntStateOf(0) }
     var typeFilter by remember { mutableStateOf(TYPE_FILTERS.first()) }
@@ -119,6 +120,15 @@ fun GalleryScreen(modifier: Modifier = Modifier) {
                     tint = colors.textPrimary
                 )
             }
+        }
+
+        if (!galleryError.isNullOrBlank()) {
+            Text(
+                text = "Galeri tidak dapat dimuat: $galleryError",
+                color = colors.dangerText,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)
+            )
         }
 
         Row(
