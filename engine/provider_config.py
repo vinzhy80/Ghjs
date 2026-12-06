@@ -27,6 +27,7 @@ if _ROOT_DIR not in sys.path:
 import json
 import shutil
 import subprocess
+import tempfile
 import time
 import urllib.request
 import urllib.error
@@ -681,7 +682,7 @@ def load_config() -> Dict[str, Any]:
 def save_config(config: Dict[str, Any]) -> bool:
     """Simpan konfigurasi provider secara atomik dengan izin privat untuk secret API."""
     path = get_config_path()
-    tmp = path + ".tmp"
+    tmp = None
     try:
         # Never replace an unreadable provider file: it may contain the user's only
         # copy of API credentials and routing preferences.
@@ -699,21 +700,22 @@ def save_config(config: Dict[str, Any]) -> bool:
         payload = _merge_defaults(config)
         import time
         payload["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        fd, tmp = tempfile.mkstemp(prefix=".providers-", suffix=".tmp", dir=directory)
+        os.fchmod(fd, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(payload, f, indent=2, ensure_ascii=False)
             f.flush()
             os.fsync(f.fileno())
-        os.chmod(tmp, 0o600)
         os.replace(tmp, path)
+        tmp = None
         os.chmod(path, 0o600)
         return True
     except Exception:
-        try:
-            if os.path.exists(tmp):
+        if tmp and os.path.exists(tmp):
+            try:
                 os.remove(tmp)
-        except OSError:
-            pass
+            except OSError:
+                pass
         return False
 
 def _env_lookup(names: List[str]) -> str:
