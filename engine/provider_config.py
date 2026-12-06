@@ -30,6 +30,7 @@ import shutil
 import subprocess
 import time
 import urllib.request
+from engine.net import open_request
 import urllib.error
 import urllib.parse
 from datetime import datetime, timezone
@@ -1041,7 +1042,7 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                 url,
                 headers={"User-Agent": "ContentStudio/3.8", "x-goog-api-key": key},
             )
-            with urllib.request.urlopen(req, timeout=15) as resp:
+            with open_request(req, timeout=15) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             raw_models = data.get("models") or []
             for m in raw_models:
@@ -1067,7 +1068,7 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                     "User-Agent": "ContentStudio/3.8"
                 }
             )
-            with urllib.request.urlopen(req, timeout=15) as resp:
+            with open_request(req, timeout=15) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             raw_models = data.get("data") or []
             discard = ("whisper", "tts", "guard", "safeguard", "audio", "distil")
@@ -1087,7 +1088,7 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                     "User-Agent": "ContentStudio/3.8"
                 }
             )
-            with urllib.request.urlopen(req, timeout=15) as resp:
+            with open_request(req, timeout=15) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             raw_models = data.get("data") or []
             discard = ("whisper", "tts", "embedding", "rerank")
@@ -1108,14 +1109,14 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                     "User-Agent": "ContentStudio/3.8"
                 }
             )
-            with urllib.request.urlopen(auth_req, timeout=15) as resp:
+            with open_request(auth_req, timeout=15) as resp:
                 if resp.status != 200:
                     raise Exception(f"Autentikasi OpenRouter gagal (HTTP {resp.status})")
 
             # 2. Ambil daftar model free
             models_url = "https://openrouter.ai/api/v1/models"
             m_req = urllib.request.Request(models_url, headers={"User-Agent": "ContentStudio/3.8"})
-            with urllib.request.urlopen(m_req, timeout=15) as resp:
+            with open_request(m_req, timeout=15) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             raw_models = data.get("data") or []
             for m in raw_models:
@@ -1150,7 +1151,7 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
             if key:
                 headers["Authorization"] = f"Bearer {key}"
             req = urllib.request.Request(test_url, headers=headers)
-            with urllib.request.urlopen(req, timeout=15) as resp:
+            with open_request(req, timeout=15) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             raw_models = data.get("data") or data.get("models") or []
             available_ids = {
