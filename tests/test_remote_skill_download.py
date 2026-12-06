@@ -94,6 +94,10 @@ class RemoteSkillDownloadTests(unittest.TestCase):
         result = skills.install_skill("http://example.com/SKILL.md")
         self.assertEqual(result.get("status"), "error")
 
+    def test_malformed_https_url_returns_error_without_raising(self):
+        result = skills.install_skill("https://[")
+        self.assertEqual(result.get("status"), "error")
+
 
 if __name__ == "__main__":
     unittest.main()
