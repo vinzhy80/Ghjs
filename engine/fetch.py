@@ -28,7 +28,7 @@ import subprocess
 import urllib.request
 import urllib.parse
 import urllib.error
-from engine.net import open_request
+from engine.net import open_request, validate_public_url
 from datetime import datetime
 from typing import Dict, Any, List, Optional, Tuple, Callable
 
@@ -425,7 +425,7 @@ def download_media(
     Mengunduh media video/audio in-process atau via fallback yt-dlp binary.
     Mendukung pemotongan rentang waktu (--section) dan batas resolusi.
     """
-    url = resolve_url(url)
+    url = validate_public_url(resolve_url(url))
     out_dir = resolve_path(out_dir)
     os.makedirs(out_dir, exist_ok=True)
 
