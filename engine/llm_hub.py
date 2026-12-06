@@ -1167,7 +1167,8 @@ def _sync_working_memory(workspace: str, session_id: Optional[str]) -> None:
             ws_dir = resolve_workspace_dir(project)
         except (ValueError, FileNotFoundError) as exc:
             raise HubError(400, f"Workspace chat tidak valid atau tidak ditemukan: {exc}")
-        project_file = os.path.join(ws_dir, "project.json")
+        from engine.runtime import resolve_workspace_child
+        project_file = resolve_workspace_child(ws_dir, "project.json")
         if os.path.exists(project_file):
             try:
                 with open(project_file, "r", encoding="utf-8") as f:
@@ -1184,7 +1185,7 @@ def _sync_working_memory(workspace: str, session_id: Optional[str]) -> None:
             patch["aspect_ratio"] = dna.get("aspect_ratio") or patch.get("aspect_ratio") or ""
         except Exception:
             pass
-        mem_file = os.path.join(ws_dir, "memory.json")
+        mem_file = resolve_workspace_child(ws_dir, "memory.json")
         decisions: List[str] = []
         if os.path.exists(mem_file):
             try:
@@ -1196,7 +1197,7 @@ def _sync_working_memory(workspace: str, session_id: Optional[str]) -> None:
             except Exception as exc:
                 raise HubError(500, f"Memory workspace tidak dapat dibaca; konteks tidak boleh diabaikan: {exc}")
         # Suntikkan Panduan Workspace (3 blok) agar ikut jadi konteks aktif
-        guide_file = os.path.join(ws_dir, "guide.json")
+        guide_file = resolve_workspace_child(ws_dir, "guide.json")
         if os.path.exists(guide_file):
             try:
                 with open(guide_file, "r", encoding="utf-8") as f:
@@ -1220,7 +1221,7 @@ def _sync_working_memory(workspace: str, session_id: Optional[str]) -> None:
                 raise HubError(500, f"Panduan workspace tidak dapat dibaca; konteks tidak boleh diabaikan: {exc}")
         if decisions:
             patch["locked_decisions"] = decisions[-16:]
-        report = os.path.join(ws_dir, "assets", "resolve_report.json")
+        report = resolve_workspace_child(ws_dir, os.path.join("assets", "resolve_report.json"))
         if os.path.exists(report):
             try:
                 with open(report, "r", encoding="utf-8") as f:
