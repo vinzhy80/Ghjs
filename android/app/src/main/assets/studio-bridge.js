@@ -2681,7 +2681,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
       job.progress = 80;
       const subbedVideoPath = path.join(tmpDir, 'subbed.mp4');
       const escapedSrt = srtPath.replace(/\\/g, '/').replace(/:/g, '\\:');
-      const defaultSubPreset = is169 ? 'bottom_169' : 'safe_916';
+      const defaultSubPreset = dims.ratio === '16:9' ? 'bottom_169' : (dims.ratio === '9:16' ? 'safe_916' : 'bottom_compact');
       const subPreset = String((options && options.subtitle_preset) || defaultSubPreset).trim().toLowerCase();
       let subStyle = 'FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,Outline=2,Alignment=2,MarginV=45';
       if (subPreset === 'safe_916') {
