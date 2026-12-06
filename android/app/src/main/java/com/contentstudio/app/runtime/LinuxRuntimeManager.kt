@@ -325,7 +325,7 @@ object LinuxRuntimeManager {
     private const val TAG = "LinuxRuntimeManager"
     const val BRIDGE_PORT = 18950
     const val PROXY_PORT = 18924
-    const val BRIDGE_BASE_URL = "http://127.0.0.1:$BRIDGE_PORT"
+    const val BRIDGE_BASE_URL = "http://localhost:$BRIDGE_PORT"
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var setupInProgress = false
