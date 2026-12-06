@@ -57,7 +57,6 @@ TASK_PRIORITIES: Dict[str, List[Dict[str, Any]]] = {
         {"provider": "custom", "models": []},
     ],
     "deep_creative": [
-        {"provider": "antigravity", "models": ["default"]},
         {"provider": "gemini", "models": []},
         {"provider": "groq", "models": []},
         {"provider": "cerebras", "models": []},
@@ -65,7 +64,6 @@ TASK_PRIORITIES: Dict[str, List[Dict[str, Any]]] = {
         {"provider": "custom", "models": []},
     ],
     "pipeline_execution": [
-        {"provider": "antigravity", "models": ["default"]},
         {"provider": "gemini", "models": []},
         {"provider": "groq", "models": []},
         {"provider": "cerebras", "models": []},
@@ -73,7 +71,6 @@ TASK_PRIORITIES: Dict[str, List[Dict[str, Any]]] = {
         {"provider": "custom", "models": []},
     ],
     "complex_agent": [
-        {"provider": "antigravity", "models": ["default"]},
         {"provider": "gemini", "models": []},
         {"provider": "groq", "models": []},
         {"provider": "cerebras", "models": []},
@@ -85,7 +82,6 @@ TASK_PRIORITIES: Dict[str, List[Dict[str, Any]]] = {
         {"provider": "cerebras", "models": []},
         {"provider": "gemini", "models": []},
         {"provider": "openrouter", "models": []},
-        {"provider": "antigravity", "models": ["default"]},
         {"provider": "custom", "models": []},
     ],
 }
