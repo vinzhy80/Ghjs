@@ -3,7 +3,8 @@
 > Dokumen kendali proyek. Roadmap ini mengatur urutan audit, perbaikan, validasi, dan kesiapan rilis Content Studio. Status hanya boleh berubah berdasarkan pekerjaan yang benar-benar selesai dan bukti yang dapat diperiksa.
 
 - Repository: `vinzhy80/Ghjs`
-- Baseline audit: branch `main`, commit `ca2a5287167e40b5908f9310cf3f8b10d8af34af`
+- Baseline audit awal: branch `main`, commit `ca2a5287167e40b5908f9310cf3f8b10d8af34af`.
+- Baseline terbaru yang diperiksa: branch `main`, commit `b0d3691d77928a9e3e2e04d34700088897da3cdb` (2026-12-06 10:31:09 UTC).
 - Dokumen dibuat pada: 2026-12-06
 - Status keseluruhan: **IN PROGRESS — belum siap digunakan**
 - Urutan fase: 0 → 1 → 2 → 3 → 4 → 5 → 6 → 7
@@ -277,18 +278,20 @@ Tidak boleh menyatakan fase COMPLETE jika masih ada acceptance criteria yang bel
 | Tanggal | Perubahan | Dasar/bukti |
 |---|---|---|
 | 2026-12-06 | Dokumen roadmap dibuat. Fase 0 dicatat IN PROGRESS; inventaris awal dan pemeriksaan sebagian modul telah dilakukan, tetapi audit menyeluruh belum selesai. | Baseline `main` commit `ca2a5287167e40b5908f9310cf3f8b10d8af34af`; pemeriksaan struktur repository, workflow, sebagian file inti, dan PR draft #1/#2. |
+| 2026-12-06 | Audit lanjutan memperbarui baseline ke `main` commit `b0d3691d77928a9e3e2e04d34700088897da3cdb`. Mengonfirmasi bug QA audio: `verify_asset()` hanya menolak `probe is None` untuk video, sehingga audio dapat lolos tanpa FFprobe. Tidak ditemukan tes `qa_gate` pada tree `main` yang diperiksa. Mengonfirmasi path runtime masih memuat `/data/user/0/com.agy/...` dan README hanya berisi judul. | `engine/assets/qa_gate.py` blob `ec1c0a99f82794fccd64b5018c39325eba765747`; `engine/runtime.py` blob `cfef0dcd04edf3b80c7fab89c20033cc22c86a5a`; `README.md` blob `f16e9bb2d7bdd5ce860e20ddf72af49d4fa5879f`; tree `main` commit `b0d3691d77928a9e3e2e04d34700088897da3cdb`. PR #1 memuat kandidat perbaikan QA audio, tetapi basis PR adalah `codex/stabilization-audit`, bukan `main`; PR #2 tetap draft dan belum digabung. |
 
 Tambahkan entri baru hanya setelah perubahan nyata diverifikasi. Jangan menghapus riwayat pembaruan sebelumnya; koreksi harus dicatat sebagai entri baru.
 
 ## 7. Kondisi saat dokumen ini dibuat
 
-Temuan awal yang perlu diverifikasi lebih lanjut dalam Fase 0:
-- Referensi path package lama `com.agy` ditemukan di beberapa file runtime.
-- QA audio memiliki jalur yang perlu diperiksa ketika FFprobe tidak tersedia.
-- Konfigurasi cleartext HTTP Android perlu ditinjau terhadap kebutuhan bridge lokal.
-- README belum berisi dokumentasi operasional yang memadai.
-- Dua PR draft memiliki irisan file dan belum boleh dianggap sebagai perubahan yang sudah aktif di `main`.
-- CI yang terlihat lulus belum membuktikan seluruh alur produk atau pengujian perangkat nyata.
+Temuan yang telah dikonfirmasi pada pemeriksaan `main` terbaru:
+- `engine/assets/qa_gate.py`: ketika `probe_media()` menghasilkan `None`, aset video ditolak tetapi aset audio tidak ditolak. Audio juga tidak secara eksplisit diwajibkan memiliki stream audio; perlu ditelusuri terhadap semua pemanggil dan diuji.
+- `engine/runtime.py`: fallback `ffmpeg` dan `ffprobe` masih menunjuk ke `/data/user/0/com.agy/...` dan `/data/data/com.agy/...`, sedangkan application ID pada Android adalah `com.contentstudio.app`. Dampak runtime aktual masih perlu diuji.
+- `tests/` pada tree `main` yang diperiksa tidak memuat tes khusus `qa_gate`; PR #1 menambahkan `tests/test_audio_qa_gate.py` sebagai kandidat, belum aktif di `main`.
+- `README.md` pada `main` hanya berisi `# Ghjs`, belum menjadi dokumentasi operasional.
+- `AndroidManifest.xml` mengaktifkan `usesCleartextTraffic=true`; perlu ditelusuri apakah pembatasan loopback yang memadai tersedia pada lapisan lain.
+- PR #1 dan PR #2 tetap draft/unmerged. PR #1 berbasis `codex/stabilization-audit`, bukan `main`; PR #2 berbasis SHA `404e4524...`, sedangkan `main` telah bergerak ke `b0d3691d...`. Keduanya tidak boleh dianggap aktif atau digabung tanpa rekonsiliasi basis, diff, dan pengujian.
+- CI lulus hanya membuktikan job yang dijalankan; belum membuktikan alur produk lengkap atau pengujian perangkat nyata.
 
 Temuan di atas adalah indikasi dari pemeriksaan kode awal, bukan klaim bahwa seluruh dampak sudah direproduksi. Fase 0 harus menyelesaikan verifikasi sebelum implementasi Fase 1 dimulai.
 
