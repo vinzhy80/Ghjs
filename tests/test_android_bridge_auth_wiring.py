@@ -107,6 +107,15 @@ class AndroidBridgeAuthenticationWiringTests(unittest.TestCase):
         ):
             self.assertIn("StudioRepository.workspaceError.collectAsState()", Path(path).read_text(encoding="utf-8"))
 
+    def test_gallery_api_failures_are_not_rendered_as_an_empty_successful_gallery(self):
+        runtime = Path("android/app/src/main/java/com/contentstudio/app/runtime/LinuxRuntimeManager.kt").read_text(encoding="utf-8")
+        repository = Path("android/app/src/main/java/com/contentstudio/app/runtime/StudioRepository.kt").read_text(encoding="utf-8")
+        gallery = Path("android/app/src/main/java/com/contentstudio/app/ui/screens/gallery/GalleryScreen.kt").read_text(encoding="utf-8")
+        self.assertIn("val error: String? = null", runtime)
+        self.assertIn("GalleryTreeResult(error =", runtime)
+        self.assertIn("val galleryError: StateFlow<String?>", repository)
+        self.assertIn("Galeri tidak dapat dimuat:", gallery)
+
     def test_bridge_token_is_derived_from_android_keystore_not_plaintext_preferences(self):
         source = Path("android/app/src/main/java/com/contentstudio/app/data/StudioSettings.kt").read_text(encoding="utf-8")
         self.assertIn('"AndroidKeyStore"', source)
