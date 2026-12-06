@@ -25,6 +25,13 @@ class LegacyRouterFreePolicyTests(unittest.TestCase):
             self.assertNotIn("groq", chain, task)
             self.assertTrue(set(chain).issubset({"gemini", "openrouter"}))
 
+    def test_router_key_identifiers_do_not_expose_key_suffixes(self):
+        key = "secret-api-key-1234"
+        key_id = router.get_key_id(key, 0)
+        self.assertNotIn("1234", key_id)
+        self.assertNotIn(key, key_id)
+        self.assertTrue(key_id.startswith("key_1_"))
+
     def test_production_router_reads_keys_saved_by_settings_ui(self):
         cfg = {"keys": {"gemini": "settings-key"}, "custom": {}}
         with patch("engine.provider_config.load_config", return_value=cfg):
