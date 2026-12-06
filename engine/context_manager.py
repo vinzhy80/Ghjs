@@ -231,7 +231,8 @@ def refresh_working_memory(
                 wm.get(key) or [], str(item),
                 MAX_LOCKED_DECISIONS if key == "locked_decisions" else MAX_COMPLETED_STEPS,
             )
-    save_state(state, session_id, project)
+    if not save_state(state, session_id, project):
+        raise RuntimeError("Gagal menyimpan working memory; perubahan tidak boleh dianggap tersimpan")
     return wm
 
 
@@ -296,7 +297,8 @@ def record_visual_memory(
     if not replaced:
         items.append(item)
     state["visual_memory"] = items[-MAX_VISUAL_ITEMS:]
-    save_state(state, session_id, project)
+    if not save_state(state, session_id, project):
+        raise RuntimeError("Gagal menyimpan visual memory; ringkasan visual tidak boleh dianggap tersimpan")
     return item
 
 
@@ -401,7 +403,8 @@ def record_turn(
         wm["active_project"] = project
     state["project"] = state.get("project") or (project or "")
 
-    save_state(state, session_id, project)
+    if not save_state(state, session_id, project):
+        raise RuntimeError("Gagal menyimpan riwayat konteks; giliran percakapan tidak boleh dianggap tersimpan")
     return state
 
 
