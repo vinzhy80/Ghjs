@@ -149,8 +149,9 @@ def validate_public_url(url: str, allowed_schemes=("http", "https")) -> str:
     return url.strip()
 
 
-def read_limited(response, max_bytes: int, chunk_size: int = 64 * 1024) -> bytes:
-    """Read an HTTP response completely while enforcing its declared and actual size."""
+def stream_limited(response, destination, max_bytes: int,
+                   chunk_size: int = 64 * 1024) -> int:
+    """Stream an HTTP response to a writable file-like object within a byte limit."""
     if not isinstance(max_bytes, int) or max_bytes < 0:
         raise ValueError("Response byte limit must be a non-negative integer.")
     if not isinstance(chunk_size, int) or chunk_size <= 0:
@@ -166,7 +167,6 @@ def read_limited(response, max_bytes: int, chunk_size: int = 64 * 1024) -> bytes
         if declared_length < 0 or declared_length > max_bytes:
             raise urllib.error.URLError("HTTP response exceeds the configured size limit")
 
-    chunks = []
     total = 0
     while True:
         chunk = response.read(min(chunk_size, max_bytes - total + 1))
@@ -175,11 +175,18 @@ def read_limited(response, max_bytes: int, chunk_size: int = 64 * 1024) -> bytes
         total += len(chunk)
         if total > max_bytes:
             raise urllib.error.URLError("HTTP response exceeds the configured size limit")
-        chunks.append(chunk)
+        destination.write(chunk)
 
     if declared_length is not None and total != declared_length:
         raise urllib.error.URLError("HTTP response length does not match Content-Length")
-    return b"".join(chunks)
+    return total
+
+
+def read_limited(response, max_bytes: int, chunk_size: int = 64 * 1024) -> bytes:
+    """Read an HTTP response completely while enforcing its declared and actual size."""
+    output = io.BytesIO()
+    stream_limited(response, output, max_bytes, chunk_size)
+    return output.getvalue()
 
 
 def open_request(req, connect_timeout: float = CONNECT_TIMEOUT_SECONDS,
