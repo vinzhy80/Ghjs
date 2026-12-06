@@ -82,3 +82,42 @@ test('render dimensions accept exact DNA WxH resolutions', () => {
 test('render dimensions reject an invalid ratio instead of silently defaulting', () => {
   assert.throws(() => bridge.resolveRenderDimensions('3:2', '1080p'), /Rasio output tidak didukung/);
 });
+
+test('workspace and library asset resolvers reject traversal and external symlinks', () => {
+  const outside = path.join(tempHome, 'outside-video.mp4');
+  fs.writeFileSync(outside, Buffer.from('outside'));
+  assert.throws(() => bridge.resolveWorkspaceAssetFile(workspace, '../outside-video.mp4'));
+  assert.throws(() => bridge.resolveLibraryInputFile('../outside-video.mp4'));
+
+  const libraryDir = path.join(tempHome, 'ContentStudio', 'library', 'video');
+  fs.mkdirSync(libraryDir, { recursive: true });
+  const externalLink = path.join(libraryDir, 'external.mp4');
+  fs.symlinkSync(outside, externalLink);
+  assert.throws(() => bridge.resolveLibraryInputFile('video/external.mp4'));
+});
+
+test('running render jobs are recovered as interrupted after bridge restart', () => {
+  const workspaceName = 'recovery-workspace';
+  bridge.renderJobs.set(workspaceName, {
+    id: 'render-recovery-test',
+    workspace: workspaceName,
+    status: 'running',
+    progress: 42,
+    step: 'Rendering',
+    output_file: null,
+    size: 0,
+    error: null,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+    cancel_requested: false,
+  });
+  bridge.persistRenderJobs();
+
+  const modulePath = require.resolve('../android/app/src/main/assets/studio-bridge.js');
+  delete require.cache[modulePath];
+  const restartedBridge = require(modulePath);
+  const recovered = restartedBridge.renderJobs.get(workspaceName);
+  assert.ok(recovered);
+  assert.equal(recovered.status, 'interrupted');
+  assert.match(recovered.error, /Runtime berhenti/);
+});
