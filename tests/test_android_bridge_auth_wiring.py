@@ -65,10 +65,12 @@ class AndroidBridgeAuthenticationWiringTests(unittest.TestCase):
         self.assertIn("proc.on('close', (code, signal)", handler)
         self.assertNotIn("proc.on('exit', (code)", handler)
         self.assertIn("!res.writableEnded && !res.destroyed", handler)
+        self.assertIn("req.once('aborted', onClose)", handler)
+        self.assertNotIn("req.once('close', onClose)", handler)
 
     def test_agent_chat_reports_session_persistence_failure_without_uncaught_throw(self):
         source = Path("android/app/src/main/assets/studio-bridge.js").read_text(encoding="utf-8")
-        handler = source.split("async function handleHubChat(", 1)[1].split("\\nasync function handleChat(", 1)[0]
+        handler = source.split("async function handleHubChat(", 1)[1].split("\nasync function handleChat(", 1)[0]
         self.assertIn("function saveAssistantReply(content, type, meta = null)", handler)
         self.assertIn("Jawaban tidak dapat disimpan ke riwayat sesi:", handler)
         self.assertIn("saveAssistantReply(finalReply, 'done', metaSent)", handler)
