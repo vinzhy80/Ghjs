@@ -2,7 +2,7 @@
 """
 ContentStudio Autonomous Director Engine (engine/director.py)
 Sprint G: Otak Mandiri Sutradara Konten & Calon Backend APK Android
-- Standar Produksi Wajib 1080p Full HD (1080x1920)
+- Rasio dan resolusi output mengikuti Reference DNA workspace
 - Subcommands:
     * workspaces : Menampilkan daftar akun & status DNA Skill (.agents/skills/<ws>-director/SKILL.md)
     * plan       : Menyusun plan.json & contract.json otonom berbasis LLM + Guardrails + Self-Healing
@@ -267,7 +267,7 @@ def apply_hard_guardrails(plan: Dict[str, Any], workspace: str, project: str,
                           vo_path: Optional[str] = None, bgm_path: Optional[str] = None) -> Dict[str, Any]:
     """
     Menerapkan Hard Guardrail Python untuk mengunci kualitas & mencegah halusinasi:
-    1. Output resolution wajib minimal 1080p (1080x1920)
+    1. Output resolution dan aspect wajib mengikuti Reference DNA workspace
     2. Path segmen dipetakan ke media fisik nyata
     3. Gambar statis diberi properti motion & durasi
     4. Guardrail audio vo/bgm
@@ -560,7 +560,7 @@ def create_plan_pipeline(req_dict: Dict[str, Any],
         })
 
     # 4. SUSUN PROMPT KETAT UNTUK ROUTER LLM
-    emit_event("prompting", 50, "Menyusun skenario kontrak video sesuai standar Full HD 1080p...", json_events, on_event=on_event)
+    emit_event("prompting", 50, f"Menyusun skenario {target_resolution} dengan rasio {aspect_ratio}...", json_events, on_event=on_event)
     prompt_builder = f"""Kamu adalah Sutradara Konten Otomatis & Video Editor Pro di ContentStudio.
 Tugasmu adalah membuat file 'plan.json' yang valid 100% untuk dieksekusi oleh 'engine/build.py'.
 
@@ -624,7 +624,7 @@ Hanya keluarkan 1 JSON object lengkap tanpa markdown, tanpa ```json, tanpa penje
         return {"status": "error", "message": msg}
 
     # 6. PARSING & HARD GUARDRAIL PYTHON
-    emit_event("guardrail", 75, "Menerapkan Hard Guardrail 1080p & normalisasi path...", json_events, on_event=on_event)
+    emit_event("guardrail", 75, f"Menerapkan kontrak output {target_resolution} ({aspect_ratio}) dan normalisasi path...", json_events, on_event=on_event)
     cleaned_json = clean_llm_json(raw_response)
     try:
         raw_plan_dict = json.loads(cleaned_json)
