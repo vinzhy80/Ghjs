@@ -168,6 +168,7 @@ data class GalleryGeneralFolder(
 data class GalleryTreeResult(
     val projects: List<GalleryProjectFolder> = emptyList(),
     val general: GalleryGeneralFolder = GalleryGeneralFolder(),
+    val error: String? = null,
 )
 
 data class ActionPlanCardData(
@@ -2966,10 +2967,13 @@ object LinuxRuntimeManager {
                     )
                 )
             } else {
-                GalleryTreeResult()
+                val detail = runCatching {
+                    conn.errorStream?.bufferedReader()?.use { it.readText() }
+                }.getOrNull().orEmpty()
+                GalleryTreeResult(error = detail.ifBlank { "HTTP ${conn.responseCode}: gagal memuat galeri" })
             }
         } catch (e: Exception) {
-            GalleryTreeResult()
+            GalleryTreeResult(error = e.message ?: "Gagal memuat galeri workspace")
         }
     }
 
