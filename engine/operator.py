@@ -429,7 +429,7 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
                     res.append(f"[FILE] {it} ({os.path.getsize(fp)} B)")
                 else:
                     res.append(f"[OTHER] {it} (tidak dibuka)")
-            return "\\n".join(res) if res else "[DIREKTORI KOSONG]"
+            return "\n".join(res) if res else "[DIREKTORI KOSONG]"
         except Exception as e:
             return f"[ERR] Akses direktori ditolak: {e}"
 
@@ -440,7 +440,7 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
             with open(target_p, "r", encoding="utf-8") as f:
                 content = f.read(12001)
             if len(content) > 12000:
-                return content[:12000] + "\\n... [TERPOTONG: ukuran melebihi 12000 karakter]"
+                return content[:12000] + "\n... [TERPOTONG: ukuran melebihi 12000 karakter]"
             return content
         except Exception as e:
             return f"[ERR] Gagal membaca file: {e}"
