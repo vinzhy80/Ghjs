@@ -652,7 +652,7 @@ function deletePattern(id) {
 }
 
 function saveWorkspaceAsPattern(wsName, body) {
-  const cleanWs = path.basename(wsName);
+  const cleanWs = String(wsName || '').trim();
   const proj = readWorkspaceProject(cleanWs);
   const scenes = Array.isArray(proj.scenes) ? proj.scenes : [];
   if (scenes.length === 0) {
@@ -1007,11 +1007,11 @@ function promoteWorkspaceDna(wsName) {
 }
 
 async function syncVoDuration(wsName) {
-  const cleanWs = path.basename(wsName);
+  const cleanWs = String(wsName || '').trim();
   const proj = readWorkspaceProject(cleanWs);
   if (!proj) throw new Error(`Workspace "${cleanWs}" tidak ditemukan`);
 
-  const wsPath = path.join(WORKSPACES_DIR, cleanWs);
+  const wsPath = resolveSafeWorkspacePath(cleanWs);
   let voPath = (proj.audio && proj.audio.vo_file) ? proj.audio.vo_file : null;
   if (voPath && !path.isAbsolute(voPath)) {
     voPath = path.join(wsPath, voPath);
@@ -1154,8 +1154,8 @@ function buildLocalPublishKitFallback(cleanWs, proj, scriptContent, chan) {
 }
 
 async function generatePublishKit(wsName) {
-  const cleanWs = path.basename(wsName);
-  const wsPath = path.join(WORKSPACES_DIR, cleanWs);
+  const cleanWs = String(wsName || '').trim();
+  const wsPath = resolveSafeWorkspacePath(cleanWs);
   const proj = readWorkspaceProject(cleanWs);
   if (!proj) throw new Error(`Workspace "${cleanWs}" tidak ditemukan`);
 
@@ -1364,18 +1364,21 @@ function deleteLibraryAsset(category, fileName) {
 function copyLibraryAssetToWorkspace(category, fileName, wsName, targetDir = null) {
   const safeCat = path.basename(String(category || ''));
   const safeName = path.basename(String(fileName || ''));
-  const cleanWs = path.basename(String(wsName || ''));
+  const cleanWs = String(wsName || '').trim();
 
   if (!safeCat || !LIBRARY_CATEGORIES.includes(safeCat)) throw new Error('Kategori library tidak valid');
-  if (!safeName) throw new Error('Nama file library tidak valid');
-  if (!cleanWs) throw new Error('Workspace belum ditentukan');
-  const wsPath = path.join(WORKSPACES_DIR, cleanWs);
-  if (!fs.existsSync(wsPath)) throw new Error(`Workspace "${cleanWs}" tidak ditemukan`);
+  if (!safeName || path.basename(String(fileName || '')) !== String(fileName || '')) throw new Error('Nama file library tidak valid');
+  if (!cleanWs || path.basename(cleanWs) !== cleanWs) throw new Error('Workspace belum ditentukan atau tidak valid');
+  const wsPath = resolveSafeWorkspacePath(cleanWs);
 
-  const srcFile = path.join(LIBRARY_DIR, safeCat, safeName);
+  const libraryRoot = fs.realpathSync(LIBRARY_DIR);
+  const srcFile = path.join(libraryRoot, safeCat, safeName);
   if (!fs.existsSync(srcFile) || !fs.statSync(srcFile).isFile()) throw new Error(`File library "${safeName}" tidak ditemukan`);
+  const realSrcFile = fs.realpathSync(srcFile);
+  if (!realSrcFile.startsWith(libraryRoot + path.sep)) throw new Error('Akses file di luar library ditolak');
 
   const sub = targetDir || (safeCat === 'audio' ? 'audio' : 'assets');
+  if (!['assets', 'audio', 'scripts', 'output'].includes(sub)) throw new Error('Direktori tujuan workspace tidak valid');
   const destDir = path.join(wsPath, sub);
   fs.mkdirSync(destDir, { recursive: true });
 
@@ -1514,17 +1517,18 @@ function createWorkspace(rawName, channelId = null) {
 }
 
 function deleteWorkspace(rawName) {
-  const cleanName = path.basename(String(rawName || '')).trim();
-  if (!cleanName || cleanName === '.' || cleanName === '..') {
+  const cleanName = String(rawName || '').trim();
+  if (!cleanName || cleanName === '.' || cleanName === '..' || path.basename(cleanName) !== cleanName) {
     throw new Error('Nama workspace tidak valid');
   }
-  const wsPath = path.resolve(WORKSPACES_DIR, cleanName);
-  const baseWsDir = path.resolve(WORKSPACES_DIR);
-  if (wsPath !== baseWsDir && !wsPath.startsWith(baseWsDir + path.sep)) {
-    throw new Error('Akses direktori di luar workspaces dilarang');
-  }
-  if (fs.existsSync(wsPath)) {
-    fs.rmSync(wsPath, { recursive: true, force: true });
+  const wsPath = path.join(WORKSPACES_DIR, cleanName);
+  if (fs.existsSync(wsPath) || fs.lstatSync(WORKSPACES_DIR).isDirectory()) {
+    if (fs.existsSync(wsPath) && fs.lstatSync(wsPath).isSymbolicLink()) {
+      fs.unlinkSync(wsPath);
+    } else if (fs.existsSync(wsPath)) {
+      resolveSafeWorkspacePath(cleanName);
+      fs.rmSync(wsPath, { recursive: true, force: true });
+    }
   }
 
   // Bersihkan entri terkait di library/topic_history.json
