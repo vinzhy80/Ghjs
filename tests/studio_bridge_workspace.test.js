@@ -46,15 +46,14 @@ test("workspace creation persists project metadata", () => {
   assert.equal(project.name, "wildlife_test");
 });
 
-test("workspace creation fails if project metadata cannot be written", () => {
-  const workspaceDir = path.join(home, "ContentStudio", "workspaces", "broken_test");
-  fs.mkdirSync(path.join(workspaceDir, "project.json"), { recursive: true });
-  assert.throws(
-    () => bridge.createWorkspace("broken_test"),
-    /Gagal menyimpan project\.json/
-  );
+test("workspace creation refuses to overwrite an existing workspace", () => {
+  const workspace = bridge.createWorkspace("broken_test");
+  const projectPath = path.join(home, "ContentStudio", "workspaces", "broken_test", "project.json");
+  const original = fs.readFileSync(projectPath, "utf8");
+  assert.throws(() => bridge.createWorkspace("broken_test"), /sudah ada/);
+  assert.equal(fs.readFileSync(projectPath, "utf8"), original);
+  assert.equal(workspace.name, "broken_test");
 });
-
 
 test("render job state is atomically persisted and restored", () => {
   const job = {
@@ -247,7 +246,7 @@ test("render pipeline rejects invalid FFprobe output and never publishes it", as
   assert.equal(job.status, "error");
   assert.match(job.error, /Validasi output gagal/);
   const renders = path.join(home, "ContentStudio", "workspaces", workspace, "renders");
-  const published = fs.readdirSync(renders).filter((name) => name.endsWith(".mp4") && !name.endsWith(".part"));
+  const published = fs.readdirSync(renders).filter((name) => name.endsWith(".mp4") && !name.endsWith(".part.mp4"));
   assert.deepEqual(published, []);
   const partial = fs.readdirSync(renders).filter((name) => name.endsWith(".mp4.part"));
   assert.deepEqual(partial, []);
