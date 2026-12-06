@@ -38,6 +38,8 @@ try:
 except ImportError:  # probe metadata tetap jalan tanpa numpy
     np = None
 
+from engine.net import open_request, read_limited, validate_public_url
+
 from engine.runtime import (
     get_root_dir,
     get_ffmpeg_bin,
@@ -553,8 +555,9 @@ def cmd_lyrics(args):
             url = f"https://lrclib.net/api/get?{params}"
             try:
                 req = urllib.request.Request(url, headers=headers)
-                with urllib.request.urlopen(req, timeout=8) as resp:
-                    data = json.loads(resp.read().decode('utf-8'))
+                validate_public_url(url, allowed_schemes=("https",))
+                with open_request(req, timeout=8) as resp:
+                    data = json.loads(read_limited(resp, 4 * 1024 * 1024).decode("utf-8"))
                     lrc_content = data.get('syncedLyrics')
             except Exception:
                 lrc_content = None
@@ -564,8 +567,9 @@ def cmd_lyrics(args):
             url = f"https://lrclib.net/api/search?q={urllib.parse.quote(q_str)}"
             try:
                 req = urllib.request.Request(url, headers=headers)
-                with urllib.request.urlopen(req, timeout=8) as resp:
-                    items = json.loads(resp.read().decode('utf-8'))
+                validate_public_url(url, allowed_schemes=("https",))
+                with open_request(req, timeout=8) as resp:
+                    items = json.loads(read_limited(resp, 4 * 1024 * 1024).decode("utf-8"))
                     for item in items:
                         if item.get('syncedLyrics'):
                             lrc_content = item.get('syncedLyrics')
@@ -938,8 +942,9 @@ def transcribe_audio(
         print("[*] Mengirim audio ke Groq Whisper API (whisper-large-v3-turbo)...")
         req = urllib.request.Request(url, data=payload_bytes, headers=headers, method="POST")
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                resp_data = json.loads(resp.read().decode("utf-8"))
+            validate_public_url(url, allowed_schemes=("https",))
+            with open_request(req, timeout=30) as resp:
+                resp_data = json.loads(read_limited(resp, 32 * 1024 * 1024).decode("utf-8"))
         except urllib.error.HTTPError as e:
             err_body = e.read().decode("utf-8", errors="ignore")
             raise RuntimeError(f"Groq API HTTP Error {e.code}: {err_body}")
