@@ -44,7 +44,7 @@ from engine import task_router as tr
 from engine import usage_tracker as ut
 
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic")
-VIDEO_EXTENSIONS = (".mp4", ".mov", ".mkv", ".webm", ".avi")
+VIDEO_EXTENSIONS = (".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v")
 MAX_LOOP = 8
 MAX_IMAGE_BYTES = 6 * 1024 * 1024
 RESIZE_TARGET_BYTES = 1_500_000
@@ -178,6 +178,8 @@ def encode_attachment(path: str) -> Dict[str, Any]:
                 raise HubError(400, f"Video {os.path.basename(path)} tidak dapat dianalisis karena FFmpeg/FFprobe tidak tersedia atau gagal membuat contact sheet")
             source = sheet
             frames = [sheet]
+        elif ext not in IMAGE_EXTENSIONS:
+            raise HubError(415, f"Format lampiran {ext or '(tanpa ekstensi)'} tidak didukung; gunakan gambar atau video yang didukung")
         if os.path.getsize(source) > MAX_IMAGE_BYTES:
             raise HubError(413, f"Lampiran {os.path.basename(path)} melebihi batas ukuran visual {MAX_IMAGE_BYTES // (1024 * 1024)} MB")
         source = _resize_image(source)
