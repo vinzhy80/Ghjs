@@ -48,10 +48,10 @@ class FreeModelCatalogTests(unittest.TestCase):
             "keys": {"gemini": "test-key"},
             "verified_models": {"gemini": [
                 {"id": "gemini-4-carbon", "label": "Paid"},
-                {"id": "gemini-3.8-flash", "label": "Free"},
+                {"id": "gemini-3.5-flash-lite", "label": "Free"},
             ]},
         }
-        self.assertEqual([m["id"] for m in provider_models("gemini", gemini_cfg)], ["gemini-3.8-flash"])
+        self.assertEqual([m["id"] for m in provider_models("gemini", gemini_cfg)], ["gemini-3.5-flash-lite"])
         self.assertTrue(is_configured("gemini", gemini_cfg))
 
         paid_only_gemini = {
