@@ -291,40 +291,28 @@ def apply_hard_guardrails(plan: Dict[str, Any], workspace: str, project: str,
         v_polish["color_preset"] = "vibrant_gameplay"
 
     # 3. Segments Guardrail & Source Matching
-    valid_paths = [m["path"] for m in media_specs]
     segments = plan.get("segments", [])
     if not isinstance(segments, list) or len(segments) == 0:
-        # Buat segmen default dari media yang ada jika LLM gagal menulis segmen
-        segments = []
-        seg_dur = target_duration / max(1, len(media_specs))
-        cur_t = 0.0
-        for m in media_specs:
-            seg = {
-                "source": m["path"],
-                "start": 0.0,
-                "end": round(cur_t + seg_dur, 2),
-                "framing": "blur_fill" if m["aspect"] == "16:9" else "crop"
-            }
-            if m["is_image"]:
-                seg["motion"] = "zoom_in"
-                seg["duration"] = round(seg_dur, 2)
-            segments.append(seg)
-            cur_t += seg_dur
+        raise ValueError("AI tidak menghasilkan daftar adegan. Rencana tidak boleh dibuat dari adegan generik otomatis.")
 
     normalized_segments = []
     current_time = 0.0
 
     for idx, seg in enumerate(segments):
-        src = seg.get("source", "")
-        # Cocokkan src dengan file media terdekat
+        if not isinstance(seg, dict):
+            raise ValueError(f"Format adegan ke-{idx + 1} bukan objek.")
+        src = str(seg.get("source", "") or "").strip()
+        # Sumber harus cocok persis dengan media yang sudah lolos inspeksi.
         matched_spec = None
-        for m in media_specs:
-            if src == m["path"] or os.path.basename(src) == m["filename"] or m["filename"] in src:
-                matched_spec = m
+        for media in media_specs:
+            if src and (src == media["path"] or os.path.basename(src) == media["filename"]):
+                matched_spec = media
                 break
         if not matched_spec:
-            # Fallback ke index segmen modulo media
-            matched_spec = media_specs[idx % len(media_specs)]
+            raise ValueError(
+                f"Adegan ke-{idx + 1} merujuk media yang tidak tersedia/terverifikasi: "
+                f"{os.path.basename(src) or '(kosong)'}"
+            )
 
         seg["source"] = matched_spec["path"]
 
@@ -633,15 +621,20 @@ Hanya keluarkan 1 JSON object lengkap tanpa markdown, tanpa ```json, tanpa penje
         emit_event("failed", 75, msg, json_events, on_event=on_event)
         return {"status": "error", "message": msg}
 
-    guarded_plan = apply_hard_guardrails(
-        plan=raw_plan_dict,
-        workspace=workspace,
-        project=project,
-        media_specs=media_specs,
-        target_duration=target_duration,
-        vo_path=vo_path,
-        bgm_path=bgm_path
-    )
+    try:
+        guarded_plan = apply_hard_guardrails(
+            plan=raw_plan_dict,
+            workspace=workspace,
+            project=project,
+            media_specs=media_specs,
+            target_duration=target_duration,
+            vo_path=vo_path,
+            bgm_path=bgm_path
+        )
+    except Exception as e:
+        msg = f"Rencana AI gagal melewati guardrail produksi: {e}"
+        emit_event("failed", 75, msg, json_events, on_event=on_event)
+        return {"status": "error", "message": msg}
 
     plan_file_path = os.path.join(project_dir, "plan.json")
     with open(plan_file_path, "w", encoding="utf-8") as f:
