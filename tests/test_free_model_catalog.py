@@ -16,9 +16,9 @@ from engine.router import DEFAULT_MODELS
 
 class FreeModelCatalogTests(unittest.TestCase):
     def test_only_confirmed_gemini_free_chat_models_are_allowed(self):
-        self.assertTrue(is_free_gemini_chat_model("gemini-3.8-flash"))
+        self.assertFalse(is_free_gemini_chat_model("gemini-3.8-flash"))
         self.assertFalse(is_free_gemini_chat_model("gemini-3.7-flash"))
-        self.assertTrue(is_free_gemini_chat_model("gemini-3.6-flash"))
+        self.assertFalse(is_free_gemini_chat_model("gemini-3.6-flash"))
         self.assertTrue(is_free_gemini_chat_model("gemini-3.5-flash-lite"))
         self.assertTrue(is_free_gemini_chat_model("gemini-3.1-flash-lite"))
         self.assertTrue(is_free_gemini_chat_model("gemini-2.5-flash"))
