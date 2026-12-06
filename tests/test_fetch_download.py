@@ -48,7 +48,7 @@ class DownloadMediaTests(unittest.TestCase):
             )
 
     def test_web_article_rejects_private_network_urls(self):
-        result = fetch.fetch_web_article("http://127.0.0.1:8080/private")
+        result = fetch.fetch_web_article("http://127.0.0.1/private")
         self.assertEqual(result["status"], "error")
         self.assertIn("non-publik", result["error"].lower())
 
