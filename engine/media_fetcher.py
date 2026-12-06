@@ -177,6 +177,61 @@ def _search_pixabay(query: str, limit: int, key: str):
         })
     return results[:limit]
 
+def _search_pexels_videos(query: str, limit: int, key: str):
+    url = f"https://api.pexels.com/videos/search?query={urllib.parse.quote(query)}&per_page={limit}"
+    req = urllib.request.Request(url, headers={"Authorization": key})
+    _log_step("Pexels video search")
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        data = json.load(resp)
+    results = []
+    for video in data.get("videos", []):
+        files = [item for item in video.get("video_files", []) if item.get("link") and item.get("file_type") == "video/mp4"]
+        if not files:
+            continue
+        best = max(files, key=lambda item: int(item.get("width", 0)) * int(item.get("height", 0)))
+        results.append({
+            "id": str(video.get("id")),
+            "provider": "pexels",
+            "type": "video",
+            "title": f"Pexels video {video.get('id')}",
+            "thumbnailUrl": video.get("image", ""),
+            "downloadUrl": best.get("link", ""),
+            "width": best.get("width", 0),
+            "height": best.get("height", 0),
+            "durationSec": video.get("duration", 0),
+            "author": (video.get("user") or {}).get("name", ""),
+        })
+    return results[:limit]
+
+
+def _search_pixabay_videos(query: str, limit: int, key: str):
+    params = {"key": key, "q": query, "per_page": limit, "safesearch": "true"}
+    url = "https://pixabay.com/api/videos/?" + urllib.parse.urlencode(params)
+    _log_step("Pixabay video search")
+    with urllib.request.urlopen(url, timeout=20) as resp:
+        data = json.load(resp)
+    results = []
+    for video in data.get("hits", []):
+        files = video.get("videos") or {}
+        choices = [files.get(name) for name in ("large", "medium", "small")]
+        choices = [item for item in choices if isinstance(item, dict) and item.get("url")]
+        if not choices:
+            continue
+        best = max(choices, key=lambda item: int(item.get("width", 0)) * int(item.get("height", 0)))
+        results.append({
+            "id": str(video.get("id")),
+            "provider": "pixabay",
+            "type": "video",
+            "title": video.get("tags", ""),
+            "thumbnailUrl": "",
+            "downloadUrl": best.get("url", ""),
+            "width": best.get("width", 0),
+            "height": best.get("height", 0),
+            "durationSec": video.get("duration", 0),
+            "author": video.get("user", ""),
+        })
+    return results[:limit]
+
 def _search_ytdlp(query: str, limit: int):
     cache_bin = _ensure_cache_bin()
     ytdlp = cache_bin / "yt-dlp"
@@ -248,7 +303,7 @@ def search(args):
             warnings.append(f"Konfigurasi media key tidak dapat dibaca: {exc}")
 
     if opts.source == "auto":
-        sources = ["ytdlp"] if opts.type == "video" else (["wikimedia", "pexels", "pixabay"] if opts.type == "photo" else [])
+        sources = ["ytdlp", "pexels", "pixabay"] if opts.type == "video" else (["wikimedia", "pexels", "pixabay"] if opts.type == "photo" else [])
     else:
         sources = [opts.source]
 
@@ -259,14 +314,14 @@ def search(args):
         try:
             if src == "wikimedia" and opts.type == "photo":
                 results.extend(_search_wikimedia(query, limit))
-            elif src == "pexels" and opts.type == "photo":
+            elif src == "pexels":
                 if pexels_key:
-                    results.extend(_search_pexels(query, limit, pexels_key))
+                    results.extend(_search_pexels_videos(query, limit, pexels_key) if opts.type == "video" else _search_pexels(query, limit, pexels_key))
                 else:
                     warnings.append("Pexels belum dikonfigurasi; tambahkan API key gratis untuk mengaktifkannya.")
-            elif src == "pixabay" and opts.type == "photo":
+            elif src == "pixabay":
                 if pixabay_key:
-                    results.extend(_search_pixabay(query, limit, pixabay_key))
+                    results.extend(_search_pixabay_videos(query, limit, pixabay_key) if opts.type == "video" else _search_pixabay(query, limit, pixabay_key))
                 else:
                     warnings.append("Pixabay belum dikonfigurasi; tambahkan API key gratis untuk mengaktifkannya.")
             elif src == "ytdlp" and opts.type == "video":
@@ -330,7 +385,7 @@ def search_media(query: str, media_type: str = "video", limit: int = 6,
     pexels_key, pixabay_key = _load_stock_keys()
 
     if source == "auto":
-        sources = ["ytdlp", "wikimedia", "pexels", "pixabay"]
+        sources = ["ytdlp", "pexels", "pixabay"] if media_type == "video" else (["wikimedia", "pexels", "pixabay"] if media_type == "photo" else [])
     else:
         sources = [source]
 
@@ -339,10 +394,10 @@ def search_media(query: str, media_type: str = "video", limit: int = 6,
         try:
             if src == "wikimedia" and media_type == "photo":
                 results.extend(_search_wikimedia(q, limit))
-            elif src == "pexels" and pexels_key and media_type == "photo":
-                results.extend(_search_pexels(q, limit, pexels_key))
-            elif src == "pixabay" and pixabay_key and media_type == "photo":
-                results.extend(_search_pixabay(q, limit, pixabay_key))
+            elif src == "pexels" and pexels_key:
+                results.extend(_search_pexels_videos(q, limit, pexels_key) if media_type == "video" else _search_pexels(q, limit, pexels_key))
+            elif src == "pixabay" and pixabay_key:
+                results.extend(_search_pixabay_videos(q, limit, pixabay_key) if media_type == "video" else _search_pixabay(q, limit, pixabay_key))
             elif src == "ytdlp" and media_type == "video":
                 results.extend(_search_ytdlp(q, limit))
         except Exception as exc:
