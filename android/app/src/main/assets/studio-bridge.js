@@ -3674,6 +3674,7 @@ function saveMediaConfig(data) {
 }
 
 async function searchMedia(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Payload pencarian media harus berupa objek');
   const pythonBin = resolvePythonBin();
   const fetcherScript = path.join(CONTENT_STUDIO_DIR, 'engine', 'media_fetcher.py');
   if (!fs.existsSync(fetcherScript)) {
@@ -3712,6 +3713,7 @@ async function searchMedia(body) {
 }
 
 async function downloadMedia(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Payload unduhan media harus berupa objek');
   const pythonBin = resolvePythonBin();
   const fetcherScript = path.join(CONTENT_STUDIO_DIR, 'engine', 'media_fetcher.py');
   if (!fs.existsSync(fetcherScript)) {
