@@ -28,6 +28,7 @@ import subprocess
 import urllib.request
 import urllib.parse
 import urllib.error
+from engine.net import open_request
 from datetime import datetime
 from typing import Dict, Any, List, Optional, Tuple, Callable
 
@@ -65,7 +66,7 @@ def resolve_url(url: str, timeout: float = 8.0) -> str:
 
     try:
         req = urllib.request.Request(url, headers=headers, method="HEAD")
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with open_request(req, timeout=timeout) as resp:
             final_url = resp.geturl()
             if final_url and final_url != url:
                 print(f"[*] Redirect resolved: {url} -> {final_url}")
@@ -73,7 +74,7 @@ def resolve_url(url: str, timeout: float = 8.0) -> str:
     except Exception:
         try:
             req = urllib.request.Request(url, headers={**headers, "Range": "bytes=0-1024"})
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with open_request(req, timeout=timeout) as resp:
                 final_url = resp.geturl()
                 if final_url and final_url != url:
                     print(f"[*] Redirect resolved (GET): {url} -> {final_url}")
@@ -252,7 +253,7 @@ def fetch_web_article(url: str, timeout: float = 20.0, max_chars: int = 12000) -
     }
     try:
         req = urllib.request.Request(clean_url, headers=headers)
-        with urllib.request.urlopen(req, timeout=max(5.0, min(20.0, timeout))) as resp:
+        with open_request(req, timeout=max(5.0, min(20.0, timeout))) as resp:
             raw = resp.read(500_000).decode("utf-8", errors="replace")
             final_url = resp.geturl()
     except Exception as exc:
@@ -585,7 +586,7 @@ def fetch_pexels_stock(query: str, orientation: str, limit: int, max_height: int
         "User-Agent": "ContentStudio/2.0"
     }
     req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=15) as resp:
+    with open_request(req, timeout=15) as resp:
         data = json.loads(resp.read().decode("utf-8"))
 
     results = []
@@ -638,7 +639,7 @@ def fetch_pixabay_stock(query: str, orientation: str, limit: int, max_height: in
     })
     url = f"https://pixabay.com/api/videos/?{params}"
     req = urllib.request.Request(url, headers={"User-Agent": "ContentStudio/2.0"})
-    with urllib.request.urlopen(req, timeout=15) as resp:
+    with open_request(req, timeout=15) as resp:
         data = json.loads(resp.read().decode("utf-8"))
 
     results = []
@@ -735,7 +736,7 @@ def cmd_stock(args):
         print(f"  -> Mengunduh [{idx}/{len(items)}]: {item['credit']} ({item['width']}x{item['height']}, {item['duration']:.1f}s)...")
         try:
             req = urllib.request.Request(item["download_url"], headers={"User-Agent": "ContentStudio/2.0"})
-            with urllib.request.urlopen(req, timeout=30) as resp, open(target_path, "wb") as f:
+            with open_request(req, timeout=30) as resp, open(target_path, "wb") as f:
                 f.write(resp.read())
             sz_mb = os.path.getsize(target_path) / (1024 * 1024)
             print(f"     ✓ Tersimpan: {target_name} ({sz_mb:.2f} MB)")
