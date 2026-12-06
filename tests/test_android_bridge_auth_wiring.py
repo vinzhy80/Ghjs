@@ -21,6 +21,20 @@ class AndroidBridgeAuthenticationWiringTests(unittest.TestCase):
         self.assertIn("Start dibatalkan: runtime dihentikan secara manual", source)
         self.assertIn("@Synchronized\n    fun shutdownServerCleanly()", source)
 
+
+    def test_chat_audio_preview_waits_for_preparation_and_surfaces_failures(self):
+        source = Path("android/app/src/main/java/com/contentstudio/app/ui/screens/ChatScreen.kt").read_text(encoding="utf-8")
+        self.assertIn("remember(media.downloadUrl)", source)
+        self.assertIn("setOnPreparedListener", source)
+        self.assertIn("setOnErrorListener", source)
+        self.assertIn("clickable(enabled = isPrepared && playbackError == null)", source)
+        self.assertIn("Gagal memuat audio:", source)
+        self.assertIn("mediaPlayer.release()", source)
+
+    def test_speech_recognition_launch_errors_are_visible(self):
+        source = Path("android/app/src/main/java/com/contentstudio/app/ui/screens/ChatScreen.kt").read_text(encoding="utf-8")
+        self.assertIn("Tidak dapat membuka input suara:", source)
+
     def test_bridge_token_is_derived_from_android_keystore_not_plaintext_preferences(self):
         source = Path("android/app/src/main/java/com/contentstudio/app/data/StudioSettings.kt").read_text(encoding="utf-8")
         self.assertIn('"AndroidKeyStore"', source)
