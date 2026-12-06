@@ -3575,7 +3575,7 @@ async function handleHubChat(req, res, body, userMsg) {
       activeChatProcs.delete(session.id);
     }
   };
-  req.once('close', onClose);
+  req.once('aborted', onClose);
   res.once('close', onClose);
 
   // 'close' fires after stdout/stderr have fully closed; 'exit' can arrive
