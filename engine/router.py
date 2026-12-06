@@ -45,9 +45,9 @@ from engine.net import open_request
 # - json: Groq -> Gemini -> OpenRouter free
 TASK_CHAINS = {
     "vision": ["gemini", "openrouter"],
-    "dna": ["openrouter", "gemini", "groq"],
-    "script": ["openrouter", "gemini", "groq"],
-    "json": ["groq", "gemini", "openrouter"]
+    "dna": ["openrouter", "gemini"],
+    "script": ["openrouter", "gemini"],
+    "json": ["gemini", "openrouter"]
 }
 
 DEFAULT_MODELS = {
@@ -59,8 +59,8 @@ DEFAULT_MODELS = {
     "gemini_vision_fallback": "gemini-4-hydrogen",
     "gemini_deep": "gemini-4-hydrogen",
     "groq": "openai/gpt-oss-120b",
-    "openrouter_text": "meta-llama/llama-3.3-70b-instruct:free",
-    "openrouter_vision": "google/gemini-3.8-flash:free"
+    "openrouter_text": "openrouter/free",
+    "openrouter_vision": "openrouter/free"
 }
 
 CACHE_DIR_DEFAULT = get_cache_dir()
