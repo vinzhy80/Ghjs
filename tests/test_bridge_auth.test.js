@@ -22,6 +22,7 @@ test('captures the bridge credential without leaving it in inherited process env
 
 test('rejects requests when the bridge token is not configured', () => {
   assert.equal(isBridgeRequestAuthorized(request('GET', `Bearer ${TOKEN}`), url('/health'), ''), false);
+  assert.equal(isBridgeRequestAuthorized(request('GET', `Bearer ${TOKEN}`), url('/health'), 'short-token'), false);
 });
 
 test('requires a valid bearer token for ordinary endpoints', () => {
