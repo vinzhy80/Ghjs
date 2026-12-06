@@ -36,6 +36,10 @@ class AndroidBridgeAuthenticationWiringTests(unittest.TestCase):
         self.assertIn("Tidak dapat membuka input suara:", source)
 
 
+    def test_chat_attachment_picker_only_offers_supported_media_types(self):
+        source = Path("android/app/src/main/java/com/contentstudio/app/ui/screens/ChatScreen.kt").read_text(encoding="utf-8")
+        self.assertIn('attachLauncher.launch(arrayOf("image/*", "video/*"))', source)
+
     def test_chat_attachment_failure_is_not_saved_as_a_fake_filename(self):
         source = Path("android/app/src/main/java/com/contentstudio/app/ui/screens/ChatScreen.kt").read_text(encoding="utf-8")
         self.assertIn("if (!localPath.isNullOrBlank())", source)
