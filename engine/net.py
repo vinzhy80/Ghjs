@@ -194,9 +194,9 @@ def open_request(req, connect_timeout: float = CONNECT_TIMEOUT_SECONDS,
                  _redirect_count: int = 0, timeout: float = None) -> _SplitResponse:
     """
     Open a urllib.request.Request with split timeouts and DNS-rebinding
-    protection. Each redirect must be validated by the caller before opening
-    its next request; this function intentionally does not follow redirects.
-    HTTP status >= 400 continues to raise urllib.error.HTTPError.
+    protection. Redirects are followed only after scheme checks; each redirected
+    host is independently resolved and pinned before its connection is opened.
+    HTTP error bodies are capped to avoid unbounded memory use.
     """
     if timeout is not None:
         # Compatibility with urllib.request.urlopen(..., timeout=...):
@@ -288,7 +288,7 @@ def open_request(req, connect_timeout: float = CONNECT_TIMEOUT_SECONDS,
 
     if status >= 400:
         try:
-            body = resp.read()
+            body = resp.read(64 * 1024)
         except Exception:
             body = b""
         try:
