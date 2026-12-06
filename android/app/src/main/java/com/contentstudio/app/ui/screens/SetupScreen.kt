@@ -223,7 +223,7 @@ fun SetupScreen(
                 text = if (isAlreadyInstalled) {
                     "Menyalakan layanan lokal..."
                 } else {
-                    "Menyiapkan lingkungan Linux lokal, Node.js, Python, dan Antigravity CLI (hanya sekali saat pemasangan pertama)."
+                    "Menyiapkan runtime lokal, Node.js, Python, FFmpeg, FFprobe, dan layanan produksi. Provider AI gratis dikonfigurasi terpisah."
                 },
                 fontFamily = FontFamily.Default,
                 fontSize = 13.sp,
