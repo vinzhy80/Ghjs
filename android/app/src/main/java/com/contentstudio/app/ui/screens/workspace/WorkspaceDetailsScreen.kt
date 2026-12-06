@@ -62,6 +62,7 @@ fun WorkspaceDetailsScreen(
     val colors = StudioPalette.current
     val workspaces by StudioRepository.workspaces.collectAsState()
     val workspaceError by StudioRepository.workspaceError.collectAsState()
+    val galleryError by StudioRepository.galleryError.collectAsState()
     val galleryTree by StudioRepository.galleryTree.collectAsState()
 
     var tabIndex by remember(workspaceName) { mutableIntStateOf(0) }
@@ -135,6 +136,15 @@ fun WorkspaceDetailsScreen(
         if (!workspaceError.isNullOrBlank()) {
             Text(
                 text = "Data workspace tidak dapat diperbarui: $workspaceError",
+                color = colors.dangerText,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)
+            )
+        }
+
+        if (!galleryError.isNullOrBlank()) {
+            Text(
+                text = "Aset workspace tidak dapat dimuat: $galleryError",
                 color = colors.dangerText,
                 fontSize = 11.sp,
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)
