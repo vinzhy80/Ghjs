@@ -34,28 +34,12 @@ import socket
 from pathlib import Path
 
 def _get_ffmpeg_bin() -> str:
-    cache_bin = _ensure_cache_bin() / "ffmpeg"
-    if cache_bin.exists():
-        return str(cache_bin)
     which = shutil.which("ffmpeg")
-    if which:
-        return which
-    for p in ["/data/user/0/com.agy/files/usr/bin/ffmpeg", "/data/data/com.agy/files/usr/bin/ffmpeg", "/system/bin/ffmpeg"]:
-        if os.path.exists(p):
-            return p
-    return "ffmpeg"
+    return which or "ffmpeg"
 
 def _get_ffprobe_bin() -> str:
-    cache_bin = _ensure_cache_bin() / "ffprobe"
-    if cache_bin.exists():
-        return str(cache_bin)
     which = shutil.which("ffprobe")
-    if which:
-        return which
-    for p in ["/data/user/0/com.agy/files/usr/bin/ffprobe", "/data/data/com.agy/files/usr/bin/ffprobe", "/system/bin/ffprobe"]:
-        if os.path.exists(p):
-            return p
-    return "ffprobe"
+    return which or "ffprobe"
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -661,8 +645,7 @@ def download(args):
         "--no-write-info-json",
         "--restrict-filenames",
         "--no-progress",
-        "--no-warnings",
-        "--ffmpeg-location", str(cache_bin),
+        "--ffmpeg-location", str(Path(_get_ffmpeg_bin()).parent),
     ]
     if opts.audio_only:
         cmd.extend(["-x", "--audio-format", "mp3"])
