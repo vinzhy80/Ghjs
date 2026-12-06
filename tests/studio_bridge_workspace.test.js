@@ -167,6 +167,11 @@ test("render cancel HTTP endpoint enforces workspace isolation and returns cance
     });
     assert.equal(unauthorized.status, 401);
 
+    const unsafeStream = await fetch(`http://127.0.0.1:${port}/api/media/stream?path=..%2F..%2Fetc%2Fpasswd`, {
+      headers: { connection: "close" },
+    });
+    assert.equal(unsafeStream.status, 403);
+
     const malformed = await fetch(`http://127.0.0.1:${port}/channels`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-contentstudio-token": "test-bridge-token", connection: "close" },
