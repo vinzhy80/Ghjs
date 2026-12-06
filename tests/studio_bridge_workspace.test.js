@@ -394,6 +394,26 @@ test("corrupt app state, channels and workspace memory are surfaced without rese
   assert.equal(fs.readFileSync(memoryPath, "utf8"), "{ broken memory");
 });
 
+
+test("media provider keys are private, masked and not overwritten when config is corrupt", () => {
+  const saved = bridge.saveMediaConfig({
+    pexelsKey: "pexels-secret-value",
+    pixabayKey: "pixabay-secret-value",
+  });
+  assert.equal(saved.pexelsConfigured, true);
+  assert.equal(saved.pixabayConfigured, true);
+  assert.equal(JSON.stringify(saved).includes("secret-value"), false);
+  const mediaKeysPath = path.join(home, "ContentStudio", ".cache", "media_keys.json");
+  const mode = fs.statSync(mediaKeysPath).mode & 0o777;
+  assert.equal(mode, 0o600);
+
+  const corrupt = "{ broken media keys";
+  fs.writeFileSync(mediaKeysPath, corrupt);
+  assert.throws(() => bridge.getMediaConfig(), /media_keys.json rusak/);
+  assert.throws(() => bridge.saveMediaConfig({ pexelsKey: "new-key" }), /penyimpanan dibatalkan/);
+  assert.equal(fs.readFileSync(mediaKeysPath, "utf8"), corrupt);
+});
+
 test.after(() => {
   fs.rmSync(home, { recursive: true, force: true });
   fs.rmSync(prefix, { recursive: true, force: true });
