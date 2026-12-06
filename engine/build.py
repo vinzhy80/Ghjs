@@ -264,13 +264,18 @@ def _workspace_root_for_plan(plan_file: str) -> Optional[str]:
 
 def resolve_plan_input_path(raw_path: Any, plan_file: str) -> str:
     """Resolve media inputs only from the active project or approved import/output roots."""
-    from engine.runtime import get_assets_dir, get_inbox_dir, get_output_base_dir
+    from engine.runtime import get_assets_dir, get_inbox_dir, get_output_base_dir, get_root_dir
 
     raw = str(raw_path or "").strip()
     if not raw:
         raise ValueError("Path sumber media kosong.")
     candidate = os.path.realpath(resolve_path(raw))
-    allowed_roots = [get_assets_dir(), get_inbox_dir(), get_output_base_dir()]
+    allowed_roots = [
+        get_assets_dir(),
+        os.path.join(get_root_dir(), "assets"),
+        get_inbox_dir(),
+        get_output_base_dir(),
+    ]
     workspace_root = _workspace_root_for_plan(plan_file)
     if workspace_root:
         allowed_roots.append(workspace_root)
