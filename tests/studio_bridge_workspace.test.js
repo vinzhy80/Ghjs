@@ -306,6 +306,30 @@ test("TTS and audio mastering reject workspace and file path traversal over HTTP
   }
 });
 
+
+test("corrupt project metadata is preserved and never silently replaced", () => {
+  const workspace = "corrupt_project_test";
+  bridge.createWorkspace(workspace);
+  const projectPath = path.join(home, "ContentStudio", "workspaces", workspace, "project.json");
+  const corrupt = "{ this is not valid JSON";
+  fs.writeFileSync(projectPath, corrupt);
+  assert.throws(() => bridge.readWorkspaceProject(workspace), /rusak dan tidak akan ditimpa/);
+  assert.throws(() => bridge.writeWorkspaceProject(workspace, { scenes: [] }), /project.json rusak/);
+  assert.equal(fs.readFileSync(projectPath, "utf8"), corrupt);
+});
+
+test("project metadata writes atomically and does not leave temporary files", () => {
+  const workspace = "atomic_project_test";
+  bridge.createWorkspace(workspace);
+  const project = bridge.readWorkspaceProject(workspace);
+  project.scenes = [{ title: "Persisted scene", duration: 3 }];
+  bridge.writeWorkspaceProject(workspace, project);
+  const dir = path.join(home, "ContentStudio", "workspaces", workspace);
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, "project.json"), "utf8"));
+  assert.equal(saved.scenes[0].title, "Persisted scene");
+  assert.equal(fs.existsSync(path.join(dir, "project.json.tmp")), false);
+});
+
 test.after(() => {
   fs.rmSync(home, { recursive: true, force: true });
   fs.rmSync(prefix, { recursive: true, force: true });
