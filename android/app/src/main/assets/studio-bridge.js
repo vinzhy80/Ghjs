@@ -1172,26 +1172,33 @@ Kembalikan HANYA JSON murni tanpa markdown:
 // ── Workspace & Project Management ──────────────────────────────────────────
 
 function readWorkspaceProject(wsName) {
+  const wsPath = resolveWorkspaceRoot(wsName);
   const cleanName = path.basename(String(wsName || ''));
-  const wsPath = path.join(WORKSPACES_DIR, cleanName);
-  if (!cleanName || !fs.existsSync(wsPath)) {
-    throw new Error(`Workspace "${wsName}" tidak ditemukan`);
-  }
   const projPath = path.join(wsPath, 'project.json');
+
   if (fs.existsSync(projPath)) {
+    const safeProjectPath = resolveWorkspaceAssetFile(wsPath, 'project.json');
+    let parsed;
     try {
-      const parsed = JSON.parse(fs.readFileSync(projPath, 'utf8'));
-      if (parsed && typeof parsed === 'object') {
-        if (!parsed.version) parsed.version = 1;
-        if (!parsed.name && parsed.title) parsed.name = parsed.title;
-        parsed.aspect_ratio = normalizeAspectRatio(parsed.aspect_ratio, '9:16');
-        if (!parsed.stage) parsed.stage = 'script';
-        if (!Array.isArray(parsed.scenes)) parsed.scenes = [];
-        if (!parsed.audio) parsed.audio = { vo_file: null, bgm_file: null, bgm_volume: 0.18 };
-        return parsed;
-      }
-    } catch (_) {}
+      parsed = JSON.parse(fs.readFileSync(safeProjectPath, 'utf8'));
+    } catch (err) {
+      throw new Error(`project.json rusak atau tidak valid: ${err.message || err}`);
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('project.json harus berupa objek JSON');
+    }
+    if (!parsed.version) parsed.version = 1;
+    if (!parsed.name && parsed.title) parsed.name = parsed.title;
+    parsed.name = cleanName;
+    parsed.aspect_ratio = normalizeAspectRatio(parsed.aspect_ratio, '9:16');
+    if (!parsed.stage) parsed.stage = 'script';
+    if (parsed.scenes == null) parsed.scenes = [];
+    if (!Array.isArray(parsed.scenes)) throw new Error('project.json memiliki scenes yang tidak valid');
+    if (parsed.audio == null) parsed.audio = { vo_file: null, bgm_file: null, bgm_volume: 0.18 };
+    if (typeof parsed.audio !== 'object' || Array.isArray(parsed.audio)) throw new Error('project.json memiliki audio yang tidak valid');
+    return parsed;
   }
+
   const defProj = {
     version: 1,
     name: cleanName,
@@ -1199,32 +1206,21 @@ function readWorkspaceProject(wsName) {
     aspect_ratio: '9:16',
     stage: 'script',
     scenes: [],
-    audio: {
-      vo_file: null,
-      bgm_file: null,
-      bgm_volume: 0.18,
-    },
+    audio: { vo_file: null, bgm_file: null, bgm_volume: 0.18 },
     output_file: null,
     updated_at: new Date().toISOString(),
   };
-  try {
-    fs.writeFileSync(projPath, JSON.stringify(defProj, null, 2));
-  } catch (_) {}
+  writeAtomicWorkspaceJson(wsPath, 'project.json', defProj);
   return defProj;
 }
 
 function writeWorkspaceProject(wsName, projectData) {
+  const wsPath = resolveWorkspaceRoot(wsName);
   const cleanName = path.basename(String(wsName || ''));
-  const wsPath = path.join(WORKSPACES_DIR, cleanName);
-  if (!cleanName || !fs.existsSync(wsPath)) {
-    throw new Error(`Workspace "${wsName}" tidak ditemukan`);
+  if (!projectData || typeof projectData !== 'object' || Array.isArray(projectData)) {
+    throw new Error('Data project harus berupa objek JSON');
   }
-  const projPath = path.join(wsPath, 'project.json');
-  let current = {};
-  if (fs.existsSync(projPath)) {
-    try { current = JSON.parse(fs.readFileSync(projPath, 'utf8')); } catch (_) {}
-  }
-
+  const current = readWorkspaceProject(cleanName);
   const merged = {
     version: 1,
     name: cleanName,
@@ -1236,11 +1232,19 @@ function writeWorkspaceProject(wsName, projectData) {
     output_file: null,
     ...current,
     ...projectData,
+    audio: {
+      vo_file: null,
+      bgm_file: null,
+      bgm_volume: 0.18,
+      ...(current.audio || {}),
+      ...(projectData.audio && typeof projectData.audio === 'object' ? projectData.audio : {}),
+    },
     name: cleanName,
     updated_at: new Date().toISOString(),
   };
+  if (!Array.isArray(merged.scenes)) throw new Error('Daftar scenes project tidak valid');
   merged.aspect_ratio = normalizeAspectRatio(merged.aspect_ratio, '9:16');
-  fs.writeFileSync(projPath, JSON.stringify(merged, null, 2));
+  writeAtomicWorkspaceJson(wsPath, 'project.json', merged);
   return merged;
 }
 
@@ -1293,22 +1297,17 @@ function deleteLibraryAsset(category, fileName) {
 }
 
 function copyLibraryAssetToWorkspace(category, fileName, wsName, targetDir = null) {
-  const safeCat = path.basename(String(category || ''));
-  const safeName = path.basename(String(fileName || ''));
-  const cleanWs = path.basename(String(wsName || ''));
-
+  const safeCat = String(category || '').trim();
+  const rawName = String(fileName || '').trim();
+  const safeName = path.basename(rawName);
   if (!safeCat || !LIBRARY_CATEGORIES.includes(safeCat)) throw new Error('Kategori library tidak valid');
-  if (!safeName) throw new Error('Nama file library tidak valid');
-  if (!cleanWs) throw new Error('Workspace belum ditentukan');
-  const wsPath = path.join(WORKSPACES_DIR, cleanWs);
-  if (!fs.existsSync(wsPath)) throw new Error(`Workspace "${cleanWs}" tidak ditemukan`);
+  if (!safeName || safeName !== rawName || safeName === '.' || safeName === '..') throw new Error('Nama file library tidak valid');
 
-  const srcFile = path.join(LIBRARY_DIR, safeCat, safeName);
-  if (!fs.existsSync(srcFile) || !fs.statSync(srcFile).isFile()) throw new Error(`File library "${safeName}" tidak ditemukan`);
-
-  const sub = targetDir || (safeCat === 'audio' ? 'audio' : 'assets');
-  const destDir = path.join(wsPath, sub);
-  fs.mkdirSync(destDir, { recursive: true });
+  const wsPath = resolveWorkspaceRoot(wsName);
+  const srcFile = resolveLibraryInputFile(path.join(safeCat, safeName));
+  const sub = targetDir ? String(targetDir).trim() : (safeCat === 'audio' ? 'audio' : 'assets');
+  if (!['assets', 'audio'].includes(sub)) throw new Error('Folder tujuan harus assets atau audio');
+  const destDir = ensureWorkspaceSubdir(wsPath, sub);
 
   let finalName = safeName;
   let destFile = path.join(destDir, finalName);
@@ -1316,14 +1315,12 @@ function copyLibraryAssetToWorkspace(category, fileName, wsName, targetDir = nul
     const ext = path.extname(safeName);
     const base = path.basename(safeName, ext);
     let counter = 1;
-    while (fs.existsSync(path.join(destDir, `${base}_${counter}${ext}`))) {
-      counter++;
-    }
+    while (fs.existsSync(path.join(destDir, `${base}_${counter}${ext}`))) counter++;
     finalName = `${base}_${counter}${ext}`;
     destFile = path.join(destDir, finalName);
   }
 
-  fs.copyFileSync(srcFile, destFile);
+  fs.copyFileSync(srcFile, destFile, fs.constants.COPYFILE_EXCL);
   return {
     copied: finalName,
     filename: finalName,
@@ -1331,7 +1328,7 @@ function copyLibraryAssetToWorkspace(category, fileName, wsName, targetDir = nul
     original_name: safeName,
     source: srcFile,
     target: destFile,
-    workspace: cleanWs,
+    workspace: path.basename(wsPath),
     rel_path: `${sub}/${finalName}`,
   };
 }
@@ -1386,19 +1383,22 @@ function listWorkspaces() {
 function createWorkspace(rawName, channelId = null) {
   const cleanName = String(rawName || '')
     .trim()
-    .replace(/[^a-zA-Z0-9_-]/g, '_');
+    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .slice(0, 80);
 
-  if (!cleanName) {
+  if (!cleanName || cleanName === '.' || cleanName === '..' || cleanName === '_attachments') {
     throw new Error('Nama workspace tidak valid');
   }
 
-  const wsPath = path.join(WORKSPACES_DIR, cleanName);
-  const subdirs = ['scripts', 'assets', 'audio', 'output'];
+  const root = fs.realpathSync(WORKSPACES_DIR);
+  const wsPath = path.resolve(root, cleanName);
+  if (!isPathWithin(root, wsPath)) throw new Error('Path workspace tidak valid');
+  if (fs.existsSync(wsPath)) throw new Error(`Workspace "${cleanName}" sudah ada`);
 
-  fs.mkdirSync(wsPath, { recursive: true });
-  for (const sub of subdirs) {
-    fs.mkdirSync(path.join(wsPath, sub), { recursive: true });
-  }
+  fs.mkdirSync(wsPath, { recursive: false });
+  const safeWorkspace = resolveWorkspaceRoot(cleanName);
+  const subdirs = ['scripts', 'assets', 'audio', 'output'];
+  for (const sub of subdirs) ensureWorkspaceSubdir(safeWorkspace, sub);
 
   let aspectRatio = '9:16';
   let matchedChannelId = null;
@@ -1407,7 +1407,7 @@ function createWorkspace(rawName, channelId = null) {
     const chan = channels.find((c) => c.id === channelId);
     if (chan) {
       matchedChannelId = chan.id;
-      aspectRatio = chan.aspect_ratio || '9:16';
+      aspectRatio = normalizeAspectRatio(chan.aspect_ratio, '9:16');
     }
   }
 
@@ -1418,24 +1418,13 @@ function createWorkspace(rawName, channelId = null) {
     aspect_ratio: aspectRatio,
     stage: 'script',
     scenes: [],
-    audio: {
-      vo_file: null,
-      bgm_file: null,
-      bgm_volume: 0.18,
-    },
+    audio: { vo_file: null, bgm_file: null, bgm_volume: 0.18 },
     output_file: null,
     updated_at: new Date().toISOString(),
   };
-  try {
-    fs.writeFileSync(path.join(wsPath, 'project.json'), JSON.stringify(proj, null, 2));
-  } catch (_) {}
+  writeWorkspaceProject(cleanName, proj);
 
-  return {
-    name: cleanName,
-    path: wsPath,
-    subdirs,
-    project: proj,
-  };
+  return { name: cleanName, path: safeWorkspace, subdirs, project: proj };
 }
 
 function deleteWorkspace(rawName) {
@@ -1493,28 +1482,17 @@ function deleteWorkspace(rawName) {
 }
 
 function scanWorkspaceFiles(wsName) {
-  const cleanName = path.basename(String(wsName || ''));
-  const wsPath = path.join(WORKSPACES_DIR, cleanName);
-
-  if (!cleanName || !fs.existsSync(wsPath) || !fs.statSync(wsPath).isDirectory()) {
-    return null;
-  }
+  let wsPath;
+  try { wsPath = resolveWorkspaceRoot(wsName); } catch (_) { return null; }
 
   const result = [];
-
   function walk(currentDir) {
     let entries = [];
-    try {
-      entries = fs.readdirSync(currentDir, { withFileTypes: true });
-    } catch (_) {
-      return;
-    }
-
+    try { entries = fs.readdirSync(currentDir, { withFileTypes: true }); } catch (_) { return; }
     for (const ent of entries) {
       if (ent.name.startsWith('.')) continue;
       const full = path.join(currentDir, ent.name);
       const rel = path.relative(wsPath, full);
-
       if (ent.isDirectory()) {
         walk(full);
       } else if (ent.isFile()) {
@@ -1525,35 +1503,25 @@ function scanWorkspaceFiles(wsName) {
           size = st.size;
           mtime = st.mtimeMs;
         } catch (_) {}
-
         let category = 'other';
         const lowerRel = rel.toLowerCase();
         if (lowerRel.startsWith('scripts/') || lowerRel.endsWith('.py') || lowerRel.endsWith('.sh') || lowerRel.endsWith('.json')) {
           category = 'scripts';
-        } else if (lowerRel.startsWith('audio/') || lowerRel.endsWith('.m4a') || lowerRel.endsWith('.mp3') || lowerRel.endsWith('.wav') || lowerRel.endsWith('.aac')) {
+        } else if (lowerRel.startsWith('audio/') || ['.m4a', '.mp3', '.wav', '.aac'].includes(path.extname(lowerRel))) {
           category = 'audio';
-        } else if (lowerRel.startsWith('output/')) {
+        } else if (lowerRel.startsWith('output/') || lowerRel.startsWith('renders/')) {
           category = 'output';
-        } else if (lowerRel.startsWith('assets/') || lowerRel.endsWith('.mp4') || lowerRel.endsWith('.jpg') || lowerRel.endsWith('.jpeg') || lowerRel.endsWith('.png') || lowerRel.endsWith('.webp')) {
+        } else if (lowerRel.startsWith('assets/') || ['.mp4', '.jpg', '.jpeg', '.png', '.webp'].includes(path.extname(lowerRel))) {
           category = 'assets';
         }
-
-        result.push({
-          name: ent.name,
-          rel_path: rel,
-          size,
-          category,
-          updated_at: mtime,
-        });
+        result.push({ name: ent.name, rel_path: rel, size, category, updated_at: mtime });
       }
     }
   }
-
   walk(wsPath);
   result.sort((a, b) => b.updated_at - a.updated_at);
   return result;
 }
-
 
 // ── Media Indexer & Streamer (V3.5) ─────────────────────────────────────────
 const MEDIA_EXT = new Set(['.mp4','.mov','.webm','.jpg','.jpeg','.png','.webp','.mp3','.wav','.m4a']);
