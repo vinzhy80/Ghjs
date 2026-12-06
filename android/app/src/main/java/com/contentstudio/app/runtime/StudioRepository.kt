@@ -31,7 +31,6 @@ data class ModelsState(
     val activeLabel: String
         get() = when {
             activeProvider == "auto" -> "Auto"
-            activeProvider == "antigravity" -> "Antigravity"
             else -> verified.firstOrNull { it.provider == activeProvider && it.id == activeModel }?.label
                 ?: activeModel.ifBlank { activeProvider }
         }
@@ -127,13 +126,15 @@ object StudioRepository {
                 }
             }
             _modelsState.value.copy(
-                activeProvider = snapshot.activeProvider.ifBlank { "auto" },
+                activeProvider = snapshot.activeProvider.ifBlank { "auto" }.let {
+                    if (it == "antigravity" || it !in ALLOWED_PROVIDERS) "auto" else it
+                },
                 activeModel = snapshot.activeModel.ifBlank { "smart-auto" },
                 effort = snapshot.effort.ifBlank { "medium" },
                 autoFallback = snapshot.autoFallback,
                 verified = verified.distinctBy { it.provider to it.id },
                 configuredProviders = snapshot.configured.filterValues { it }.keys,
-                providers = snapshot.providers.filter { it.id in ALLOWED_PROVIDERS || it.id == "antigravity" },
+                providers = snapshot.providers.filter { it.id in ALLOWED_PROVIDERS },
                 loading = false,
                 error = null,
             )
@@ -212,7 +213,8 @@ object StudioRepository {
 
     suspend fun setActiveModel(provider: String, model: String, effort: String? = null): JSONObject =
         withContext(Dispatchers.IO) {
-            val cleanProvider = provider.trim().lowercase().ifBlank { "auto" }
+            val requestedProvider = provider.trim().lowercase().ifBlank { "auto" }
+            val cleanProvider = if (requestedProvider in ALLOWED_PROVIDERS) requestedProvider else "auto"
             val cleanModel = if (cleanProvider == "auto") "smart-auto" else model.trim()
             val payload = JSONObject().apply {
                 put("active_provider", cleanProvider)
@@ -329,5 +331,5 @@ object StudioRepository {
     }
 
     val ALLOWED_PROVIDERS: Set<String> =
-        setOf("auto", "antigravity", "gemini", "groq", "cerebras", "openrouter", "custom")
+        setOf("auto", "gemini", "groq", "cerebras", "openrouter", "custom")
 }
