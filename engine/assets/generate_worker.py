@@ -135,13 +135,16 @@ def _gemini(prompt: str, out_path: str, seed: int) -> None:
     key = str(os.environ.get("GEMINI_API_KEY") or "").strip()
     if not key:
         raise RuntimeError("GEMINI_API_KEY tidak tersedia")
-    model = str(os.environ.get("GEMINI_IMAGE_MODEL") or "gemini-2.5-flash-image").strip()
-    url = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s" % (model, urllib.parse.quote(key))
+    model = str(os.environ.get("GEMINI_IMAGE_MODEL") or "gemini-3.1-flash-image").strip()
+    url = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % urllib.parse.quote(model, safe="")
     body = json.dumps({
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"seed": seed},
     }).encode("utf-8")
-    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(url, data=body, headers={
+        "Content-Type": "application/json",
+        "x-goog-api-key": key,
+    })
     with urllib.request.urlopen(req, timeout=DEFAULT_TIMEOUT) as resp:
         data = json.loads(resp.read().decode("utf-8"))
     for candidate in data.get("candidates", []):
@@ -265,10 +268,19 @@ def generate_image(
 
     full_prompt = build_prompt(prompt, dna, shorten=shorten, negative_prompt=negative_prompt)
 
-    order = ["gemini", "openai", "pollinations"] if force_provider is None else [force_provider]
-    if force_provider is None:
-        order = ([p for p in ("gemini", "openai") if _has_key(p.upper() + "_API_KEY")] or []) + ["pollinations"]
+    # Kunci BYOK yang kebetulan tersimpan tidak boleh memicu penggunaan
+    # provider berbayar secara diam-diam.
+    if force_provider in ("gemini", "openai") and os.environ.get("ALLOW_PAID_IMAGE_PROVIDERS") != "1":
+        return {
+            "status": "error",
+            "message": (
+                "Provider gambar %s berpotensi berbayar. Pemakaian hanya diizinkan "
+                "setelah opt-in eksplisit ALLOW_PAID_IMAGE_PROVIDERS=1."
+            ) % force_provider,
+            "file": out_path,
+        }
 
+    order = ["pollinations"] if force_provider is None else [force_provider]
     errors = []
     for provider in order:
         try:
@@ -307,7 +319,13 @@ def generate_image(
 
 
 def worker_contract() -> Dict[str, Any]:
-    return {"source": "generate", "providers": ["gemini", "openai", "pollinations"], "kind": "image"}
+    return {
+        "source": "generate",
+        "providers": ["pollinations"],
+        "optional_paid_providers": ["gemini", "openai"],
+        "requires_paid_opt_in": True,
+        "kind": "image",
+    }
 
 
 def cli_main(argv=None) -> int:
