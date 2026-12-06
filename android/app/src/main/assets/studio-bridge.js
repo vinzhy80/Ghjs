@@ -1351,7 +1351,9 @@ function createWorkspace(rawName, channelId = null) {
   };
   try {
     fs.writeFileSync(path.join(wsPath, 'project.json'), JSON.stringify(proj, null, 2));
-  } catch (_) {}
+  } catch (err) {
+    throw new Error(`Gagal menyimpan project.json: ${err && err.message ? err.message : err}`);
+  }
 
   return {
     name: cleanName,
