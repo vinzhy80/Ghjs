@@ -15,6 +15,7 @@ class OperatorWorkspaceIsolationTests(unittest.TestCase):
 
             with (
                 patch("engine.runtime.get_workspaces_dir", return_value=str(root)),
+                patch.object(operator, "get_cache_dir", return_value=str(root / "cache")),
                 patch.object(
                     operator,
                     "load_session",
@@ -49,6 +50,25 @@ class OperatorWorkspaceIsolationTests(unittest.TestCase):
         self.assertEqual(result["status"], "error")
         self.assertIn("Workspace tidak valid", result["reply"])
         run_agent_turn.assert_not_called()
+
+    def test_workspace_render_rejects_plan_paths_outside_active_project(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            workspace_dir = root / "alpha"
+            outside_dir = root / "outside"
+            workspace_dir.mkdir()
+            outside_dir.mkdir()
+            outside_plan = outside_dir / "plan.json"
+            outside_plan.write_text("{}", encoding="utf-8")
+            with patch("engine.runtime.get_workspace_dir", return_value=str(workspace_dir)):
+                result = operator.handle_slash_command(
+                    "/render ../outside/plan.json",
+                    {"active_workspace": "alpha"},
+                    workspace_locked=True,
+                )
+
+        self.assertEqual(result["status"], "error")
+        self.assertIn("di dalam workspace aktif", result["reply"])
 
     def test_workspace_operator_state_isolated_and_persisted_per_project(self):
         with tempfile.TemporaryDirectory() as tmp:
