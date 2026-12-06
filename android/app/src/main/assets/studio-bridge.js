@@ -3853,7 +3853,7 @@ function listMcpServers() {
 
 // ── HTTP Router ─────────────────────────────────────────────────────────────
 
-const server = http.createServer(async (req, res) => {
+async function handleHttpRequest(req, res) {
   req.on('error', () => {});
   res.on('error', () => {});
   const urlObj = new URL(req.url, `http://${HOST}:${PORT}`);
@@ -4708,6 +4708,24 @@ const server = http.createServer(async (req, res) => {
   }
 
   return sendJson(res, 404, { status: 'error', error: 'Endpoint tidak ditemukan' });
+}
+
+const server = http.createServer((req, res) => {
+  handleHttpRequest(req, res).catch((err) => {
+    const message = redactAbsolutePaths(String(err && err.message ? err.message : err), CONTENT_STUDIO_DIR);
+    console.error('[BRIDGE_REQUEST_ERROR]', message);
+    if (res.writableEnded || res.destroyed) return;
+    try {
+      if (!res.headersSent) {
+        sendJson(res, 500, { status: 'error', error: message || 'Internal bridge error' });
+      } else {
+        res.write(`event: error\\ndata: ${JSON.stringify({ status: 'error', error: message || 'Internal bridge error' })}\\n\\n`);
+        res.end();
+      }
+    } catch (_) {
+      try { res.destroy(); } catch (_) {}
+    }
+  });
 });
 
 if (require.main === module) {
