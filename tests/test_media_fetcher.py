@@ -196,6 +196,17 @@ class MediaFetcherIntegrityTests(unittest.TestCase):
         self.assertEqual(results[0]["author"], "Jane Doe")
         self.assertEqual(results[0]["sourceUrl"], "https://commons.wikimedia.org/wiki/File:Licensed_deer.jpg")
 
+    def test_auto_photo_search_prioritizes_stock_providers_before_wikimedia(self):
+        with (
+            patch.object(media_fetcher, "_load_stock_keys", return_value=("pexels-key", "pixabay-key")),
+            patch.object(media_fetcher, "_search_pexels", return_value=[{"provider": "pexels"}]),
+            patch.object(media_fetcher, "_search_pixabay", return_value=[{"provider": "pixabay"}]),
+            patch.object(media_fetcher, "_search_wikimedia", return_value=[{"provider": "wikimedia"}]),
+        ):
+            results = media_fetcher.search_media("wildlife", media_type="photo", limit=6, source="auto")
+
+        self.assertEqual([item["provider"] for item in results], ["pexels", "pixabay", "wikimedia"])
+
     def test_auto_video_search_prioritizes_free_stock_sources_before_ytdlp(self):
         with (
             patch.object(media_fetcher, "_load_stock_keys", return_value=("pexels-key", "pixabay-key")),
