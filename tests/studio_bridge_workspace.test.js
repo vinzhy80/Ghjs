@@ -35,6 +35,7 @@ process.stdout.write(JSON.stringify(result));
 fs.chmodSync(fakeFfprobe, 0o755);
 process.env.HOME = home;
 process.env.PREFIX = prefix;
+process.env.CONTENTSTUDIO_BRIDGE_TOKEN = "test-bridge-token";
 const bridge = require("../android/app/src/main/assets/studio-bridge.js");
 
 test("workspace creation persists project metadata", () => {
@@ -161,7 +162,7 @@ test("render cancel HTTP endpoint enforces workspace isolation and returns cance
   try {
     const invalid = await fetch(`http://127.0.0.1:${port}/workspaces/folder%2F..%2Foutside/render/cancel`, {
       method: "POST",
-      headers: { "content-type": "application/json", connection: "close" },
+      headers: { "content-type": "application/json", "x-contentstudio-token": "test-bridge-token", connection: "close" },
       body: "{}",
     });
     assert.equal(invalid.status, 400);
