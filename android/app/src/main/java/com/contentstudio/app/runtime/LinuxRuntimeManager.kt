@@ -32,6 +32,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.zip.ZipInputStream
+import java.security.SecureRandom
+import android.util.Base64
 
 data class ChatSessionSummary(
     val id: String,
@@ -311,6 +313,8 @@ object LinuxRuntimeManager {
     private var setupInProgress = false
     private var bridgeProcess: Process? = null
     private var appContext: Context? = null
+    private val bridgeTokenLock = Any()
+    private val bridgeTokenFileName = "content-studio-bridge.token"
     @Volatile
     private var isIntentionalShutdown = false
     private val restartTimestamps = mutableListOf<Long>()
@@ -319,6 +323,57 @@ object LinuxRuntimeManager {
         if (appContext == null) {
             appContext = context.applicationContext
         }
+    }
+
+    /**
+     * Token acak per instalasi, disimpan di noBackupFilesDir agar tidak ikut
+     * backup Android. File hanya dapat dibaca oleh UID aplikasi.
+     */
+    private fun bridgeAuthToken(context: Context = appContext ?: throw IllegalStateException("Application context belum tersedia")): String =
+        synchronized(bridgeTokenLock) {
+            val app = context.applicationContext
+            val tokenFile = File(app.noBackupFilesDir, bridgeTokenFileName)
+            val existing = try {
+                if (tokenFile.isFile) tokenFile.readText(Charsets.UTF_8).trim() else ""
+            } catch (_: Exception) { "" }
+            if (existing.matches(Regex("[A-Za-z0-9_-]{40,64}"))) return@synchronized existing
+
+            val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+            val token = Base64.encodeToString(
+                bytes,
+                Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+            )
+            val temp = File(tokenFile.parentFile, "$bridgeTokenFileName.tmp")
+            FileOutputStream(temp).use { stream ->
+                stream.write(token.toByteArray(Charsets.UTF_8))
+                stream.fd.sync()
+            }
+            if (!temp.renameTo(tokenFile)) {
+                temp.delete()
+                throw IllegalStateException("Tidak dapat menyimpan token autentikasi bridge")
+            }
+            tokenFile.setReadable(false, false)
+            tokenFile.setReadable(true, true)
+            token
+        }
+
+    /** Membuka koneksi ke bridge dengan autentikasi wajib. */
+    fun openBridgeConnection(url: String): HttpURLConnection {
+        val token = bridgeAuthToken()
+        return (URL(url).openConnection() as HttpURLConnection).apply {
+            setRequestProperty("Authorization", "Bearer $token")
+        }
+    }
+
+    /** URL media lokal diberi token hanya untuk endpoint stream/thumbnail. */
+    fun authenticatedMediaUrl(url: String): String {
+        val absolute = if (url.startsWith("http://") || url.startsWith("https://")) url else "$BRIDGE_BASE_URL$url"
+        val parsed = URL(absolute)
+        if (parsed.host != "127.0.0.1" || parsed.port != BRIDGE_PORT ||
+            (parsed.path != "/api/media/stream" && parsed.path != "/api/media/thumb")) return absolute
+        if (parsed.query?.split("&")?.any { it.startsWith("access_token=") } == true) return absolute
+        val separator = if (parsed.query.isNullOrEmpty()) "?" else "&"
+        return "$absolute$separator" + "access_token=" + URLEncoder.encode(bridgeAuthToken(), "UTF-8")
     }
 
     private val _setupStage = MutableStateFlow(1)
@@ -367,7 +422,8 @@ object LinuxRuntimeManager {
         _logs.value = current
     }
 
-    fun buildEnvironment(paths: BootstrapInstaller.Paths): Map<String, String> {
+    fun buildEnvironment(paths: BootstrapInstaller.Paths, context: Context? = appContext): Map<String, String> {
+        val bridgeToken = bridgeAuthToken(context ?: throw IllegalStateException("Application context belum tersedia"))
         val bionicCompat = "${paths.homeDir}/bionic-compat.js"
         val bionicOpt = if (File(bionicCompat).exists()) " -r $bionicCompat" else ""
         val opensslConf = "${paths.prefixDir}/etc/tls/openssl.cnf"
@@ -400,6 +456,7 @@ object LinuxRuntimeManager {
             "npm_config_prefix" to paths.prefixDir,
             "NO_BROWSER" to "true",
             "CONTAINER" to "1",
+            "CONTENT_STUDIO_BRIDGE_TOKEN" to bridgeToken,
         )
     }
 
@@ -409,7 +466,7 @@ object LinuxRuntimeManager {
         onOutput: ((String) -> Unit)? = null,
     ): Int {
         val paths = BootstrapInstaller.getPaths(context)
-        val env = buildEnvironment(paths)
+        val env = buildEnvironment(paths, context)
         val shell = "${paths.prefixDir}/bin/sh"
         val pb = ProcessBuilder(shell, "-c", command)
         pb.environment().clear()
@@ -909,7 +966,7 @@ object LinuxRuntimeManager {
     }
 
     private fun startBackgroundNodeServers(context: Context, paths: BootstrapInstaller.Paths) {
-        val env = buildEnvironment(paths)
+        val env = buildEnvironment(paths, context)
         val nodeBin = "${paths.prefixDir}/bin/node"
 
         try {
@@ -996,7 +1053,7 @@ object LinuxRuntimeManager {
     }
 
     private fun executeHttpRequest(method: String, path: String, jsonBody: String?, timeoutMs: Int): JSONObject {
-        val conn = (URL("$BRIDGE_BASE_URL$path").openConnection() as HttpURLConnection).apply {
+        val conn = openBridgeConnection("$BRIDGE_BASE_URL$path").apply {
             requestMethod = method
             connectTimeout = 5000
             readTimeout = timeoutMs
@@ -2178,7 +2235,7 @@ object LinuxRuntimeManager {
             val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@withContext null
             if (bytes.isEmpty() || bytes.size > 25 * 1024 * 1024) return@withContext null
             val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "lampiran" }
-            val conn = (URL("$BRIDGE_BASE_URL/api/upload-attachment").openConnection() as HttpURLConnection).apply {
+            val conn = openBridgeConnection("$BRIDGE_BASE_URL/api/upload-attachment").apply {
                 requestMethod = "POST"
                 connectTimeout = 5000
                 readTimeout = 90000
@@ -2241,7 +2298,7 @@ object LinuxRuntimeManager {
                 }
             }.toString()
 
-            val c = (URL("$BRIDGE_BASE_URL/chat").openConnection() as HttpURLConnection).apply {
+            val c = openBridgeConnection("$BRIDGE_BASE_URL/chat").apply {
                 requestMethod = "POST"
                 connectTimeout = 5000
                 // Streaming /chat: heartbeat SSE tiap 15 detik, batas tunggu 10 menit (bukan 120-140 detik).
@@ -2380,7 +2437,7 @@ object LinuxRuntimeManager {
     suspend fun getMemories(projectName: String?): Pair<List<MemoryEntry>, List<MemoryEntry>> = withContext(Dispatchers.IO) {
         try {
             val q = if (!projectName.isNullOrBlank()) "?project=${URLEncoder.encode(projectName, "UTF-8")}" else ""
-            val conn = URL("$BRIDGE_BASE_URL/memory$q").openConnection() as HttpURLConnection
+            val conn = openBridgeConnection("$BRIDGE_BASE_URL/memory$q")
             conn.connectTimeout = 4000
             conn.readTimeout = 4000
             if (conn.responseCode == 200) {
@@ -2425,7 +2482,7 @@ object LinuxRuntimeManager {
 
     suspend fun addMemory(projectName: String?, note: String, category: String = "decision"): Boolean = withContext(Dispatchers.IO) {
         try {
-            val conn = (URL("$BRIDGE_BASE_URL/memory").openConnection() as HttpURLConnection).apply {
+            val conn = openBridgeConnection("$BRIDGE_BASE_URL/memory").apply {
                 requestMethod = "POST"
                 connectTimeout = 4000
                 readTimeout = 4000
@@ -2486,7 +2543,7 @@ object LinuxRuntimeManager {
 
     suspend fun getMediaConfig(): StockMediaConfig? = withContext(Dispatchers.IO) {
         try {
-            val conn = URL("$BRIDGE_BASE_URL/media/config").openConnection() as HttpURLConnection
+            val conn = openBridgeConnection("$BRIDGE_BASE_URL/media/config")
             conn.connectTimeout = 4000
             conn.readTimeout = 4000
             if (conn.responseCode == 200) {
@@ -2506,7 +2563,7 @@ object LinuxRuntimeManager {
 
     suspend fun saveMediaConfig(pexelsKey: String, pixabayKey: String): Boolean = withContext(Dispatchers.IO) {
         try {
-            val conn = (URL("$BRIDGE_BASE_URL/media/config").openConnection() as HttpURLConnection).apply {
+            val conn = openBridgeConnection("$BRIDGE_BASE_URL/media/config").apply {
                 requestMethod = "POST"
                 connectTimeout = 5000
                 readTimeout = 5000
@@ -2526,7 +2583,7 @@ object LinuxRuntimeManager {
 
     suspend fun updateYtdlp(): Boolean = withContext(Dispatchers.IO) {
         try {
-            val conn = (URL("$BRIDGE_BASE_URL/media/update-ytdlp").openConnection() as HttpURLConnection).apply {
+            val conn = openBridgeConnection("$BRIDGE_BASE_URL/media/update-ytdlp").apply {
                 requestMethod = "POST"
                 connectTimeout = 5000
                 readTimeout = 120000
@@ -2548,7 +2605,7 @@ object LinuxRuntimeManager {
         limit: Int = 8
     ): List<StockMediaItem> = withContext(Dispatchers.IO) {
         try {
-            val conn = (URL("$BRIDGE_BASE_URL/media/search").openConnection() as HttpURLConnection).apply {
+            val conn = openBridgeConnection("$BRIDGE_BASE_URL/media/search").apply {
                 requestMethod = "POST"
                 connectTimeout = 8000
                 readTimeout = 50000
@@ -2603,7 +2660,7 @@ object LinuxRuntimeManager {
         end: String = ""
     ): Boolean = withContext(Dispatchers.IO) {
         try {
-            val conn = (URL("$BRIDGE_BASE_URL/media/download").openConnection() as HttpURLConnection).apply {
+            val conn = openBridgeConnection("$BRIDGE_BASE_URL/media/download").apply {
                 requestMethod = "POST"
                 connectTimeout = 10000
                 readTimeout = 600000
@@ -2628,7 +2685,7 @@ object LinuxRuntimeManager {
     suspend fun fetchStudioMediaIndex(project: String? = null): List<StudioMediaFile> = withContext(Dispatchers.IO) {
         try {
             val q = if (!project.isNullOrBlank()) "?project=${URLEncoder.encode(project, "UTF-8")}" else ""
-            val conn = URL("$BRIDGE_BASE_URL/api/media/index$q").openConnection() as HttpURLConnection
+            val conn = openBridgeConnection("$BRIDGE_BASE_URL/api/media/index$q")
             conn.connectTimeout = 8000
             conn.readTimeout = 20000
             if (conn.responseCode == 200) {
@@ -2666,7 +2723,7 @@ object LinuxRuntimeManager {
         return if (streamUrl.startsWith("http://") || streamUrl.startsWith("https://")) {
             streamUrl
         } else {
-            "$BRIDGE_BASE_URL$streamUrl"
+            authenticatedMediaUrl(streamUrl)
         }
     }
 
@@ -2723,7 +2780,7 @@ object LinuxRuntimeManager {
 
     suspend fun fetchGalleryTree(): GalleryTreeResult = withContext(Dispatchers.IO) {
         try {
-            val conn = URL("$BRIDGE_BASE_URL/api/gallery/tree").openConnection() as HttpURLConnection
+            val conn = openBridgeConnection("$BRIDGE_BASE_URL/api/gallery/tree")
             conn.connectTimeout = 8000
             conn.readTimeout = 25000
             if (conn.responseCode == 200) {
@@ -2830,7 +2887,7 @@ object LinuxRuntimeManager {
     suspend fun deleteMediaFiles(paths: List<String>): Boolean = withContext(Dispatchers.IO) {
         if (paths.isEmpty()) return@withContext false
         try {
-            val conn = (URL("$BRIDGE_BASE_URL/api/media/delete").openConnection() as HttpURLConnection).apply {
+            val conn = openBridgeConnection("$BRIDGE_BASE_URL/api/media/delete").apply {
                 requestMethod = "POST"
                 connectTimeout = 10000
                 readTimeout = 60000
@@ -2862,7 +2919,7 @@ object LinuxRuntimeManager {
         modelId: String = ""
     ): JSONObject = withContext(Dispatchers.IO) {
         try {
-            val conn = (URL("$BRIDGE_BASE_URL/api/settings/providers/test").openConnection() as HttpURLConnection).apply {
+            val conn = openBridgeConnection("$BRIDGE_BASE_URL/api/settings/providers/test").apply {
                 requestMethod = "POST"
                 connectTimeout = 10000
                 readTimeout = 40000
