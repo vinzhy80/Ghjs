@@ -240,7 +240,13 @@ def update_from_headers(provider: str, headers: Any, model: str = "") -> Dict[st
                 if out_key in ("reset_at", "retry_after"):
                     num = _num(raw)
                     if num is None:
-                        target[out_key] = _epoch_from_header(raw)
+                        parsed_time = _epoch_from_header(raw)
+                        if out_key == "retry_after":
+                            # HTTP-date Retry-After is an absolute Unix timestamp,
+                            # not a duration to add to the current time.
+                            target["retry_after_until"] = parsed_time
+                        else:
+                            target[out_key] = parsed_time
                     elif out_key == "retry_after":
                         target[out_key] = int(num)
                     else:
@@ -258,8 +264,10 @@ def update_from_headers(provider: str, headers: Any, model: str = "") -> Dict[st
             live[key] = target[key]
 
     now = int(time.time())
-    if target.get("retry_after"):
-        entry["retry_after_until"] = now + int(target["retry_after"])
+    if target.get("retry_after_until") is not None:
+        entry["retry_after_until"] = int(target["retry_after_until"])
+    elif target.get("retry_after"):
+        entry["retry_after_until"] = now + max(1, int(target["retry_after"]))
     elif int(target.get("requests_remaining") if target.get("requests_remaining") is not None else 1) <= 0:
         reset_at = int(target.get("reset_at") or 0)
         entry["retry_after_until"] = reset_at if reset_at > now else now + 60
