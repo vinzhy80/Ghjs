@@ -13,6 +13,7 @@ import ipaddress
 import socket
 import urllib.error
 import urllib.parse
+import urllib.request
 
 CONNECT_TIMEOUT_SECONDS = 10.0
 READ_TIMEOUT_SECONDS = 45.0
@@ -133,6 +134,8 @@ def open_request(req, connect_timeout: float = CONNECT_TIMEOUT_SECONDS,
     its next request; this function intentionally does not follow redirects.
     HTTP status >= 400 continues to raise urllib.error.HTTPError.
     """
+    if isinstance(req, str):
+        req = urllib.request.Request(req)
     url = getattr(req, "full_url", "") or req.get_full_url()
     parsed = urllib.parse.urlsplit(url)
     if (
