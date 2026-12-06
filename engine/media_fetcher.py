@@ -800,7 +800,7 @@ def download(args):
         if file_path:
             payload["file"] = file_path
         json.dump(payload, sys.stdout, ensure_ascii=False)
-        sys.stdout.write("\\n")
+        sys.stdout.write("\n")
         return None
 
     parser = argparse.ArgumentParser(prog="media_fetcher.py download")
