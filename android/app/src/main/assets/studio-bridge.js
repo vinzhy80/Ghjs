@@ -2913,7 +2913,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
 
     const timestamp = Date.now();
     const finalName = `final_${timestamp}.mp4`;
-    const finalOutPath = path.join(rendersDir, finalName.replace(/\\.mp4$/, '.part.mp4'));
+    const finalOutPath = path.join(rendersDir, finalName.slice(0, -4) + '.part.mp4');
     const publishedOutPath = path.join(rendersDir, finalName);
 
     if (voPath && bgmPath) {
