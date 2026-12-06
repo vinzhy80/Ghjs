@@ -746,7 +746,9 @@ def get_model(provider: str, model_id: Optional[str], config: Optional[Dict[str,
     for m in models:
         if m.get("id") == model_id:
             return m
-    return models[0]
+    # Model ID eksplisit yang sudah tidak tersedia tidak boleh diam-diam
+    # diganti dengan model pertama; pemanggil dapat menampilkan error/fallback.
+    return None
 
 def list_providers(config: Optional[Dict[str, Any]] = None, include_keys: bool = False) -> List[Dict[str, Any]]:
     cfg = config or load_config()
