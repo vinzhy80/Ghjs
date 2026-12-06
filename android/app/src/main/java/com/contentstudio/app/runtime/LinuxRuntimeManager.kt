@@ -769,35 +769,54 @@ object LinuxRuntimeManager {
                     appendLog("[3/4] Mengunduh Antigravity CLI (ARM64)...")
 
                     val manifestUrl = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/android_arm64.json"
-                    val fallbackUrl = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.17-4823843970351104/android-arm/cli_android_arm64.tar.gz"
-
-                    var downloadUrl = fallbackUrl
+                    val downloadUrl: String
+                    val expectedChecksum: String
+                    val checksumCommand: String
                     try {
                         val conn = URL(manifestUrl).openConnection() as HttpURLConnection
-                        conn.connectTimeout = 8000
-                        conn.readTimeout = 8000
-                        if (conn.responseCode == 200) {
-                            val jsonText = conn.inputStream.bufferedReader().use { it.readText() }
-                            val manifest = JSONObject(jsonText)
-                            val parsedUrl = manifest.optString("url", "")
-                            if (parsedUrl.isNotBlank()) {
-                                downloadUrl = parsedUrl
+                        conn.connectTimeout = 12000
+                        conn.readTimeout = 12000
+                        if (conn.responseCode != 200) {
+                            throw RuntimeException("Manifest resmi gagal diambil (HTTP ${conn.responseCode})")
+                        }
+                        val manifest = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                        downloadUrl = manifest.optString("url", "").trim()
+                        val sha512 = manifest.optString("sha512", "").trim().lowercase()
+                        val sha256 = manifest.optString("sha256", "").trim().lowercase()
+                        when {
+                            sha512.matches(Regex("^[0-9a-f]{128}$")) -> {
+                                expectedChecksum = sha512
+                                checksumCommand = "sha512sum"
                             }
+                            sha256.matches(Regex("^[0-9a-f]{64}$")) -> {
+                                expectedChecksum = sha256
+                                checksumCommand = "sha256sum"
+                            }
+                            else -> throw RuntimeException("Manifest tidak menyediakan checksum SHA-512/SHA-256 yang valid")
+                        }
+                        val parsedUrl = URL(downloadUrl)
+                        if (parsedUrl.protocol != "https" || parsedUrl.host != "storage.googleapis.com" ||
+                            !parsedUrl.path.startsWith("/antigravity-public/antigravity-cli/")) {
+                            throw RuntimeException("URL binary di luar host rilis resmi Google")
                         }
                     } catch (e: Exception) {
-                        appendLog("[3/4] Gagal membaca manifest: ${e.message}, menggunakan fallback URL.")
+                        throw RuntimeException("Verifikasi manifest Antigravity gagal: ${e.message}", e)
                     }
 
-                    appendLog("[3/4] Mengunduh paket dari $downloadUrl...")
-                    val dlScript = """
-                        TMP_DIR="$prefix/tmp/agy_install" &&
-                        mkdir -p "${'$'}TMP_DIR" &&
-                        rm -f "${'$'}TMP_DIR/cli_android_arm64.tar.gz" &&
-                        curl -fsSL --retry 3 "$downloadUrl" -o "${'$'}TMP_DIR/cli_android_arm64.tar.gz" 2>&1 &&
-                        tar -xzf "${'$'}TMP_DIR/cli_android_arm64.tar.gz" -C "$prefix/bin" 2>&1 &&
-                        chmod 755 "$prefix/bin/antigravity" 2>&1 &&
-                        rm -rf "${'$'}TMP_DIR"
-                    """.trimIndent()
+                    appendLog("[3/4] Mengunduh paket resmi dan memverifikasi checksum...")
+                    val shellQuote: (String) -> String = { value ->
+                        "'" + value.replace("'", "'\\''") + "'"
+                    }
+                    val tempDir = File(prefix, "tmp/agy_install").absolutePath
+                    val archivePath = File(tempDir, "cli_android_arm64.tar.gz").absolutePath
+                    val dlScript = listOf(
+                        "mkdir -p ${shellQuote(tempDir)}",
+                        "curl -fsSL --retry 3 ${shellQuote(downloadUrl)} -o ${shellQuote(archivePath)}",
+                        "printf '%s  %s\\n' ${shellQuote(expectedChecksum)} ${shellQuote(archivePath)} | $checksumCommand -c -",
+                        "tar -xzf ${shellQuote(archivePath)} -C ${shellQuote(File(prefix, "bin").absolutePath)}",
+                        "chmod 755 ${shellQuote(agyBin.absolutePath)}",
+                        "rm -rf ${shellQuote(tempDir)}"
+                    ).joinToString(" && ")
                     val dlCode = runInPrefix(context, dlScript)
                     if (dlCode != 0 || !agyBin.exists()) {
                         throw RuntimeException("Gagal mengunduh atau mengekstrak Antigravity CLI (exit=$dlCode)")
