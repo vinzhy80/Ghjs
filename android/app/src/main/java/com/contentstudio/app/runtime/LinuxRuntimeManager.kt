@@ -1747,7 +1747,7 @@ object LinuxRuntimeManager {
                 put("file", fileNameOrRelPath)
                 put("preset", preset)
             }.toString()
-            httpRequest("POST", "/audio/master", body, timeoutMs = 120_000)
+            httpRequest("POST", "/audio/master", body, timeoutMs = 330_000)
         } catch (e: Exception) {
             JSONObject().apply {
                 put("status", "error")
