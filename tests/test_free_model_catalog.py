@@ -3,6 +3,8 @@ import unittest
 from engine.provider_config import (
     is_free_gemini_chat_model,
     is_openrouter_free_model,
+    provider_models,
+    is_configured,
     GEMINI_FAST_MODEL,
     GEMINI_FAST_FALLBACK,
     GEMINI_VISION_MODEL,
@@ -37,6 +39,31 @@ class FreeModelCatalogTests(unittest.TestCase):
             DEFAULT_MODELS["gemini_deep"],
         ]
         self.assertTrue(all(is_free_gemini_chat_model(model) for model in defaults))
+
+    def test_cached_paid_models_are_filtered_before_auto_routing(self):
+        gemini_cfg = {
+            "keys": {"gemini": "test-key"},
+            "verified_models": {"gemini": [
+                {"id": "gemini-4-carbon", "label": "Paid"},
+                {"id": "gemini-3.8-flash", "label": "Free"},
+            ]},
+        }
+        self.assertEqual([m["id"] for m in provider_models("gemini", gemini_cfg)], ["gemini-3.8-flash"])
+        self.assertTrue(is_configured("gemini", gemini_cfg))
+
+        paid_only_gemini = {
+            "keys": {"gemini": "test-key"},
+            "verified_models": {"gemini": [{"id": "gemini-4-carbon"}]},
+        }
+        self.assertEqual(provider_models("gemini", paid_only_gemini), [])
+        self.assertFalse(is_configured("gemini", paid_only_gemini))
+
+        openrouter_cfg = {
+            "keys": {"openrouter": "test-key"},
+            "verified_models": {"openrouter": [{"id": "openai/gpt-oss-120b"}]},
+        }
+        self.assertEqual([m["id"] for m in provider_models("openrouter", openrouter_cfg)], ["openrouter/free"])
+        self.assertTrue(is_configured("openrouter", openrouter_cfg))
 
     def test_openrouter_requires_free_variant_or_free_router(self):
         self.assertTrue(is_openrouter_free_model("openrouter/free"))
