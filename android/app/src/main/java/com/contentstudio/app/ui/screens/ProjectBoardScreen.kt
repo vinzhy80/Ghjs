@@ -535,7 +535,9 @@ fun ProjectBoardScreen(
     LaunchedEffect(isRendering) {
         while (isRendering) {
             delay(1000)
-            val res = LinuxRuntimeManager.getRenderStatus(workspaceName)
+            val res = withContext(Dispatchers.IO) {
+                LinuxRuntimeManager.getRenderStatus(workspaceName)
+            }
             res.onSuccess { statusObj ->
                 val st = statusObj.optString("status", "idle")
                 renderProgress = statusObj.optInt("progress", 0)
@@ -599,6 +601,7 @@ fun ProjectBoardScreen(
                             else "Render gagal."
                         }
                     }
+                    errorMessage = renderError
                 }
         }
     }
@@ -1921,6 +1924,7 @@ fun ProjectBoardScreen(
                                     renderProgress = 5
                                     renderStep = "Mengirim tugas render ke FFmpeg..."
                                     renderError = null
+                                    renderWarnings = emptyList()
                                     val resStr = if (resolutionIndex == 1) "1080p" else "720p"
                                     val subPresetKey = when (subtitlePresetIndex) {
                                         1 -> "center_bold"
@@ -1944,6 +1948,28 @@ fun ProjectBoardScreen(
                                     }
                                 }
                             )
+                        }
+
+                        if (!isRendering && !renderError.isNullOrBlank()) {
+                            StudioCard {
+                                Text(
+                                    text = renderError.orEmpty(),
+                                    color = Color(0xFFFF8A80),
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                        if (!isRendering && renderWarnings.isNotEmpty()) {
+                            StudioCard {
+                                StudioSectionHeader(title = "Catatan Render")
+                                renderWarnings.forEach { warning ->
+                                    Text(
+                                        text = warning,
+                                        color = Color(0xFFFFB74D),
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
                         }
 
                         // RESULT CARD
