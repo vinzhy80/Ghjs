@@ -266,22 +266,31 @@ fun ProjectBoardScreen(
     }
 
     fun playAudio(file: File) {
-        if (!file.exists()) return
+        if (!file.exists() || !file.isFile) {
+            errorMessage = "File audio tidak ditemukan: ${file.name}"
+            return
+        }
         if (playingAudioPath == file.absolutePath) {
             stopAudio()
             return
         }
         stopAudio()
+        var player: MediaPlayer? = null
         try {
-            val mp = MediaPlayer()
-            mp.setDataSource(file.absolutePath)
-            mp.prepare()
-            mp.start()
-            mp.setOnCompletionListener { stopAudio() }
-            mediaPlayer = mp
+            player = MediaPlayer()
+            player.setOnCompletionListener {
+                if (mediaPlayer === player) stopAudio()
+            }
+            player.setDataSource(file.absolutePath)
+            player.prepare()
+            player.start()
+            mediaPlayer = player
             playingAudioPath = file.absolutePath
-        } catch (_: Exception) {
-            stopAudio()
+        } catch (err: Exception) {
+            player?.let { runCatching { it.release() } }
+            mediaPlayer = null
+            playingAudioPath = null
+            errorMessage = "Gagal memutar audio ${file.name}: ${err.message ?: "format atau file tidak didukung"}"
         }
     }
 
