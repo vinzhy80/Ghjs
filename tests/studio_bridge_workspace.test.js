@@ -160,6 +160,13 @@ test("render cancel HTTP endpoint enforces workspace isolation and returns cance
   await new Promise((resolve) => bridge.server.listen(0, "127.0.0.1", resolve));
   const port = bridge.server.address().port;
   try {
+    const unauthorized = await fetch(`http://127.0.0.1:${port}/workspaces/api_cancel_test/render/cancel`, {
+      method: "POST",
+      headers: { "content-type": "application/json", connection: "close" },
+      body: "{}",
+    });
+    assert.equal(unauthorized.status, 401);
+
     const invalid = await fetch(`http://127.0.0.1:${port}/workspaces/folder%2F..%2Foutside/render/cancel`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-contentstudio-token": "test-bridge-token", connection: "close" },
