@@ -35,6 +35,7 @@ import urllib.parse
 import time
 import re
 from pathlib import Path
+from typing import Optional
 
 from engine.runtime import get_root_dir, get_workspace_dir as resolve_workspace_dir
 
