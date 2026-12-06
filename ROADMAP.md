@@ -330,3 +330,33 @@ Temuan di atas adalah indikasi dari pemeriksaan kode awal, bukan klaim bahwa sel
 ---
 
 **Aturan final:** Roadmap ini adalah alat kendali kualitas, bukan target untuk mengejar persentase. Keberhasilan diukur dari fitur yang benar-benar bekerja, aman, gratis sesuai persyaratan, dapat dipulihkan ketika gagal, dan telah dibuktikan melalui pengujian.
+
+
+## 8. Catatan audit tambahan — 2026-12-06
+
+Baseline `main` diverifikasi ulang: HEAD tetap `a3c24864851aad70155d4c580ac560daf840bb52` (commit 2026-12-06 10:35:45 UTC). Tidak ada perubahan kode produksi pada pemeriksaan ini. Status Fase 0 tetap **IN PROGRESS**.
+
+Temuan tambahan yang terkonfirmasi secara statis:
+
+- **[P1] Ketidaksesuaian validasi token bridge.** `LinuxRuntimeManager.bridgeAuthToken()` menerima token tersimpan dengan panjang 40–64 karakter, tetapi `bridge-auth.js` hanya menerima tepat 43 karakter. Token yang tersimpan di luar panjang 43 dapat terus dipakai Android dan selalu ditolak bridge. Token baru yang dibuat dari 32 byte acak memang menghasilkan 43 karakter; dampak terutama pada token lama/korup dan belum direproduksi pada perangkat. Bukti: `LinuxRuntimeManager.kt` baris 333–356; `bridge-auth.js` fungsi `isBridgeRequestAuthorized`; `studio-bridge.js` baris 3340–3350. Tes `tests/test_bridge_auth.test.js` memakai token 43 karakter dan tidak menguji kontrak pembacaan token Android.
+- **[P1] Pemilihan model memperbarui state UI meskipun simpan gagal.** `StudioRepository.setActiveModel()` mengirim POST, tetapi memperbarui `_modelsState` dan `ChatController` tanpa memeriksa `res.isOk`. Refresh berikutnya dapat mengoreksi state, tetapi UI/chat sempat memakai pilihan yang belum tersimpan. Bukti: `StudioRepository.kt` baris 214–235.
+- **[P1] Jalur verifikasi dan penyimpanan API key juga dapat sukses palsu.** `verify_and_fetch_models()` menyimpan key/model setelah tes koneksi sukses, tetapi mengabaikan nilai boolean `save_config()` dan tetap mengembalikan `ok: true`. Dengan demikian UI dapat menampilkan “Tersimpan & terverifikasi” ketika penulisan konfigurasi gagal. Bukti: `provider_config.py` baris 940–1122 dan `SettingsModelSection.kt` fungsi `saveKey()`.
+- **[P1/P2 — perlu penilaian dampak] Rahasia masuk ke argumen proses.** Route tes provider menambahkan API key ke argumen `--key`; route simpan settings mengirim seluruh JSON pengaturan (termasuk key) lewat argumen `--json`. `runStudioPython()` memakai `execFile`, sehingga argumen tersedia pada daftar proses di lingkungan runtime. Belum ada bukti kebocoran aktual. Bukti: `studio-bridge.js` baris 2748–2767 dan 3765–3779, 3862–3873.
+- **[P2] Path target copy aset belum dibatasi ke workspace.** `copyLibraryAssetToWorkspace()` menggabungkan `targetDir` dari request langsung ke `wsPath`, tanpa normalisasi dan pemeriksaan bahwa hasil akhir tetap berada di dalam workspace. Risiko traversal backend tetap ada; belum dibuktikan dapat dicapai melalui UI normal. Bukti: `studio-bridge.js` baris 1219–1245.
+- **[P2] Metadata workspace dan data project belum memakai persistensi yang ketat.** `createWorkspace()` mengabaikan exception saat menulis `project.json`; `readWorkspaceProject()` juga membuat metadata default lalu mengabaikan kegagalan tulis. `writeWorkspaceProject()` perlu pemeriksaan lanjutan atas atomicity dan error handling. Bukti: `studio-bridge.js` baris 1090–1165 dan 1310–1360.
+- **[P2] Upload lampiran hanya memeriksa ekstensi dan ukuran.** Route upload menerima daftar ekstensi tertentu dan batas 25 MiB, tetapi tidak memverifikasi signature/MIME media sebelum menyimpan file. Bukti: `studio-bridge.js` sekitar baris 3869–3910.
+- **Cakupan tes belum menutup temuan di atas.** Tes bridge auth tidak menguji ketidaksesuaian panjang token Android; tes runtime security hanya memeriksa penghapusan proxy lama; belum ditemukan tes khusus untuk kegagalan simpan konfigurasi, path traversal, validasi signature lampiran, render final, atau integrasi UI → bridge → engine → persistensi. Tree `tests/` berisi tes provider/routing, retry-after, DNA, backup/runtime surface, bridge auth, dan generate-worker policy.
+
+### Peta alur provider yang telah dikonfirmasi
+
+- Android `SettingsModelSection` → `StudioRepository` → `StudioApiClient` / `LinuxRuntimeManager.openBridgeConnection()` → bridge route `/api/settings/providers*` → `runStudioPython()` → `engine/provider_config.py`.
+- Autentikasi bearer token memang dipasang oleh `openBridgeConnection()`; maka jalur settings provider Android yang ditelusuri tidak terkena masalah autentikasi CLI terpisah pada `studio_cli.py`.
+- Tes key dan simpan settings menggunakan subprocess CLI argument, sedangkan konfigurasi provider tersimpan sebagai JSON di direktori privat aplikasi. Tidak ditemukan enkripsi at-rest pada jalur ini.
+- Auto routing mempunyai pembatasan model gratis dalam kode dan tes unit, tetapi tes tersebut tidak membuktikan layanan eksternal tersedia atau kuota gratis aktif pada akun nyata. Image generation tetap belum memiliki fallback gratis kedua yang terverifikasi.
+
+### Status dan batas audit
+
+- Fase 0: **IN PROGRESS**; tidak dinyatakan selesai.
+- Fase 1–6: **NOT STARTED**. Fase 7/APK tetap ditunda sampai Fase 6 lulus dan pemilik menyetujui.
+- Tidak ada file produksi yang diubah, tidak ada PR yang digabung, tidak ada APK yang dibangun.
+- Pekerjaan audit berikutnya: pemetaan setiap aksi UI terhadap endpoint/handler, uji kontrak route dan persistence, pemeriksaan symlink/path containment seluruh route, validasi TTS/render/output, serta pengujian provider failure dan free-tier nyata jika dapat dijalankan tanpa kredensial pemilik.
