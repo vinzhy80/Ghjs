@@ -329,7 +329,9 @@ object BootstrapInstaller {
 
     private fun deleteRecursive(fileOrDir: File) {
         if (isSymbolicLink(fileOrDir)) {
-            Os.unlink(fileOrDir.absolutePath)
+            if (!fileOrDir.delete()) {
+                throw RuntimeException("Gagal menghapus symlink bootstrap: " + fileOrDir.absolutePath)
+            }
             return
         }
         if (fileOrDir.isDirectory) {
