@@ -86,6 +86,7 @@ class AndroidBridgeAuthenticationWiringTests(unittest.TestCase):
         source = Path("android/app/src/main/java/com/contentstudio/app/runtime/LinuxRuntimeManager.kt").read_text(encoding="utf-8")
         self.assertIn("MAX_CHAT_ATTACHMENT_BYTES = 25L * 1024L * 1024L", source)
         self.assertIn("total > MAX_CHAT_ATTACHMENT_BYTES", source)
+        self.assertIn("partialFile?.delete()", source)
         upload = source.split("suspend fun uploadHubAttachment(", 1)[1].split("fun sendChatStream(", 1)[0]
         self.assertNotIn("it.readBytes()", upload)
         self.assertIn("ByteArrayOutputStream()", upload)
