@@ -3002,7 +3002,14 @@ async function handleHubChat(req, res, body, userMsg) {
     : [];
   const requestedSession = String(body.session_id || body.sessionId || '').trim();
 
-  const reqWs = body.workspace ? safeWorkspaceName(body.workspace) : '';
+  let reqWs = '';
+  try {
+    reqWs = body.workspace ? safeWorkspaceName(body.workspace) : '';
+  } catch (_) {
+    res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ status: 'error', error: 'Workspace tidak valid' }));
+    return;
+  }
   if (body.workspace && !reqWs) {
     res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ status: 'error', error: 'Workspace tidak valid' }));
