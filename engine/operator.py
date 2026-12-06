@@ -30,6 +30,7 @@ from engine.runtime import (
     get_cache_dir,
     get_output_base_dir,
     get_workspaces_dir,
+    resolve_workspace_dir,
     get_inbox_dir,
     get_assets_dir,
     resolve_path,
@@ -169,7 +170,10 @@ def get_storage_info() -> Dict[str, Any]:
 
 def get_workspace_context(workspace: str) -> Dict[str, str]:
     """Membaca ringkasan DNA (niche, style, laws, skill) dari workspace aktif."""
-    ws_dir = os.path.join(get_workspaces_dir(), workspace)
+    try:
+        ws_dir = resolve_workspace_dir(workspace, must_exist=False)
+    except ValueError as exc:
+        raise ValueError(f"Workspace tidak valid: {exc}")
     context = {
         "workspace": workspace,
         "niche": "",
@@ -468,7 +472,10 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
         ws_name = re.sub(r"[^a-zA-Z0-9_-]+", "_", args.get("name", "").strip().lower())
         if not ws_name:
             return "[ERR] Nama workspace tidak valid."
-        ws_dir = os.path.join(get_workspaces_dir(), ws_name)
+        try:
+            ws_dir = resolve_workspace_dir(ws_name, must_exist=False)
+        except ValueError as exc:
+            return f"[ERR] {exc}"
         os.makedirs(os.path.join(ws_dir, "projects"), exist_ok=True)
         os.makedirs(os.path.join(ws_dir, "scripts"), exist_ok=True)
         os.makedirs(os.path.join(ws_dir, "assets"), exist_ok=True)
@@ -525,7 +532,7 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
         m_type = args.get("media_type", "clip")
         dur = float(args.get("duration", 6.0))
         ws = session.get("active_workspace", "default")
-        target_dir = os.path.join(get_workspaces_dir(), ws, "inbox") if m_type == "clip" else None
+        target_dir = os.path.join(resolve_workspace_dir(ws), "inbox") if m_type == "clip" else None
         res = hunt_media(query=q, media_type=m_type, duration=dur, out_dir=target_dir)
         if res.get("status") == "ok":
             cached_flag = "[DARI CACHE]" if res.get("cached") else "[UNDUHAN BARU]"
@@ -685,7 +692,10 @@ def execute_autonomous_agent(
     }.get(mode, "Mode Sutradara Umum.")
     # Baca Project Memory & Global Preferences
     memory_notes = []
-    ws_dir = os.path.join(get_workspaces_dir(), active_ws)
+    try:
+        ws_dir = resolve_workspace_dir(active_ws, must_exist=False)
+    except ValueError:
+        ws_dir = ""
     mem_proj_file = os.path.join(ws_dir, "memory.json")
     if os.path.exists(mem_proj_file):
         try:
@@ -939,8 +949,11 @@ def handle_slash_command(cmd_text: str, session: Dict[str, Any], event_callback:
                 "steps": [], "action_cards": []
             }
         target_ws = args[0].strip().lower()
-        ws_path = os.path.join(get_workspaces_dir(), target_ws)
-        if not os.path.exists(ws_path):
+        try:
+            ws_path = resolve_workspace_dir(target_ws)
+        except (ValueError, FileNotFoundError):
+            ws_path = ""
+        if not ws_path:
             return {
                 "status": "error", "mode": "cli", "active_workspace": session.get("active_workspace", "default"),
                 "reply": f"[ERR] Workspace '{target_ws}' tidak ditemukan di {ws_path}",
