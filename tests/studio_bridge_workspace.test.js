@@ -94,6 +94,23 @@ test("render job state is atomically persisted and restored", () => {
   assert.equal(fs.existsSync(path.join(rendersPath, "final_123.part.mp4")), false);
 });
 
+test("corrupt render history is preserved and surfaced instead of overwritten", () => {
+  const file = bridge.RENDER_JOBS_FILE;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const corrupt = "{ broken render history";
+  fs.writeFileSync(file, corrupt, "utf8");
+
+  bridge.restoreRenderJobs();
+
+  assert.match(bridge.getRenderRestoreError(), /Data riwayat render rusak/);
+  assert.equal(bridge.persistRenderJobs(), false);
+  assert.equal(fs.readFileSync(file, "utf8"), corrupt);
+
+  fs.unlinkSync(file);
+  bridge.restoreRenderJobs();
+  assert.equal(bridge.getRenderRestoreError(), null);
+});
+
 test("render cancellation marks the job and rejects terminal states", () => {
   const job = {
     id: "render_cancel_test",
