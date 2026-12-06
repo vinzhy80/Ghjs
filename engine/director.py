@@ -42,6 +42,12 @@ from engine.runtime import (
     resolve_path,
     load_runtime_env
 )
+from engine.reference_dna import (
+    load_reference_dna,
+    normalize_aspect_ratio,
+    resolution_for,
+    resolution_matches_aspect,
+)
 
 BASE_DIR = get_root_dir()
 ENGINE_DIR = os.path.join(BASE_DIR, "engine")
@@ -257,9 +263,23 @@ def apply_hard_guardrails(plan: Dict[str, Any], workspace: str, project: str,
     """
     # 1. Output Guardrail
     out_cfg = plan.setdefault("output", {})
-    # KUNCI 1080P: Jika LLM menulis 720p atau nilai lain di bawah 1080p, paksa 1080p
-    out_cfg["resolution"] = "1080p"
-    out_cfg["aspect"] = "9:16"
+    # Kontrak proyek (Reference DNA/project.json) menjadi sumber kebenaran.
+    # Jangan menimpa rasio dan resolusi dengan preset vertikal global.
+    try:
+        dna = load_reference_dna(workspace) or {}
+    except Exception:
+        dna = {}
+    ratio = normalize_aspect_ratio(
+        dna.get("aspect_ratio") or out_cfg.get("aspect"),
+        "16:9",
+    )
+    dna_resolution = str(dna.get("resolution") or "").strip().lower()
+    out_cfg["resolution"] = (
+        dna_resolution
+        if resolution_matches_aspect(dna_resolution, ratio)
+        else resolution_for(ratio, "1080p")
+    )
+    out_cfg["aspect"] = ratio
     out_cfg["fps"] = 30
     out_cfg["quality"] = "balanced"
 
