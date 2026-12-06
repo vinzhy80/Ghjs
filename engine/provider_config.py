@@ -110,8 +110,8 @@ CLI_AUTH_ERROR_HINTS = (
 )
 
 DIRECT_PROVIDERS = ("gemini", "groq", "cerebras", "openrouter", "custom")
-CLI_PROVIDERS = ("antigravity",)
-PROVIDER_IDS = CLI_PROVIDERS + DIRECT_PROVIDERS
+CLI_PROVIDERS = ()  # Antigravity CLI tidak dipanggil dari aplikasi pihak ketiga.
+PROVIDER_IDS = DIRECT_PROVIDERS
 
 PROVIDER_META: Dict[str, Dict[str, Any]] = {
     "antigravity": {
@@ -651,6 +651,11 @@ def _merge_defaults(data: Any) -> Dict[str, Any]:
         if p not in order:
             order.append(p)
     cfg["fallback_order"] = order
+    # Migrasi konfigurasi lama: integrasi Antigravity CLI tidak lagi digunakan
+    # dari aplikasi pihak ketiga. Jangan biarkan pilihan lama memutus chat.
+    if str(cfg.get("active_provider") or "").lower() == "antigravity":
+        cfg["active_provider"] = "auto"
+        cfg["active_model"] = "smart-auto"
     return cfg
 
 def load_config() -> Dict[str, Any]:
