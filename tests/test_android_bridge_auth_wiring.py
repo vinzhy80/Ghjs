@@ -59,6 +59,13 @@ class AndroidBridgeAuthenticationWiringTests(unittest.TestCase):
         source = Path("android/app/src/main/java/com/contentstudio/app/ui/screens/ProjectBoardScreen.kt").read_text(encoding="utf-8")
         self.assertIn('optString("restore_error")', source)
 
+    def test_agent_chat_waits_for_child_stdio_close_and_guards_disconnected_sse(self):
+        source = Path("android/app/src/main/assets/studio-bridge.js").read_text(encoding="utf-8")
+        handler = source.split("async function handleHubChat(", 1)[1].split("\\nasync function handleChat(", 1)[0]
+        self.assertIn("proc.on('close', (code, signal)", handler)
+        self.assertNotIn("proc.on('exit', (code)", handler)
+        self.assertIn("!res.writableEnded && !res.destroyed", handler)
+
     def test_bridge_token_is_derived_from_android_keystore_not_plaintext_preferences(self):
         source = Path("android/app/src/main/java/com/contentstudio/app/data/StudioSettings.kt").read_text(encoding="utf-8")
         self.assertIn('"AndroidKeyStore"', source)
