@@ -755,9 +755,13 @@ def is_configured(provider: str, config: Optional[Dict[str, Any]] = None) -> boo
         custom = cfg.get("custom") or {}
         return bool(resolve_base_url(provider, cfg) and (custom.get("model_id") or custom.get("model")))
     verified = (cfg.get("verified_models") or {}).get(provider)
-    if isinstance(verified, list) and len(verified) > 0:
-        return True
-    return False
+    if not isinstance(verified, list) or not verified:
+        return False
+    if provider == "gemini":
+        return any(is_free_gemini_chat_model(item.get("id") if isinstance(item, dict) else item) for item in verified)
+    if provider == "openrouter":
+        return any(is_openrouter_free_model(item.get("id") if isinstance(item, dict) else item) for item in verified) or bool(resolve_key(provider, cfg))
+    return True
 
 def provider_models(provider: str, config: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     provider = (provider or "").lower()
@@ -771,9 +775,26 @@ def provider_models(provider: str, config: Optional[Dict[str, Any]] = None) -> L
             return [_model(mid, mid, _caps(bool(custom.get("multimodal")), True, False, "fast"))]
         return []
     verified = (cfg.get("verified_models") or {}).get(provider)
-    if isinstance(verified, list) and len(verified) > 0:
-        return [dict(m) for m in verified]
-    return []
+    if not isinstance(verified, list) or not verified:
+        return []
+    if provider == "gemini":
+        return [
+            dict(m) for m in verified
+            if isinstance(m, dict) and is_free_gemini_chat_model(m.get("id"))
+        ]
+    if provider == "openrouter":
+        free_models = [
+            dict(m) for m in verified
+            if isinstance(m, dict) and is_openrouter_free_model(m.get("id"))
+        ]
+        if free_models:
+            return free_models
+        return [_model(
+            "openrouter/free", "OpenRouter Free Router",
+            _caps(multimodal=True, tools=True, reasoning=False, speed="fast"),
+            200000,
+        )]
+    return [dict(m) for m in verified if isinstance(m, dict)]
 
 def get_model(provider: str, model_id: Optional[str], config: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
     models = provider_models(provider, config)
