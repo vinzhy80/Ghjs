@@ -77,6 +77,20 @@ function killChatProc(proc) {
   if (typeof timer.unref === 'function') timer.unref();
   try { proc.once('exit', () => clearTimeout(timer)); } catch (_) {}
 }
+function resolveSafeWorkspacePath(rawName) {
+  const name = String(rawName || '').trim();
+  if (!name || name === '.' || name === '..' || path.basename(name) !== name) {
+    throw new Error('Nama workspace tidak valid');
+  }
+  const workspacesRoot = fs.realpathSync(WORKSPACES_DIR);
+  const candidate = path.join(workspacesRoot, name);
+  const realPath = fs.realpathSync(candidate);
+  if (realPath === workspacesRoot || !realPath.startsWith(workspacesRoot + path.sep)) {
+    throw new Error('Akses direktori di luar workspace ditolak');
+  }
+  return realPath;
+}
+
 const renderJobs = new Map();
 const renderProcesses = new Map();
 const RENDER_JOBS_FILE = path.join(HOME_DIR, '.contentstudio', 'render_jobs.json');
@@ -1224,10 +1238,10 @@ Kembalikan HANYA JSON murni tanpa markdown:
 // ── Workspace & Project Management ──────────────────────────────────────────
 
 function readWorkspaceProject(wsName) {
-  const cleanName = path.basename(String(wsName || ''));
-  const wsPath = path.join(WORKSPACES_DIR, cleanName);
-  if (!cleanName || !fs.existsSync(wsPath)) {
-    throw new Error(`Workspace "${wsName}" tidak ditemukan`);
+  const cleanName = String(wsName || '').trim();
+  let wsPath;
+  try { wsPath = resolveSafeWorkspacePath(cleanName); } catch (err) {
+    throw new Error(err.message || `Workspace "${wsName}" tidak ditemukan`);
   }
   const projPath = path.join(wsPath, 'project.json');
   if (fs.existsSync(projPath)) {
@@ -1266,10 +1280,10 @@ function readWorkspaceProject(wsName) {
 }
 
 function writeWorkspaceProject(wsName, projectData) {
-  const cleanName = path.basename(String(wsName || ''));
-  const wsPath = path.join(WORKSPACES_DIR, cleanName);
-  if (!cleanName || !fs.existsSync(wsPath)) {
-    throw new Error(`Workspace "${wsName}" tidak ditemukan`);
+  const cleanName = String(wsName || '').trim();
+  let wsPath;
+  try { wsPath = resolveSafeWorkspacePath(cleanName); } catch (err) {
+    throw new Error(err.message || `Workspace "${wsName}" tidak ditemukan`);
   }
   const projPath = path.join(wsPath, 'project.json');
   let current = {};
@@ -1546,12 +1560,10 @@ function deleteWorkspace(rawName) {
 }
 
 function scanWorkspaceFiles(wsName) {
-  const cleanName = path.basename(String(wsName || ''));
-  const wsPath = path.join(WORKSPACES_DIR, cleanName);
-
-  if (!cleanName || !fs.existsSync(wsPath) || !fs.statSync(wsPath).isDirectory()) {
-    return null;
-  }
+  const cleanName = String(wsName || '').trim();
+  let wsPath;
+  try { wsPath = resolveSafeWorkspacePath(cleanName); } catch (_) { return null; }
+  if (!fs.statSync(wsPath).isDirectory()) return null;
 
   const result = [];
 
@@ -2328,9 +2340,9 @@ async function handleTts(req, res) {
     return sendJson(res, 413, { status: 'error', error: 'Teks TTS melebihi batas 50.000 karakter' });
   }
 
-  const wsPath = path.join(WORKSPACES_DIR, workspace);
-  if (!fs.existsSync(wsPath)) {
-    return sendJson(res, 404, { status: 'error', error: `Workspace "${workspace}" tidak ditemukan` });
+  let wsPath;
+  try { wsPath = resolveSafeWorkspacePath(workspace); } catch (_) {
+    return sendJson(res, 404, { status: 'error', error: `Workspace "${workspace}" tidak ditemukan atau tidak aman` });
   }
 
   const audioDir = path.join(wsPath, 'audio');
@@ -2511,12 +2523,12 @@ async function handleAudioMaster(req, res) {
     return sendJson(res, 400, { status: 'error', error: 'Parameter file audio kosong' });
   }
 
-  const wsPath = path.join(WORKSPACES_DIR, workspace);
-  if (!fs.existsSync(wsPath)) {
-    return sendJson(res, 404, { status: 'error', error: `Workspace "${workspace}" tidak ditemukan` });
+  let wsPath;
+  try { wsPath = resolveSafeWorkspacePath(workspace); } catch (_) {
+    return sendJson(res, 404, { status: 'error', error: `Workspace "${workspace}" tidak ditemukan atau tidak aman` });
   }
 
-  const workspaceRoot = fs.realpathSync(wsPath);
+  const workspaceRoot = wsPath;
   let inputPath = path.resolve(workspaceRoot, relOrFileName);
   if (!fs.existsSync(inputPath)) {
     inputPath = path.resolve(workspaceRoot, 'audio', path.basename(relOrFileName));
@@ -2633,7 +2645,7 @@ function resolveRenderDimensions(aspectRatio, resolution) {
 }
 
 async function executeRenderPipeline(cleanWs, proj, options, job) {
-  const wsPath = path.join(WORKSPACES_DIR, cleanWs);
+  const wsPath = resolveSafeWorkspacePath(cleanWs);
   const ffmpegBin = fs.existsSync(path.join(PREFIX_DIR, 'bin', 'ffmpeg')) ? path.join(PREFIX_DIR, 'bin', 'ffmpeg') : 'ffmpeg';
   const tmpDir = path.join(wsPath, '.tmp_render');
 
@@ -3789,9 +3801,9 @@ const server = http.createServer(async (req, res) => {
     if (!cleanName || cleanName === '.' || cleanName === '..' || wsName !== cleanName) {
       return sendJson(res, 400, { status: 'error', error: 'Nama workspace tidak valid' });
     }
-    const wsPath = path.join(WORKSPACES_DIR, cleanName);
-    if (!fs.existsSync(wsPath)) {
-      return sendJson(res, 404, { status: 'error', error: `Workspace "${cleanName}" tidak ditemukan` });
+    let wsPath;
+    try { wsPath = resolveSafeWorkspacePath(cleanName); } catch (_) {
+      return sendJson(res, 404, { status: 'error', error: `Workspace "${cleanName}" tidak ditemukan atau tidak aman` });
     }
 
     let proj;
