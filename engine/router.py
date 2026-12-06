@@ -89,8 +89,8 @@ def parse_keys_for_provider(provider: str, env_vars: Optional[Dict[str, str]] = 
 def get_key_id(key: str, index: int) -> str:
     """Mengenerate safe identifier untuk key tanpa membocorkan isi key."""
     h = hashlib.sha256(key.encode()).hexdigest()[:8]
-    suffix = key[-4:] if len(key) >= 4 else "x"
-    return f"key_{index + 1}_{h}_{suffix}"
+    # Jangan pernah menyertakan potongan secret ke identifier yang dapat masuk log.
+    return f"key_{index + 1}_{h}"
 
 def load_state(cache_dir: Optional[str] = None) -> Dict[str, Any]:
     """Membaca quota_state.json dari cache."""
