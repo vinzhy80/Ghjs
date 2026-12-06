@@ -28,6 +28,70 @@ test("workspace creation fails if project metadata cannot be written", () => {
   );
 });
 
+
+test("render job state is atomically persisted and restored", () => {
+  const job = {
+    id: "render_persist_test",
+    workspace: "wildlife_test",
+    status: "running",
+    progress: 42,
+    step: "Memproses adegan",
+    output_file: null,
+    size: 0,
+    error: null,
+    created_at: new Date().toISOString(),
+  };
+  bridge.renderJobs.set("wildlife_test", new Proxy(job, {
+    set(target, key, value) {
+      target[key] = value;
+      bridge.persistRenderJobs();
+      return true;
+    },
+  }));
+  assert.equal(bridge.persistRenderJobs(), true);
+  bridge.renderJobs.clear();
+  bridge.restoreRenderJobs();
+  const restored = bridge.renderJobs.get("wildlife_test");
+  assert.ok(restored);
+  assert.equal(restored.status, "interrupted");
+  assert.match(restored.error, /Runtime berhenti/);
+  assert.equal(restored.progress, 42);
+});
+
+test("render cancellation marks the job and rejects terminal states", () => {
+  const job = {
+    id: "render_cancel_test",
+    workspace: "wildlife_test",
+    status: "running",
+    cancelRequested: false,
+  };
+  bridge.renderJobs.set("wildlife_test", job);
+  const result = bridge.requestRenderCancellation("wildlife_test");
+  assert.equal(result.httpStatus, 202);
+  assert.equal(result.body.cancel_requested, true);
+  assert.equal(job.cancelRequested, true);
+  assert.equal(job.status, "cancelling");
+
+  const terminal = bridge.requestRenderCancellation("missing_workspace");
+  assert.equal(terminal.httpStatus, 404);
+});
+
+test("render command returns stdout and stderr from a successful process", async () => {
+  const job = { id: "render_command_test", cancelRequested: false };
+  const result = await bridge.runRenderCommand(job, process.execPath, [
+    "-e", "process.stdout.write('render-ok')"
+  ]);
+  assert.equal(result.stdout, "render-ok");
+});
+
+test("render command refuses to start after cancellation was requested", async () => {
+  const job = { id: "render_pre_cancel_test", cancelRequested: true };
+  await assert.rejects(
+    bridge.runRenderCommand(job, process.execPath, ["-e", "process.exit(0)"]),
+    (err) => err.code === "RENDER_CANCELLED"
+  );
+});
+
 test.after(() => {
   fs.rmSync(home, { recursive: true, force: true });
 });
