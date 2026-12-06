@@ -49,8 +49,19 @@ CLI_STATUS_CACHE_TTL_SECONDS = 24 * 3600
 GEMINI_FAST_MODEL = "gemini-3.5-flash-lite"
 GEMINI_FAST_FALLBACK = "gemini-3.1-flash-lite"
 GEMINI_VISION_MODEL = "gemini-3.8-flash"
-GEMINI_VISION_FALLBACKS = ("gemini-4-hydrogen", "gemini-omni-1.2-flash")
-GEMINI_DEEP_MODELS = ("gemini-4-hydrogen", "gemini-4-carbon")
+GEMINI_VISION_FALLBACKS = ("gemini-4-hydrogen", "gemini-3.5-flash-lite")
+GEMINI_DEEP_MODELS = ("gemini-4-hydrogen",)
+
+# Allowlist ketat: hanya model chat yang secara eksplisit tersedia pada Gemini
+# API Free Tier. Model baru/berbayar tidak otomatis dianggap gratis.
+GEMINI_FREE_CHAT_MODELS = frozenset({
+    "gemini-4-hydrogen",
+    "gemini-3.8-flash",
+    "gemini-3.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3-flash-preview",
+})
 GEMINI_RETIRED_PREFIXES = (
     "gemini-1.0", "gemini-1.5", "gemini-2.0-flash", "gemini-3-pro-preview",
     "text-embedding-004",
@@ -561,12 +572,12 @@ def _caps(multimodal: bool = False, tools: bool = False, reasoning: bool = False
     }
 
 def _model(model_id: str, label: str, caps: Dict[str, Any],
-           context_window: Optional[int] = None) -> Dict[str, Any]:
+           context_window: Optional[int] = None, free: bool = False) -> Dict[str, Any]:
     item: Dict[str, Any] = {
         "id": model_id,
         "label": label,
         "capabilities": caps,
-        "free": True,
+        "free": bool(free),
     }
     if context_window:
         item["context_window"] = context_window
@@ -576,7 +587,7 @@ def _model(model_id: str, label: str, caps: Dict[str, Any],
 # Provider BYOK (gemini, groq, openrouter, custom) awalnya KOSONG ([]).
 PROVIDER_MODELS: Dict[str, List[Dict[str, Any]]] = {
     "antigravity": [
-        _model("default", "Antigravity (Bawaan)", _caps(True, True, False, "fast"), 200000),
+        _model("default", "Antigravity (Bawaan)", _caps(True, True, False, "fast"), 200000, free=True),
     ],
     "gemini": [],
     "groq": [],
@@ -716,10 +727,7 @@ def is_configured(provider: str, config: Optional[Dict[str, Any]] = None) -> boo
     if provider == "custom":
         custom = cfg.get("custom") or {}
         return bool(resolve_base_url(provider, cfg) and (custom.get("model_id") or custom.get("model")))
-    verified = (cfg.get("verified_models") or {}).get(provider)
-    if isinstance(verified, list) and len(verified) > 0:
-        return True
-    return False
+    return bool(provider_models(provider, cfg))
 
 def provider_models(provider: str, config: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     provider = (provider or "").lower()
@@ -730,12 +738,38 @@ def provider_models(provider: str, config: Optional[Dict[str, Any]] = None) -> L
         custom = cfg.get("custom") or {}
         mid = str(custom.get("model_id") or custom.get("model") or "").strip()
         if mid and resolve_base_url(provider, cfg):
-            return [_model(mid, mid, _caps(bool(custom.get("multimodal")), True, False, "fast"))]
+            return [_model(mid, mid, _caps(bool(custom.get("multimodal")), True, False, "fast"), free=False)]
         return []
     verified = (cfg.get("verified_models") or {}).get(provider)
-    if isinstance(verified, list) and len(verified) > 0:
-        return [dict(m) for m in verified]
-    return []
+    if not isinstance(verified, list) or not verified:
+        return []
+
+    if provider == "gemini":
+        return [
+            dict(m, free=True)
+            for m in verified
+            if isinstance(m, dict) and str(m.get("id") or "") in GEMINI_FREE_CHAT_MODELS
+        ]
+    if provider == "openrouter":
+        # Jangan percaya flag free lama di cache: hanya varian :free dan
+        # router resmi OpenRouter yang bebas kredit yang boleh masuk Auto.
+        free_models = [
+            dict(m, free=True)
+            for m in verified
+            if isinstance(m, dict) and str(m.get("id") or "").lower().endswith(":free")
+        ]
+        if not any(m.get("id") == "openrouter/free" for m in free_models):
+            free_models.append(_model(
+                "openrouter/free", "OpenRouter Free Router",
+                _caps(multimodal=True, tools=True, reasoning=True, speed="fast"),
+                200000, free=True
+            ))
+        return free_models
+
+    # Groq/Cerebras punya paket Free, tetapi API tidak mengungkap tier billing
+    # akun pemilik key. Custom endpoint juga tidak dapat diverifikasi biayanya.
+    # Tetap tersedia untuk pemilihan eksplisit, tetapi tidak dianggap gratis.
+    return [dict(m, free=False) for m in verified if isinstance(m, dict)]
 
 def get_model(provider: str, model_id: Optional[str], config: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
     models = provider_models(provider, config)
@@ -847,7 +881,9 @@ def apply_settings(payload: Dict[str, Any]) -> Dict[str, Any]:
                 keys[pid] = ""
                 verified[pid] = []
             elif "*" not in text:
-                keys[pid] = text
+                if text != str(keys.get(pid) or ""):
+                    keys[pid] = text
+                    verified[pid] = []
         cfg["keys"] = keys
         cfg["verified_models"] = verified
 
@@ -897,6 +933,23 @@ def sanitized_settings(cfg: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         "updated_at": cfg.get("updated_at") or "",
     }
 
+def _price_is_zero(value: Any) -> bool:
+    try:
+        return float(value) == 0.0
+    except (TypeError, ValueError):
+        return False
+
+
+def _is_openrouter_free_model(model: Dict[str, Any]) -> bool:
+    model_id = str(model.get("id") or "").lower()
+    pricing = model.get("pricing") or {}
+    return (
+        model_id.endswith(":free")
+        and _price_is_zero(pricing.get("prompt"))
+        and _price_is_zero(pricing.get("completion"))
+    )
+
+
 # ── Live Connection Verification & Model Fetching (V3.8) ────────────────────
 
 def verify_and_fetch_models(provider: str, api_key: str = "",
@@ -936,8 +989,11 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
         models: List[Dict[str, Any]] = []
 
         if provider == "gemini":
-            url = f"https://generativelanguage.googleapis.com/v1beta/models?key={key}"
-            req = urllib.request.Request(url, headers={"User-Agent": "ContentStudio/3.8"})
+            url = "https://generativelanguage.googleapis.com/v1beta/models"
+            req = urllib.request.Request(url, headers={
+                "User-Agent": "ContentStudio/3.8",
+                "x-goog-api-key": key,
+            })
             with urllib.request.urlopen(req, timeout=15) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             raw_models = data.get("models") or []
@@ -946,11 +1002,12 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                 if "generateContent" in methods:
                     mid = str(m.get("name") or "").replace("models/", "")
                     display = str(m.get("displayName") or mid)
-                    # Filter dinamis: model pensiun, embedding, AQA, TTS, image/live.
-                    if is_deprecated_model(mid):
+                    # Tolak model berbayar/tidak dikenal meskipun API key dapat
+                    # melihatnya. Katalog auto hanya berisi model Free Tier terverifikasi.
+                    if is_deprecated_model(mid) or mid not in GEMINI_FREE_CHAT_MODELS:
                         continue
-                    caps = _caps(multimodal=True, tools=True, reasoning=False, speed="fast")
-                    models.append(_model(mid, display, caps, m.get("inputTokenLimit") or 1000000))
+                    caps = _caps(multimodal=True, tools=True, reasoning=mid == "gemini-4-hydrogen", speed="fast")
+                    models.append(_model(mid, display, caps, m.get("inputTokenLimit") or 1000000, free=True))
 
         elif provider == "groq":
             url = "https://api.groq.com/openai/v1/models"
@@ -1015,14 +1072,19 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
             for m in raw_models:
                 mid = str(m.get("id") or "")
                 pricing = m.get("pricing") or {}
-                prompt_price = str(pricing.get("prompt") or "")
-                # Hanya model 100% gratis
-                if prompt_price == "0" or ":free" in mid.lower():
+                # Hanya varian :free dengan harga input DAN output nol.
+                if _is_openrouter_free_model(m):
                     name = str(m.get("name") or mid)
                     modality = str((m.get("architecture") or {}).get("modality") or "")
                     caps = _caps(multimodal="image" in modality, tools=True,
                                  reasoning=False, speed="fast")
-                    models.append(_model(mid, name, caps, m.get("context_length") or 128000))
+                    models.append(_model(mid, name, caps, m.get("context_length") or 128000, free=True))
+            if not any(m.get("id") == "openrouter/free" for m in models):
+                models.append(_model(
+                    "openrouter/free", "OpenRouter Free Router",
+                    _caps(multimodal=True, tools=True, reasoning=True, speed="fast"),
+                    200000, free=True
+                ))
 
         elif provider == "custom":
             b_url = (base_url or resolve_base_url("custom", cfg)).strip().rstrip("/")
