@@ -1615,7 +1615,36 @@ fun ProjectBoardScreen(
                             }
                         }
 
-                        if (filteredProjectMedia.isEmpty()) {
+                        if (mediaIndexError != null) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Gagal memuat media project: ${mediaIndexError.orEmpty()}",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFFE57373)
+                                )
+                                Text(
+                                    text = "Coba lagi",
+                                    modifier = Modifier.clickable {
+                                        scope.launch(Dispatchers.IO) {
+                                            val result = LinuxRuntimeManager.fetchStudioMediaIndexDetailed(project = workspaceName)
+                                            withContext(Dispatchers.Main) {
+                                                projectMedia.clear()
+                                                projectMedia.addAll(result.items)
+                                                mediaIndexError = result.error
+                                            }
+                                        }
+                                    },
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = TextPrimary
+                                )
+                            }
+                        } else if (filteredProjectMedia.isEmpty()) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
