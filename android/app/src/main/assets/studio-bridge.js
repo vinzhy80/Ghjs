@@ -77,6 +77,25 @@ function killChatProc(proc) {
   if (typeof timer.unref === 'function') timer.unref();
   try { proc.once('exit', () => clearTimeout(timer)); } catch (_) {}
 }
+function resolveSafeWorkspaceChildPath(workspacePath, relativePath) {
+  const root = fs.realpathSync(workspacePath);
+  const target = path.resolve(root, String(relativePath || ''));
+  if (target === root || !target.startsWith(root + path.sep)) {
+    throw new Error('Path anak workspace tidak valid');
+  }
+  const relative = path.relative(root, target);
+  let cursor = root;
+  for (const part of relative.split(path.sep)) {
+    cursor = path.join(cursor, part);
+    if (fs.existsSync(cursor)) {
+      if (fs.lstatSync(cursor).isSymbolicLink() || fs.realpathSync(cursor) !== cursor) {
+        throw new Error('Symlink di dalam workspace tidak diizinkan untuk operasi ini');
+      }
+    }
+  }
+  return target;
+}
+
 function resolveSafeWorkspacePath(rawName) {
   const name = String(rawName || '').trim();
   if (!name || name === '.' || name === '..' || path.basename(name) !== name) {
@@ -1247,7 +1266,7 @@ function readWorkspaceProject(wsName) {
   try { wsPath = resolveSafeWorkspacePath(cleanName); } catch (err) {
     throw new Error(err.message || `Workspace "${wsName}" tidak ditemukan`);
   }
-  const projPath = path.join(wsPath, 'project.json');
+  const projPath = resolveSafeWorkspaceChildPath(wsPath, 'project.json');
   if (fs.existsSync(projPath)) {
     try {
       const parsed = JSON.parse(fs.readFileSync(projPath, 'utf8'));
@@ -1289,7 +1308,7 @@ function writeWorkspaceProject(wsName, projectData) {
   try { wsPath = resolveSafeWorkspacePath(cleanName); } catch (err) {
     throw new Error(err.message || `Workspace "${wsName}" tidak ditemukan`);
   }
-  const projPath = path.join(wsPath, 'project.json');
+  const projPath = resolveSafeWorkspaceChildPath(wsPath, 'project.json');
   let current = {};
   if (fs.existsSync(projPath)) {
     try { current = JSON.parse(fs.readFileSync(projPath, 'utf8')); } catch (_) {}
@@ -1379,8 +1398,9 @@ function copyLibraryAssetToWorkspace(category, fileName, wsName, targetDir = nul
 
   const sub = targetDir || (safeCat === 'audio' ? 'audio' : 'assets');
   if (!['assets', 'audio', 'scripts', 'output'].includes(sub)) throw new Error('Direktori tujuan workspace tidak valid');
-  const destDir = path.join(wsPath, sub);
+  const destDir = resolveSafeWorkspaceChildPath(wsPath, sub);
   fs.mkdirSync(destDir, { recursive: true });
+  resolveSafeWorkspaceChildPath(wsPath, sub);
 
   let finalName = safeName;
   let destFile = path.join(destDir, finalName);
@@ -2357,8 +2377,9 @@ async function handleTts(req, res) {
     return sendJson(res, 404, { status: 'error', error: `Workspace "${workspace}" tidak ditemukan atau tidak aman` });
   }
 
-  const audioDir = path.join(wsPath, 'audio');
+  const audioDir = resolveSafeWorkspaceChildPath(wsPath, 'audio');
   fs.mkdirSync(audioDir, { recursive: true });
+  resolveSafeWorkspaceChildPath(wsPath, 'audio');
 
   // Khusus Multilingual Neural - Dilarang keras pakai Ardi atau Gadis
   const allowedVoices = {
@@ -2724,6 +2745,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
   const tmpDir = path.join(wsPath, '.tmp_render');
 
   try {
+    resolveSafeWorkspaceChildPath(wsPath, '.tmp_render');
     fs.rmSync(tmpDir, { recursive: true, force: true });
     fs.mkdirSync(tmpDir, { recursive: true });
 
@@ -2897,8 +2919,9 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
     job.step = 'Membuat naskah subtitle (.srt)...';
     job.progress = 75;
 
-    const rendersDir = path.join(wsPath, 'renders');
+    const rendersDir = resolveSafeWorkspaceChildPath(wsPath, 'renders');
     fs.mkdirSync(rendersDir, { recursive: true });
+    resolveSafeWorkspaceChildPath(wsPath, 'renders');
     const srtPath = path.join(rendersDir, 'subtitles.srt');
 
     let srtContent = '';
