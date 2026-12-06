@@ -59,11 +59,11 @@ test('rejects a workspace symlink that resolves outside the workspaces root', ()
   );
 });
 
-test('workspace project APIs reject dot-dot workspace names and duplicate creation', () => {
+test('workspace project APIs reject dot-dot workspace names and duplicate creation', async () => {
   assert.throws(() => bridge.readWorkspaceProject('..'));
   assert.throws(() => bridge.writeWorkspaceProject('..', { scenes: [] }));
   assert.equal(bridge.scanWorkspaceFiles('..'), null);
-  assert.throws(() => bridge.deleteWorkspace('..'));
+  await assert.rejects(() => bridge.deleteWorkspace('..'));
   assert.throws(() => bridge.createWorkspace('safe-project'), /sudah ada/);
 });
 
