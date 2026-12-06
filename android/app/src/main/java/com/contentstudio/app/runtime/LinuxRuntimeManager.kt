@@ -305,12 +305,10 @@ object LinuxRuntimeManager {
 
     private const val TAG = "LinuxRuntimeManager"
     const val BRIDGE_PORT = 18950
-    const val PROXY_PORT = 18924
     const val BRIDGE_BASE_URL = "http://127.0.0.1:$BRIDGE_PORT"
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var setupInProgress = false
-    private var proxyProcess: Process? = null
     private var bridgeProcess: Process? = null
     private var appContext: Context? = null
     @Volatile
@@ -563,9 +561,8 @@ object LinuxRuntimeManager {
                     appendLog("[1/4] $msg")
                 }
 
-                // Salin aset JS dan helper PTY (bionic-compat.js, proxy.js, studio-bridge.js, pty-bridge.py) ke $HOME/
+                // Salin aset bridge dan helper PTY ke $HOME/
                 copyAssetToHome(context, "bionic-compat.js", "$home/bionic-compat.js")
-                copyAssetToHome(context, "proxy.js", "$home/proxy.js")
                 copyAssetToHome(context, "studio-bridge.js", "$home/studio-bridge.js")
                 try {
                     copyAssetToHome(context, "pty-bridge.py", "$home/pty-bridge.py")
@@ -733,10 +730,10 @@ object LinuxRuntimeManager {
 
                 patchShebangs(File(prefix, "bin"), prefix)
 
-                // TAHAP 4: Jalankan proxy.js & studio-bridge.js di 127.0.0.1:18950
+                // TAHAP 4: Jalankan studio-bridge.js pada loopback lokal.
                 _setupStage.value = 4
                 _setupMessage.value = "Menyalakan server jembatan lokal..."
-                appendLog("[4/4] Memulai proxy.js dan studio-bridge.js...")
+                appendLog("[4/4] Memulai server jembatan lokal...")
                 startBackgroundNodeServers(context, paths)
 
                 var healthOk = false
@@ -917,21 +914,11 @@ object LinuxRuntimeManager {
 
         try {
             copyAssetToHome(context, "bionic-compat.js", "${paths.homeDir}/bionic-compat.js")
-            copyAssetToHome(context, "proxy.js", "${paths.homeDir}/proxy.js")
             copyAssetToHome(context, "studio-bridge.js", "${paths.homeDir}/studio-bridge.js")
             copyAssetToHome(context, "pty-bridge.py", "${paths.homeDir}/pty-bridge.py")
             File("${paths.homeDir}/pty-bridge.py").setExecutable(true)
         } catch (e: Exception) {
             appendLog("[4/4] Peringatan sinkronisasi aset jembatan: ${e.message}")
-        }
-
-        if (!isProcessAlive(proxyProcess)) {
-            val pbProxy = ProcessBuilder(nodeBin, "${paths.homeDir}/proxy.js")
-            pbProxy.environment().clear()
-            pbProxy.environment().putAll(env)
-            pbProxy.directory(File(paths.homeDir))
-            pbProxy.redirectErrorStream(true)
-            proxyProcess = pbProxy.start()
         }
 
         if (!isProcessAlive(bridgeProcess)) {
@@ -1063,19 +1050,6 @@ object LinuxRuntimeManager {
             }
         } catch (_: Exception) {}
         bridgeProcess = null
-
-        try {
-            proxyProcess?.let { proc ->
-                if (isProcessAlive(proc)) {
-                    proc.destroy()
-                    Thread.sleep(250)
-                    if (isProcessAlive(proc)) {
-                        proc.destroyForcibly()
-                    }
-                }
-            }
-        } catch (_: Exception) {}
-        proxyProcess = null
 
         _isServerRunning.value = false
         appendLog("[runtime] Bridge server dihentikan dengan aman.")
