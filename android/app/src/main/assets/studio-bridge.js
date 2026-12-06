@@ -172,7 +172,7 @@ function requestRenderCancellation(workspace) {
     try { child.kill('SIGTERM'); } catch (_) {}
     const killTimer = setTimeout(() => {
       const current = renderProcesses.get(job.id);
-      if (current === child && !child.killed) {
+      if (current === child && child.exitCode == null && child.signalCode == null) {
         try { child.kill('SIGKILL'); } catch (_) {}
       }
     }, 2000);
