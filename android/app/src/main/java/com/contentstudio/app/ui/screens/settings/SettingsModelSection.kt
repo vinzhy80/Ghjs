@@ -174,6 +174,24 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
                     )
                 }
 
+                val billingNote = when (id) {
+                    "gemini" -> "Auto hanya memakai model Gemini Free Tier yang diizinkan; kuota mengikuti akun Google."
+                    "openrouter" -> "Auto hanya memakai varian :free atau Free Router; batas pemakaian provider tetap berlaku."
+                    "groq", "cerebras" -> "BYOK opsional. Tier akun tidak dapat dideteksi; pemilihan manual dapat dikenai biaya."
+                    "custom" -> "Biaya endpoint pihak ketiga tidak dapat diverifikasi; tidak dipakai oleh Auto Router."
+                    "antigravity" -> "Kuota dan model yang tersedia mengikuti status akun Antigravity."
+                    else -> ""
+                }
+                if (billingNote.isNotBlank()) {
+                    Text(
+                        text = billingNote,
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 10.sp,
+                        color = colors.textMuted,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+
                 val isCli = info?.kind == "cli"
                 Row(
                     modifier = Modifier.padding(top = 6.dp),
