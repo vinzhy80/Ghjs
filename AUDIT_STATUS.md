@@ -55,7 +55,8 @@ Dokumen ini membedakan keberadaan kode, keterhubungan, dan pembuktian lewat peng
 - Gemini 3.8 Flash dan 3.6 Flash dikeluarkan dari auto-routing karena dokumentasi resmi menjadwalkan perubahan harga menjadi berbayar mulai 1 Januari 2027; Gemini 3 Flash Preview juga tidak dijadikan default stabil.
 - Groq, Cerebras, custom endpoint, dan Antigravity tidak otomatis menjadi fallback dalam mode gratis.
 - Provider yang tidak terverifikasi tidak dipilih otomatis hanya karena key tersedia.
-- Android bridge memakai token HMAC turunan Android Keystore dan memeriksa token dengan perbandingan constant-time.
+- Android bridge memakai token HMAC turunan Android Keystore dan memeriksa token dengan perbandingan constant-time; semua koneksi HTTP Android menggunakan factory terautentikasi.
+- Pengecualian terbatas: GET `/api/media/stream` dan `/api/media/thumb` belum meminta header karena loader gambar/video Android tidak dapat memasang header custom. Handler membatasi path ke media root, tetapi endpoint read-only ini masih dapat diakses aplikasi lokal lain; signed short-lived media URL atau loader ber-header masih diperlukan.
 - API key provider masih disimpan sebagai file privat aplikasi; enkripsi at-rest file provider belum selesai. Backup rules mengecualikan file kredensial dari backup dan device transfer.
 
 ### Media, TTS, audio, rendering
@@ -96,7 +97,8 @@ Cakupan yang sudah ada:
 - Auto-routing tidak memilih provider berbayar/tidak terverifikasi.
 - Model allowlist Gemini/OpenRouter.
 - Android backup mengecualikan file kredensial.
-- Bridge menolak request tanpa token dan JSON malformed.
+- Bridge menolak request tanpa token dan JSON malformed; media stream tanpa token tetap menolak path di luar media root.
+- Static regression test memeriksa tidak ada Android bridge HTTP connection yang melewati authenticated connection factory.
 - TTS menolak voice/rate tidak valid dan path traversal.
 - Audio mastering menolak file di luar workspace.
 - Render pipeline integration memakai fake FFmpeg/FFprobe untuk menguji status pipeline, atomic publish, dan penolakan output tidak valid.
