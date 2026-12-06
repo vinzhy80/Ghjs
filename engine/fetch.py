@@ -28,6 +28,8 @@ import subprocess
 import urllib.request
 import urllib.parse
 import urllib.error
+import ipaddress
+import socket
 from datetime import datetime
 from typing import Dict, Any, List, Optional, Tuple, Callable
 
@@ -44,10 +46,67 @@ try:
 except ImportError:
     HAS_YT_DLP = False
 
+def _validate_public_http_url(url: str):
+    """Reject local/private destinations before any user-controlled network fetch."""
+    parsed = urllib.parse.urlsplit(str(url or "").strip())
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError("URL harus berupa HTTP(S) dengan hostname yang valid")
+    if parsed.username or parsed.password:
+        raise ValueError("URL dengan kredensial tertanam tidak diizinkan")
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("Port URL tidak valid") from exc
+    if port not in (None, 80, 443):
+        raise ValueError("Hanya port HTTP/HTTPS standar yang diizinkan")
+
+    host = parsed.hostname.rstrip(".").lower()
+    if (
+        host == "localhost"
+        or host.endswith((".localhost", ".local", ".internal", ".test", ".invalid"))
+    ):
+        raise ValueError("Host lokal/internal tidak diizinkan")
+
+    try:
+        addresses = [ipaddress.ip_address(host)]
+    except ValueError:
+        try:
+            infos = socket.getaddrinfo(
+                host,
+                port or (443 if parsed.scheme == "https" else 80),
+                type=socket.SOCK_STREAM,
+            )
+        except OSError as exc:
+            raise ValueError(f"Host URL tidak dapat di-resolve: {host}") from exc
+        addresses = []
+        for info in infos:
+            try:
+                addresses.append(ipaddress.ip_address(info[4][0].split("%", 1)[0]))
+            except (ValueError, IndexError, TypeError):
+                continue
+
+    if not addresses or any(not address.is_global for address in addresses):
+        raise ValueError("URL menuju alamat IP non-publik tidak diizinkan")
+    return parsed
+
+
+class _PublicRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _validate_public_http_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _safe_urlopen(request, timeout: float):
+    request_url = request.full_url if isinstance(request, urllib.request.Request) else str(request)
+    _validate_public_http_url(request_url)
+    opener = urllib.request.build_opener(_PublicRedirectHandler())
+    return opener.open(request, timeout=timeout)
+
+
 def resolve_url(url: str, timeout: float = 8.0) -> str:
     """
-    Mengurai (resolve) URL redirect (seperti fb.watch, facebook.com/share/..., vt.tiktok.com, vm.tiktok.com, bit.ly, youtu.be)
-    menjadi URL target final sebelum diproses oleh yt-dlp.
+    Resolve known public short-link hosts without following unvalidated redirects.
+    Other public URLs are returned unchanged.
     """
     if not url or not isinstance(url, str):
         return url
@@ -55,8 +114,13 @@ def resolve_url(url: str, timeout: float = 8.0) -> str:
     if not url.startswith(("http://", "https://")):
         return url
 
-    redirect_domains = ("fb.watch", "facebook.com/share", "vt.tiktok.com", "vm.tiktok.com", "bit.ly", "t.co", "youtu.be")
-    if not any(d in url for d in redirect_domains):
+    parsed = _validate_public_http_url(url)
+    host = (parsed.hostname or "").rstrip(".").lower()
+    redirect_hosts = (
+        "fb.watch", "facebook.com", "vt.tiktok.com", "vm.tiktok.com",
+        "bit.ly", "t.co", "youtu.be",
+    )
+    if not any(host == domain or host.endswith("." + domain) for domain in redirect_hosts):
         return url
 
     headers = {
@@ -65,19 +129,25 @@ def resolve_url(url: str, timeout: float = 8.0) -> str:
 
     try:
         req = urllib.request.Request(url, headers=headers, method="HEAD")
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _safe_urlopen(req, timeout=timeout) as resp:
             final_url = resp.geturl()
             if final_url and final_url != url:
+                _validate_public_http_url(final_url)
                 print(f"[*] Redirect resolved: {url} -> {final_url}")
                 return final_url
+    except ValueError:
+        raise
     except Exception:
         try:
             req = urllib.request.Request(url, headers={**headers, "Range": "bytes=0-1024"})
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with _safe_urlopen(req, timeout=timeout) as resp:
                 final_url = resp.geturl()
                 if final_url and final_url != url:
+                    _validate_public_http_url(final_url)
                     print(f"[*] Redirect resolved (GET): {url} -> {final_url}")
                     return final_url
+        except ValueError:
+            raise
         except Exception:
             pass
 
@@ -167,6 +237,9 @@ def analyze_youtube_url(url: str, limit: int = 8, sort_mode: str = "latest",
 
     try:
         clean_url = resolve_url(clean_url, timeout=min(8.0, timeout / 2))
+    except ValueError as exc:
+        result["error"] = str(exc)
+        return result
     except Exception:
         pass
     result["url"] = clean_url
