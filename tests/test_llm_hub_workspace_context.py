@@ -64,6 +64,18 @@ class WorkspaceAgentContextTests(unittest.TestCase):
                         llm_hub._sync_working_memory("demo", "session")
                 self.assertIn(message, str(caught.exception))
 
+    def test_corrupt_session_context_state_stops_chat_with_visible_hub_error(self):
+        with tempfile.TemporaryDirectory() as root:
+            workspaces, workspace = self._workspace(root)
+            (workspace / "project.json").write_text("{}", encoding="utf-8")
+            (workspace / "session_state.json").write_text("{ broken state", encoding="utf-8")
+            with patch.dict(os.environ, {"CONTENTSTUDIO_WORKSPACES_DIR": str(workspaces)}), \
+                 patch("engine.reference_dna.load_reference_dna", return_value={}):
+                with self.assertRaises(llm_hub.HubError) as caught:
+                    llm_hub._sync_working_memory("demo", "session")
+            self.assertIn("State konteks workspace tidak dapat dibaca atau disimpan", str(caught.exception))
+            self.assertEqual((workspace / "session_state.json").read_text(encoding="utf-8"), "{ broken state")
+
     def test_corrupt_asset_resolution_report_is_not_silently_dropped(self):
         with tempfile.TemporaryDirectory() as root:
             workspaces, workspace = self._workspace(root)
