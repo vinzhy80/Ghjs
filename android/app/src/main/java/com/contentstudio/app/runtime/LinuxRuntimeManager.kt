@@ -348,6 +348,10 @@ object LinuxRuntimeManager {
                 stream.write(token.toByteArray(Charsets.UTF_8))
                 stream.fd.sync()
             }
+            if (tokenFile.exists() && !tokenFile.delete()) {
+                temp.delete()
+                throw IllegalStateException("Tidak dapat mengganti token autentikasi bridge")
+            }
             if (!temp.renameTo(tokenFile)) {
                 temp.delete()
                 throw IllegalStateException("Tidak dapat menyimpan token autentikasi bridge")
@@ -2505,7 +2509,7 @@ object LinuxRuntimeManager {
 
     suspend fun deleteMemory(projectName: String?, id: String): Boolean = withContext(Dispatchers.IO) {
         try {
-            val conn = (URL("$BRIDGE_BASE_URL/memory").openConnection() as HttpURLConnection).apply {
+            val conn = openBridgeConnection("$BRIDGE_BASE_URL/memory").apply {
                 requestMethod = "DELETE"
                 connectTimeout = 4000
                 readTimeout = 4000
