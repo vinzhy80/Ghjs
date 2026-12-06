@@ -36,7 +36,7 @@ import urllib.request
 from typing import Any, Dict, Optional, Tuple
 
 from engine.runtime import get_ffmpeg_bin
-from engine.net import open_request, validate_public_url
+from engine.net import open_request, read_limited, validate_public_url
 from engine.reference_dna import generation_size, normalize_aspect_ratio, normalize_format_scale
 
 POLLINATIONS_ENDPOINT = "https://image.pollinations.ai/prompt/"
@@ -94,12 +94,7 @@ def _download_bytes(url: str, timeout: int = DEFAULT_TIMEOUT) -> bytes:
     validate_public_url(url, allowed_schemes=("https",))
     req = urllib.request.Request(url, headers={"User-Agent": "ContentStudio/3.6"})
     with open_request(req, timeout=timeout) as resp:
-        content_length = resp.getheader("Content-Length")
-        if content_length and int(content_length) > 25 * 1024 * 1024:
-            raise ValueError("Ukuran gambar melebihi batas 25 MiB.")
-        data = resp.read(25 * 1024 * 1024 + 1)
-    if len(data) > 25 * 1024 * 1024:
-        raise ValueError("Ukuran gambar melebihi batas 25 MiB.")
+        data = read_limited(resp, 25 * 1024 * 1024)
     return data
 
 
@@ -152,9 +147,7 @@ def _gemini(prompt: str, out_path: str, seed: int) -> None:
     req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
     validate_public_url(url, allowed_schemes=("https",))
     with open_request(req, timeout=DEFAULT_TIMEOUT) as resp:
-        response_bytes = resp.read(32 * 1024 * 1024 + 1)
-    if len(response_bytes) > 32 * 1024 * 1024:
-        raise ValueError("Respons provider gambar melewati batas 32 MiB.")
+        response_bytes = read_limited(resp, 32 * 1024 * 1024)
     data = json.loads(response_bytes.decode("utf-8"))
     for candidate in data.get("candidates", []):
         for part in (candidate.get("content") or {}).get("parts", []):
