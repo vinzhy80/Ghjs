@@ -2733,13 +2733,7 @@ object LinuxRuntimeManager {
         }
     }
 
-    fun getFullMediaUrl(streamUrl: String): String {
-        return if (streamUrl.startsWith("http://") || streamUrl.startsWith("https://")) {
-            streamUrl
-        } else {
-            authenticatedMediaUrl(streamUrl)
-        }
-    }
+    fun getFullMediaUrl(streamUrl: String): String = authenticatedMediaUrl(streamUrl)
 
     fun getFullThumbUrl(media: StudioMediaFile): String {
         val thumb = media.thumbUrl.ifBlank { media.streamUrl }
