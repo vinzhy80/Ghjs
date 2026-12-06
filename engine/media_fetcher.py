@@ -29,6 +29,8 @@ import urllib.request
 import urllib.parse
 import time
 import re
+import ipaddress
+import socket
 from pathlib import Path
 
 def _get_ffmpeg_bin() -> str:
@@ -81,36 +83,36 @@ def _download_file(url: str, dest: Path, timeout: int = 30) -> None:
 def update_ytdlp() -> None:
     cache_bin = _ensure_cache_bin()
     ytdlp_path = cache_bin / "yt-dlp"
-    if ytdlp_path.exists():
-        _log_step("Removing old yt‑dlp binary")
-        ytdlp_path.unlink()
+    temp_path = cache_bin / f"yt-dlp.part.{os.getpid()}"
     url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
-    _download_file(url, ytdlp_path)
-    ytdlp_path.chmod(0o755)
-    _log_step("yt‑dlp updated and executable")
+    try:
+        if temp_path.exists():
+            temp_path.unlink()
+        _download_file(url, temp_path, timeout=60)
+        temp_path.chmod(0o755)
+        check = subprocess.run(
+            [str(temp_path), "--version"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
+        )
+        version = (check.stdout or "").strip()
+        if not version:
+            raise RuntimeError("yt-dlp tidak mengembalikan nomor versi.")
+        os.replace(temp_path, ytdlp_path)
+    except Exception:
+        try:
+            temp_path.unlink(missing_ok=True)
+        except Exception:
+            pass
+        raise
 
-    # FFmpeg shim – look for libffmpeg.so / ffmpeg in PATH
-    ffmpeg_shim_dir = cache_bin
-    ffmpeg_shim = ffmpeg_shim_dir / "ffmpeg"
-    ffprobe_shim = ffmpeg_shim_dir / "ffprobe"
-    # If real ffmpeg exists in PATH we are fine; otherwise try shared libs.
-    def _create_shim(name: str, lib_name: str):
-        if shutil.which(name):
-            _log_step(f"System {name} found in PATH – no shim needed")
-            return
-        lib_path = shutil.which(lib_name)  # may be None
-        if lib_path:
-            _log_step(f"Creating shim for {name} -> {lib_path}")
-            script = f"#!/usr/bin/env bash\nexec \"{lib_path}\" \"$@\""
-            shim_path = ffmpeg_shim_dir / name
-            shim_path.write_text(script)
-            shim_path.chmod(0o755)
-        else:
-            _log_step(f"Warning: {name} not found and no shared lib {lib_name} – yt‑dlp may fail")
-    _create_shim("ffmpeg", "ffmpeg")
-    _create_shim("ffprobe", "ffprobe")
-    _log_step("FFmpeg/FFprobe shim preparation complete")
-
+    _log_step(f"yt-dlp {version} berhasil dipasang secara atomik")
+    _log_step("FFmpeg/FFprobe disediakan oleh runtime ContentStudio")
+    json.dump({"status": "ok", "version": version}, sys.stdout, ensure_ascii=False)
+    sys.stdout.write("\n")
+    sys.stdout.flush()
 # ---------------------------------------------------------------------------
 # Search implementations
 # ---------------------------------------------------------------------------
