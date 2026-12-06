@@ -238,13 +238,57 @@ def auto_wrap_text(text: str, max_chars: int) -> str:
 # ==============================================================================
 # 1. PREFLIGHT VALIDATOR
 # ==============================================================================
+def _path_is_within(root: str, target: str) -> bool:
+    root_real = os.path.realpath(root)
+    target_real = os.path.realpath(target)
+    try:
+        return os.path.commonpath((root_real, target_real)) == root_real
+    except ValueError:
+        return False
+
+
+def resolve_plan_output_dir(plan: Dict[str, Any], plan_file: str) -> str:
+    """Resolve render output only inside the configured output root or its project."""
+    from engine.runtime import get_output_base_dir, get_workspaces_dir
+
+    output_cfg = plan.get("output", {}) if isinstance(plan, dict) else {}
+    raw_out_dir = str(output_cfg.get("out_dir", "./out") or "./out").strip()
+    output_root = os.path.realpath(get_output_base_dir())
+    if raw_out_dir in ("./out", "out"):
+        out_dir = output_root
+    else:
+        out_dir = resolve_path(raw_out_dir)
+    out_real = os.path.realpath(out_dir)
+
+    allowed_roots = [output_root]
+    workspaces_root = os.path.realpath(get_workspaces_dir())
+    plan_real = os.path.realpath(resolve_path(plan_file)) if plan_file else ""
+    if plan_real and _path_is_within(workspaces_root, plan_real):
+        relative = os.path.relpath(plan_real, workspaces_root)
+        workspace_name = relative.split(os.sep, 1)[0]
+        if workspace_name not in ("", ".", ".."):
+            workspace_root = os.path.realpath(os.path.join(workspaces_root, workspace_name))
+            if _path_is_within(os.path.realpath(get_workspaces_dir()), workspace_root):
+                allowed_roots.append(workspace_root)
+
+    if not any(_path_is_within(root, out_real) for root in allowed_roots):
+        raise ValueError(
+            "Direktori output render harus berada di output root ContentStudio "
+            "atau di dalam workspace yang memiliki file plan."
+        )
+    return out_real
+
+
 def validate_plan(plan: Dict[str, Any], plan_file: str) -> bool:
     """Validasi ketat detik ke-0 tanpa menjalankan FFmpeg."""
     print("[1/5] Memvalidasi rencana (Preflight Check)...")
 
     # A. Periksa bagian output
-    output_cfg = plan.get("output", {})
-    out_dir = resolve_path(output_cfg.get("out_dir", "./out"))
+    try:
+        out_dir = resolve_plan_output_dir(plan, plan_file)
+    except (ValueError, OSError) as exc:
+        print(f"[!] ERROR PREFLIGHT: {exc}", file=sys.stderr)
+        return False
     os.makedirs(out_dir, exist_ok=True)
 
     # Cek free space disk >= 1.0 GB
@@ -1571,7 +1615,7 @@ def render_pipeline(
     if not validate_plan(plan, plan_path):
         raise ValueError(f"Validasi preflight gagal untuk plan: {plan_path}")
 
-    out_dir = resolve_path(plan.get("output", {}).get("out_dir", "./out"))
+    out_dir = resolve_plan_output_dir(plan, plan_path)
     os.makedirs(out_dir, exist_ok=True)
     tmp_dir = os.path.join(out_dir, ".build_tmp")
     os.makedirs(tmp_dir, exist_ok=True)
