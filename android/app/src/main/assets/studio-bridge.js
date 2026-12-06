@@ -4333,6 +4333,7 @@ module.exports = {
   persistRenderJobs,
   restoreRenderJobs,
   requestRenderCancellation,
+  executeRenderPipeline,
   runRenderCommand,
   renderProcesses,
 };
