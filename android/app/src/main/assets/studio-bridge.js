@@ -1409,56 +1409,71 @@ function createWorkspace(rawName, channelId = null) {
   return { name: cleanName, path: safeWorkspace, subdirs, project: proj };
 }
 
-function deleteWorkspace(rawName) {
-  const cleanName = path.basename(String(rawName || '')).trim();
-  if (!cleanName || cleanName === '.' || cleanName === '..') {
+async function deleteWorkspace(rawName) {
+  const raw = String(rawName || '').trim();
+  const cleanName = path.basename(raw);
+  if (!raw || raw !== cleanName || !cleanName || cleanName === '.' || cleanName === '..' || cleanName === '_attachments') {
     throw new Error('Nama workspace tidak valid');
   }
-  const wsPath = path.resolve(WORKSPACES_DIR, cleanName);
-  const baseWsDir = path.resolve(WORKSPACES_DIR);
-  if (wsPath !== baseWsDir && !wsPath.startsWith(baseWsDir + path.sep)) {
-    throw new Error('Akses direktori di luar workspaces dilarang');
-  }
-  if (fs.existsSync(wsPath)) {
-    fs.rmSync(wsPath, { recursive: true, force: true });
+  const wsPath = resolveWorkspaceRoot(cleanName);
+
+  const activeJob = renderJobs.get(cleanName);
+  if (activeJob && activeJob.status === 'running') {
+    activeJob.cancel_requested = true;
+    try { activeJob.abortController?.abort(); } catch (_) {}
+    updateRenderJob(activeJob, { step: 'Pembatalan render karena workspace dihapus...' });
+    const deadline = Date.now() + 5000;
+    while (activeJob.status === 'running' && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    if (activeJob.status === 'running') {
+      throw new Error('Render belum berhenti. Workspace tidak dihapus agar file tidak rusak.');
+    }
   }
 
-  // Bersihkan entri terkait di library/topic_history.json
+  fs.rmSync(wsPath, { recursive: true, force: false });
+  renderJobs.delete(cleanName);
+  try { persistRenderJobs(); } catch (err) { console.error('[RENDER_JOB_CLEANUP]', err); }
+
+  // Bersihkan entri terkait di library/topic_history.json.
   const topicPath = path.join(LIBRARY_DIR, 'topic_history.json');
   if (fs.existsSync(topicPath)) {
     try {
       const rawTopics = JSON.parse(fs.readFileSync(topicPath, 'utf8'));
       if (Array.isArray(rawTopics)) {
-        const filtered = rawTopics.filter(t => (t.project || t.workspace) !== cleanName);
+        const filtered = rawTopics.filter((item) => (item.project || item.workspace) !== cleanName);
         fs.writeFileSync(topicPath, JSON.stringify(filtered, null, 2), 'utf8');
       } else if (rawTopics && Array.isArray(rawTopics.history)) {
-        rawTopics.history = rawTopics.history.filter(t => (t.project || t.workspace) !== cleanName);
+        rawTopics.history = rawTopics.history.filter((item) => (item.project || item.workspace) !== cleanName);
         fs.writeFileSync(topicPath, JSON.stringify(rawTopics, null, 2), 'utf8');
       }
-    } catch (_) {}
+    } catch (err) {
+      console.error('[WORKSPACE_TOPIC_CLEANUP]', err);
+    }
   }
 
-  // Bersihkan sessions yang merujuk workspace ini di library/sessions/
+  // Bersihkan sessions yang merujuk workspace ini di library/sessions/.
   if (fs.existsSync(SESSIONS_DIR)) {
     try {
-      const sessionFiles = fs.readdirSync(SESSIONS_DIR);
-      for (const sf of sessionFiles) {
-        if (!sf.endsWith('.json')) continue;
-        const sfPath = path.join(SESSIONS_DIR, sf);
+      for (const fileName of fs.readdirSync(SESSIONS_DIR)) {
+        if (!fileName.endsWith('.json')) continue;
+        const sessionPath = path.join(SESSIONS_DIR, fileName);
         try {
-          const sess = JSON.parse(fs.readFileSync(sfPath, 'utf8'));
-          if (sess.workspace === cleanName) {
-            fs.unlinkSync(sfPath);
-          }
-        } catch (_) {}
+          const session = JSON.parse(fs.readFileSync(sessionPath, 'utf8'));
+          if (session.workspace === cleanName) fs.unlinkSync(sessionPath);
+        } catch (err) {
+          console.error('[WORKSPACE_SESSION_CLEANUP]', err);
+        }
       }
-    } catch (_) {}
+    } catch (err) {
+      console.error('[WORKSPACE_SESSION_SCAN]', err);
+    }
   }
 
-  const st = readState();
-  if (st.active_workspace === cleanName) {
-    st.active_workspace = '';
-    writeState(st);
+  const state = readState();
+  if (state.active_workspace === cleanName) {
+    state.active_workspace = '';
+    writeState(state);
   }
   return { deleted: cleanName, workspaces: listWorkspaces() };
 }
@@ -3713,7 +3728,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'DELETE' && wsDeleteMatch) {
     const wsName = decodeURIComponent(wsDeleteMatch[1]);
     try {
-      const result = deleteWorkspace(wsName);
+      const result = await deleteWorkspace(wsName);
       return sendJson(res, 200, { status: 'ok', ...result });
     } catch (e) {
       return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal menghapus workspace' });
