@@ -162,30 +162,32 @@ def make_contact_sheet(video_path: str) -> Optional[str]:
     return None
 
 
-def encode_attachment(path: str) -> Optional[Dict[str, Any]]:
+def encode_attachment(path: str) -> Dict[str, Any]:
     """Siapkan satu lampiran menjadi base64 + mime; video → contact sheet 3x3."""
     try:
-        if not path or not os.path.exists(path):
-            return None
+        if not path:
+            raise HubError(400, "Path lampiran kosong")
+        if not os.path.isfile(path):
+            raise HubError(404, f"Lampiran tidak ditemukan atau bukan file: {os.path.basename(path)}")
         ext = os.path.splitext(path)[1].lower()
         source = path
         frames: List[str] = []
         if ext in VIDEO_EXTENSIONS:
             sheet = make_contact_sheet(path)
             if not sheet:
-                return {"path": path, "kind": "video", "mime": "video/mp4", "base64": "",
-                        "data_url": "", "skipped": "ffmpeg tidak tersedia", "frames": []}
+                raise HubError(503, f"Video {os.path.basename(path)} tidak dapat dianalisis karena FFmpeg/FFprobe tidak tersedia atau gagal membuat contact sheet")
             source = sheet
             frames = [sheet]
         if os.path.getsize(source) > MAX_IMAGE_BYTES:
-            return {"path": path, "kind": "image", "skipped": "file terlalu besar", "base64": "",
-                    "data_url": "", "mime": "", "frames": frames}
+            raise HubError(413, f"Lampiran {os.path.basename(path)} melebihi batas ukuran visual {MAX_IMAGE_BYTES // (1024 * 1024)} MB")
         source = _resize_image(source)
         mime = mimetypes.guess_type(source)[0] or ("image/jpeg" if ext in IMAGE_EXTENSIONS else "application/octet-stream")
         if not mime.startswith("image/"):
             mime = "image/jpeg"
         with open(source, "rb") as f:
             raw = f.read()
+        if not raw:
+            raise HubError(400, f"Lampiran {os.path.basename(path)} kosong")
         b64 = base64.b64encode(raw).decode("ascii")
         return {
             "path": path,
@@ -196,17 +198,14 @@ def encode_attachment(path: str) -> Optional[Dict[str, Any]]:
             "data_url": f"data:{mime};base64,{b64}",
             "frames": frames,
         }
-    except Exception:
-        return None
+    except HubError:
+        raise
+    except Exception as exc:
+        raise HubError(400, f"Lampiran {os.path.basename(str(path))} gagal diproses: {exc}") from exc
 
 
 def prepare_attachments(paths: Optional[List[str]]) -> List[Dict[str, Any]]:
-    out = []
-    for p in paths or []:
-        item = encode_attachment(p)
-        if item:
-            out.append(item)
-    return out
+    return [encode_attachment(p) for p in (paths or [])]
 
 
 def build_vision_content(provider: str, text: str, attachments: Optional[List[str]]) -> Dict[str, Any]:
