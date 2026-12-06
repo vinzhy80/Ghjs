@@ -883,16 +883,19 @@ object LinuxRuntimeManager {
                         max_entries = 2048
                         max_total = 1024 * 1024 * 1024
                         max_file = 512 * 1024 * 1024
-                        with tarfile.open(archive_path, "r:gz") as archive:
-                            members = archive.getmembers()
-                            if not members or len(members) > max_entries:
-                                raise SystemExit("Jumlah entri arsip tidak valid.")
+                        with tarfile.open(archive_path, "r|gz") as archive:
                             seen = set()
                             total = 0
-                            for member in members:
+                            count = 0
+                            for member in archive:
+                                count += 1
+                                if count > max_entries:
+                                    raise SystemExit("Jumlah entri arsip terlalu banyak.")
                                 name = member.name
                                 while name.startswith("./"):
                                     name = name[2:]
+                                if not name and member.isdir():
+                                    continue
                                 if not name or chr(0) in name or chr(92) in name or name.startswith("/"):
                                     raise SystemExit("Path arsip tidak valid.")
                                 parts = name.rstrip("/").split("/")
@@ -914,8 +917,13 @@ object LinuxRuntimeManager {
                                     raise SystemExit("Path arsip keluar dari direktori tujuan.")
                                 if member.isdir():
                                     os.makedirs(target, exist_ok=True)
+                                    if os.path.commonpath((root, os.path.realpath(target))) != root:
+                                        raise SystemExit("Direktori arsip melewati symlink.")
                                     continue
-                                os.makedirs(os.path.dirname(target), exist_ok=True)
+                                parent = os.path.dirname(target)
+                                os.makedirs(parent, exist_ok=True)
+                                if os.path.commonpath((root, os.path.realpath(parent))) != root:
+                                    raise SystemExit("Parent file arsip melewati symlink.")
                                 if os.path.lexists(target):
                                     raise SystemExit("Target ekstraksi sudah ada: " + normalized)
                                 source = archive.extractfile(member)
@@ -925,9 +933,11 @@ object LinuxRuntimeManager {
                                     shutil.copyfileobj(source, output, 1024 * 1024)
                                 if os.path.getsize(target) != member.size:
                                     raise SystemExit("Ukuran hasil ekstraksi tidak cocok.")
+                            if count == 0:
+                                raise SystemExit("Arsip Antigravity kosong.")
                     """.trimIndent()
                     val binDir = File(prefix, "bin")
-                    if (isSymbolicLink(binDir) || !binDir.isDirectory) {
+                    if (isSymbolicLink(binDir) || !binDir.isDirectory || binDir.canonicalPath != binDir.absolutePath) {
                         throw RuntimeException("Direktori bin runtime tidak aman.")
                     }
                     if (isSymbolicLink(agyBin)) {
@@ -946,7 +956,7 @@ object LinuxRuntimeManager {
                         "rm -rf ${shellQuote(tempDir)}"
                     ).joinToString(" && ")
                     val dlCode = runInPrefix(context, dlScript)
-                    if (dlCode != 0 || !agyBin.exists()) {
+                    if (dlCode != 0 || !agyBin.isFile || isSymbolicLink(agyBin)) {
                         throw RuntimeException("Gagal mengunduh atau mengekstrak Antigravity CLI (exit=$dlCode)")
                     }
                     val verifyCode = runBinary(context, agyBin.absolutePath, listOf("--help"))
