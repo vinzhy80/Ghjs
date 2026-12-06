@@ -573,8 +573,10 @@ fun ProjectBoardScreen(
 
     LaunchedEffect(Unit) {
         loadProject()
-        withContext(Dispatchers.IO) {
-            LinuxRuntimeManager.getRenderStatus(workspaceName).onSuccess { statusObj ->
+        val restoredRenderStatus = withContext(Dispatchers.IO) {
+            LinuxRuntimeManager.getRenderStatus(workspaceName)
+        }
+        restoredRenderStatus.onSuccess { statusObj ->
                 val st = statusObj.optString("status", "idle")
                 renderProgress = statusObj.optInt("progress", 0)
                 renderStep = statusObj.optString("step", "")
@@ -598,7 +600,6 @@ fun ProjectBoardScreen(
                         }
                     }
                 }
-            }
         }
     }
 
