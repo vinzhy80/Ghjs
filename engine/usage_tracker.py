@@ -372,8 +372,9 @@ LIVE_MODEL_ENDPOINTS: Dict[str, str] = {
 
 def _http_get_json(url: str, headers: Dict[str, str], timeout: float = 8.0) -> Any:
     import urllib.request
+    from engine.net import open_request
     req = urllib.request.Request(url, headers=headers, method="GET")
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with open_request(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8", errors="replace"))
 
 
