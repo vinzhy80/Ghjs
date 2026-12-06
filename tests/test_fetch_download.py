@@ -9,6 +9,44 @@ from engine import fetch
 
 
 class DownloadMediaTests(unittest.TestCase):
+    def test_private_and_local_urls_are_rejected(self):
+        for url in (
+            "http://127.0.0.1/private",
+            "http://10.0.0.8:8080/video.mp4",
+            "http://localhost/media.mp4",
+            "http://[::1]/private",
+        ):
+            with self.subTest(url=url):
+                with self.assertRaises(ValueError):
+                    fetch._validate_public_http_url(url)
+
+    def test_public_hostname_is_accepted_only_when_dns_is_public(self):
+        import socket
+        public_info = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
+        with patch("engine.fetch.socket.getaddrinfo", return_value=[public_info]):
+            parsed = fetch._validate_public_http_url("https://example.com/media.mp4")
+        self.assertEqual(parsed.hostname, "example.com")
+
+    def test_redirect_domains_are_matched_by_hostname_not_query_text(self):
+        import socket
+        public_info = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
+        url = "https://example.com/video.mp4?ref=fb.watch"
+        with (
+            patch("engine.fetch.socket.getaddrinfo", return_value=[public_info]),
+            patch("engine.fetch.urllib.request.build_opener") as build_opener,
+        ):
+            self.assertEqual(fetch.resolve_url(url), url)
+        build_opener.assert_not_called()
+
+    def test_redirect_handler_rejects_private_redirect_targets(self):
+        from urllib.request import Request
+        handler = fetch._PublicRedirectHandler()
+        request = Request("https://bit.ly/short")
+        with self.assertRaisesRegex(ValueError, "non-publik"):
+            handler.redirect_request(
+                request, None, 302, "Found", {}, "http://127.0.0.1/internal"
+            )
+
     def test_cli_fallback_initializes_ffmpeg_and_returns_only_new_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             out_dir = Path(tmp)
