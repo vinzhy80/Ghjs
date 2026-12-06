@@ -36,7 +36,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 
-from engine.runtime import get_root_dir, get_workspaces_dir
+from engine.runtime import get_root_dir, get_workspaces_dir, resolve_workspace_dir, resolve_workspace_child
 
 MAX_RECENT_TURNS = 10
 MAX_LOCKED_DECISIONS = 24
@@ -92,8 +92,8 @@ def _workspaces_dir() -> str:
 def session_state_path(session_id: Optional[str] = None, project: Optional[str] = None) -> str:
     """Path state: proyek menang bila ada, selain itu library/sessions/<id>.json."""
     if project and project.strip():
-        from engine.runtime import resolve_workspace_dir
-        return os.path.join(resolve_workspace_dir(project, must_exist=False), "session_state.json")
+        ws_dir = resolve_workspace_dir(project, must_exist=False)
+        return resolve_workspace_child(ws_dir, "session_state.json")
     sid = _safe_name(session_id or "global")
     return os.path.join(get_root_dir(), "library", "sessions", f"{sid}.json")
 
