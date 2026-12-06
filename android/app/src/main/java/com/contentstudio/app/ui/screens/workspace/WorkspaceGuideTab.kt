@@ -39,6 +39,8 @@ import com.contentstudio.app.ui.theme.StudioPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 @Composable
 fun WorkspaceGuideTab(workspaceName: String, modifier: Modifier = Modifier) {
@@ -46,6 +48,7 @@ fun WorkspaceGuideTab(workspaceName: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var guide by remember(workspaceName) { mutableStateOf(StudioSettings.loadGuide(workspaceName)) }
     var openBlock by remember(workspaceName) { mutableIntStateOf(0) }
+    val saveMutex = remember(workspaceName) { Mutex() }
     var saveStatus by remember(workspaceName) { mutableStateOf("Menunggu perubahan") }
     var saveError by remember(workspaceName) { mutableStateOf<String?>(null) }
 
@@ -56,16 +59,19 @@ fun WorkspaceGuideTab(workspaceName: String, modifier: Modifier = Modifier) {
     LaunchedEffect(workspaceName, guide) {
         delay(500)
         saveStatus = "Menyimpan panduan..."
-        val result = withContext(Dispatchers.IO) {
-            runCatching { LinuxRuntimeManager.saveWorkspaceGuide(context, workspaceName, guide) }
-        }
-        if (result.isSuccess) {
-            StudioSettings.saveGuide(workspaceName, guide)
-            saveError = null
-            saveStatus = "Panduan tersimpan"
-        } else {
-            saveError = result.exceptionOrNull()?.message ?: "Gagal menyimpan panduan workspace"
-            saveStatus = "Gagal menyimpan"
+        saveMutex.withLock {
+            val snapshot = guide
+            val result = withContext(Dispatchers.IO) {
+                runCatching { LinuxRuntimeManager.saveWorkspaceGuide(context, workspaceName, snapshot) }
+            }
+            if (result.isSuccess) {
+                StudioSettings.saveGuide(workspaceName, snapshot)
+                saveError = null
+                saveStatus = "Panduan tersimpan"
+            } else {
+                saveError = result.exceptionOrNull()?.message ?: "Gagal menyimpan panduan workspace"
+                saveStatus = "Gagal menyimpan"
+            }
         }
     }
 
