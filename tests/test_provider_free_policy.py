@@ -1,0 +1,180 @@
+import io
+import json
+import unittest
+from unittest.mock import patch
+
+from engine import llm_hub, provider_config as pc, task_router
+
+
+class _FakeResponse:
+    status = 200
+
+    def __init__(self, payload):
+        self.payload = json.dumps(payload).encode("utf-8")
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def read(self):
+        return self.payload
+
+
+class FreeProviderPolicyTests(unittest.TestCase):
+    def test_gemini_catalog_discards_paid_and_unknown_cached_models(self):
+        cfg = {
+            "verified_models": {
+                "gemini": [
+                    {"id": "gemini-4-hydrogen", "free": False},
+                    {"id": "gemini-3.8-flash", "free": False},
+                    {"id": "gemini-4-carbon", "free": True},
+                    {"id": "gemini-4-argon", "free": True},
+                    {"id": "unknown-model", "free": True},
+                ]
+            }
+        }
+        models = pc.provider_models("gemini", cfg)
+        ids = {model["id"] for model in models}
+        self.assertEqual(ids, {"gemini-4-hydrogen", "gemini-3.8-flash"})
+        self.assertTrue(all(model["free"] for model in models))
+
+    def test_openrouter_catalog_only_exposes_free_variants_and_free_router(self):
+        cfg = {
+            "verified_models": {
+                "openrouter": [
+                    {"id": "vendor/paid-model", "free": True},
+                    {"id": "vendor/free-model:free", "free": False},
+                ]
+            }
+        }
+        models = pc.provider_models("openrouter", cfg)
+        ids = {model["id"] for model in models}
+        self.assertEqual(ids, {"vendor/free-model:free", "openrouter/free"})
+        self.assertTrue(all(model["free"] for model in models))
+
+    def test_openrouter_requires_zero_prompt_and_completion_prices(self):
+        self.assertTrue(pc._is_openrouter_free_model({
+            "id": "vendor/model:free",
+            "pricing": {"prompt": "0", "completion": "0"},
+        }))
+        self.assertFalse(pc._is_openrouter_free_model({
+            "id": "vendor/model:free",
+            "pricing": {"prompt": "0", "completion": "0.2"},
+        }))
+        self.assertFalse(pc._is_openrouter_free_model({
+            "id": "vendor/model",
+            "pricing": {"prompt": "0", "completion": "0"},
+        }))
+
+    def test_groq_cerebras_and_custom_models_are_not_claimed_as_free(self):
+        cfg = {
+            "verified_models": {
+                "groq": [{"id": "openai/gpt-oss-120b", "free": True}],
+                "cerebras": [{"id": "qwen-3-235b", "free": True}],
+            },
+            "custom": {"model_id": "paid-custom", "base_url": "https://example.invalid"},
+        }
+        for provider in ("groq", "cerebras", "custom"):
+            models = pc.provider_models(provider, cfg)
+            self.assertTrue(models)
+            self.assertTrue(all(model["free"] is False for model in models))
+
+    def test_auto_router_skips_configured_but_unverified_paid_models(self):
+        catalog = {
+            "providers": [
+                {
+                    "id": "groq", "kind": "direct", "configured": True,
+                    "models": [{"id": "paid-groq", "free": False,
+                                "capabilities": {"multimodal": False, "tools": True}}],
+                },
+                {
+                    "id": "gemini", "kind": "direct", "configured": True,
+                    "models": [{"id": "gemini-3.5-flash-lite", "free": True,
+                                "capabilities": {"multimodal": True, "tools": True}}],
+                },
+            ],
+            "fallback_order": ["groq", "gemini"],
+        }
+        route = task_router.select_best_route(
+            {"task_type": "fast_chat", "label": "Chat", "requires_multimodal": False,
+             "requires_tools": False},
+            catalog,
+        )
+        self.assertEqual(route["provider"], "gemini")
+
+    @patch("engine.provider_config.is_configured", return_value=False)
+    def test_auto_router_does_not_fall_back_to_a_paid_only_provider(self, _configured):
+        catalog = {
+            "providers": [{
+                "id": "groq", "kind": "direct", "configured": True,
+                "models": [{"id": "paid-groq", "free": False,
+                            "capabilities": {"multimodal": False, "tools": True}}],
+            }],
+            "fallback_order": ["groq"],
+        }
+        route = task_router.select_best_route(
+            {"task_type": "fast_chat", "label": "Chat", "requires_multimodal": False,
+             "requires_tools": False},
+            catalog,
+        )
+        self.assertEqual(route["provider"], "")
+        self.assertIn("Belum ada provider AI aktif", route["no_provider_reason"])
+
+    def test_changing_provider_key_invalidates_old_verified_model_catalog(self):
+        cfg = pc.default_config()
+        cfg["keys"]["gemini"] = "old-key"
+        cfg["verified_models"]["gemini"] = [{"id": "gemini-3.8-flash", "free": True}]
+        with patch("engine.provider_config.load_config", return_value=cfg), \
+             patch("engine.provider_config.save_config", return_value=True):
+            pc.apply_settings({"keys": {"gemini": "new-key"}})
+        self.assertEqual(cfg["keys"]["gemini"], "new-key")
+        self.assertEqual(cfg["verified_models"]["gemini"], [])
+
+    def test_gemini_model_discovery_uses_header_and_free_allowlist(self):
+        cfg = pc.default_config()
+        payload = {
+            "models": [
+                {"name": "models/gemini-3.8-flash", "displayName": "Gemini 3.8 Flash",
+                 "supportedGenerationMethods": ["generateContent"], "inputTokenLimit": 100000},
+                {"name": "models/gemini-4-hydrogen", "displayName": "Gemini 4 Hydrogen",
+                 "supportedGenerationMethods": ["generateContent"], "inputTokenLimit": 100000},
+                {"name": "models/gemini-4-carbon", "displayName": "Gemini 4 Carbon",
+                 "supportedGenerationMethods": ["generateContent"], "inputTokenLimit": 100000},
+            ]
+        }
+        captured = []
+
+        def fake_urlopen(request, timeout=15):
+            captured.append(request)
+            return _FakeResponse(payload)
+
+        with patch("engine.provider_config.load_config", return_value=cfg), \
+             patch("engine.provider_config.save_config", return_value=True), \
+             patch("engine.provider_config.urllib.request.urlopen", side_effect=fake_urlopen):
+            result = pc.verify_and_fetch_models("gemini", api_key="secret-gemini-key")
+
+        self.assertTrue(result["ok"])
+        self.assertEqual({m["id"] for m in result["models"]},
+                         {"gemini-3.8-flash", "gemini-4-hydrogen"})
+        request = captured[0]
+        self.assertNotIn("secret-gemini-key", request.full_url)
+        headers = {key.lower(): value for key, value in request.header_items()}
+        self.assertEqual(headers.get("x-goog-api-key"), "secret-gemini-key")
+
+    @patch("engine.llm_hub.pc.resolve_key", return_value="secret-gemini-key")
+    @patch("engine.llm_hub.pc.resolve_base_url",
+           return_value="https://generativelanguage.googleapis.com/v1beta")
+    def test_gemini_generation_uses_only_x_goog_api_key_header(self, _base, _key):
+        url, headers = llm_hub._endpoint(
+            "gemini", "gemini-3.8-flash", {}, stream=True
+        )
+        self.assertIn(":streamGenerateContent?alt=sse", url)
+        self.assertNotIn("secret-gemini-key", url)
+        self.assertEqual(headers.get("x-goog-api-key"), "secret-gemini-key")
+        self.assertNotIn("Authorization", headers)
+
+
+if __name__ == "__main__":
+    unittest.main()
