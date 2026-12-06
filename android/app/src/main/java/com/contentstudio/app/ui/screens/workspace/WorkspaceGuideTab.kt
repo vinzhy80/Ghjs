@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -34,6 +36,9 @@ import com.contentstudio.app.runtime.LinuxRuntimeManager
 import com.contentstudio.app.data.StudioGuide
 import com.contentstudio.app.data.StudioSettings
 import com.contentstudio.app.ui.theme.StudioPalette
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 @Composable
 fun WorkspaceGuideTab(workspaceName: String, modifier: Modifier = Modifier) {
@@ -41,11 +46,27 @@ fun WorkspaceGuideTab(workspaceName: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var guide by remember(workspaceName) { mutableStateOf(StudioSettings.loadGuide(workspaceName)) }
     var openBlock by remember(workspaceName) { mutableIntStateOf(0) }
+    var saveStatus by remember(workspaceName) { mutableStateOf("Menunggu perubahan") }
+    var saveError by remember(workspaceName) { mutableStateOf<String?>(null) }
 
     fun update(next: StudioGuide) {
         guide = next
-        StudioSettings.saveGuide(workspaceName, next)
-        runCatching { LinuxRuntimeManager.saveWorkspaceGuide(context, workspaceName, next) }
+    }
+
+    LaunchedEffect(workspaceName, guide) {
+        delay(500)
+        saveStatus = "Menyimpan panduan..."
+        val result = withContext(Dispatchers.IO) {
+            runCatching { LinuxRuntimeManager.saveWorkspaceGuide(context, workspaceName, guide) }
+        }
+        if (result.isSuccess) {
+            StudioSettings.saveGuide(workspaceName, guide)
+            saveError = null
+            saveStatus = "Panduan tersimpan"
+        } else {
+            saveError = result.exceptionOrNull()?.message ?: "Gagal menyimpan panduan workspace"
+            saveStatus = "Gagal menyimpan"
+        }
     }
 
     Column(
@@ -56,6 +77,11 @@ fun WorkspaceGuideTab(workspaceName: String, modifier: Modifier = Modifier) {
             .padding(bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        Text(
+            text = saveError ?: saveStatus,
+            color = if (saveError != null) Color(0xFFFF8A80) else Color(0xFF9AA0A6),
+            fontSize = 11.sp
+        )
         GuideBlockCard(
             title = "Panduan Workspace",
             subtitle = "Niche, audiens, format, narasi, larangan",
