@@ -83,7 +83,7 @@ class UsageTrackerAccuracyTests(unittest.TestCase):
                   "verified_models": {}, "keys": {}}
         with patch.object(pc, "load_config", return_value=config), patch.object(
             pc, "save_config", return_value=True
-        ), patch("urllib.request.urlopen", return_value=io.BytesIO(
+        ), patch("engine.provider_config.open_request", return_value=io.BytesIO(
             b'{"data":[{"id":"different-model"}]}'
         )):
             result = pc.verify_and_fetch_models(
@@ -100,7 +100,7 @@ class UsageTrackerAccuracyTests(unittest.TestCase):
         )
         with patch.object(pc, "load_config", return_value=config), patch.object(
             pc, "save_config", return_value=True
-        ), patch("urllib.request.urlopen", side_effect=error):
+        ), patch("engine.provider_config.open_request", side_effect=error):
             result = pc.verify_and_fetch_models(
                 "custom", base_url="https://example.invalid/v1", model_id="requested-model"
             )
