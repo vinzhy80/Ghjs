@@ -1,8 +1,7 @@
 name: Build Android APK (ARM64)
 
+# APK builds are intentionally manual until the product passes functional QA.
 on:
-  push:
-    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
