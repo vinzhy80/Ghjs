@@ -500,6 +500,7 @@ def download_media(
             ydl_opts: Dict[str, Any] = {
                 "outtmpl": out_pattern,
                 "no_warnings": True,
+                "noplaylist": True,
                 "ffmpeg_location": ffmpeg_loc,
                 "socket_timeout": 20,
                 "retries": 3,
@@ -563,7 +564,7 @@ def download_media(
         if not download_success:
             print("[*] Menggunakan binary CLI yt-dlp fallback...")
             cmd = [
-                "yt-dlp", "--no-warnings",
+                "yt-dlp", "--no-warnings", "--no-playlist",
                 "--socket-timeout", "20",
                 "--retries", "3",
                 "--fragment-retries", "3",
