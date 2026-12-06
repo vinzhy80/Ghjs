@@ -4341,7 +4341,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'DELETE' && projApiDeleteMatch) {
     const wsName = decodeURIComponent(projApiDeleteMatch[1]);
     try {
-      const result = deleteWorkspace(wsName);
+      const result = await deleteWorkspace(wsName);
       return sendJson(res, 200, { status: 'ok', ...result });
     } catch (e) {
       return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal menghapus proyek' });
