@@ -77,10 +77,14 @@ class StudioForegroundService : Service() {
 
         StudioSettings.setRuntimeUserStopped(false)
         refreshNotification()
-        serviceScope.launch {
-            val ready = runCatching { LinuxRuntimeManager.ensureServerRunning(this@StudioForegroundService) }
-                .getOrDefault(false)
-            if (ready) refreshNotification()
+        // Normal app startup delegates bootstrap to MainActivity. Only a system restart
+        // (null intent under START_STICKY) needs to revive the already-installed bridge.
+        if (intent == null) {
+            serviceScope.launch {
+                val ready = runCatching { LinuxRuntimeManager.ensureServerRunning(this@StudioForegroundService) }
+                    .getOrDefault(false)
+                if (ready) refreshNotification()
+            }
         }
         // Sticky restart allows Android to recreate the runtime service after process death.
         return START_STICKY
