@@ -23,7 +23,7 @@ BOOTSTRAP_URL="https://github.com/termux/termux-packages/releases/download/${BOO
 # Alternative: SourceForge mirror
 MIRROR_URL="https://sourceforge.net/projects/termux-packages.mirror/files/${BOOTSTRAP_VERSION}/bootstrap-${ARCH}.zip/download"
 
-DEST="$ASSETS_DIR/bootstrap-\${ARCH}.zip"
+DEST="$ASSETS_DIR/bootstrap-${ARCH}.zip"
 
 case "$ARCH" in
     aarch64) EXPECTED_SHA256="a8f258ab7f34d004c58d82c816040c8829e274ca1d22bcb2dec4b0beaade5be1" ;;
