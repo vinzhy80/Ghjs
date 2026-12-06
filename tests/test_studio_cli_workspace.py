@@ -60,5 +60,13 @@ class WorkspaceMutationTests(unittest.TestCase):
             self.assertFalse(os.path.exists(workspace))
 
 
+
+    def test_android_workspace_override_prevents_storage_split(self):
+        from engine import runtime
+        with tempfile.TemporaryDirectory() as root:
+            expected = os.path.join(root, "ContentStudio", "workspaces")
+            with patch.dict(os.environ, {"CONTENTSTUDIO_WORKSPACES_DIR": expected}):
+                self.assertEqual(runtime.get_workspaces_dir(), expected)
+
 if __name__ == "__main__":
     unittest.main()
