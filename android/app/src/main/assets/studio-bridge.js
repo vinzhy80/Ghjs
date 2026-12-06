@@ -2249,10 +2249,11 @@ function runTtsSetupCommand(pythonBin, args, timeoutMs) {
   return new Promise((resolve) => {
     let settled = false;
     let killTimer = null;
+    let timeout = null;
     const finish = (ok) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timeout);
+      if (timeout) clearTimeout(timeout);
       if (killTimer) clearTimeout(killTimer);
       resolve(ok);
     };
@@ -2265,7 +2266,7 @@ function runTtsSetupCommand(pythonBin, args, timeoutMs) {
     } catch (_) {
       return finish(false);
     }
-    const timeout = setTimeout(() => {
+    timeout = setTimeout(() => {
       if (proc.exitCode == null && proc.signalCode == null) {
         try { proc.kill('SIGTERM'); } catch (_) {}
         killTimer = setTimeout(() => {
