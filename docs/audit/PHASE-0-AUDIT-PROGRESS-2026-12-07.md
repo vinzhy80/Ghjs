@@ -5,7 +5,7 @@
 - Audit working branch: `phase-0/audit-progress`
 - Date: 2026-12-07
 - Status: **IN PROGRESS**
-- This document records static inspection only. No runtime, Android, integration, or CI tests have been executed in this environment.
+- This document records static source inspection plus separately verified GitHub Actions evidence. No on-device runtime, app-install, provider API, media-generation, or end-to-end integration tests have been executed by this audit.
 
 ## 1. Scope inspected
 
@@ -162,11 +162,11 @@ The APK workflow `.github/workflows/build-apk.yml` is manual-only (`workflow_dis
 
 - Repository source inspection: partial.
 - Draft PR diff review: partial.
-- Automated tests: not run.
-- Android build/install: not run.
+- Automated tests: GitHub Actions run #81 on the audited main commit passed (49 Python unit tests and 4 Node bridge-auth tests); no local test suite was executed by this audit.
+- Android Kotlin compile: passed in GitHub Actions run #81; APK packaging, installation and device runtime validation were not run.
 - End-to-end workflows: not run.
 - Production fixes: none applied.
-- Audit document update: added bridge-auth architecture, refined the cleartext finding to account for loopback HTTP, confirmed provider-settings persistence false-success behavior, mapped the first navigation/endpoint inventory, refined free-only routing assessment, identified plaintext API-key persistence, and recorded recent CI outcomes plus test inventory/coverage limitations.
+- Audit document update: records source findings AUD-01 through AUD-56, CI evidence and coverage limits. The document remains a living audit record; no production fix is claimed.
 - Main branch: unchanged by this audit note.
 - APK/build: intentionally deferred.
 
@@ -576,3 +576,18 @@ Required remediation: return and propagate a structured persistence result; do n
 `ChatController.deleteSession()` calls the Bridge delete endpoint and removes local UI state, but does not cancel `sessionJobs`, disconnect `sessionConnections`, or call `stopChat()`. The Bridge `DELETE /sessions/:id` handler unlinks the session JSON and resets active-session state, but does not inspect or terminate `activeChatProcs`. If that session still has an active Agent Hub process, its `exit` handler later appends the assistant result to the in-memory session object and calls `saveSession(session)`, recreating the deleted JSON file. The UI can report the session removed while the transcript is silently recreated on disk.
 
 Required remediation: make session deletion a coordinated operation: stop/terminate the matching session process first, prevent any later callback from persisting a deleted session, then delete transcript and local state; return a structured result. Add tests for delete while idle, delete during streaming, process-exit race, delete failure and ensuring the session stays absent after refresh/restart.
+
+
+## 21. Release integrity and user-facing project documentation
+
+### AUD-55 — Downloaded bootstrap and FFmpeg executables are not verified against trusted checksums/signatures before packaging (P1, supply-chain integrity)
+
+`android/scripts/download-bootstrap.sh` downloads the Termux bootstrap ZIP from GitHub Releases or a SourceForge mirror and only prints its byte size; it does not verify a release checksum/signature or expected archive digest. The manual APK workflow also downloads static FFmpeg/FFprobe binaries from mutable external release/build URLs and validates only that both files exist and exceed 1 MiB. The archive is listed with `tar -tf` before extraction, but no cryptographic digest/signature or trusted provenance is checked. These files become executable code or executable runtime components bundled into the Android app. HTTPS transport and a minimum file size do not establish artifact integrity.
+
+Required remediation: pin immutable release artifacts; verify official SHA-256 checksums or signatures from an independently trusted release channel before extraction/copy; reject unexpected archive members and unsafe paths; record source/version/hash in build metadata; fail the build on verification failure. Add tests for checksum mismatch, modified mirror artifact, unexpected archive entries, truncated download and correct pinned artifact. This is a release pipeline risk only; no APK was built during this audit.
+
+### AUD-56 — Repository has effectively no end-user setup, operation or troubleshooting documentation (P2, product readiness)
+
+The root `README.md` contains only the six-byte heading `# Ghjs`. `AGENTS.md` is an internal autonomous-agent operating contract, not a user guide. The repository does not currently provide a usable onboarding path explaining installation/runtime setup, supported Android/device requirements, free-provider configuration and quota limits, media-source licensing/attribution, project backup/recovery, common errors, data/secret storage, or how to verify that a generated/rendered result is complete. This does not prove a runtime defect, but it leaves users without the information needed to configure, operate and troubleshoot the shipped application independently.
+
+Required remediation: create user-facing documentation aligned with verified behavior only: prerequisites, first-run flow, free vs BYOK provider setup and quota behavior, media licensing, supported formats, storage locations, privacy/security boundaries, backup/recovery, known limitations and troubleshooting. Do not document a feature as available until its UI-to-engine flow has passed functional tests.
