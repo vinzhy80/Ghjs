@@ -92,7 +92,40 @@ However, the referenced `network_security_config.xml` was not present at the ins
 ### Positive control observed — local bridge authentication
 `LinuxRuntimeManager` creates a random per-installation bridge token in Android `noBackupFilesDir`, sends it as a bearer token, restricts the HTTP client URL to `127.0.0.1:18950`, and disables redirects. `bridge-auth.js` uses constant-time token comparison and the bridge checks authorization before routing requests. This is a useful existing security boundary; it still requires runtime tests and review of media URL token exposure.
 
-## 4. Not yet audited
+## 4. UI and bridge flow map (initial inventory)
+
+### Android navigation shell
+`MainActivity.kt` starts the runtime setup and displays `SetupScreen` until `LinuxRuntimeManager.isReady`; afterward it mounts `AppShell`. The inspected `AppShell.kt` route switch maps these screens:
+- Home → Chat (prompt handoff), Workspace details, Settings.
+- Workspace list → Workspace details.
+- Workspace details → Project board, Voiceover, Chat.
+- Gallery.
+- Settings → AI keys, Runtime settings, Extensions.
+- Chat → Project board, Extensions, Settings.
+- Project board → Voiceover or Agent/workspace.
+- Voiceover, AI keys, Runtime settings, Extensions.
+
+The bottom navigation exposes Home, Workspace, and Gallery. Back behavior and sticky workspace state are implemented in the shell. This confirms the navigation shell is real Compose navigation rather than a static screen mock; it does **not** prove each screen control is correctly wired or each feature works end-to-end. Individual screen controls and their repository/API calls remain to be traced.
+
+### Local bridge request boundary
+The Node bridge listens only on `127.0.0.1:18950`. The request handler checks the per-installation bearer token before dispatching any endpoint. The Android client also rejects non-loopback/non-bridge URLs and refuses redirects. Media stream/thumbnail GET requests are the only routes that may carry the token in the query string. These controls reduce network exposure, but the media URL lifecycle and log/referrer exposure still need tests.
+
+### Endpoint families observed in `studio-bridge.js`
+- Health, channels, channel DNA extraction.
+- Workspaces, workspace project/files, render start/status, pattern save/apply, voice-duration sync, publish kit.
+- Patterns and media library.
+- Sessions and chat streaming/cancellation.
+- AI model catalog, provider test/status/login, model refresh, provider settings.
+- Attachment upload.
+- Media config/search/download and yt-dlp update.
+- Project/global memory read/write/delete.
+- Skills and MCP extension listing.
+- Gallery/media index, stream, thumbnail and delete.
+- Project listing/deletion aliases, TTS, audio mastering.
+
+Endpoint presence only establishes routing code exists. Request/response contracts, screen callers, backend invocation, path isolation, error propagation, and persisted results still need per-flow verification.
+
+## 5. Not yet audited
 
 The following remain open and are required before Phase 0 can be called complete:
 - Full screen/navigation inventory and whether every visible control has a real handler.
@@ -105,7 +138,7 @@ The following remain open and are required before Phase 0 can be called complete
 - Test inventory, CI workflow configuration, and actual test execution.
 - README/product claims versus shipped and working functionality.
 
-## 5. Verification status
+## 6. Verification status
 
 - Repository source inspection: partial.
 - Draft PR diff review: partial.
@@ -113,7 +146,7 @@ The following remain open and are required before Phase 0 can be called complete
 - Android build/install: not run.
 - End-to-end workflows: not run.
 - Production fixes: none applied.
-- Audit document update: added bridge-auth architecture, refined the cleartext finding to account for loopback HTTP, and confirmed provider-settings persistence false-success behavior.
+- Audit document update: added bridge-auth architecture, refined the cleartext finding to account for loopback HTTP, confirmed provider-settings persistence false-success behavior, and recorded the first navigation/endpoint inventory.
 - Main branch: unchanged by this audit note.
 - APK/build: intentionally deferred.
 
