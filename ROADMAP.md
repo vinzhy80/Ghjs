@@ -591,9 +591,9 @@ Angka 55% sebelumnya adalah snapshot historis yang belum memakai rubrik bobot ek
 | Audit pipeline media/render | 10 | 5 |
 | Inventaris tes, hasil CI dan batas verifikasi | 8 | 6 |
 | Backlog prioritas dan rencana remediasi Fase 1 | 7 | 2 |
-| **Total** | **100** | **72** |
+| **Total** | **100** | **74** |
 
-**Progres Fase 0: 72% (deliverable audit berbobot), bukan persentase fitur aplikasi yang berfungsi atau kesiapan produk.**
+**Progres Fase 0: 74% (deliverable audit berbobot), bukan persentase fitur aplikasi yang berfungsi atau kesiapan produk.**
 
 Kredit parsial diberikan hanya pada subdeliverable yang memiliki bukti tertulis. Contohnya, pemetaan UI mendapat 7/12 karena semua 23 file layar telah diinventarisasi dan aksi utama dipetakan, tetapi tidak semua callback diuji/ditelusuri sampai hasil. Audit provider mendapat 3/8 karena yang tersedia baru pemeriksaan source dan mock/static tests, belum verifikasi provider live.
 
@@ -610,7 +610,7 @@ Pekerjaan yang tetap terbuka:
 - Pengujian media/render dengan fixture dan output nyata.
 - Backlog lengkap dengan reproduksi/status, akar masalah bila diketahui, dan kriteria penerimaan per temuan.
 
-Formula snapshot sebelumnya: 63 ÷ 100 = 63%. Setelah tracing Section 31, kredit UI bertambah 1 poin dan Bridge/engine bertambah 1 poin (65%). Setelah tracing Workspace/Gallery/Extensions di Section 32, kredit UI bertambah 1 poin (66%). Setelah tracing Guide/Gallery/provider settings di Section 33, kredit UI bertambah 1 poin; skor setelah Section 33 adalah 67 ÷ 100 = 67%. Setelah verifikasi Check Runs pada SHA main di Section 35, kelompok test baseline bertambah dari 5/8 menjadi 6/8; skor setelah Section 35 adalah 68 ÷ 100 = 68%. Setelah tracing Home mode sampai request ChatController di Section 36, kredit UI bertambah 1 poin; skor setelah Section 36 adalah 69 ÷ 100 = 69%. Setelah penelusuran parser request dan rantai download pada Section 37, kredit endpoint/Bridge/engine bertambah 1 poin; skor setelah Section 37 adalah 70 ÷ 100 = 70%. Setelah audit kuota dan capability enforcement Auto Router pada Section 38, kredit pemetaan endpoint/Bridge/engine bertambah 1 poin; skor setelah Section 38 adalah 71 ÷ 100 = 71%. Setelah tracing refresh katalog dan transport credential di Section 39, kredit audit provider AI bertambah 1 poin; skor terbaru 72 ÷ 100 = 72%. Bobot tidak boleh diubah untuk mempercepat kenaikan angka. Kemajuan berikutnya harus berasal dari deliverable baru yang diverifikasi. Fase 1–7 tetap NOT STARTED; tidak ada kode produksi yang diubah, PR yang digabung, atau APK yang dibangun dalam rekonsiliasi ini.
+Formula snapshot sebelumnya: 63 ÷ 100 = 63%. Setelah tracing Section 31, kredit UI bertambah 1 poin dan Bridge/engine bertambah 1 poin (65%). Setelah tracing Workspace/Gallery/Extensions di Section 32, kredit UI bertambah 1 poin (66%). Setelah tracing Guide/Gallery/provider settings di Section 33, kredit UI bertambah 1 poin; skor setelah Section 33 adalah 67 ÷ 100 = 67%. Setelah verifikasi Check Runs pada SHA main di Section 35, kelompok test baseline bertambah dari 5/8 menjadi 6/8; skor setelah Section 35 adalah 68 ÷ 100 = 68%. Setelah tracing Home mode sampai request ChatController di Section 36, kredit UI bertambah 1 poin; skor setelah Section 36 adalah 69 ÷ 100 = 69%. Setelah penelusuran parser request dan rantai download pada Section 37, kredit endpoint/Bridge/engine bertambah 1 poin; skor setelah Section 37 adalah 70 ÷ 100 = 70%. Setelah audit kuota dan capability enforcement Auto Router pada Section 38, kredit pemetaan endpoint/Bridge/engine bertambah 1 poin; skor setelah Section 38 adalah 71 ÷ 100 = 71%. Setelah tracing refresh katalog dan transport credential di Section 39, kredit audit provider AI bertambah 1 poin; skor setelah Section 39 adalah 72 ÷ 100 = 72%. Setelah audit bootstrap extraction dan post-render QA di Section 40, kredit keamanan bertambah 1 poin dan media/render bertambah 1 poin; skor terbaru 74 ÷ 100 = 74%. Bobot tidak boleh diubah untuk mempercepat kenaikan angka. Kemajuan berikutnya harus berasal dari deliverable baru yang diverifikasi. Fase 1–7 tetap NOT STARTED; tidak ada kode produksi yang diubah, PR yang digabung, atau APK yang dibangun dalam rekonsiliasi ini.
 
 Audit detail: docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md, Section 30, branch phase-0/audit-progress, commit 3f82ed4952fe4a3567bdf46a1553a0848e071e8e.
 
@@ -719,3 +719,16 @@ Section 39 laporan audit menambahkan:
 Kredit audit provider AI gratis/fallback/kuota bertambah dari 3/8 menjadi 4/8 setelah jalur refresh → storage → katalog aktif dan transport key dipetakan. Progres Fase 0 menjadi **72%** (72/100). Live provider availability, pricing/quota/region, dan pengujian credential redaction masih terbuka. Tidak ada source produksi diubah atau provider live dipanggil.
 
 Audit commit: `5d932a85fd61e4a08595fe203c6d45fcc0caba18` pada branch `phase-0/audit-progress`. Fase 1–7 tetap NOT STARTED.
+
+
+## 31. Audit bootstrap extraction dan render delivery gate — 2026-12-08
+
+Section 40 laporan audit mencatat:
+- AUD-80: bootstrap ZIP extractor pada `main` belum membatasi canonical entry path/expanded size; symlink path/target belum divalidasi dan kegagalan symlink ditelan. Draft PR hardening belum merge, jadi tidak boleh dianggap memperbaiki baseline.
+- AUD-81: Setup dapat menyatakan Edge TTS terverifikasi tanpa memeriksa import/exit code; FFmpeg hanya diperiksa dengan keberadaan file dan setup tetap lanjut walau tidak tersedia.
+- AUD-82: jalur render Android dan Python tidak menjalankan post-render FFprobe/decode acceptance gate sebelum output dinyatakan sukses.
+- AUD-83: kegagalan ekspor voice/BGM stems tidak diperiksa, namun pesan sukses tetap dicetak.
+
+Kredit audit keamanan bertambah 8/15 → 9/15 dan pipeline media/render 5/10 → 6/10. Progres Fase 0 menjadi **74%** (74/100). Ini kelengkapan audit source-level, bukan bukti runtime atau kesiapan aplikasi. Fixture ZIP, instalasi Android, render fixture, FFprobe, dan fault injection tetap belum dilakukan.
+
+Audit commit: `8ebec149a7615539a5829611f50ce7219ed386d7` pada branch `phase-0/audit-progress`. Tidak ada perubahan source produksi, test run, merge, atau APK.
