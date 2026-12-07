@@ -546,3 +546,26 @@ Required remediation: download to a unique temporary path; verify the official r
 The latest verified `main` push run is GitHub Actions run #81 for commit `a3c24864851aad70155d4c580ac560daf840bb52`. Its Python job completed successfully with 49 Python unit tests passing, `node --check` passed for the Bridge/auth files, and the Node auth suite passed 4/4. Its Android job completed the `:app:compileDebugKotlin` task successfully. This is CI evidence, not an end-to-end device test. No app install, real provider call, stock download, attachment upload, media preview, TTS request or render was executed during this audit.
 
 The existing CI suite does not currently exercise the media-key path agreement, yt-dlp update rollback, media download output identity, JSON request overflow behavior, media symlink containment, Android chat attachment round-trip, or app behavior after bridge/process restart. These are now explicit test requirements in the findings above.
+
+
+## 20. Android chat stream and attachment transfer audit
+
+Inspected on `main`: `ChatController.kt`, `LinuxRuntimeManager.kt`, `StudioApiClient.kt`, `studio-bridge.js`, and `engine/operator.py`. Static source inspection only; no large attachment, interrupted stream, or storage failure was reproduced on a device.
+
+### AUD-51 — Unexpected SSE end-of-stream is converted into a successful chat completion (P1, partial/empty answer false success)
+
+In `LinuxRuntimeManager.sendChatStream()`, the SSE parser sets `finished = true` only after receiving a terminal `done` or `error` event. However, when the input stream reaches EOF while `finished` is still false, it calls `onDone("")`. `ChatController.sendMessage()` then treats that callback as success, uses any accumulated partial `responseBuilder` text, writes the assistant message as completed, clears the error state and refreshes sessions. A dropped connection, truncated response or bridge process failure after some deltas can therefore leave a partial answer marked as a completed successful response; an EOF before any delta becomes the placeholder “Selesai tanpa output teks.”
+
+Required remediation: treat EOF without an explicit terminal event as an incomplete-stream error; preserve partial text but mark the turn failed/interrupted and offer retry/resume; distinguish user-requested cancellation from transport failure. Add tests for EOF before first event, EOF after partial delta, malformed terminal event, explicit done, explicit error, reset followed by fallback, and cancellation.
+
+### AUD-52 — Android attachment upload reads the entire URI into memory before enforcing the 25 MiB limit (P1, app stability)
+
+`LinuxRuntimeManager.uploadHubAttachment()` calls `ContentResolver.openInputStream(uri)?.use { it.readBytes() }` and only checks `bytes.size > 25 * 1024 * 1024` after the entire file has already been allocated in memory. The Bridge separately enforces a 25 MiB request limit, but that server-side cap does not protect Android's earlier `readBytes()` allocation. A user selecting a large video can cause substantial memory pressure or an out-of-memory process termination before the method returns its intended “unsupported/too large” null result.
+
+Required remediation: enforce the byte cap while streaming from ContentResolver into a bounded temporary file or bounded buffer; check reported size when available but do not trust metadata alone; delete partial temp files on failure; upload from the file stream without duplicating the full payload in memory. Add tests for exactly-at-limit, one-byte-over-limit, unknown-size stream, interrupted read and large-file memory behavior.
+
+### AUD-53 — Agent workspace chat-history persistence failures are silently ignored (P2, context continuity)
+
+In `engine/operator.py::save_chat_history()`, history is written to a fixed `.tmp` file and replaced atomically on success, but every exception is swallowed. `execute_autonomous_agent()` calls this function after processing the turn and does not inspect a result (the function returns no status). The agent can therefore return a normal `status: ok` response even when its own workspace-scoped context history was not persisted. The Bridge's separate user-facing session transcript does not substitute for this Python history file: subsequent agent turns load it through `load_chat_history()` to construct the model context.
+
+Required remediation: return and propagate a structured persistence result; do not report the agent turn as fully saved when history persistence failed; use unique temporary files and preserve prior history; surface a retryable storage warning without discarding the current answer. Add tests for permission denial, storage exhaustion, concurrent session writes, process interruption and reload consistency.
