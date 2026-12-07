@@ -598,3 +598,32 @@ Required remediation: create user-facing documentation aligned with verified beh
 In `studio-bridge.js`, `writeMemory()` writes through a fixed `.tmp` path and catches every filesystem error without returning a result. The `POST /memory` handler calls it and unconditionally responds with HTTP 200 and `status: ok`. `readMemory()` also converts malformed JSON into an empty list, so a later memory update can replace the recoverable corrupted file with a new list. The agent may therefore acknowledge that a memory note was saved even though the write failed, or silently lose earlier memory content after a parse failure.
 
 Required remediation: return and propagate structured write errors; use unique temporary files and atomic replacement; distinguish missing from malformed memory files and preserve corrupt originals; verify the persisted list before returning success. Add tests for storage failure, concurrent writes, malformed JSON recovery, delete/write races and read-after-write verification.
+
+
+## 22. Feature readiness matrix — source-level audit
+
+Status definitions:
+- **Integrated (not E2E verified):** UI/API/engine components are connected in source, but this audit has not run the complete user workflow.
+- **Partial / degraded:** a meaningful part of the feature exists, but known gaps prevent reliable use or full expected capability.
+- **Broken path identified:** source inspection found a concrete defect in the normal flow.
+- **Capability gap:** UI or backend does not yet expose the expected user-facing operation.
+
+| Feature area | Source-level implementation | Current audit status | Key evidence / blockers |
+|---|---|---|---|
+| App bootstrap and runtime | Android setup, embedded Termux bootstrap, local Node bridge and Python engine | Partial / high risk | AUD-01–06, AUD-08, AUD-23, AUD-55; install and cold-start not tested on device |
+| AI chat and streaming | Compose chat → authenticated Bridge → Python operator → LLM router/providers → SSE | Broken paths identified; not E2E verified | AUD-20–21, AUD-41–44, AUD-51, AUD-53; provider and process lifecycle still need live tests |
+| Provider/model settings | Settings UI → Bridge → provider_config, catalog and usage tracker | Partial; false-success and quota risks | AUD-07, AUD-09–11, AUD-24–25, AUD-32, AUD-41 |
+| Workspace/project CRUD | Android workspace/project screens → Bridge JSON/file operations | Broken data-integrity paths identified | AUD-22, AUD-35–39; duplicate creation, corrupt-project overwrite and canonical-name mismatch |
+| Project planning and scene pipeline | Director, reference DNA, plan/contract generation, workers and QA | Partial / degraded | AUD-12–16, AUD-18–19; silent source substitution and AI-failure fallback can misrepresent output |
+| Local/stock/generated media acquisition | Media search/download API, media_fetcher and stock/local/generate/clip/graphic workers | Broken integration paths identified | AUD-15–16, AUD-45–50; stock API key path mismatch, false download success, download bounds and updater integrity |
+| Chat attachments | Android picker/upload endpoint → workspace attachment storage → Python operator file arguments | Partial; one known broken entry path | AUD-27, AUD-52; Home picker passes content URI directly, upload path has unbounded in-memory read |
+| Voiceover/TTS/audio mastering | Voiceover UI → Bridge TTS/mastering → Edge TTS and FFmpeg | Integrated at source level, not E2E verified | AUD-06, AUD-23, AUD-26; dependency readiness and delete feedback require validation |
+| Render/export | Project Board → Bridge render job → FFmpeg pipeline → output/gallery | Partial / not restart-safe | AUD-06, AUD-13, AUD-30–31, AUD-40; QA acceptance and job recovery defects |
+| Gallery/media manager | Media index, stream/range, thumbnail and delete endpoints; Gallery UI | Capability gap | AUD-33, AUD-38, AUD-49; UI is metadata inventory, and media paths need symlink-safe access |
+| Project/global memory | Bridge memory API plus agent/context manager memory files | Partial; persistence false-success risks | AUD-11, AUD-57; memory write/read errors can be hidden |
+| Extensions/MCP | Extensions UI inventory, MCP config discovery and Python MCP client | Partial; UI/backend config mismatch | AUD-29; no verified live handshake or full management workflow |
+| Publish kit/social distribution | Project publish-kit generation and workspace/channel metadata | Partial; no verified platform publishing workflow in this audit | Source contains publish-kit generation, but no end-to-end official-platform posting flow was verified |
+| User onboarding/help | Root README and internal AGENTS contract | Capability gap | AUD-56; no usable end-user setup, free-tier, troubleshooting or recovery guide |
+| Automated verification | GitHub Actions: Python tests, Node syntax/auth tests and Kotlin compilation | Limited but green on audited main commit | Run #81: 49 Python tests, 4 Node auth tests and Kotlin compile passed; no device/integration/media/provider tests |
+
+This matrix is a static implementation/readiness assessment, not a claim that every defect has been reproduced. “Integrated” must not be read as “ready for users”: no full user journey has yet been executed on an installed app with real provider credentials, real media, persistent storage and process restarts.
