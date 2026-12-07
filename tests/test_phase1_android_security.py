@@ -10,7 +10,7 @@ class PhaseOneAndroidPathAndBootstrapTests(unittest.TestCase):
         self.assertIn("MAX_ARCHIVE_ENTRIES", source)
         self.assertIn("MAX_ENTRY_BYTES", source)
         self.assertIn("MAX_TOTAL_EXPANDED_BYTES", source)
-        self.assertIn("targetFile.canonicalFile", source)
+        self.assertIn("File(stagingCanonical, name).canonicalFile", source)
         self.assertIn("isWithin(stagingCanonical, targetFile)", source)
         self.assertIn("throw RuntimeException(\"Gagal membuat symlink bootstrap wajib", source)
 
