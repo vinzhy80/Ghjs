@@ -808,3 +808,14 @@ Audit layar Extensions menelusuri tab Skills/MCP/Media, refresh, load awal, upda
 Kredit UI bertambah 11/12 → 12/12. Total progres Fase 0 menjadi **84%** (84/100). Ini penyelesaian source mapping layar, bukan bukti runtime. Error injection, Bridge/device test, audit keamanan menyeluruh, live provider verification, dan E2E pipeline tetap terbuka.
 
 Bukti: laporan `docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md`, Section 47, commit `c781a66103a2efa917c0376704b7e37ced682468` pada branch `phase-0/audit-progress`. Baseline source `main@a3c24864851aad70155d4c580ac560daf840bb52`. Tidak ada source produksi diubah, test run, merge PR, atau APK.
+
+
+## 39. Pemetaan endpoint Bridge dan client Android — 2026-12-08
+
+Inventaris route Bridge telah dicocokkan dengan handler `studio-bridge.js` dan pemanggil pada `LinuxRuntimeManager.kt`, meliputi health/auth, channel/DNA, workspace/project, render, pattern, library, session/chat, provider/model, attachment, media/stock, memory, extensions, gallery, TTS/audio, serta project alias.
+
+Audit ini menghasilkan temuan baru **AUD-98 (P1)**: `writeMemory()` menelan kegagalan filesystem, sedangkan endpoint POST/DELETE memory tetap mengirim status sukses. Kriteria perbaikan dan fault-injection test telah dicatat dalam laporan audit Section 48.
+
+**Progres Fase 0 tetap 84%.** Inventaris route source sudah terdokumentasi, tetapi rekonsiliasi alur UI → route → engine → output → persistence dan pembuktian integrasi belum lengkap. Tidak ada kenaikan persentase sampai deliverable berbobot tersebut benar-benar selesai. Fase 1 tetap NOT STARTED.
+
+Bukti: `docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md`, Section 48, commit `5ddf8221b498a2958ff8b1aaa340020001620093` pada branch `phase-0/audit-progress`. Baseline audit: `main@a3c24864851aad70155d4c580ac560daf840bb52`.
