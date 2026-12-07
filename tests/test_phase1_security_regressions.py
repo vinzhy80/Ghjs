@@ -38,7 +38,7 @@ class PhaseOneSecurityRegressionTests(unittest.TestCase):
     def test_provider_config_save_is_private_and_round_trips(self):
         with tempfile.TemporaryDirectory() as temp:
             config_path = Path(temp) / "config" / "providers.json"
-            with patch.object(pc, "get_config_path", return_value=str(config_path)):
+            with patch.object(pc, "get_root_dir", return_value=temp):
                 self.assertTrue(pc.save_config({"active_provider": "auto", "keys": {"gemini": "secret-test-key"}}))
                 self.assertEqual(pc.load_config()["keys"]["gemini"], "secret-test-key")
                 if os.name == "posix":
@@ -55,6 +55,13 @@ class PhaseOneSecurityRegressionTests(unittest.TestCase):
             self.assertEqual(len(backups), 1)
             self.assertEqual(backups[0].read_text(encoding="utf-8"), "{broken")
             self.assertFalse(config_path.exists())
+
+    def test_provider_config_rejects_symlinked_config_directory(self):
+        with tempfile.TemporaryDirectory() as temp, tempfile.TemporaryDirectory() as outside:
+            (Path(temp) / "config").symlink_to(outside, target_is_directory=True)
+            with patch.object(pc, "get_root_dir", return_value=temp):
+                self.assertFalse(pc.save_config(pc.default_config()))
+            self.assertEqual(list(Path(outside).iterdir()), [])
 
     def test_apply_settings_does_not_report_success_when_save_fails(self):
         with patch.object(pc, "load_config", return_value=pc._merge_defaults({})), patch.object(
