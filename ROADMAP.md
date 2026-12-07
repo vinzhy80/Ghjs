@@ -784,3 +784,11 @@ PR #1 (`codex/security-hardening`) dan PR #2 (`audit/security-workspace-provider
 Keputusan: jangan merge langsung. Patch yang diperlukan harus dipilih, diport/rebase ke branch baru berbasis main terkini, lalu seluruh CI dan pengujian relevan dijalankan ulang. CI sukses historis pada head PR tidak membuktikan kompatibilitas setelah 91 commit divergence.
 
 Laporan audit Section 45 mencatat bukti dan batas verifikasi. PR tidak diubah/ditutup/merge. Skor Fase 0 tetap **83%**; review PR sudah mendapat kredit penuh pada deliverable review baseline, sedangkan acceptance akhir masih menunggu validasi patch dan test evidence.
+
+## 37. Re-audit provider routing dan batas verifikasi kuota — 2026-12-08
+
+Audit source-level pada baseline `main` mengonfirmasi AUD-76–AUD-79 masih terbuka: quota guard Auto Router fail-open termasuk fallback terakhir yang melewati guard; reasoning capability belum ditegakkan; hasil live refresh disimpan di `dynamic_models` tetapi selector membaca `verified_models`; dan Gemini API key dikirim melalui query URL pada refresh. Dua temuan tambahan dicatat: AUD-92 (kapabilitas `openrouter/free` diklaim statis tanpa membuktikan model aktual yang dipilih mendukung multimodal/tools/reasoning) dan AUD-93 (angka quota baseline statis tidak memiliki provenance/freshness yang cukup untuk dianggap sebagai kuota akun terverifikasi).
+
+Laporan Section 46 menyertakan blob SHA dan lokasi kode. Tidak ada API key diminta/digunakan, provider live tidak dipanggil, dan test tidak dijalankan. Karena itu skor Fase 0 tetap **83%**: temuan source-level telah diperdalam, tetapi live price/quota/region/capability verification dan reproducible unit evidence belum tersedia. Fase 1 tetap NOT STARTED; tidak ada source produksi diubah, PR diubah/merge, atau APK dibangun.
+
+Audit report commit: `c391f8e70064ddaff10ee935da8ed9ffac6f654f` pada branch `phase-0/audit-progress`.
