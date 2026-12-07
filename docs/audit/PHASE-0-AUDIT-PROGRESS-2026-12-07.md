@@ -362,3 +362,30 @@ Required remediation: route Home attachments through the same upload-or-copy pip
 In `ProjectBoardScreen.kt`, the workspace file dialog's Delete action calls `f.delete()`, ignores the Boolean result, removes the item from the in-memory `rawFiles` list and reports `"File deleted"` unconditionally. This can make the file disappear from the current dialog even though it remains on disk; a later refresh can make it reappear. This is a separate user-facing path from the Voiceover audio deletion issue (AUD-26).
 
 Required remediation: use a single guarded delete operation with canonical workspace containment and a structured result; update local state only after confirmed deletion; refresh from the authoritative file index and show failures. Add tests for normal deletion, permission/storage failure, path traversal/symlink escape and refresh after failure.
+
+
+## 13. MCP extension visibility and render polling audit
+
+Inspected on `main`: `ExtensionsScreen.kt`, `LinuxRuntimeManager.kt`, `studio-bridge.js`, `engine/mcp_client.py`, `ProjectBoardScreen.kt`, and render status API wrappers. Static source inspection only; no live MCP server or render job was executed.
+
+### AUD-29 — MCP extension screen does not show the MCP configuration used by the agent (P1)
+
+The Android Extensions screen loads MCP entries from `GET /extensions/mcp`. That bridge endpoint calls `listMcpServers()`, which scans only Gemini/Antigravity configuration locations (`~/.gemini/config/mcp_config.json` and `~/.config/antigravity/mcp_config.json`) and, as a fallback, folders under `~/.gemini/antigravity-app/mcp`. It labels any server record as `Configured` and any discovered directory as `Ready` without a connection/handshake/tool-discovery probe.
+
+The production agent uses a different configuration source: `engine/mcp_client.py::get_mcp_config_path()` reads `/sdcard/ContentStudio/mcp.json` when writable, otherwise `mcp.json` under `get_root_dir()`. The agent then reads its `servers` map, filters `enabled`, performs MCP `initialize`/ `tools/list`, and calls tools from that configuration. The Android screen therefore does not display the configuration that actually controls the agent's MCP tool availability. It also provides no add/edit/delete/enable controls or connection test; it is a read-only inventory of separate Antigravity/Gemini locations. A user can have active agent MCP servers that are invisible in this screen, or see entries labelled configured/ready that are not reachable by the agent.
+
+Required remediation: expose one authoritative MCP configuration API backed by the exact configuration store used by `engine/mcp_client.py`; implement safe add/edit/delete/enable flows with validation and secret handling; expose distinct configured, disabled, reachable, tools-discovered and error states based on actual probes. Do not label a folder as ready or a JSON entry as connected. Add integration tests proving UI configuration changes affect the next agent tool discovery and that unreachable/invalid servers are reported accurately.
+
+### AUD-30 — Render status polling ignores every polling failure and can leave the UI stuck indefinitely (P2)
+
+In `ProjectBoardScreen.kt`, while `isRendering` is true, a `LaunchedEffect` polls `LinuxRuntimeManager.getRenderStatus(workspaceName)` every second. The UI updates progress and clears `isRendering` only inside `res.onSuccess { ... }` for terminal `done` or `error` states. The `onFailure` branch is absent. `getRenderStatus()` explicitly returns `Result.failure` when the bridge request throws or the response is invalid. Consequently, repeated bridge disconnects, HTTP/API failures or malformed status responses are silently ignored and the screen can remain indefinitely in “Proses Render Berjalan” with no visible explanation or recovery action, even though status cannot be obtained.
+
+Required remediation: distinguish transient polling failures from terminal render failures; show a visible “status unavailable / reconnecting” state, apply bounded retry/backoff and a terminal timeout/recovery path; allow status refresh without starting a duplicate render. Preserve the last known job ID/state so navigation or process recreation does not falsely reset the render. Add tests for transient outage then recovery, persistent 401/500, malformed JSON, completed job after reconnect and app navigation during render.
+
+### Additional coverage notes
+
+- `StudioAssetSheet` currently shows only asset metadata (name, type, size, modified time, workspace and path); it has no preview/open/share/delete actions. This is recorded as a product-capability gap for follow-up prioritization, not a confirmed defect until the intended gallery action contract is finalized.
+- The Extensions screen's list methods collapse bridge/API exceptions into empty lists. The current empty state can therefore be indistinguishable from “no extensions configured”; add explicit loading/error/empty states as part of the MCP screen remediation.
+- The render flow does include a one-second status polling loop and handles explicit `done`/`error` responses; AUD-30 is specifically the missing failure/recovery path, not a claim that polling is absent.
+
+Updated audit boundary: MCP UI-to-agent configuration parity and render status error handling are now mapped at source level. No runtime MCP handshake, agent tool call, or video render has been executed. Settings subpages, setup lifecycle, complete project CRUD, gallery media operations, and remaining bridge endpoint contracts still require coverage.
