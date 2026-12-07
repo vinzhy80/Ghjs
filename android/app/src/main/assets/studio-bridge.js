@@ -1711,13 +1711,8 @@ function handleMediaStream(req, res, urlObj) {
 }
 
 function resolveFfmpegBin() {
-  const candidates = [
-    path.join(PREFIX_DIR, 'bin', 'ffmpeg'),
-    '/data/user/0/com.agy/files/usr/bin/ffmpeg',
-  ];
-  for (const c of candidates) {
-    if (fs.existsSync(c)) return c;
-  }
+  const candidate = path.join(PREFIX_DIR, 'bin', 'ffmpeg');
+  if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return candidate;
   return 'ffmpeg';
 }
 
