@@ -8,6 +8,7 @@ import java.io.BufferedReader
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStreamReader
+import java.nio.charset.StandardCharsets
 import java.util.zip.ZipInputStream
 
 /**
@@ -18,6 +19,10 @@ import java.util.zip.ZipInputStream
 object BootstrapInstaller {
 
     private const val TAG = "BootstrapInstaller"
+    private const val MAX_ARCHIVE_ENTRIES = 100_000
+    private const val MAX_ENTRY_BYTES = 512L * 1024L * 1024L
+    private const val MAX_TOTAL_EXPANDED_BYTES = 1024L * 1024L * 1024L
+    private const val MAX_SYMLINKS_FILE_BYTES = 4L * 1024L * 1024L
 
     data class Paths(
         val filesDir: String,
@@ -72,50 +77,69 @@ object BootstrapInstaller {
 
         val buffer = ByteArray(8192)
         val symlinks = mutableListOf<Pair<String, String>>()
+        val stagingCanonical = stagingFile.canonicalFile
+        var entryCount = 0
+        var totalExpandedBytes = 0L
 
         context.assets.open(assetName).use { assetStream ->
             ZipInputStream(assetStream).use { zip ->
                 var entry = zip.nextEntry
                 while (entry != null) {
-                    if (entry.name == "SYMLINKS.txt") {
-                        val reader = BufferedReader(InputStreamReader(zip))
-                        var line = reader.readLine()
-                        while (line != null) {
-                            val parts = line.split("\u2190")
-                            if (parts.size == 2) {
-                                var target = parts[0]
-                                if (target.startsWith(termuxPrefix)) {
-                                    target = target.replace(termuxPrefix, paths.prefixDir)
+                    entryCount += 1
+                    if (entryCount > MAX_ARCHIVE_ENTRIES) throw RuntimeException("Arsip bootstrap melebihi batas jumlah entri")
+                    val name = entry.name
+                    if (name.isBlank() || name.indexOf(0.toChar()) >= 0 || name.startsWith("/") || name.startsWith("\\") ||
+                        Regex("^[A-Za-z]:").containsMatchIn(name) || name.split('/').any { it == ".." }) {
+                        throw RuntimeException("Path entri ZIP tidak aman: $name")
+                    }
+                    if (name == "SYMLINKS.txt") {
+                        val bytes = readEntryBounded(zip, MAX_SYMLINKS_FILE_BYTES)
+                        totalExpandedBytes += bytes.size
+                        val text = String(bytes, StandardCharsets.UTF_8)
+                        text.lineSequence().forEachIndexed { lineIndex, rawLine ->
+                            val line = rawLine.trim()
+                            if (line.isNotEmpty()) {
+                                val parts = line.split("←")
+                                if (parts.size != 2 || parts.any { it.isBlank() }) throw RuntimeException("Format SYMLINKS.txt tidak valid pada baris ${lineIndex + 1}")
+                                val rawTarget = parts[0].trim()
+                                val rawLink = parts[1].trim()
+                                if (rawTarget.indexOf(0.toChar()) >= 0 || rawLink.indexOf(0.toChar()) >= 0 || rawLink.startsWith("/") || rawLink.startsWith("\\") ||
+                                    Regex("^[A-Za-z]:").containsMatchIn(rawLink) || rawLink.split('/').any { it == ".." }) {
+                                    throw RuntimeException("Definisi symlink tidak aman pada baris ${lineIndex + 1}")
                                 }
-                                val linkPath = "$stagingPath/${parts[1]}"
-                                symlinks.add(target to linkPath)
-                                val parentFile = File(linkPath).parentFile
-                                if (parentFile != null) {
-                                    ensureParentDir(parentFile)
-                                }
+                                val linkFile = File(stagingCanonical, rawLink).canonicalFile
+                                if (!isWithin(stagingCanonical, linkFile)) throw RuntimeException("Lokasi symlink keluar dari staging: $rawLink")
+                                val mappedTarget = if (rawTarget.startsWith(termuxPrefix)) paths.prefixDir + rawTarget.removePrefix(termuxPrefix) else rawTarget
+                                val finalLink = File(paths.prefixDir, rawLink).canonicalFile
+                                val resolvedTarget = if (File(mappedTarget).isAbsolute) File(mappedTarget).canonicalFile else File(finalLink.parentFile, mappedTarget).canonicalFile
+                                if (!isWithin(File(paths.prefixDir), resolvedTarget)) throw RuntimeException("Target symlink keluar dari prefix: $rawTarget")
+                                ensureParentDir(linkFile.parentFile ?: stagingCanonical)
+                                symlinks.add(mappedTarget to linkFile.absolutePath)
                             }
-                            line = reader.readLine()
                         }
                     } else {
-                        val targetFile = File(stagingPath, entry.name)
-                        val isDir = entry.isDirectory
-
-                        ensureParentDir(if (isDir) targetFile else targetFile.parentFile!!)
-                        if (isDir) {
-                            targetFile.mkdirs()
+                        val targetFile = File(stagingCanonical, name).canonicalFile
+                        if (!isWithin(stagingCanonical, targetFile)) throw RuntimeException("Path entri ZIP keluar dari staging: $name")
+                        if (entry.isDirectory) {
+                            if (!targetFile.isDirectory && !targetFile.mkdirs()) throw RuntimeException("Gagal membuat direktori bootstrap: $name")
                         } else {
+                            ensureParentDir(targetFile.parentFile ?: stagingCanonical)
+                            var entryBytes = 0L
                             FileOutputStream(targetFile).use { out ->
-                                var len = zip.read(buffer)
-                                while (len != -1) {
-                                    out.write(buffer, 0, len)
-                                    len = zip.read(buffer)
+                                while (true) {
+                                    val count = zip.read(buffer)
+                                    if (count == -1) break
+                                    entryBytes += count
+                                    totalExpandedBytes += count
+                                    if (entryBytes > MAX_ENTRY_BYTES || totalExpandedBytes > MAX_TOTAL_EXPANDED_BYTES) throw RuntimeException("Ukuran hasil ekstraksi bootstrap melewati batas aman")
+                                    out.write(buffer, 0, count)
                                 }
                             }
-                            if (shouldBeExecutable(entry.name)) {
-                                Os.chmod(targetFile.absolutePath, 0b111_000_000)
-                            }
+                            if (shouldBeExecutable(name)) Os.chmod(targetFile.absolutePath, 0b111_000_000)
                         }
                     }
+                    if (totalExpandedBytes > MAX_TOTAL_EXPANDED_BYTES) throw RuntimeException("Ukuran hasil ekstraksi bootstrap melewati batas aman")
+                    zip.closeEntry()
                     entry = zip.nextEntry
                 }
             }
@@ -129,12 +153,10 @@ object BootstrapInstaller {
         for ((target, linkPath) in symlinks) {
             try {
                 val linkFile = File(linkPath)
-                if (linkFile.exists() || linkFile.isDirectory) {
-                    deleteRecursive(linkFile)
-                }
+                if (linkFile.exists() || linkFile.isDirectory) deleteRecursive(linkFile)
                 Os.symlink(target, linkPath)
             } catch (e: Exception) {
-                Log.w(TAG, "Gagal membuat symlink $linkPath -> $target: ${e.message}")
+                throw RuntimeException("Gagal membuat symlink bootstrap wajib: $linkPath -> $target", e)
             }
         }
 
@@ -176,7 +198,6 @@ object BootstrapInstaller {
             Dpkg::Options:: "--force-configure-any";
             Dpkg::Options:: "--force-bad-path";
             Dpkg::Options:: "--instdir=$prefix";
-            Acquire::AllowInsecureRepositories "true";
             """.trimIndent() + "\n"
         )
 
@@ -187,7 +208,6 @@ object BootstrapInstaller {
             val content = sourcesList.readText()
             sourcesList.writeText(
                 content
-                    .replace("https://", "http://")
                     .replace("com.termux", "com.contentstudio.app")
             )
         }
@@ -221,6 +241,25 @@ object BootstrapInstaller {
         }
     }
 
+    private fun readEntryBounded(zip: ZipInputStream, maxBytes: Long): ByteArray {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0L
+        while (true) {
+            val count = zip.read(buffer)
+            if (count == -1) break
+            total += count
+            if (total > maxBytes) throw RuntimeException("SYMLINKS.txt melebihi batas ukuran")
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray()
+    }
+
+    private fun isWithin(root: File, candidate: File): Boolean {
+        val rootPath = root.canonicalFile.toPath().normalize()
+        val candidatePath = candidate.canonicalFile.toPath().normalize()
+        return candidatePath.startsWith(rootPath) && candidatePath != rootPath
+    }
     private fun shouldBeExecutable(entryName: String): Boolean {
         return entryName.startsWith("bin/") ||
             entryName.startsWith("libexec/") ||
