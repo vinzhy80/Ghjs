@@ -1856,3 +1856,63 @@ Kriteria penerimaan:
 
 - AUD-85–88 adalah temuan source-level; belum ada test race, simulasi RAM, file fixture rusak, atau runtime device.
 - Total temuan unik menjadi **88** (AUD-01 sampai AUD-88). Tidak ada source produksi yang diubah dan tidak ada test suite dijalankan pada pembaruan ini.
+
+## 43. Voiceover/TTS dan audio mastering workspace boundary — 2026-12-08
+
+Baseline: `main`, `android/app/src/main/assets/studio-bridge.js` (`handleTts`, `handleAudioMaster`) dan pemanggilan `/tts`, `/audio/master`.
+
+### 43.1 AUD-89 — P1 confirmed source-level path escape — audio mastering tidak membatasi input path ke workspace
+
+Bukti:
+- `handleAudioMaster()` membaca `body.file`, lalu membentuk `inputPath = path.resolve(wsPath, relOrFileName)`.
+- Jika path tersebut tidak ada, fallback hanya mencoba `path.resolve(wsPath, 'audio', path.basename(relOrFileName))`.
+- Bila path pertama ada dan merupakan file, handler langsung melanjutkan. Tidak ada pemeriksaan `path.relative(wsPath, inputPath)` atau canonical containment yang menolak `..`, absolute path, maupun symlink keluar workspace.
+- Output dibuat di `inputDir` yang berasal dari `path.dirname(inputPath)` dengan nama turunan `<base>_master.m4a`; FFmpeg dipanggil dengan `-y`.
+
+Dampak:
+- Pemanggil endpoint yang memiliki token Bridge dapat meminta FFmpeg membaca file di luar workspace dan menulis file hasil di direktori file input tersebut. Ini melewati batas isolasi workspace yang seharusnya.
+- Temuan ini adalah kelemahan kontrol path pada source; belum dilakukan request eksploitasi di perangkat. Eksploitabilitas praktis bergantung pada siapa yang dapat mengakses token Bridge dan izin filesystem proses.
+
+Kriteria penerimaan:
+1. Tolak absolute path dan normalisasi relative path terhadap workspace audio root yang ditetapkan; canonical/realpath harus tetap di bawah root.
+2. Tolak symlink yang keluar dari root; lakukan validasi setelah resolve dan sebelum spawn FFmpeg.
+3. Output wajib berada di direktori output audio workspace, bukan di direktori arbitrary input.
+4. Tambahkan test `../`, nested traversal, absolute path, symlink escape, valid `audio/name.ext`, serta path yang berubah antara validasi dan open bila race dapat terjadi.
+
+### 43.2 AUD-90 — P2 output integrity — audio mastering menandai sukses berdasarkan exit code dan file non-kosong saja
+
+Bukti:
+- `handleAudioMaster()` menjalankan FFmpeg langsung ke `outputPath` final dengan `-y`.
+- Saat process close, status `ok` diberikan jika exit code 0 dan output ada serta ukurannya > 0.
+- Tidak ada output staging `.part`, atomic rename, FFprobe, validasi stream audio/duration, atau decode test sebelum file dilaporkan sukses.
+- Ini terpisah dari AUD-82: temuan ini khusus endpoint mastering audio, bukan final video render.
+
+Dampak:
+- File audio parsial/invalid dapat tertinggal jika proses terputus, dan keberadaan file non-kosong tidak cukup membuktikan hasil mastering playable.
+
+Kriteria penerimaan:
+1. Render ke file temp unik di direktori output workspace; periksa exit code, FFprobe audio stream, duration > 0, codec/container, dan decode smoke test.
+2. Atomic rename setelah QA; hapus temp saat gagal/cancel.
+3. Uji file audio valid, input corrupt, disk penuh, FFmpeg exit 0 dengan output invalid, kill process, dan dua mastering paralel.
+
+### 43.3 AUD-91 — P2 resource control — TTS tidak memiliki batas panjang naskah khusus atau pembatasan job paralel pada handler
+
+Bukti:
+- `handleTts()` menerima `body.text` setelah `readJsonBody()`; handler tidak menerapkan batas karakter/token khusus TTS sebelum menulis file teks dan menjalankan `python -m edge_tts`.
+- Batas parser JSON umum (2 MiB) bukan batas operasional TTS yang mempertimbangkan durasi, memori, waktu proses, atau ukuran hasil.
+- Setiap request membuat proses Edge TTS sendiri; tidak tampak semaphore/queue/concurrency cap pada handler yang diperiksa.
+- Nama output `tts_${Date.now()}.mp3` tidak memiliki random suffix; dua request pada workspace yang sama dalam satu milidetik berpotensi memilih nama output sama.
+
+Dampak:
+- Request panjang atau paralel dapat menumpuk proses, memakai jaringan/CPU/storage, dan memperbesar risiko benturan nama file. Belum ada stress test atau reproduksi timestamp collision.
+
+Kriteria penerimaan:
+1. Tetapkan batas karakter yang realistis, estimasi durasi, timeout, dan batas ukuran output.
+2. Gunakan job ID/UUID untuk output dan temp file, bukan timestamp saja.
+3. Batasi concurrency per workspace/perangkat dan berikan status antrean/cancel.
+4. Validasi hasil MP3 dengan FFprobe sebelum status sukses; uji input batas maksimum, timeout, dua request simultan, dan kegagalan jaringan.
+
+### 43.4 Batas verifikasi
+
+- AUD-89–91 merupakan temuan source-level; belum dilakukan request Bridge, stress test TTS, FFprobe fixture, atau uji Android.
+- Total temuan unik menjadi **91** (AUD-01 sampai AUD-91). Tidak ada source produksi yang diubah atau test suite dijalankan.
