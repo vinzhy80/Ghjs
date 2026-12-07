@@ -2290,3 +2290,51 @@ Kriteria penerimaan:
 - `downloadMedia()` mengembalikan raw stdout sebagai `status: ok` jika output bukan JSON valid. Ini dapat menyamarkan format output tak terduga; keberhasilan tetap perlu dibuktikan dengan file hasil yang terdeteksi, tervalidasi, dan dikembalikan.
 - Search media menangkap error tiap sumber lalu mengembalikan array hasil yang mungkin kosong; UI perlu membedakan hasil kosong dari semua provider gagal. Belum dipastikan apakah UI memiliki error detail terpisah.
 - Tidak ada network download atau PoC dijalankan. Source audit saja; tidak ada production code berubah.
+
+
+## 52. Audit kontrak hasil download dan media QA — 2026-12-08
+
+Baseline source: `main@404e4524ffd8dc156fd674bbe48ff3a2fc3c7d0e` (HEAD `main` saat audit ini dijalankan).
+File: `engine/media_fetcher.py` dan `android/app/src/main/assets/studio-bridge.js`.
+
+### AUD-103 — P1: Media QA dapat meloloskan file ketika probe stream gagal sebagian
+
+Bukti pada `run_qa()`:
+- Probe video, format, dan audio dijalankan dalam blok try terpisah; kegagalan proses/non-zero return code tidak selalu menambah issue.
+- Kriteria “file rusak atau tidak dapat dibaca” hanya ditambahkan jika width dan height sama-sama 0 **dan** duration <= 0.
+- Jika probe video gagal/tidak menghasilkan stream tetapi probe format masih mengembalikan duration positif, width/height tetap 0 dan tidak ada issue otomatis. Hasil dapat berakhir `ok: true, passed: true`.
+- Demikian pula, kegagalan probe audio tidak selalu dibedakan dari file valid tanpa audio.
+
+Dampak:
+- QA dapat memberi status lolos tanpa bukti stream yang diwajibkan. Ini melemahkan quality gate dan berpotensi meneruskan aset yang tidak dapat dipakai oleh pipeline berikutnya.
+- Belum ada fixture file korup atau mock ffprobe yang membuktikan kombinasi hasil ini pada runtime; temuan ini adalah cacat logika source yang perlu tes deterministik.
+
+Kriteria penerimaan:
+1. Simpan status dan stderr/return code masing-masing probe; bedakan “stream tidak ada” dari “probe gagal”.
+2. Tentukan kontrak per jenis media: video wajib memiliki video stream valid dan dimensi/durasi valid; audio wajib memiliki audio stream dan durasi valid; image wajib dapat didecode.
+3. Jika probe yang wajib gagal atau statusnya tidak diketahui, hasil QA harus fail/unknown, bukan pass.
+4. Tambahkan test untuk ffprobe non-zero, JSON kosong, format duration saja tanpa video stream, audio-only valid, video valid tanpa audio, dan file korup.
+
+### AUD-104 — P1: hasil download dapat salah diidentifikasi pada unduhan paralel atau ketika yt-dlp tidak menghasilkan file baru
+
+Bukti pada `download()`:
+- Fungsi mengambil snapshot `before_files`, menjalankan yt-dlp langsung di direktori bersama `library/media`, lalu memilih `after_files - before_files`.
+- Bila beberapa download berjalan bersamaan, setiap proses dapat melihat file baru milik proses lain dan memilih file yang salah untuk QA/copy ke workspace.
+- Jika tidak ada file baru, fungsi fallback memilih file dengan mtime terbaru dari seluruh direktori, termasuk file lama yang tidak terkait dengan request saat ini.
+- Jika tetap tidak ada file, fungsi masih mencetak JSON dengan `status: "ok"` dan `file: null`.
+- Bridge `downloadMedia()` juga mengubah stdout non-JSON menjadi `{status: "ok", raw: ...}`, sehingga output CLI yang tidak sesuai kontrak tetap dapat dilaporkan sukses.
+
+Dampak:
+- Unduhan bersamaan berpotensi mengembalikan/meng-copy aset yang salah. Kegagalan yt-dlp atau tidak adanya artefak dapat tampak sebagai sukses.
+- Tidak ada concurrent runtime PoC yang dijalankan; race dinilai dari penggunaan direktori bersama dan mekanisme pemilihan file source.
+
+Kriteria penerimaan:
+1. Setiap job menggunakan direktori staging unik atau output path eksplisit yang unik; jangan mencari artefak melalui snapshot folder bersama.
+2. Pastikan file output benar-benar dibuat oleh job tersebut, regular file, ukuran minimum masuk akal, dan lolos QA sesuai jenis media.
+3. Jika artefak tidak ditemukan/validasi gagal, keluar non-zero dan kirim status error terstruktur.
+4. Bridge tidak boleh mengubah stdout non-JSON menjadi status sukses.
+5. Tambahkan tes dua download paralel, yt-dlp exit sukses tanpa file, file lama saja, output kosong, dan QA gagal.
+
+### Batas audit
+
+Audit ini berdasarkan source pada HEAD `main`; tidak ada unduhan jaringan, PoC paralel, atau fault injection. Tidak ada source produksi yang diubah. Persentase Fase 0 tetap **84%** karena temuan dicatat tetapi belum ada regression evidence, integrasi E2E, atau penutupan backlog. Fase 1 tetap NOT STARTED.
