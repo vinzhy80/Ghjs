@@ -1062,3 +1062,131 @@ Masih terbuka:
 ### 30.4 Batas skor
 
 63% adalah kemajuan penyelesaian deliverable **Fase 0 (audit)**, bukan tingkat fungsi, kualitas, atau kesiapan Content Studio. Tidak ada implementasi produksi yang diperbaiki dalam fase audit ini. Fase 1–7 tetap belum dimulai. Angka berikutnya hanya berubah bila kredit pada tabel berubah dengan bukti baru; bobot tidak boleh diubah untuk membuat persentase tampak naik.
+
+
+## 31. Tracing lanjutan alur Chat, lampiran, Project Board, dan Voiceover — 2026-12-08
+
+Cakupan source yang dibaca pada baseline `main@a3c24864851aad70155d4c580ac560daf840bb52`:
+- `HomeScreen.kt`, `ChatScreen.kt`, `AppShell.kt`.
+- `ChatController.kt`, `LinuxRuntimeManager.kt`, `StudioRepository.kt`.
+- `ProjectBoardScreen.kt`, `VoiceoverScreen.kt`, `SettingsScreen.kt`.
+- `studio-bridge.js` untuk kontrak upload lampiran dan persistensi project.
+
+### 31.1 Peta alur aksi UI → controller → Bridge/engine → hasil
+
+| Aksi UI | Handler/caller | Transport/target | Hasil dan batas yang ditemukan |
+|---|---|---|---|
+| Prompt Home | `HomeScreen.submit()` → `AppShell.onSendPrompt` → `ChatController.setDraftPrompt` dan `requestNewSessionOnNextSend` | Navigasi ke Chat; `ChatScreen` mengonsumsi draft dan `ChatController.sendMessage` → `LinuxRuntimeManager.sendChatStream` → POST `/chat` → Bridge/agent | Prompt disimpan di state controller sebelum navigasi; tidak ada bukti submit langsung ke engine dari Home |
+| Lampiran Home | `pickAttachment` memakai `GetContent`; callback memanggil `ChatController.addAttachment(uri.toString())` | `sendMessage()` meneruskan string tersebut sebagai `attachments[]` ke POST `/chat` | Berbeda dari jalur Chat (lihat AUD-59); URI `content://` tidak dikonversi menjadi path file atau diunggah melalui endpoint upload |
+| Lampiran Chat | `OpenDocument` callback → `uploadHubAttachment`; bila gagal, `copyUriToAttachmentCache`; hasil dimasukkan ke `ChatController` | POST `/api/upload-attachment` atau path cache lokal; `sendChatStream` meneruskan hasilnya ke `/chat` | Upload hanya menerima ekstensi gambar/video tertentu; fallback cache dan jenis file lain belum dibuktikan dapat dibaca oleh engine |
+| Kirim chat/slash command | `sendCurrentInput()` → `sendMessage()` atau `dispatchSlashCommand()` | `ChatController.sendMessage` → ensure server → create session bila perlu → SSE POST `/chat` | Ada perbedaan perilaku kegagalan setelah attachment state dikosongkan (AUD-61) |
+| Board load/save project | `loadProject()` dan `saveProjectData()` | `LinuxRuntimeManager.getProject/saveProject` → Bridge project route → `readWorkspaceProject/writeWorkspaceProject` → `project.json` | Project JSON digabung dengan data lama di Bridge; field yang tidak dikirim dipertahankan dari `current` |
+| Simpan script | `saveScriptContent()` | Menulis langsung `workspaces/<workspace>/scripts/main.txt` melalui `File.writeText` | Tidak menggunakan operasi Bridge atau atomic temp/rename; tidak ada `runCatching`/hasil `Result` yang diproses di UI (AUD-62) |
+| Pecah script menjadi scene | `splitScriptToScenes()` | Membagi teks berdasarkan dua newline, membangun scene template, mengganti `scenesList`, lalu `saveProjectData()` | Mengganti seluruh daftar scene aktif tanpa dialog konfirmasi/backup; setiap blok mendapat prompt generik dan visual kosong (AUD-63) |
+| Voiceover record/play/import | `startCountdownAndRecord`, `startRecordingActual`, `playAudio`, `audioImportLauncher` | MediaRecorder/MediaPlayer lokal; impor lewat `importAudioToWorkspace` | Permission mic ditangani; kegagalan prepare/start ditampilkan; nama file impor dan collision telah dicatat pada Section 28/29 |
+| Settings provider/routing | `saveRouting`, `testAndSaveProvider`, `testAndSaveCustom` | `StudioRepository.testAndSaveProvider` → `/api/settings/providers/test`; penyimpanan kedua lewat `saveHubSettings` | Status save kedua diabaikan; UI dapat menyatakan terverifikasi/terhubung meski persistensi konfigurasi belum dikonfirmasi (temuan Section 28.3 diperkuat) |
+
+### 31.2 AUD-59 — P1 potential/broken integration — Lampiran dari Home melewati pipeline upload
+
+Lokasi:
+- `android/app/src/main/java/com/contentstudio/app/ui/screens/home/HomeScreen.kt`, callback `pickAttachment` sekitar baris 75–81.
+- `android/app/src/main/java/com/contentstudio/app/ui/screens/ChatScreen.kt`, callback `attachLauncher` sekitar baris 230–250.
+- `android/app/src/main/java/com/contentstudio/app/runtime/ChatController.kt`, `addAttachment()` sekitar baris 266 dan `sendMessage()` sekitar baris 672–720.
+- `android/app/src/main/java/com/contentstudio/app/runtime/LinuxRuntimeManager.kt`, `uploadHubAttachment()` dan `sendChatStream()` sekitar baris 2238–2310.
+- `android/app/src/main/assets/studio-bridge.js`, POST `/api/upload-attachment` sekitar baris 3874 dan POST `/chat`.
+
+Bukti alur:
+1. Home memakai `ActivityResultContracts.GetContent()` lalu langsung memasukkan `uri.toString()` ke `ChatController.addAttachment()`.
+2. Chat memakai `OpenDocument`; sebelum masuk ke controller, ia memanggil `uploadHubAttachment()` dan fallback `copyUriToAttachmentCache()`.
+3. `ChatController.sendMessage()` meneruskan seluruh nilai pending attachments tanpa transformasi ke `LinuxRuntimeManager.sendChatStream()`; body JSON `/chat` menaruhnya sebagai array `attachments`.
+4. Bridge upload menghasilkan path filesystem server (`workspaces/_attachments/...`), bukan URI Android `content://`.
+
+Dampak:
+- Lampiran yang dipilih dari Home masuk ke `/chat` sebagai URI konten, bukan path/path upload yang dipakai engine. Tidak ada konversi pada Home atau ChatController. Ini adalah mismatch kontrak source-level dan berpotensi membuat lampiran Home tidak dapat dibaca oleh engine.
+- Chat dan Home memiliki perilaku berbeda untuk fitur lampiran yang sama. Belum ada request runtime untuk membuktikan respons backend pada URI `content://`; klasifikasi: P1 potential integration defect, reproduksi E2E masih wajib.
+
+Kriteria reproduksi:
+1. Pilih file gambar/video dari Home, kirim prompt, dan periksa payload `/chat` serta argumen attachment di agent.
+2. Ulangi dari Chat untuk file yang sama dan bandingkan nilai attachment setelah upload.
+3. Pastikan kedua entry point menghasilkan referensi file yang dapat dibaca engine, dengan error eksplisit bila format/ukuran tidak didukung.
+
+### 31.3 AUD-60 — P1 availability risk — Upload attachment membaca seluruh file ke RAM sebelum memeriksa batas 25 MiB
+
+Lokasi: `LinuxRuntimeManager.uploadHubAttachment()` sekitar baris 2248–2254.
+
+Bukti:
+- `openInputStream(uri)?.use { it.readBytes() }` membaca seluruh stream menjadi `ByteArray` terlebih dahulu.
+- Pemeriksaan `bytes.size > 25 * 1024 * 1024` baru dilakukan setelah alokasi penuh selesai.
+- Jalur fallback `resolveUriToLocalPath()` sekitar baris 2760–2783 menyalin stream dengan `copyTo()` tanpa batas byte yang terlihat.
+- Bridge `/api/upload-attachment` memang membatasi body dengan `readRawBody(req, 25 * 1024 * 1024)`, tetapi batas server tidak menghindari alokasi besar di client sebelum request dimulai.
+
+Dampak:
+- File sangat besar dapat menghabiskan heap Android atau memicu `OutOfMemoryError` sebelum batas 25 MiB diperiksa. Fallback cache juga tidak memiliki batas ukuran di fungsi yang ditelusuri.
+- Severity: P1 availability/resource exhaustion potential; belum diuji dengan file fixture besar pada perangkat.
+
+Kriteria reproduksi:
+1. Uji file tepat di bawah, tepat pada, dan di atas 25 MiB serta file jauh lebih besar.
+2. Terapkan bounded streaming read/copy, hentikan saat batas terlampaui, dan hapus file parsial.
+3. Tampilkan pesan ukuran maksimum tanpa memuat seluruh file ke heap.
+
+### 31.4 AUD-61 — P2 data-loss — Pending attachment dihapus sebelum server dan sesi siap
+
+Lokasi: `ChatController.sendMessage()` sekitar baris 690–740.
+
+Bukti:
+- Fungsi menyalin `_pendingAttachments.value` ke `currentAttachments`, lalu segera mengosongkan `_pendingAttachments` sebelum coroutine memastikan server aktif dan sebelum sesi server berhasil dibuat.
+- `failSend()` menghapus pesan assistant sementara dan menandai error, tetapi tidak mengembalikan `currentAttachments` ke pending state.
+- Cabang `ensureServerRunning() == false` dan `resolveServerSessionId()` kosong memanggil `failSend()` setelah attachment dihapus.
+
+Dampak:
+- Jika server lokal tidak siap atau pembuatan sesi gagal, pengguna kehilangan lampiran dari composer. `retryLastFailed()` menyimpan prompt teks, tetapi tidak menyimpan/memulihkan attachment list yang gagal dikirim.
+- Severity: P2 data-loss/reliability; dapat direproduksi melalui fault injection server/session creation.
+
+Kriteria reproduksi:
+1. Tambahkan lampiran, hentikan Bridge, kirim prompt, dan amati composer setelah kegagalan.
+2. Ulangi dengan endpoint create-session gagal.
+3. Pertahankan attachment sampai server menerima request atau simpan snapshot untuk retry; jangan menggandakan attachment bila request sebenarnya sudah diterima.
+
+### 31.5 AUD-62 — P2 reliability/data integrity — Penyimpanan script langsung menimpa file tanpa jalur error/atomic write
+
+Lokasi: `ProjectBoardScreen.kt`, `saveScriptContent()` sekitar baris 429–439.
+
+Bukti:
+- Fungsi membuat direktori bila belum ada, kemudian memanggil `File(scriptsDir, "main.txt").writeText(scriptText)` secara langsung.
+- Tidak terlihat `try/catch`, `Result`, temporary file, flush/fsync, atau atomic rename.
+- Status sukses hanya diset setelah `writeText` kembali; exception coroutine tidak diubah menjadi pesan error UI oleh fungsi ini.
+
+Dampak/ketidakpastian:
+- Kegagalan storage/permission/ruang dapat membuat operasi berhenti tanpa feedback yang konsisten. Penulisan langsung berpotensi meninggalkan file terpotong bila proses terhenti ketika file sedang ditulis; belum direproduksi.
+- Severity: P2 reliability dan integritas naskah.
+
+Kriteria reproduksi:
+1. Fault-inject direktori read-only, storage penuh, dan proses dihentikan ketika save berlangsung.
+2. Pastikan UI menampilkan kegagalan; simpan melalui file sementara dalam direktori yang sama lalu atomic rename.
+3. Baca ulang file setelah save untuk memastikan konten persis sama.
+
+### 31.6 AUD-63 — P2 potential destructive UX — Split Script mengganti seluruh daftar scene tanpa konfirmasi
+
+Lokasi: `ProjectBoardScreen.kt`, `splitScriptToScenes()` sekitar baris 441–475.
+
+Bukti:
+- Fungsi membagi script dengan separator dua newline, membangun ulang scene IDs, memberi prompt default `Cinematic b-roll visualization: ...`, lalu menjalankan `scenesList.clear()` dan `scenesList.addAll(generatedScenes)`.
+- Tidak ada pemeriksaan apakah `scenesList` sudah berisi pekerjaan manual, tidak ada konfirmasi overwrite, dan tidak ada snapshot/undo pada fungsi ini.
+- Hasil disimpan melalui `saveProjectData()`; bila save sukses, daftar scene lama diganti di `project.json`.
+
+Dampak/ketidakpastian:
+- Menjalankan aksi split pada project yang sudah memiliki scene manual dapat menghilangkan struktur/metadata scene sebelumnya. Penggantian mungkin memang dimaksudkan oleh tombol split, tetapi tidak ada guard/konfirmasi di handler yang diperiksa.
+- Prompt generik tidak mempertahankan detail visual/shot design dari scene sebelumnya; ini bukan bukti bug engine, melainkan batas kualitas fungsi split.
+- Severity: P2 potential destructive UX; perlu uji alur dan konfirmasi desain produk.
+
+Kriteria reproduksi:
+1. Buat beberapa scene manual, edit beat/visual/duration, lalu jalankan Split Script.
+2. Pastikan perilaku overwrite dijelaskan dan dikonfirmasi, atau sediakan mode append/replace dan undo.
+3. Uji script kosong, satu paragraf, newline CRLF, dan blok sangat banyak.
+
+### 31.7 Batas verifikasi dan pembaruan jumlah temuan
+
+- Section ini menambah tracing konkret untuk Home/Chat attachment, SSE chat, Board project/script, Voiceover recording/import, dan Settings provider save. Ini belum merupakan audit lengkap semua tombol pada seluruh layar.
+- Temuan AUD-59–AUD-63 bersumber dari source; tidak ada reproduksi runtime atau test suite baru yang dijalankan.
+- Jumlah temuan unik yang tercatat bertambah dari 58 menjadi **63** (AUD-01 sampai AUD-63); status P1 potential tetap dibedakan dari eksploitasi/kerusakan yang telah direproduksi.
+- Tidak ada source produksi yang diubah. Branch `main` tetap tidak berubah.
