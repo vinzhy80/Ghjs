@@ -583,7 +583,7 @@ Angka 55% sebelumnya adalah snapshot historis yang belum memakai rubrik bobot ek
 |---|---:|---:|
 | Inventaris repository, baseline dan kelompok modul | 8 | 8 |
 | Review PR draft dan pembandingan baseline | 7 | 7 |
-| Pemetaan UI, layar dan aksi pengguna | 12 | 10 |
+| Pemetaan UI, layar dan aksi pengguna | 12 | 11 |
 | Pemetaan endpoint, Bridge, engine, worker dan penyimpanan | 15 | 9 |
 | Matriks kesiapan fitur | 10 | 10 |
 | Audit keamanan dan privasi | 15 | 8 |
@@ -591,9 +591,9 @@ Angka 55% sebelumnya adalah snapshot historis yang belum memakai rubrik bobot ek
 | Audit pipeline media/render | 10 | 5 |
 | Inventaris tes, hasil CI dan batas verifikasi | 8 | 6 |
 | Backlog prioritas dan rencana remediasi Fase 1 | 7 | 2 |
-| **Total** | **100** | **68** |
+| **Total** | **100** | **69** |
 
-**Progres Fase 0: 68% (deliverable audit berbobot), bukan persentase fitur aplikasi yang berfungsi atau kesiapan produk.**
+**Progres Fase 0: 69% (deliverable audit berbobot), bukan persentase fitur aplikasi yang berfungsi atau kesiapan produk.**
 
 Kredit parsial diberikan hanya pada subdeliverable yang memiliki bukti tertulis. Contohnya, pemetaan UI mendapat 7/12 karena semua 23 file layar telah diinventarisasi dan aksi utama dipetakan, tetapi tidak semua callback diuji/ditelusuri sampai hasil. Audit provider mendapat 3/8 karena yang tersedia baru pemeriksaan source dan mock/static tests, belum verifikasi provider live.
 
@@ -610,7 +610,7 @@ Pekerjaan yang tetap terbuka:
 - Pengujian media/render dengan fixture dan output nyata.
 - Backlog lengkap dengan reproduksi/status, akar masalah bila diketahui, dan kriteria penerimaan per temuan.
 
-Formula snapshot sebelumnya: 63 ÷ 100 = 63%. Setelah tracing Section 31, kredit UI bertambah 1 poin dan Bridge/engine bertambah 1 poin (65%). Setelah tracing Workspace/Gallery/Extensions di Section 32, kredit UI bertambah 1 poin (66%). Setelah tracing Guide/Gallery/provider settings di Section 33, kredit UI bertambah 1 poin; skor setelah Section 33 adalah 67 ÷ 100 = 67%. Setelah verifikasi Check Runs pada SHA main di Section 35, kelompok test baseline bertambah dari 5/8 menjadi 6/8; skor terbaru 68 ÷ 100 = 68%. Bobot tidak boleh diubah untuk mempercepat kenaikan angka. Kemajuan berikutnya harus berasal dari deliverable baru yang diverifikasi. Fase 1–7 tetap NOT STARTED; tidak ada kode produksi yang diubah, PR yang digabung, atau APK yang dibangun dalam rekonsiliasi ini.
+Formula snapshot sebelumnya: 63 ÷ 100 = 63%. Setelah tracing Section 31, kredit UI bertambah 1 poin dan Bridge/engine bertambah 1 poin (65%). Setelah tracing Workspace/Gallery/Extensions di Section 32, kredit UI bertambah 1 poin (66%). Setelah tracing Guide/Gallery/provider settings di Section 33, kredit UI bertambah 1 poin; skor setelah Section 33 adalah 67 ÷ 100 = 67%. Setelah verifikasi Check Runs pada SHA main di Section 35, kelompok test baseline bertambah dari 5/8 menjadi 6/8; skor setelah Section 35 adalah 68 ÷ 100 = 68%. Setelah tracing Home mode sampai request ChatController di Section 36, kredit UI bertambah 1 poin; skor terbaru 69 ÷ 100 = 69%. Bobot tidak boleh diubah untuk mempercepat kenaikan angka. Kemajuan berikutnya harus berasal dari deliverable baru yang diverifikasi. Fase 1–7 tetap NOT STARTED; tidak ada kode produksi yang diubah, PR yang digabung, atau APK yang dibangun dalam rekonsiliasi ini.
 
 Audit detail: docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md, Section 30, branch phase-0/audit-progress, commit 3f82ed4952fe4a3567bdf46a1553a0848e071e8e.
 
@@ -674,3 +674,14 @@ Check Runs pada SHA main `a3c24864851aad70155d4c580ac560daf840bb52` (run `476392
 Kredit test baseline bertambah dari 5/8 menjadi 6/8; progres berbobot Fase 0 sekarang **68%**. Ini hasil CI historis pada SHA main, bukan pengujian ulang saat sesi ini dan bukan bukti E2E/device. Instrumented tests, runtime Android, dan alur produksi end-to-end masih terbuka.
 
 Audit commit: `1119316ecf246a22ba54afff19df48dd98cfc318` pada branch `phase-0/audit-progress`. Fase 1–7 tetap NOT STARTED; tidak ada kode produksi diubah, merge, atau APK.
+
+
+## 27. Tracing Home provider selector dan Research Mode — 2026-12-08
+
+Section 36 laporan audit menelusuri callback Home sampai ChatController dan engine request. Dua mismatch source-level dicatat:
+- AUD-72: pemilihan Gemini/Groq/OpenRouter/Custom/Antigravity pada Home hanya mengubah `StudioSettings.autoMode`; tidak memperbarui `ChatController`/backend provider yang dipakai request `/chat`. Antigravity juga tidak ada dalam allowlist provider API aktif.
+- AUD-73: pilihan Mode Riset/Cepat/Mendalam hanya disimpan di preference; tidak ditemukan diteruskan ke request ChatController/engine pada jalur yang ditelusuri.
+
+Pemetaan UI bertambah dari 10/12 menjadi 11/12 setelah jalur Home dan dampaknya ke request dipastikan dari source. Total progres deliverable audit Fase 0 menjadi **69%** (69/100). Ini tidak berarti fitur Home tersebut berfungsi; justru keduanya tercatat sebagai gap yang perlu remediasi pada fase berikutnya. Belum ada runtime payload capture atau perubahan kode produksi.
+
+Audit commit: `c5bf6dbf2fccdb975c8751cad2a6280ba99c5ccb` pada branch `phase-0/audit-progress`. Fase 1–7 tetap NOT STARTED; tidak ada merge atau APK.
