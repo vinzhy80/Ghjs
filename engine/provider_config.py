@@ -695,6 +695,7 @@ def save_config(config: Dict[str, Any]) -> bool:
     try:
         directory = os.path.dirname(path)
         os.makedirs(directory, mode=0o700, exist_ok=True)
+        os.chmod(directory, 0o700)
         payload = _merge_defaults(config)
         payload["updated_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
         fd, temp_path = tempfile.mkstemp(prefix=".providers.", suffix=".tmp", dir=directory)
