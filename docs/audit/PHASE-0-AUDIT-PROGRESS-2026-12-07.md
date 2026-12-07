@@ -2338,3 +2338,95 @@ Kriteria penerimaan:
 ### Batas audit
 
 Audit ini berdasarkan source pada HEAD `main`; tidak ada unduhan jaringan, PoC paralel, atau fault injection. Tidak ada source produksi yang diubah. Persentase Fase 0 tetap **84%** karena temuan dicatat tetapi belum ada regression evidence, integrasi E2E, atau penutupan backlog. Fase 1 tetap NOT STARTED.
+
+
+## 53. Audit lanjutan workspace, upload, audio mastering, dan bootstrap — 2026-12-08
+
+Baseline source: `main` saat inspeksi; file `android/app/src/main/assets/studio-bridge.js` dan `android/app/src/main/java/com/contentstudio/app/runtime/BootstrapInstaller.kt`.
+
+### AUD-105 — P1: target directory copy-to-workspace tidak dibatasi ke workspace
+
+Bukti:
+- `copyLibraryAssetToWorkspace()` mengamankan kategori, nama file, dan nama workspace dengan `path.basename()`.
+- Namun `targetDir` dari request dipakai langsung sebagai segmen `path.join(wsPath, sub)`, kemudian dibuat dengan `mkdirSync(..., {recursive:true})`.
+- Tidak ada validasi bahwa `path.resolve(destDir)` tetap berada di bawah root workspace.
+- Endpoint POST `/library/copy-to-workspace` meneruskan `body.target_dir` ke fungsi tersebut.
+
+Dampak:
+- Nilai target directory dengan separator/segmen traversal berpotensi menulis salinan aset ke luar workspace. Belum dilakukan PoC runtime; temuan dibuktikan pada aliran data dan operasi filesystem source.
+
+Kriteria penerimaan:
+1. Terima daftar subfolder relatif yang diizinkan atau normalisasi dan tolak path absolut, separator traversal, dot segments, dan symlink escape.
+2. Periksa containment menggunakan path real/canonical setelah direktori dibuat.
+3. Test POSIX/Windows traversal, absolute path, nested valid folder, dan symlink yang mengarah keluar.
+
+### AUD-106 — P1: audio mastering menerima file di luar workspace
+
+Bukti:
+- `handleAudioMaster()` membentuk `inputPath = path.resolve(wsPath, relOrFileName)`.
+- Bila file tidak ditemukan, fallback memakai `path.resolve(wsPath, 'audio', path.basename(relOrFileName))`.
+- Validasi setelah resolve hanya memeriksa keberadaan dan `isFile()`; tidak ada pemeriksaan containment terhadap `wsPath`.
+- FFmpeg lalu membaca input tersebut dan menulis output di direktori input yang sama.
+
+Dampak:
+- Jika pemanggil dapat mengirim path relatif traversal atau path absolut yang valid, endpoint dapat membaca file di luar workspace dan membuat output mastering di lokasi file tersebut. Belum ada PoC runtime. Temuan beririsan dengan P0-064 pada review PR terdahulu dan harus dianggap blocker sampai satu kontrol containment diuji.
+
+Kriteria penerimaan:
+1. Hanya izinkan file regular di dalam workspace dan subfolder audio yang diizinkan.
+2. Gunakan `realpath` untuk root dan target; tolak symlink/path yang keluar dari root.
+3. Simpan output hanya di direktori workspace yang telah diverifikasi.
+4. Test traversal, absolute path, symlink escape, file normal, dan input/output collision.
+
+### AUD-107 — P1: ekstraksi bootstrap tidak membatasi ZIP entry path dan ukuran ekstraksi
+
+Bukti:
+- `BootstrapInstaller.install()` membuat `targetFile = File(stagingPath, entry.name)`, lalu menulis entry tanpa validasi canonical containment terhadap staging root.
+- Tidak ada batas jumlah entry, ukuran satu entry, atau total byte hasil ekstraksi.
+- Jalur symlink `linkPath` juga dibentuk dari string entry `parts[1]` tanpa validasi containment yang terlihat.
+
+Dampak:
+- Arsip bootstrap dengan nama entry traversal berpotensi menulis di luar staging directory; arsip dengan ukuran ekspansi ekstrem berpotensi menghabiskan storage. Tidak ada PoC ZIP berbahaya dijalankan dan asset bootstrap merupakan asset aplikasi, sehingga exploitability terhadap distribusi aktual belum dibuktikan.
+
+Kriteria penerimaan:
+1. Normalisasi setiap entry dan validasi canonical destination tetap berada di staging root.
+2. Terapkan batas entry count, per-entry uncompressed bytes, total uncompressed bytes, dan rasio kompresi.
+3. Terapkan containment pada lokasi symlink dan validasi target sesuai kebijakan bootstrap.
+4. Test ZIP traversal, absolute path, nested path valid, entry duplikat, symlink traversal, dan ZIP bomb sintetis.
+
+### AUD-108 — P1: kegagalan pembuatan symlink bootstrap hanya dicatat sebagai warning
+
+Bukti:
+- Loop pembuatan symlink menangkap setiap exception dan hanya memanggil `Log.w`.
+- Instalasi tetap melanjutkan penghapusan prefix lama, rename staging ke prefix, menjalankan konfigurasi, dan akhirnya mencatat bootstrap berhasil.
+- Tidak ada verifikasi pasca-instalasi bahwa seluruh symlink wajib berhasil dibuat.
+
+Dampak:
+- Bootstrap dapat ditandai berhasil meskipun symlink penting hilang; runtime bisa gagal pada command atau library tertentu dan error baru muncul jauh setelah proses instalasi.
+- Belum ada uji perangkat yang memaksa kegagalan symlink.
+
+Kriteria penerimaan:
+1. Klasifikasikan symlink wajib dan opsional secara eksplisit.
+2. Kegagalan symlink wajib harus menggagalkan instalasi sebelum prefix lama diganti.
+3. Verifikasi seluruh link wajib setelah pembuatan dan sebelum commit staging.
+4. Tambahkan fault-injection test untuk permission/target/path failure dan pemulihan instalasi.
+
+### AUD-109 — P2: upload lampiran hanya memvalidasi ekstensi, bukan signature konten
+
+Bukti:
+- Endpoint `POST /api/upload-attachment` memeriksa ekstensi dari header `x-file-name`/query terhadap allowlist.
+- Body dibatasi 25 MiB dan file kosong ditolak, tetapi byte signature/MIME konten tidak diperiksa sebelum disimpan.
+- Respons menentukan `kind` image/video berdasarkan ekstensi, bukan hasil identifikasi konten.
+
+Dampak:
+- Konten arbitrer dapat disimpan dengan ekstensi media yang diizinkan dan dilabeli sebagai image/video. Ini dapat memicu kegagalan parser atau perilaku downstream yang tidak konsisten saat lampiran diproses agent.
+- Belum ada pengujian parser downstream dengan file signature palsu.
+
+Kriteria penerimaan:
+1. Deteksi format berdasarkan signature/decoder, bukan nama file atau Content-Type dari klien.
+2. Tolak ketidaksesuaian ekstensi dan signature, format yang tidak didukung, serta file rusak.
+3. Pertahankan batas ukuran dan tambahkan batas dimensi/durasi/decode bila relevan.
+4. Test signature palsu, file terpotong, MIME spoofing, dan format valid.
+
+### Batas audit
+
+Semua temuan pada section ini adalah source-level. Tidak ada payload traversal, ZIP bomb, file spoof, atau fault injection dijalankan. AUD-106 beririsan dengan P0-064 yang telah dicatat pada review PR sebelumnya; AUD-105 juga memperkuat temuan path traversal P0-059 pada jalur lain. Tidak ada source produksi diubah. Progres Fase 0 tetap **84%**; Fase 1 tetap NOT STARTED.
