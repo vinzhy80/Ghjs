@@ -658,3 +658,10 @@ Tracing lanjutan pada UI dan engine mengonfirmasi bahwa Workspace Guide memang d
 Kredit UI bertambah dari 9/12 menjadi 10/12 setelah pemetaan Guide/Gallery/Settings diperinci. Total skor Fase 0 menjadi **67%** (kredit 67/100). Tidak ada kredit tambahan pada kelompok keamanan, provider live, media E2E, atau test baseline. Source produksi tidak diubah dan tidak ada tes runtime/E2E yang dijalankan.
 
 Audit commit: `57078c7fbc045e4f04c779e838ca6e2f1a553377` pada branch `phase-0/audit-progress`. Fase 1–7 tetap NOT STARTED; tidak ada merge atau APK.
+
+
+### Audit tambahan Settings, Setup, dan Crash — 2026-12-08
+
+Section 34 laporan audit memetakan Settings Agents/App, Setup, Crash, dan Home sheets. AUD-71 mencatat mismatch penting: switch “Konfirmasi aksi sensitif” menyimpan preferensi lokal dan mengubah subtitle, tetapi tidak ditemukan consumer/enforcement pada jalur render, delete, publish, Bridge, dan engine yang diperiksa. Severity final menunggu tracing seluruh call graph dan keputusan apakah fitur ini guardrail wajib. Setup retry, crash restart, clipboard redaction, dan cache clear masih perlu runtime test.
+
+Skor berbobot tetap **67%**. Tidak ada kredit tambahan karena pemetaan seluruh callback dan enforcement belum selesai. Audit commit: `86758c69ddbf78a83fef2f97677ae4a9298326f5` pada branch `phase-0/audit-progress`. Tidak ada perubahan kode produksi, test run, merge, atau APK.
