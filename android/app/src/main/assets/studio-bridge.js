@@ -3254,22 +3254,79 @@ async function handleChat(req, res) {
 
 const MEDIA_KEYS_FILE = path.join(CONTENT_STUDIO_DIR, '.cache', 'media_keys.json');
 
-function getMediaConfig() {
-  let keys = { pexelsKey: '', pixabayKey: '' };
+function readMediaKeys() {
+  let stat;
+  try { stat = fs.lstatSync(MEDIA_KEYS_FILE); } catch (err) {
+    if (err.code === 'ENOENT') return {};
+    throw err;
+  }
+  if (stat.isSymbolicLink() || !stat.isFile()) {
+    throw new Error('File API key media bukan file privat yang valid');
+  }
   try {
-    if (fs.existsSync(MEDIA_KEYS_FILE)) {
-      keys = JSON.parse(fs.readFileSync(MEDIA_KEYS_FILE, 'utf8'));
+    const parsed = JSON.parse(fs.readFileSync(MEDIA_KEYS_FILE, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Format konfigurasi API key media tidak valid');
     }
-  } catch (_) {}
+    return parsed;
+  } catch (err) {
+    const backup = MEDIA_KEYS_FILE + '.corrupt.' + Date.now();
+    try { fs.renameSync(MEDIA_KEYS_FILE, backup); } catch (moveError) {
+      throw new Error('Konfigurasi API key media rusak dan file asli tidak dapat diamankan');
+    }
+    throw new Error('Konfigurasi API key media rusak; file asli diamankan sebagai ' + path.basename(backup));
+  }
+}
 
+function writePrivateJsonAtomic(filePath, data) {
+  const dir = path.dirname(filePath);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const dirStat = fs.lstatSync(dir);
+  if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+    throw new Error('Direktori konfigurasi API key tidak aman');
+  }
+  fs.chmodSync(dir, 0o700);
+  try {
+    const current = fs.lstatSync(filePath);
+    if (current.isSymbolicLink() || !current.isFile()) {
+      throw new Error('Target konfigurasi API key tidak aman');
+    }
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
+  const temp = path.join(dir, '.' + path.basename(filePath) + '.' + crypto.randomBytes(8).toString('hex') + '.tmp');
+  let fd = null;
+  try {
+    fd = fs.openSync(temp, 'wx', 0o600);
+    fs.writeFileSync(fd, JSON.stringify(data, null, 2), 'utf8');
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = null;
+    fs.renameSync(temp, filePath);
+    fs.chmodSync(filePath, 0o600);
+    const persisted = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    if (JSON.stringify(persisted) !== JSON.stringify(data)) {
+      throw new Error('Verifikasi penyimpanan API key media gagal');
+    }
+  } catch (err) {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch (_) {}
+    }
+    try { if (fs.existsSync(temp)) fs.unlinkSync(temp); } catch (_) {}
+    throw err;
+  }
+}
+
+function getMediaConfig() {
+  const keys = readMediaKeys();
   const binDir = path.join(CONTENT_STUDIO_DIR, '.cache', 'bin');
   const ytdlpFile = path.join(binDir, 'yt-dlp');
   const ytdlpReady = (fs.existsSync(ytdlpFile) && fs.statSync(ytdlpFile).size > 10000) ||
     fs.existsSync(path.join(PREFIX_DIR, 'bin', 'yt-dlp'));
 
   return {
-    pexelsConfigured: !!(keys && keys.pexelsKey && keys.pexelsKey.trim()),
-    pixabayConfigured: !!(keys && keys.pixabayKey && keys.pixabayKey.trim()),
+    pexelsConfigured: !!(keys.pexelsKey && String(keys.pexelsKey).trim()),
+    pixabayConfigured: !!(keys.pixabayKey && String(keys.pixabayKey).trim()),
     ytdlpReady: !!ytdlpReady,
     wikimediaActive: true,
     active: true,
@@ -3277,20 +3334,14 @@ function getMediaConfig() {
 }
 
 function saveMediaConfig(data) {
-  fs.mkdirSync(path.dirname(MEDIA_KEYS_FILE), { recursive: true });
-  let existing = {};
-  try {
-    if (fs.existsSync(MEDIA_KEYS_FILE)) {
-      existing = JSON.parse(fs.readFileSync(MEDIA_KEYS_FILE, 'utf8'));
-    }
-  } catch (_) {}
+  const existing = readMediaKeys();
   const merged = {
     ...existing,
     pexelsKey: typeof data.pexelsKey === 'string' ? data.pexelsKey.trim() : (existing.pexelsKey || ''),
     pixabayKey: typeof data.pixabayKey === 'string' ? data.pixabayKey.trim() : (existing.pixabayKey || ''),
     updated_at: new Date().toISOString(),
   };
-  fs.writeFileSync(MEDIA_KEYS_FILE, JSON.stringify(merged, null, 2));
+  writePrivateJsonAtomic(MEDIA_KEYS_FILE, merged);
   return getMediaConfig();
 }
 
