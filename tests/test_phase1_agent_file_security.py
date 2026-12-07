@@ -27,6 +27,14 @@ class AgentFileToolSecurityTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 operator._resolve_safe_local_tool_path(root, ".cache/media_keys.json")
 
+    def test_agent_file_tools_can_list_safe_application_root(self):
+        with tempfile.TemporaryDirectory() as root:
+            (Path(root) / "README.md").write_text("safe", encoding="utf-8")
+            with patch.object(operator, "get_root_dir", return_value=root):
+                result = operator.execute_local_tool("ls_dir", {"path": "."}, {})
+            self.assertNotIn("[ERR]", result)
+            self.assertIn("README.md", result)
+
     def test_agent_file_tools_reject_external_reads_and_write_atomically(self):
         with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as outside:
             external = Path(outside) / "secret.txt"
