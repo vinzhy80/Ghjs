@@ -21,6 +21,7 @@ import re
 import json
 import time
 import shutil
+import tempfile
 import argparse
 from datetime import datetime
 from typing import Dict, Any, List, Optional, Tuple, Callable
@@ -404,66 +405,137 @@ def describe_plan_output(plan_path: str) -> str:
     return f"{res} ({ratio}) {fps}fps"
 
 
+def _resolve_safe_local_tool_path(root: str, raw_path: Any) -> str:
+    value = str(raw_path or "").strip()
+    if not value or "\x00" in value:
+        raise ValueError("Path kosong atau tidak valid")
+    root_real = os.path.realpath(root)
+    if any(part == ".." for part in value.replace("\\", "/").split("/")):
+        raise ValueError("Path traversal tidak diizinkan")
+    candidate = os.path.abspath(value if os.path.isabs(value) else os.path.join(root_real, value))
+    try:
+        if os.path.commonpath([root_real, candidate]) != root_real:
+            raise ValueError("Path di luar direktori Content Studio ditolak")
+    except ValueError as exc:
+        raise ValueError("Path di luar direktori Content Studio ditolak") from exc
+    relative = os.path.relpath(candidate, root_real)
+    parts = [] if relative == "." else relative.split(os.sep)
+    sensitive_names = {".env", "config", ".cache", ".git", ".ssh", ".contentstudio", "bridge-token"}
+    for part in parts:
+        lowered = part.lower()
+        if lowered in sensitive_names or lowered.endswith((".pem", ".p12", ".pfx", ".keystore")) or lowered in {"id_rsa", "id_ed25519", "providers.json", "media_keys.json"}:
+            raise ValueError("Akses ke file konfigurasi atau rahasia dibatasi")
+    cursor = root_real
+    for part in parts:
+        cursor = os.path.join(cursor, part)
+        if os.path.lexists(cursor) and os.path.islink(cursor):
+            raise ValueError("Path yang melewati symlink tidak diizinkan")
+    parent = os.path.realpath(os.path.dirname(candidate))
+    try:
+        if os.path.commonpath([root_real, parent]) != root_real:
+            raise ValueError("Direktori tujuan keluar dari root")
+    except ValueError as exc:
+        raise ValueError("Direktori tujuan keluar dari root") from exc
+    if os.path.lexists(candidate):
+        resolved = os.path.realpath(candidate)
+        try:
+            if os.path.commonpath([root_real, resolved]) != root_real:
+                raise ValueError("Target file keluar dari root")
+        except ValueError as exc:
+            raise ValueError("Target file keluar dari root") from exc
+    return candidate
+
+
 def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any]) -> str:
     """Mengeksekusi tool lokal bawaan secara in-process."""
     root_d = get_root_dir()
 
     if name == "ls_dir":
         rel_p = args.get("path", ".")
-        target_p = os.path.abspath(os.path.join(root_d, rel_p)) if not os.path.isabs(rel_p) else rel_p
+        try:
+            target_p = _resolve_safe_local_tool_path(root_d, rel_p)
+        except ValueError as exc:
+            return f"[ERR] {exc}"
         if not os.path.exists(target_p):
             return f"[ERR] Direktori tidak ditemukan: {rel_p}"
         if not os.path.isdir(target_p):
-            return f"[INFO] '{rel_p}' adalah file tunggal (size: {os.path.getsize(target_p)} bytes)."
-        items = sorted(os.listdir(target_p))
+            return f"[INFO] {rel_p} adalah file tunggal (size: {os.path.getsize(target_p)} bytes)."
         res = []
-        for it in items[:40]:
-            fp = os.path.join(target_p, it)
-            t_str = "DIR" if os.path.isdir(fp) else "FILE"
-            sz_str = f" ({os.path.getsize(fp)} B)" if t_str == "FILE" else ""
-            res.append(f"[{t_str}] {it}{sz_str}")
-        return "\n".join(res) if res else "[DIREKTORI KOSONG]"
+        try:
+            entries = sorted(os.scandir(target_p), key=lambda entry: entry.name)
+            for entry in entries:
+                if entry.is_symlink() or entry.name.lower() in {".env", "config", ".cache", ".git", ".ssh"}:
+                    continue
+                if entry.is_dir(follow_symlinks=False):
+                    res.append(f"[DIR] {entry.name}")
+                elif entry.is_file(follow_symlinks=False):
+                    res.append(f"[FILE] {entry.name} ({entry.stat(follow_symlinks=False).st_size} B)")
+        except OSError as exc:
+            return f"[ERR] Gagal membaca direktori: {exc}"
+        return "\n".join(res[:40]) if res else "[DIREKTORI KOSONG]"
 
     elif name == "read_file":
         rel_p = args.get("path", "")
-        target_p = os.path.abspath(os.path.join(root_d, rel_p)) if not os.path.isabs(rel_p) else rel_p
-        if not os.path.exists(target_p):
-            return f"[ERR] File tidak ditemukan: {rel_p}"
         try:
-            with open(target_p, "r", encoding="utf-8") as f:
-                content = f.read()
+            target_p = _resolve_safe_local_tool_path(root_d, rel_p)
+            if not os.path.isfile(target_p):
+                return f"[ERR] File tidak ditemukan: {rel_p}"
+            flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+            fd = os.open(target_p, flags)
+            with os.fdopen(fd, "r", encoding="utf-8") as f:
+                content = f.read(12001)
             if len(content) > 12000:
-                return content[:12000] + f"\n... [TERPOTONG: Total {len(content)} karakter]"
+                return content[:12000] + "\n... [TERPOTONG: lebih dari 12000 karakter]"
             return content
-        except Exception as e:
-            return f"[ERR] Gagal membaca file: {e}"
+        except Exception as exc:
+            return f"[ERR] Gagal membaca file: {exc}"
 
     elif name == "write_file":
         rel_p = args.get("path", "")
         content = args.get("content", "")
-        target_p = os.path.abspath(os.path.join(root_d, rel_p)) if not os.path.isabs(rel_p) else rel_p
+        if not isinstance(content, str) or len(content) > 2 * 1024 * 1024:
+            return "[ERR] Isi file harus berupa teks dengan ukuran maksimal 2 MiB"
+        temp_path = None
         try:
-            os.makedirs(os.path.dirname(target_p), exist_ok=True)
-            with open(target_p, "w", encoding="utf-8") as f:
+            target_p = _resolve_safe_local_tool_path(root_d, rel_p)
+            parent = os.path.dirname(target_p)
+            os.makedirs(parent, exist_ok=True)
+            target_p = _resolve_safe_local_tool_path(root_d, rel_p)
+            fd, temp_path = tempfile.mkstemp(prefix=".contentstudio-write-", suffix=".tmp", dir=parent)
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(content)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(temp_path, target_p)
+            temp_path = None
             return f"[OK] File berhasil ditulis: {os.path.relpath(target_p, root_d)} ({len(content)} karakter)"
-        except Exception as e:
-            return f"[ERR] Gagal menulis file: {e}"
+        except Exception as exc:
+            return f"[ERR] Gagal menulis file: {exc}"
+        finally:
+            if temp_path and os.path.exists(temp_path):
+                try:
+                    os.remove(temp_path)
+                except OSError:
+                    pass
 
     elif name == "delete_path":
         rel_p = args.get("path", "")
-        target_p = os.path.abspath(os.path.join(root_d, rel_p)) if not os.path.isabs(rel_p) else rel_p
-        if not os.path.exists(target_p):
-            return f"[WARN] Path tidak ditemukan: {rel_p}"
         try:
+            target_p = _resolve_safe_local_tool_path(root_d, rel_p)
+            if target_p == os.path.realpath(root_d):
+                return "[ERR] Root aplikasi tidak boleh dihapus"
+            if not os.path.exists(target_p):
+                return f"[WARN] Path tidak ditemukan: {rel_p}"
+            if os.path.islink(target_p):
+                return "[ERR] Penghapusan symlink tidak diizinkan"
             if os.path.isdir(target_p):
                 shutil.rmtree(target_p)
             else:
                 os.remove(target_p)
             return f"[OK] Berhasil menghapus: {rel_p}"
-        except Exception as e:
-            return f"[ERR] Gagal menghapus: {e}"
-
+        except Exception as exc:
+            return f"[ERR] Gagal menghapus: {exc}"
     elif name == "create_workspace":
         ws_name = re.sub(r"[^a-zA-Z0-9_-]+", "_", args.get("name", "").strip().lower())
         if not ws_name:
