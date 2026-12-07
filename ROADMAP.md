@@ -440,7 +440,7 @@ Persentase adalah estimasi deliverable fase yang telah diselesaikan dan diverifi
 
 | Fase | Status | Progres |
 |---|---|---:|
-| Fase 0 — Audit menyeluruh dan baseline produk | IN PROGRESS | **43%** |
+| Fase 0 — Audit menyeluruh dan baseline produk | IN PROGRESS | **46%** |
 | Fase 1 — Stabilitas fondasi dan kontrak integrasi | NOT STARTED | **0%** |
 | Fase 2 — Platform AI gratis, routing, dan fallback | NOT STARTED | **0%** |
 | Fase 3 — Penyelesaian alur kerja inti dan persistensi | NOT STARTED | **0%** |
@@ -449,4 +449,19 @@ Persentase adalah estimasi deliverable fase yang telah diselesaikan dan diverifi
 | Fase 6 — Validasi kesiapan penggunaan | NOT STARTED | **0%** |
 | Fase 7 — Distribusi/build Android (opsional, paling akhir) | NOT STARTED | **0%** |
 
-Fase 0 bertambah dari estimasi 40% menjadi 43% karena review bridge/persistensi/kontrak HTTP dan pemeriksaan awal kebijakan kuota AI telah didokumentasikan serta diverifikasi di GitHub. Persentase belum lebih tinggi karena pemetaan granular seluruh UI call-site, uji fault injection, verifikasi layanan gratis aktual, audit keamanan penuh, dan matriks end-to-end masih belum selesai. Fase 1–7 tidak dikerjakan dan tetap 0%.
+Fase 0 bertambah dari estimasi 40% menjadi 43% setelah review bridge/persistensi/kontrak HTTP dan pemeriksaan awal kebijakan kuota AI. Snapshot berikutnya pada 2026-12-07 memperbarui progres menjadi 46% setelah pemetaan tambahan layar UI → backend dan dokumentasi risiko path containment, upload, serta gap voice Bahasa Indonesia. Progres belum lebih tinggi karena seluruh UI call-site belum dipetakan, uji fault injection belum dijalankan, verifikasi layanan gratis aktual belum selesai, audit keamanan penuh belum tuntas, dan matriks end-to-end belum lengkap. Fase 1–7 tidak dikerjakan dan tetap 0%.
+
+
+## 14. Audit lanjutan — UI-to-backend dan keamanan workspace — 2026-12-07
+
+Pemeriksaan tambahan pada layar Chat, Project Board, Voiceover, Extensions, Gallery, Settings, Home, Workspace Details, dan handler bridge menghasilkan dokumen [PHASE_0_UI_BACKEND_SECURITY_AUDIT_2026-12-07.md](docs/PHASE_0_UI_BACKEND_SECURITY_AUDIT_2026-12-07.md), commit `a90e42bfe581a848d949771042946b8fd08859b3` (blob diverifikasi: `1ca04e4f7d64947a2d909fec957d567c31189077`).
+
+Temuan tambahan yang dicatat:
+- **[P1]** Audio mastering menggunakan `path.resolve()` tanpa memastikan hasil tetap berada di dalam workspace; traversal path berpotensi mengakses file di luar workspace.
+- **[P1/P2]** Copy library memakai `targetDir` dari request tanpa canonical containment check dan tanpa menolak symlink pada jalur tujuan.
+- **[P2]** TTS UI dan bridge hanya menyediakan voice English/French multilingual; tidak ada pilihan Bahasa Indonesia pada baseline yang diperiksa.
+- **[P2]** Upload lampiran memvalidasi ekstensi dan ukuran, tetapi belum memvalidasi signature konten. Jalur fallback UI saat upload dan cache gagal perlu diuji agar label file tidak dianggap sebagai lampiran valid.
+
+Pemetaan layar pada dokumen ini bersifat parsial: sejumlah aksi kritis telah ditelusuri, tetapi belum seluruh callback/dialog sampai ke hasil UI dan penyimpanan. Seluruh temuan keamanan di atas masih hasil inspeksi statis; belum ada reproduksi request runtime atau uji symlink/traversal. Tidak ada kode produksi yang diubah, tidak ada PR merge, dan tidak ada APK build.
+
+Persentase Fase 0 diperbarui dari 43% menjadi **46%** karena deliverable pemetaan UI/backend dan review keamanan tambahan telah didokumentasikan dan diverifikasi. Fase 1–7 tetap **0% / NOT STARTED**.
