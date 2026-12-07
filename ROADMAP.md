@@ -545,3 +545,15 @@ Dokumen audit diperbarui melalui commit:
 - 86cdc6605ec0bf9f9240d6af325b5d18d37d4e38 — CI/test coverage boundaries.
 
 Status Fase 0 tetap **IN PROGRESS — 55%**. Persentase tidak dinaikkan karena granular tracing belum mencakup seluruh callback dan caller, seluruh endpoint belum diuji, provider/live runtime belum diverifikasi, dan tidak ada uji perangkat/E2E baru. Fase 1–7 tetap 0%; tidak ada perubahan kode produksi, merge PR, atau build APK.
+
+
+## 20. Audit tambahan — render, audio import, Settings, Extensions — 2026-12-07
+
+Section 28 pada dokumen audit fase 0 mencatat:
+- Render status polling mengabaikan Result.failure, sehingga bridge timeout/restart dapat membuat UI terus polling tanpa error/backoff (P2).
+- Audio import menggunakan provider DISPLAY_NAME langsung sebagai nama target tanpa validasi/canonical containment/collision policy yang tampak; eksploitabilitas path traversal belum dibuktikan (P1 potential integrity risk).
+- Settings routing/provider mengabaikan hasil POST persistensi sehingga UI berpotensi memberi pesan sukses saat save gagal (P2).
+- Skills dan MCP di Extensions hanya ditampilkan sebagai daftar read-only; belum ada install/enable/disable/remove/configure/test action pada layar tersebut.
+
+Commit audit: 8c61bf0e42f627975f0b781a1e75729b5fd4827a.
+Semua merupakan temuan source-level; belum diuji pada perangkat atau runtime. Tidak ada kode produksi diubah. Fase 0 tetap 55% IN PROGRESS, Fase 1–7 tetap NOT STARTED. 
