@@ -792,3 +792,10 @@ Audit source-level pada baseline `main` mengonfirmasi AUD-76–AUD-79 masih terb
 Laporan Section 46 menyertakan blob SHA dan lokasi kode. Tidak ada API key diminta/digunakan, provider live tidak dipanggil, dan test tidak dijalankan. Karena itu skor Fase 0 tetap **83%**: temuan source-level telah diperdalam, tetapi live price/quota/region/capability verification dan reproducible unit evidence belum tersedia. Fase 1 tetap NOT STARTED; tidak ada source produksi diubah, PR diubah/merge, atau APK dibangun.
 
 Audit report commit: `c391f8e70064ddaff10ee935da8ed9ffac6f654f` pada branch `phase-0/audit-progress`.
+
+
+### Tambahan re-audit jalur runtime provider — 2026-12-08
+
+Tracing lanjutan menambahkan AUD-94 (usage ledger kuota melakukan load-modify-save tanpa lock/transaction sehingga request paralel dapat lost update; kegagalan save tidak diperiksa) dan AUD-95 (fungsi `_probe_candidate()` untuk provider direct hanya memeriksa key + katalog cache melalui `is_configured()`, bukan melakukan koneksi live walau komentar menyebut live probe). Temuan ini dicatat pada laporan audit Section 46. Progres Fase 0 tetap **83%** karena belum ada reproduksi concurrent test atau provider live verification. Fase 1 tetap NOT STARTED.
+
+Audit report commit terbaru: `1840f58a50ab3053691754a29e8daf4ec9c91d51` pada branch `phase-0/audit-progress`.
