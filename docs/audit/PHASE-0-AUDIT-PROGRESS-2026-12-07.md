@@ -1782,3 +1782,77 @@ Kriteria penerimaan:
 
 - AUD-84 dikonfirmasi dari kontrol alur source; belum direproduksi menggunakan stub atau runtime.
 - Jumlah temuan unik menjadi **84** (AUD-01 sampai AUD-84). Tidak ada source produksi yang diubah atau test dijalankan.
+
+## 42. Asset worker isolation, bounded downloads, dan QA fail-open — 2026-12-08
+
+Baseline: `main`; source diperiksa pada `engine/assets/qa_gate.py`, `engine/assets/stock_worker.py`, `engine/assets/generate_worker.py`, `engine/assets/clip_worker.py`, dan `engine/assets/router.py`.
+
+### 42.1 AUD-85 — P1/P2 QA fail-open untuk image/audio saat dependency verifikasi tidak tersedia
+
+Bukti:
+- `qa_gate.verify_asset()` (sekitar baris 243–282) menolak video ketika FFprobe tidak tersedia, tetapi untuk audio `probe is None` tidak menghasilkan penolakan. Audio tetap dapat lolos hanya berdasarkan magic bytes dan ukuran minimal.
+- Untuk image, kegagalan import Pillow ditangkap `ImportError: pass`; bila frame statistics juga unavailable, fungsi berakhir dengan `Aset valid` setelah pemeriksaan magic bytes dan ukuran. Jadi image tidak benar-benar diuji decode/resolusi ketika Pillow tidak tersedia.
+- Catatan di docstring menyebut pemeriksaan degradable, tetapi status boolean tetap `True`; caller router memperlakukan itu sebagai QA pass.
+
+Dampak:
+- File audio rusak atau image yang hanya memiliki header valid dapat diterima sebagai aset valid pada instalasi yang tidak memiliki dependency QA.
+- Kebijakan QA berbeda per jenis media dan tidak memberi caller status `verified` versus `verification_skipped` yang dapat dipakai untuk mencegah publish/render final.
+
+Kriteria penerimaan:
+1. Bedakan `PASS`, `FAIL`, dan `INDETERMINATE`; jangan menyamakan dependency tidak tersedia dengan pass untuk workflow yang mensyaratkan QA.
+2. Verifikasi image melalui decoder yang wajib tersedia atau nyatakan capability image-QA unavailable; audio wajib FFprobe bila durasi/stream merupakan acceptance criterion.
+3. Tambahkan test dependency absent, image header-only/truncated, corrupt audio, audio tanpa stream, dan valid media; pastikan status indeterminate tidak dianggap lulus.
+
+### 42.2 AUD-86 — P1/P2 resource exhaustion — unduhan worker membaca response penuh ke RAM tanpa batas ukuran
+
+Bukti:
+- `stock_worker._download()` melakukan `resp.read()` penuh ke `bytes` sebelum menulis file; tidak ada batas byte atau streaming chunk.
+- `generate_worker._download_bytes()` juga melakukan `resp.read()` penuh dan dipakai Pollinations serta URL gambar OpenAI.
+- `clip_worker.fetch_still_from_url()` membaca seluruh thumbnail dengan `resp.read()` tanpa batas ukuran.
+- Pada `stock_worker`, hasil unduhan minimal 1 KB saja yang diperiksa; tidak ada maksimum. `generate_worker` hanya memeriksa magic bytes setelah seluruh response berada di RAM.
+
+Dampak:
+- Response besar atau server yang mengirim data berlebihan dapat menghabiskan RAM dan membuat proses worker/Android kehabisan memori; dampak membesar bila beberapa job berjalan bersamaan.
+- Batas yt-dlp `MAX_CLIP_BYTES` tidak melindungi jalur HTTP stock/generator/thumbnail ini.
+
+Kriteria penerimaan:
+1. Gunakan streaming chunk dengan batas maksimum terpisah untuk image, thumbnail, dan stock media; hormati Content-Length bila tersedia tetapi tetap hitung byte aktual.
+2. Tulis ke file `.part` unik, validasi magic bytes/decoder, lalu atomic rename; hapus file parsial saat gagal/cancel.
+3. Terapkan timeout total, batas redirect/host sesuai kebijakan provider, dan batas jumlah download paralel.
+4. Uji Content-Length palsu/tidak ada, response chunked oversized, koneksi terputus, file invalid, serta dua download paralel.
+
+### 42.3 AUD-87 — P1/P2 race condition — clip worker menggunakan satu temporary filename per scene untuk semua invocation
+
+Bukti:
+- `clip_worker.fetch_clip()` membangun `raw_path` sebagai `.../.clip_tmp/scene_<index>_raw.mp4`; nama tidak mengandung job ID, nonce, atau lock.
+- Setiap invocation menghapus file tersebut sebelum download, lalu yt-dlp menulis ke path yang sama. Normalisasi menulis ke output scene yang sama.
+- Bridge/engine dapat menerima permintaan produksi bersamaan; tidak ditemukan koordinasi lock per project+scene pada fungsi worker yang diperiksa.
+
+Dampak:
+- Dua job pada project dan scene index sama dapat saling menghapus/menimpa raw clip, membaca file job lain, atau mengembalikan hasil campuran. Bukti ini menunjukkan race window pada desain path; belum direproduksi dengan dua proses.
+
+Kriteria penerimaan:
+1. Gunakan temporary directory/file unik per invocation (mis. job UUID) dan output staging terisolasi.
+2. Gunakan lock/idempotency per project+scene untuk commit final, atau definisikan aturan last-write-wins yang eksplisit.
+3. Bersihkan hanya artefak milik invocation sendiri; atomic rename setelah QA lolos.
+4. Uji dua worker untuk scene sama, scene berbeda, cancellation, process kill, dan retry setelah crash.
+
+### 42.4 AUD-88 — P2 data integrity — anti-duplicate stock ledger dapat kehilangan update pada job paralel atau gagal diam-diam
+
+Bukti:
+- `stock_worker.mark_used()` melakukan read-modify-write pada `used_assets.json` tanpa lock dan menulis langsung ke file final, bukan temp+atomic replace.
+- Exception saat menulis ledger ditelan (`except Exception: pass`); pemanggil tetap melanjutkan dan mengembalikan hasil aset sukses.
+- Dua job paralel dapat membaca snapshot lama lalu saling menimpa; kegagalan tulis juga membuat aset tidak tercatat sehingga dapat dipilih ulang.
+
+Dampak:
+- Aturan anti-duplikasi antar-scene/proyek tidak konsisten ketika produksi paralel atau storage bermasalah. Ini terutama kualitas hasil dan integritas metadata, bukan bukti file media rusak.
+
+Kriteria penerimaan:
+1. Serialisasi update ledger (lock/transaksi database) dan tulis atomik.
+2. Kembalikan status pencatatan ledger terpisah dari status file media; jangan sembunyikan kegagalan persistensi.
+3. Uji dua worker menandai aset berbeda bersamaan, disk penuh, JSON korup, dan proses mati saat commit.
+
+### 42.5 Batas verifikasi
+
+- AUD-85–88 adalah temuan source-level; belum ada test race, simulasi RAM, file fixture rusak, atau runtime device.
+- Total temuan unik menjadi **88** (AUD-01 sampai AUD-88). Tidak ada source produksi yang diubah dan tidak ada test suite dijalankan pada pembaruan ini.
