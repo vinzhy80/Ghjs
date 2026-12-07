@@ -1188,5 +1188,31 @@ Kriteria reproduksi:
 
 - Section ini menambah tracing konkret untuk Home/Chat attachment, SSE chat, Board project/script, Voiceover recording/import, dan Settings provider save. Ini belum merupakan audit lengkap semua tombol pada seluruh layar.
 - Temuan AUD-59–AUD-63 bersumber dari source; tidak ada reproduksi runtime atau test suite baru yang dijalankan.
-- Jumlah temuan unik yang tercatat bertambah dari 58 menjadi **63** (AUD-01 sampai AUD-63); status P1 potential tetap dibedakan dari eksploitasi/kerusakan yang telah direproduksi.
+- Jumlah temuan unik yang tercatat bertambah dari 58 menjadi **64** (AUD-01 sampai AUD-64); status P1 potential tetap dibedakan dari eksploitasi/kerusakan yang telah direproduksi.
 - Tidak ada source produksi yang diubah. Branch `main` tetap tidak berubah.
+
+
+### 31.8 AUD-64 — P1 capability/contract mismatch — UI menerima semua tipe file, tetapi jalur upload/vision hanya menangani gambar dan video
+
+Lokasi:
+- `ChatScreen.kt`, `attachLauncher.launch(arrayOf("*/*"))` sekitar baris 964 dan callback OpenDocument sekitar baris 230–250.
+- `LinuxRuntimeManager.uploadHubAttachment()` sekitar baris 2238–2268.
+- `studio-bridge.js`, POST `/api/upload-attachment` sekitar baris 3874–3900.
+- `engine/llm_hub.py`, `encode_attachment()` dan `prepare_attachments()` sekitar baris 168–207.
+
+Bukti kontrak:
+1. Chat picker meminta MIME `*/*`, sehingga UI mengizinkan pemilihan file selain gambar/video.
+2. `uploadHubAttachment()` meneruskan nama file ke Bridge; handler Bridge hanya mengizinkan ekstensi `.jpg`, `.jpeg`, `.png`, `.webp`, `.gif`, `.bmp`, `.heic`, `.mp4`, `.mov`, `.mkv`, `.webm`, `.avi`. Format PDF, dokumen, teks, dan audio ditolak pada endpoint upload.
+3. Ketika upload gagal, Chat mencoba menyimpan URI ke cache lokal lalu mengirim path tersebut sebagai `--file` ke `engine/operator.py`.
+4. `llm_hub.encode_attachment()` memeriksa keberadaan path, membuat contact sheet khusus video, lalu selain video mencoba resize sebagai gambar. MIME yang bukan `image/` dipaksa menjadi `image/jpeg`; tidak ada parser PDF, ekstraksi teks dokumen, atau jalur audio attachment pada fungsi ini.
+
+Dampak:
+- UI memberi kesan file tipe apa pun dapat dilampirkan, tetapi kontrak backend hanya mendukung gambar/video. File audio/dokumen/teks tidak memiliki pipeline pemrosesan yang sesuai; sebagian dapat dikirim sebagai byte yang salah dilabeli image/jpeg atau tidak ter-encode.
+- Ini adalah capability/contract mismatch source-level. Belum ada fixture runtime per MIME untuk menentukan pesan error aktual dari setiap provider.
+- Severity P1 untuk alur lampiran umum yang diekspos UI; jika produk memang bermaksud hanya mendukung gambar/video, UI harus membatasi picker dan menjelaskan format yang didukung.
+
+Kriteria penerimaan:
+1. Tetapkan daftar tipe yang benar-benar didukung (gambar, video, audio, PDF, teks/dokumen) dan samakan filter picker, batas ukuran, endpoint, engine parser, serta pesan error.
+2. Untuk format yang tidak didukung, tolak di UI sebelum upload dengan alasan jelas; jangan mengubah MIME non-image menjadi image/jpeg.
+3. Uji minimal JPEG/PNG, MP4, MP3/WAV, PDF, TXT, file kosong, file >25 MiB, MIME mismatch, dan ekstensi palsu.
+4. Pastikan kegagalan tidak menghilangkan lampiran atau prompt pengguna.
