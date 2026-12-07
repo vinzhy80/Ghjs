@@ -1751,3 +1751,34 @@ Kriteria penerimaan:
 - AUD-80–83 merupakan temuan source-level pada `main`; belum dilakukan fixture ZIP, instalasi Android, render fixture, FFprobe, atau fault injection.
 - Draft PR yang belum merge tidak mengubah baseline `main` dan perlu dievaluasi ulang saat PR direvisi/diintegrasikan.
 - Jumlah temuan unik menjadi **83** (AUD-01 sampai AUD-83). Tidak ada source produksi yang diubah atau test suite dijalankan dalam audit ini.
+
+
+## 41. Media download QA result contract dan asset fallback — 2026-12-08
+
+Source: `engine/media_fetcher.py`, fungsi `download()` (sekitar baris 490–625), serta caller Bridge `downloadMedia()`.
+
+### 41.1 AUD-84 — P1/P2 false-success — download command mengembalikan status `ok` walau file tidak ada atau Auto-QA menolak hasil
+
+Bukti:
+- Setelah yt-dlp selesai, fungsi mencari file baru pada direktori `library/media`; bila tidak ada file baru, ia memilih file terbaru yang sudah ada. (Kandidat false provenance yang dicatat pada Section 37.)
+- Bila direktori kosong atau tidak ada file, `downloaded_file` tetap `None`, tetapi response akhir tetap `status: ok`.
+- Bila file ditemukan, fungsi menjalankan `run_qa(target_check)` dan menyimpan hasil ke field `qa`, tetapi tidak memeriksa `qa_res` untuk menentukan status keseluruhan.
+- Jadi `status: ok` hanya menandakan proses Python mencapai akhir tanpa exception; bukan bahwa file baru berhasil dibuat atau lolos QA.
+- Caller Bridge `downloadMedia()` mem-parsing JSON tersebut dan mengembalikan response sesuai status proses; kontrak status sukses dari engine karenanya dapat menyesatkan UI.
+
+Dampak:
+- UI berpotensi melaporkan unduhan sukses dengan file null, file lama, atau file yang QA-nya `ok:false`.
+- Aset yang gagal QA masih dapat ditampilkan/dipakai downstream bila caller tidak memeriksa field `qa.ok` secara eksplisit.
+- Ini temuan kontrak source-level; belum dilakukan stub yt-dlp atau request runtime.
+
+Kriteria penerimaan:
+1. Catat output path spesifik invocation ini; jangan pilih file lama berdasarkan mtime sebagai fallback.
+2. Jika tidak ada output baru, kembalikan status `skipped`/`error` yang eksplisit dan `file: null`.
+3. Jika QA gagal, kembalikan status `rejected`/`error`, jangan tandai download sukses dan jangan copy ke workspace.
+4. Uji sukses baru, yt-dlp sukses tanpa output, file lama saja, file baru corrupt/HTML, QA fail, copy workspace gagal, serta dua download paralel.
+5. Gunakan nama file hasil yt-dlp yang tepat (print after move / output template unik) dan hindari memilih arbitrary `new_files[0]` ketika lebih dari satu file muncul.
+
+### 41.2 Batas verifikasi
+
+- AUD-84 dikonfirmasi dari kontrol alur source; belum direproduksi menggunakan stub atau runtime.
+- Jumlah temuan unik menjadi **84** (AUD-01 sampai AUD-84). Tidak ada source produksi yang diubah atau test dijalankan.
