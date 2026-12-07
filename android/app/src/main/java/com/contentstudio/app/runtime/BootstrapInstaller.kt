@@ -65,7 +65,7 @@ object BootstrapInstaller {
         val stagingPath = "${paths.filesDir}/usr-staging"
         val stagingFile = File(stagingPath)
 
-        if (stagingFile.exists()) {
+        if (stagingFile.exists() || isSymlink(stagingFile)) {
             deleteRecursive(stagingFile)
         }
 
@@ -160,7 +160,7 @@ object BootstrapInstaller {
             }
         }
 
-        if (prefixFile.exists()) {
+        if (prefixFile.exists() || isSymlink(prefixFile)) {
             deleteRecursive(prefixFile)
         }
         if (!stagingFile.renameTo(prefixFile)) {
@@ -291,12 +291,26 @@ object BootstrapInstaller {
         )
     }
 
+    private fun isSymlink(file: File): Boolean {
+        return try {
+            Os.readlink(file.absolutePath)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun deleteRecursive(fileOrDir: File) {
-        if (fileOrDir.isDirectory) {
+        // Never recurse through a symlink: isDirectory follows directory symlinks.
+        if (fileOrDir.isDirectory && !isSymlink(fileOrDir)) {
             fileOrDir.listFiles()?.forEach { child ->
                 deleteRecursive(child)
             }
         }
-        fileOrDir.delete()
+        if (fileOrDir.exists() || isSymlink(fileOrDir)) {
+            if (!fileOrDir.delete()) {
+                throw RuntimeException("Gagal menghapus path bootstrap: " + fileOrDir.absolutePath)
+            }
+        }
     }
 }
