@@ -1981,3 +1981,31 @@ Setiap kelompok harus mempunyai test evidence dan tidak boleh ditutup hanya berd
 - Inventory ini mencakup 10 file test yang ditemukan pada tree baseline; belum mengklaim tidak ada test lain di workflow atau script di luar direktori tersebut.
 - Jumlah 53 adalah deklarasi test case yang dibaca, bukan hasil eksekusi.
 - Temuan unik tetap **91** (AUD-01 sampai AUD-91). Tidak ada source produksi yang diubah atau test dijalankan.
+
+## 45. Rekonsiliasi ulang status PR draft terhadap main terkini — 2026-12-08
+
+PR #1 dan #2 diperiksa ulang melalui metadata PR dan compare `main...head` saat audit:
+
+| PR | Status | Head branch | Ahead dari main | Behind dari main | Mergeable |
+|---|---|---|---:|---:|---|
+| #1 — Security and reliability hardening for ContentStudio | OPEN / DRAFT | `codex/security-hardening` | 274 | 91 | false |
+| #2 — Audit & perbaikan keamanan, routing gratis, dan guardrail produksi | OPEN / DRAFT | `audit/security-workspace-provider-fixes` | 120 | 91 | false |
+
+Bukti compare:
+- Keduanya memiliki merge base `404e4524ffd8dc156fd674bbe48ff3a2fc3c7d0e`.
+- Baseline `main` saat compare adalah `a3c24864851aad70155d4c580ac560daf840bb52`.
+- PR #1 metadata: 24 changed files pada PR, 98 commits, updated 2026-12-06; compare main/head menunjukkan 43 changed paths karena divergence.
+- PR #2 metadata: 34 changed files, 120 commits, updated 2026-12-06; compare menunjukkan 34 changed paths.
+- Kedua PR masih draft dan tidak mergeable; perubahan PR tidak aktif pada `main`.
+
+Implikasi:
+- Jangan merge salah satu PR langsung ke main sebagai satu kesatuan. Keduanya tertinggal 91 commit dari main dan bercabang dari merge base yang sama; risiko konflik/regresi besar.
+- Perbaikan yang masih dibutuhkan harus dipilih per commit/per file, direbase atau diport ke branch baru dari main terkini, lalu dites ulang terhadap test suite aktual.
+- CI sukses historis pada head PR bukan bukti kompatibilitas terhadap main terkini setelah 91 commit divergensi.
+
+Keputusan audit: PR #1 dan #2 tetap **NOT ACCEPTED FOR MERGE** sampai rebase/port selektif, review ulang seluruh patch yang relevan, CI pada main terbaru, serta test runtime/device sesuai risiko.
+
+### 45.1 Batas verifikasi
+
+- Status, branch refs, ahead/behind, merge base, dan mergeable dibaca ulang dari GitHub pada 2026-12-08.
+- Tidak ada PR yang diubah, direbase, ditutup, atau digabung. Tidak ada source produksi yang diubah dan tidak ada test run.
