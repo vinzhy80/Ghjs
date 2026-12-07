@@ -1511,3 +1511,63 @@ Kriteria penerimaan:
 
 - Temuan ini merupakan mismatch source-level antara Home callbacks dan request ChatController; belum ada capture payload runtime.
 - Jumlah temuan unik menjadi **73** (AUD-01 sampai AUD-73). Tidak ada source produksi yang diubah.
+
+
+## 37. Bridge request parsing dan media download output path — 2026-12-08
+
+Source yang diperiksa:
+- `android/app/src/main/assets/studio-bridge.js`: `readJsonBody()` sekitar baris 312–331 dan handler Channels, Workspace, Render, serta beberapa endpoint POST.
+- `studio-bridge.js`: `downloadMedia()` sekitar baris 3194–3216.
+- `engine/media_fetcher.py`: `download()` sekitar baris 490–545.
+
+### 37.1 AUD-74 — P1/P2 request integrity — beberapa route menelan JSON parse/size error dan tetap menjalankan operasi dengan body kosong
+
+Bukti:
+- `readJsonBody()` menolak JSON invalid dan body yang melewati 2 MiB.
+- Beberapa handler melakukan `try { body = await readJsonBody(req); } catch (_) {}` lalu melanjutkan operasi memakai `body = {}`.
+- Contoh konkret: `POST /channels`, `PUT /channels/:id`, `POST /channels/:id/extract-dna`, `POST /workspaces`, `PUT /workspaces/:name/project`, `POST /workspaces/:name/render`, serta `POST /chat/stop` memakai pola catch kosong.
+- Route lain, seperti `/chat`, `/media/search`, `/media/download`, dan `/api/settings/providers`, mengembalikan HTTP 400 ketika JSON invalid. Jadi kontrak error antar-route tidak konsisten.
+
+Dampak:
+- Payload rusak/oversized tidak selalu ditolak di boundary. Bergantung handler, request dapat berubah menjadi operasi dengan nilai default, error validasi yang berbeda, atau potensi menulis konfigurasi parsial/default.
+- Untuk endpoint destructive/operasional, perilaku diam-diam ini menyulitkan diagnosis dan dapat menimbulkan state tidak sesuai maksud pemanggil.
+- Belum dibuktikan bahwa satu request malformed tertentu berhasil merusak data; perlu test route per route.
+
+Kriteria penerimaan:
+1. Gunakan satu parser JSON yang menghasilkan 400 untuk malformed JSON dan 413 untuk payload melebihi limit; tidak ada handler yang meneruskan `{}` setelah parse failure.
+2. Tetapkan limit body per endpoint dan hitung byte, bukan panjang string UTF-16; hentikan pembacaan/abaikan sisa stream dengan aman setelah limit.
+3. Uji body kosong yang memang diizinkan, JSON malformed, tepat di bawah/atas limit, koneksi terputus di tengah body, serta request valid.
+4. Pastikan tidak ada perubahan file/state pada semua request yang ditolak.
+
+### 37.2 AUD-75 — P1 security/integrity — nama file download dari request menjadi yt-dlp output template tanpa pembatasan path
+
+Lokasi:
+- `studio-bridge.js`, `downloadMedia(body)`: meneruskan `body.filename` sebagai argumen `--filename` ke `engine/media_fetcher.py`.
+- `engine/media_fetcher.py`, `download()`: `out_template = opts.filename` jika tersedia, kemudian `cmd` memakai `str(lib_media_dir / out_template)` sebagai `-o` yt-dlp.
+
+Bukti:
+- Tidak terlihat sanitasi nama file, penolakan separator/path traversal, pembatasan template yt-dlp, atau verifikasi `resolve()`/canonical containment terhadap `library/media` sebelum proses dijalankan.
+- Penggunaan `execFile`/arg list mencegah interpretasi shell pada argumen, tetapi tidak membatasi path output yang ditafsirkan yt-dlp.
+- `--project` dibatasi dengan `path.basename()` pada Bridge, tetapi pembatasan tersebut tidak berlaku untuk `--filename`.
+
+Dampak:
+- Pemanggil endpoint yang terautentikasi berpotensi memengaruhi lokasi output download di luar `library/media`; risiko aktual bergantung pada sintaks output template yt-dlp dan izin filesystem runtime.
+- Ini belum direproduksi pada perangkat atau runtime; klasifikasi P1 potensial sampai dibuktikan dan diperbaiki.
+
+Kriteria penerimaan:
+1. Terima hanya nama file sederhana (basename) dengan karakter allowlist; jangan menerima slash/backslash, dot-segments, absolute path, atau sintaks template yt-dlp dari user.
+2. Buat output path sendiri dan pastikan canonical path berada di bawah canonical `library/media` sebelum memanggil yt-dlp.
+3. Jalankan yt-dlp di direktori output terisolasi; jangan gunakan file lama sebagai hasil bila proses tidak membuat output baru.
+4. Uji `../`, `..\\`, absolute path, drive prefix, encoded separator, `%(` template syntax, nama duplikat, symlink, dan kegagalan download.
+
+### 37.3 Catatan tambahan: hasil download dapat salah menunjuk file lama
+
+`media_fetcher.py` membandingkan set entri direktori sebelum/sesudah download dan memilih file baru pertama; bila tidak ada file baru, ia memilih file terbaru yang sudah ada. Karena itu, jika yt-dlp mengakhiri proses sukses tanpa menghasilkan file baru (misalnya file sudah ada/skip), respons dapat menunjuk file lama sebagai `downloaded_file`, lalu menjalankan QA atas file tersebut dan mengembalikan status `ok`. Perlu dibuktikan dengan fixture/yt-dlp stub; kandidat AUD-76 P2 false-success/output provenance.
+
+Kriteria penerimaan: hasil harus diambil dari path output yang dikonfirmasi oleh yt-dlp untuk invocation saat ini; jika tidak ada output baru/selesai, kembalikan status skipped/error yang eksplisit dan jangan QA file lama sebagai hasil baru.
+
+### 37.4 Batas verifikasi
+
+- AUD-74 dan AUD-75 adalah temuan source-level; tidak ada exploit, request fuzzing, atau runtime test dilakukan.
+- Catatan kandidat AUD-76 perlu ditetapkan setelah test stub memastikan perilaku pada file yang sudah ada.
+- Jumlah temuan unik tercatat sampai **76** jika AUD-76 dikonfirmasi; sementara AUD-74/AUD-75 memiliki bukti kode langsung. Tidak ada source produksi yang diubah.
