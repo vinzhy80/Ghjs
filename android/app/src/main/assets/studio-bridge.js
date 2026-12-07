@@ -1442,56 +1442,56 @@ function listWorkspaces() {
 function createWorkspace(rawName, channelId = null) {
   const cleanName = String(rawName || '')
     .trim()
-    .replace(/[^a-zA-Z0-9_-]/g, '_');
+    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .slice(0, 80);
 
-  if (!cleanName) {
+  if (!cleanName || cleanName === '.' || cleanName === '..' || cleanName === '_attachments') {
     throw new Error('Nama workspace tidak valid');
   }
 
-  const wsPath = path.join(WORKSPACES_DIR, cleanName);
+  const root = fs.realpathSync(WORKSPACES_DIR);
+  const wsPath = path.resolve(root, cleanName);
+  if (!isPathWithin(root, wsPath) || wsPath === root) {
+    throw new Error('Path workspace tidak valid');
+  }
+  if (fs.existsSync(wsPath)) {
+    throw new Error('Workspace "' + cleanName + '" sudah ada');
+  }
+
   const subdirs = ['scripts', 'assets', 'audio', 'output'];
-
-  fs.mkdirSync(wsPath, { recursive: true });
-  for (const sub of subdirs) {
-    fs.mkdirSync(path.join(wsPath, sub), { recursive: true });
-  }
-
-  let aspectRatio = '9:16';
-  let matchedChannelId = null;
-  if (channelId) {
-    const channels = readChannels();
-    const chan = channels.find((c) => c.id === channelId);
-    if (chan) {
-      matchedChannelId = chan.id;
-      aspectRatio = chan.aspect_ratio || '9:16';
-    }
-  }
-
-  const proj = {
-    version: 1,
-    name: cleanName,
-    channel_id: matchedChannelId,
-    aspect_ratio: aspectRatio,
-    stage: 'script',
-    scenes: [],
-    audio: {
-      vo_file: null,
-      bgm_file: null,
-      bgm_volume: 0.18,
-    },
-    output_file: null,
-    updated_at: new Date().toISOString(),
-  };
+  fs.mkdirSync(wsPath, { recursive: false, mode: 0o700 });
   try {
-    fs.writeFileSync(path.join(wsPath, 'project.json'), JSON.stringify(proj, null, 2));
-  } catch (_) {}
+    const safeWorkspace = resolveWorkspaceRoot(cleanName);
+    for (const sub of subdirs) ensureWorkspaceSubdir(safeWorkspace, sub);
 
-  return {
-    name: cleanName,
-    path: wsPath,
-    subdirs,
-    project: proj,
-  };
+    let aspectRatio = '9:16';
+    let matchedChannelId = null;
+    if (channelId) {
+      const channels = readChannels();
+      const chan = channels.find((c) => c.id === channelId);
+      if (chan) {
+        matchedChannelId = chan.id;
+        aspectRatio = normalizeAspectRatio(chan.aspect_ratio, '9:16');
+      }
+    }
+
+    const proj = {
+      version: 1,
+      name: cleanName,
+      channel_id: matchedChannelId,
+      aspect_ratio: aspectRatio,
+      stage: 'script',
+      scenes: [],
+      audio: { vo_file: null, bgm_file: null, bgm_volume: 0.18 },
+      output_file: null,
+      updated_at: new Date().toISOString(),
+    };
+    writeAtomicWorkspaceJson(safeWorkspace, 'project.json', proj);
+    return { name: cleanName, path: safeWorkspace, subdirs, project: proj };
+  } catch (err) {
+    try { fs.rmSync(wsPath, { recursive: true, force: true }); } catch (_) {}
+    throw err;
+  }
 }
 
 function deleteWorkspace(rawName) {
