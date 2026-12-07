@@ -591,9 +591,9 @@ Angka 55% sebelumnya adalah snapshot historis yang belum memakai rubrik bobot ek
 | Audit pipeline media/render | 10 | 5 |
 | Inventaris tes, hasil CI dan batas verifikasi | 8 | 6 |
 | Backlog prioritas dan rencana remediasi Fase 1 | 7 | 2 |
-| **Total** | **100** | **69** |
+| **Total** | **100** | **70** |
 
-**Progres Fase 0: 69% (deliverable audit berbobot), bukan persentase fitur aplikasi yang berfungsi atau kesiapan produk.**
+**Progres Fase 0: 70% (deliverable audit berbobot), bukan persentase fitur aplikasi yang berfungsi atau kesiapan produk.**
 
 Kredit parsial diberikan hanya pada subdeliverable yang memiliki bukti tertulis. Contohnya, pemetaan UI mendapat 7/12 karena semua 23 file layar telah diinventarisasi dan aksi utama dipetakan, tetapi tidak semua callback diuji/ditelusuri sampai hasil. Audit provider mendapat 3/8 karena yang tersedia baru pemeriksaan source dan mock/static tests, belum verifikasi provider live.
 
@@ -610,7 +610,7 @@ Pekerjaan yang tetap terbuka:
 - Pengujian media/render dengan fixture dan output nyata.
 - Backlog lengkap dengan reproduksi/status, akar masalah bila diketahui, dan kriteria penerimaan per temuan.
 
-Formula snapshot sebelumnya: 63 ÷ 100 = 63%. Setelah tracing Section 31, kredit UI bertambah 1 poin dan Bridge/engine bertambah 1 poin (65%). Setelah tracing Workspace/Gallery/Extensions di Section 32, kredit UI bertambah 1 poin (66%). Setelah tracing Guide/Gallery/provider settings di Section 33, kredit UI bertambah 1 poin; skor setelah Section 33 adalah 67 ÷ 100 = 67%. Setelah verifikasi Check Runs pada SHA main di Section 35, kelompok test baseline bertambah dari 5/8 menjadi 6/8; skor setelah Section 35 adalah 68 ÷ 100 = 68%. Setelah tracing Home mode sampai request ChatController di Section 36, kredit UI bertambah 1 poin; skor terbaru 69 ÷ 100 = 69%. Bobot tidak boleh diubah untuk mempercepat kenaikan angka. Kemajuan berikutnya harus berasal dari deliverable baru yang diverifikasi. Fase 1–7 tetap NOT STARTED; tidak ada kode produksi yang diubah, PR yang digabung, atau APK yang dibangun dalam rekonsiliasi ini.
+Formula snapshot sebelumnya: 63 ÷ 100 = 63%. Setelah tracing Section 31, kredit UI bertambah 1 poin dan Bridge/engine bertambah 1 poin (65%). Setelah tracing Workspace/Gallery/Extensions di Section 32, kredit UI bertambah 1 poin (66%). Setelah tracing Guide/Gallery/provider settings di Section 33, kredit UI bertambah 1 poin; skor setelah Section 33 adalah 67 ÷ 100 = 67%. Setelah verifikasi Check Runs pada SHA main di Section 35, kelompok test baseline bertambah dari 5/8 menjadi 6/8; skor setelah Section 35 adalah 68 ÷ 100 = 68%. Setelah tracing Home mode sampai request ChatController di Section 36, kredit UI bertambah 1 poin; skor setelah Section 36 adalah 69 ÷ 100 = 69%. Setelah penelusuran parser request dan rantai download pada Section 37, kredit endpoint/Bridge/engine bertambah 1 poin; skor terbaru 70 ÷ 100 = 70%. Bobot tidak boleh diubah untuk mempercepat kenaikan angka. Kemajuan berikutnya harus berasal dari deliverable baru yang diverifikasi. Fase 1–7 tetap NOT STARTED; tidak ada kode produksi yang diubah, PR yang digabung, atau APK yang dibangun dalam rekonsiliasi ini.
 
 Audit detail: docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md, Section 30, branch phase-0/audit-progress, commit 3f82ed4952fe4a3567bdf46a1553a0848e071e8e.
 
@@ -685,3 +685,15 @@ Section 36 laporan audit menelusuri callback Home sampai ChatController dan engi
 Pemetaan UI bertambah dari 10/12 menjadi 11/12 setelah jalur Home dan dampaknya ke request dipastikan dari source. Total progres deliverable audit Fase 0 menjadi **69%** (69/100). Ini tidak berarti fitur Home tersebut berfungsi; justru keduanya tercatat sebagai gap yang perlu remediasi pada fase berikutnya. Belum ada runtime payload capture atau perubahan kode produksi.
 
 Audit commit: `c5bf6dbf2fccdb975c8751cad2a6280ba99c5ccb` pada branch `phase-0/audit-progress`. Fase 1–7 tetap NOT STARTED; tidak ada merge atau APK.
+
+
+## 28. Audit kontrak parser Bridge dan download output path — 2026-12-08
+
+Section 37 laporan audit mencatat:
+- AUD-74: sejumlah route menelan error parse JSON/limit body lalu melanjutkan dengan `{}`, berbeda dengan route lain yang mengembalikan 400.
+- AUD-75: `filename` dari request diteruskan sebagai yt-dlp output template tanpa canonical path containment terhadap `library/media`.
+- Kandidat AUD-76: jika tidak ada file baru, `media_fetcher.py` dapat memilih file lama terbaru dan mengembalikannya sebagai hasil download; status ini menunggu konfirmasi melalui test stub/fixture.
+
+Kredit pemetaan endpoint/Bridge/engine bertambah dari 9/15 menjadi 10/15 karena rantai request → handler → CLI argument → file output sudah ditelusuri lebih dalam. Total progres deliverable audit Fase 0 menjadi **70%** (70/100). Tidak ada source produksi diubah, dan belum ada request fuzzing, exploit reproduction, atau runtime test.
+
+Audit commit: `a38aac7e319374a268c10beec38fc99164273c3d` pada branch `phase-0/audit-progress`. Fase 1–7 tetap NOT STARTED; tidak ada merge atau APK.
