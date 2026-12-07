@@ -256,9 +256,9 @@ object BootstrapInstaller {
     }
 
     private fun isWithin(root: File, candidate: File): Boolean {
-        val rootPath = root.canonicalFile.toPath().normalize()
-        val candidatePath = candidate.canonicalFile.toPath().normalize()
-        return candidatePath.startsWith(rootPath) && candidatePath != rootPath
+        val rootPath = root.canonicalPath.trimEnd(File.separatorChar)
+        val candidatePath = candidate.canonicalPath
+        return candidatePath.startsWith(rootPath + File.separator)
     }
     private fun shouldBeExecutable(entryName: String): Boolean {
         return entryName.startsWith("bin/") ||
