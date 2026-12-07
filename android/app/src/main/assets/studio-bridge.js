@@ -4133,6 +4133,8 @@ if (require.main === module) {
 module.exports = {
   isBridgeRequestAuthorized,
   readJsonBody,
+  resolveSafeMediaPath,
+  resolveDeletableMediaPath,
   stripAnsi,
   cleanStderr,
   resolveRenderDimensions,
