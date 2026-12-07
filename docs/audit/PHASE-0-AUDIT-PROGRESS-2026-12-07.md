@@ -263,3 +263,23 @@ Required remediation: catch exceptions around each tool invocation; return a str
 ### Updated audit boundary
 
 The operator's filesystem tool surface is now mapped at source level, but the complete UI caller-to-bridge contract, MCP trust/consent model, project path confinement across `studio_cli.py` and all workers, and runtime behavior remain unverified. Do not treat these findings as runtime reproductions or fixes.
+
+
+## 10. Python CLI ↔ authenticated bridge integration — confirmed contract mismatch
+
+### AUD-21 — Master CLI bridge requests omit the mandatory bearer token (P1)
+
+The bridge request handler in `studio-bridge.js` authorizes every endpoint before routing and returns HTTP 401 when a valid bearer token is not supplied (or 503 if the bridge token is not configured). The token is captured by `bridge-auth.js` from `CONTENT_STUDIO_BRIDGE_TOKEN` and then deleted from `process.env` so child processes cannot inherit it.
+
+However, `engine/studio_cli.py::call_bridge()` constructs requests with only the `Content-Type: application/json` header; it does not attach an Authorization bearer token. Its exception handler also converts every failure, including HTTP 401, into `None`. Therefore, calls from the Master CLI to bridge endpoints such as workspace/channel APIs cannot authenticate under the inspected production contract. Some commands then silently fall back to direct filesystem operations, which can make the CLI appear to succeed while bypassing bridge-side behavior and UI state synchronization; other bridge-dependent operations may be unavailable.
+
+This is a source-level contract contradiction, not a runtime reproduction. It is strongly supported by the bridge auth gate, token deletion from the child-process environment, and the complete request-header construction in `call_bridge()`.
+
+Required remediation: define a secure internal IPC/auth design that does not expose the bridge secret to arbitrary child processes. Options include a narrowly scoped authenticated local client with a capability token passed only to the intended CLI process, or a dedicated internal IPC channel. Do not weaken the bridge's global authentication requirement. Stop swallowing 401/403 as generic `None`; return structured transport/auth errors and do not silently switch to a divergent persistence path. Add integration tests for authenticated Android requests, internal CLI calls, missing/invalid token, and fallback behavior.
+
+### Additional bridge/CLI contract notes
+
+- The bridge token is intentionally removed from the Node process environment after capture, so simply inheriting `process.env` in a child is not a valid fix.
+- The Python CLI's `call_bridge()` catches all exceptions and returns `None`, making authentication failures indistinguishable from a bridge that is offline.
+- The CLI project create/delete commands proceed with direct filesystem mutations even if the bridge request failed; this can bypass bridge validation, state updates and endpoint-specific behavior. This is a separate consequence of AUD-21 and should be covered by integration tests.
+- The bridge has process-level `uncaughtException` and `unhandledRejection` handlers that log errors. Their presence is not evidence of request-level recovery; individual endpoint and child-process failure behavior still needs testing.
