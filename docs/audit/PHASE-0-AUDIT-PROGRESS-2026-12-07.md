@@ -498,3 +498,51 @@ Required remediation: validate provider response structure, finish reason and no
 `direct_chat()` accepts a `workspace` argument, and `run_agent_turn()` passes the request's workspace into `direct_chat()`. However, both Gemini and OpenAI tool-call branches invoke `_execute_tool(call["name"], call["arguments"] or {})` without forwarding that workspace. The built-in `workspace_read_write_artifact` tool consequently calls `_tool_workspace_dir("")`, which falls back to `engine.operator.load_session()`'s active workspace (or `default`). If the Android request workspace and Python operator session workspace differ or the session is stale, the agent reads/writes artifacts in a different project from the one selected in the UI. This is a source-confirmed argument propagation gap; no multi-workspace runtime test was executed.
 
 Required remediation: pass the exact validated workspace through every tool dispatch; do not silently substitute a global session workspace when the request explicitly names another project; reject missing/mismatched workspace context; add tests with two workspaces and a deliberately stale operator session to verify reads/writes remain scoped to the requested project.
+
+
+
+## 18. Media configuration, downloads and bridge request-boundary audit
+
+Inspected on `main`: `android/app/src/main/assets/studio-bridge.js` and `engine/media_fetcher.py`. Also inspected GitHub Actions run #81 and its job logs. Source inspection only for media operations; no API key was entered, no media was downloaded, and no file/path exploit was executed.
+
+### AUD-45 — Pexels/Pixabay keys are saved and read from different filesystem locations (P1, media feature integration failure)
+
+The Bridge defines `MEDIA_KEYS_FILE` as `$HOME/ContentStudio/.cache/media_keys.json` and reads/writes that path in `getMediaConfig()` and `saveMediaConfig()`. In contrast, both `media_fetcher.py::search()` and `_load_stock_keys()` read `$HOME/.cache/media_keys.json`. These are different files. The Settings/Media API can therefore report that a key is configured because the Bridge sees its file, while Python stock search never reads that key and silently skips Pexels/Pixabay. This breaks the UI-to-engine configuration contract for those providers.
+
+Required remediation: define one canonical secret-store path and pass it explicitly to Python (or centralize read/write through one backend); migrate existing keys without logging them; return a clear provider-disabled/error state when a configured key cannot be loaded. Add round-trip tests that save through the Bridge and verify the Python search process sees the exact key without exposing it in stdout/stderr.
+
+### AUD-46 — yt-dlp readiness check does not inspect the directory used by the updater (P2, false capability status)
+
+`media_fetcher.py::_ensure_cache_bin()` installs yt-dlp under `$HOME/.cache/bin/yt-dlp`, and `update_ytdlp()` writes the downloaded executable there. The Bridge's `getMediaConfig()` checks `$HOME/ContentStudio/.cache/bin/yt-dlp` and `$PREFIX/bin/yt-dlp`, but not `$HOME/.cache/bin/yt-dlp`. After a successful update, the UI can still report `ytdlpReady: false` unless another copy happens to exist in one of the checked locations.
+
+Required remediation: use the same injected runtime path for install, lookup and readiness; verify executable invocation/version rather than only file presence/size; add tests for fresh install, update, cache migration and missing/corrupt binary.
+
+### AUD-47 — Media download can select an unrelated pre-existing file and report success (P2, wrong asset/project data)
+
+In `media_fetcher.py::download()`, the code snapshots the directory before the download and looks for newly created entries afterward. If no new file is found, it falls back to the newest file already in `library/media`. It then copies that file into the requested workspace and returns `status: ok`. If the directory is empty, it can also return `status: ok` with `file: null` and no QA result. A no-output/failed or overwrite-style download can therefore be reported as successful while selecting an unrelated old asset, or as successful without producing a file.
+
+Required remediation: obtain the actual output path from yt-dlp's structured progress/after-move output; require that the file was produced or intentionally overwritten by this job; validate existence, type, size and QA before returning success; never use the newest pre-existing file as a fallback. Add tests for empty library, failed download, overwrite, concurrent downloads and unrelated recent files.
+
+### AUD-48 — JSON body size rejection does not stop request buffering (P2, memory exhaustion)
+
+The shared `studio-bridge.js::readJsonBody()` checks whether accumulated text exceeds 2 MiB and rejects the Promise, but it does not pause/destroy the request or stop appending subsequent chunks. The request's `data` handler continues concatenating the entire body until the client finishes sending. Many JSON endpoints use this helper. A request larger than the documented limit can therefore continue consuming memory after the handler has already rejected it; the 2 MiB check is not an effective memory bound. The separate binary attachment reader does destroy the request on overflow, demonstrating a safer pattern already exists elsewhere in the same file.
+
+Required remediation: track a settled/overflow flag, stop buffering immediately, destroy or safely drain-and-discard the request, enforce Content-Length when present plus a streaming byte counter, and return one deterministic 413 response. Add tests for chunked requests without Content-Length, oversized Content-Length, slow uploads and repeated overflow attempts.
+
+### AUD-49 — Media stream and thumbnail path checks are lexical and follow symlinks (P1 security, related to AUD-38)
+
+`resolveSafeMediaPath()` rejects strings containing `..` and checks that the lexically resolved path begins beneath `CONTENT_STUDIO_DIR` or `HOME_DIR`. It then calls `fs.statSync()`, which follows symlinks, without checking real paths or rejecting symlink components. The media stream and thumbnail endpoints use this resolver. A symlink placed under an allowed media root can therefore make a lexically in-root request resolve to a file outside the intended root but still readable by the app process. The scanner's `Dirent.isFile()/isDirectory()` checks do not protect a direct caller-supplied stream path. This is the read/thumbnail counterpart to the delete-path symlink gap in AUD-38.
+
+Required remediation: use an explicit allowlist of canonical media roots; reject symlink components and verify realpath containment for the file and parent directories immediately before opening; use no-follow/open-handle semantics where supported; apply the same policy to stream, thumbnail and delete. Add tests for direct file symlinks, parent-directory symlinks, nested symlinks and race replacement.
+
+### AUD-50 — yt-dlp updater removes the working binary before an unverified direct download (P1, update integrity/recovery)
+
+`media_fetcher.py::update_ytdlp()` unlinks the existing yt-dlp executable before downloading the latest release directly to its final path. `_download_file()` streams the response directly to that destination without a temporary file, checksum/signature verification, content-type validation or size cap. If the connection is interrupted, the host serves an unexpected response, or the downloaded artifact is compromised, the prior working binary has already been removed and the replacement may be partial or untrusted. The workflow does not perform a post-download executable/version check before reporting the update complete.
+
+Required remediation: download to a unique temporary path; verify the official release checksum/signature and expected artifact format; enforce a size bound; execute a version/sanity check; atomically replace the prior binary only after validation; preserve rollback on failure. Add tests for interrupted download, invalid payload, checksum mismatch and failed version invocation.
+
+## 19. CI and runtime verification refinement
+
+The latest verified `main` push run is GitHub Actions run #81 for commit `a3c24864851aad70155d4c580ac560daf840bb52`. Its Python job completed successfully with 49 Python unit tests passing, `node --check` passed for the Bridge/auth files, and the Node auth suite passed 4/4. Its Android job completed the `:app:compileDebugKotlin` task successfully. This is CI evidence, not an end-to-end device test. No app install, real provider call, stock download, attachment upload, media preview, TTS request or render was executed during this audit.
+
+The existing CI suite does not currently exercise the media-key path agreement, yt-dlp update rollback, media download output identity, JSON request overflow behavior, media symlink containment, Android chat attachment round-trip, or app behavior after bridge/process restart. These are now explicit test requirements in the findings above.
