@@ -1190,10 +1190,13 @@ function writeAtomicWorkspaceJson(workspaceRoot, filename, data) {
   }
   const target = path.resolve(root, name);
   if (!isPathWithin(root, target) || target === root) throw new Error('File target berada di luar workspace');
-  if (fs.existsSync(target)) {
-    if (fs.lstatSync(target).isSymbolicLink() || !fs.statSync(target).isFile()) {
+  try {
+    const targetStat = fs.lstatSync(target);
+    if (targetStat.isSymbolicLink() || !targetStat.isFile()) {
       throw new Error('File target bukan file reguler');
     }
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
   }
   const part = path.join(root, '.' + name + '.' + crypto.randomBytes(8).toString('hex') + '.part');
   let fd = null;
@@ -1220,8 +1223,12 @@ function readWorkspaceProject(wsName) {
   const cleanName = path.basename(String(wsName || '').trim());
   const projPath = path.join(wsPath, 'project.json');
 
-  if (fs.existsSync(projPath)) {
-    if (fs.lstatSync(projPath).isSymbolicLink() || !fs.statSync(projPath).isFile()) {
+  let projectStat = null;
+  try { projectStat = fs.lstatSync(projPath); } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
+  if (projectStat) {
+    if (projectStat.isSymbolicLink() || !projectStat.isFile()) {
       throw new Error('project.json bukan file reguler');
     }
     let parsed;
