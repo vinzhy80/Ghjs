@@ -61,7 +61,7 @@ Ruang lingkup:
 - [x] Menginventarisasi struktur repository dan kelompok file utama.
 - [x] Mengidentifikasi dua PR draft dan area file yang saling tumpang tindih.
 - [x] Memeriksa sebagian workflow CI dan beberapa modul inti.
-- [ ] Meninjau seluruh layar UI dan memetakan setiap aksi/tombol ke handler.
+- [x] Meninjau seluruh layar UI dan memetakan aksi/tombol yang ditemukan ke handler/state/endpoint pada tingkat source; belum merupakan verifikasi runtime. Bukti akhir layar Extensions: laporan audit Section 47.
 - [ ] Menelusuri semua endpoint, bridge action, engine route, worker, provider, dan penyimpanan.
 - [x] Membuat matriks fitur pada tingkat source-level: 15 area fitur diklasifikasikan; integrasi source tidak disamakan dengan kelulusan E2E. Lihat Section 22 laporan audit.
 - [ ] Audit keamanan menyeluruh: autentikasi, otorisasi, secrets, network, path traversal, arsip, unduhan, file upload, workspace, dan log.
@@ -591,9 +591,9 @@ Angka 55% sebelumnya adalah snapshot historis yang belum memakai rubrik bobot ek
 | Audit pipeline media/render | 10 | 8 |
 | Inventaris tes, hasil CI dan batas verifikasi | 8 | 7 |
 | Backlog prioritas dan rencana remediasi Fase 1 | 7 | 4 |
-| **Total** | **100** | **83** |
+| **Total** | **100** | **84** |
 
-**Progres Fase 0: 83% (deliverable audit berbobot), bukan persentase fitur aplikasi yang berfungsi atau kesiapan produk.**
+**Progres Fase 0: 84% (deliverable audit berbobot), bukan persentase fitur aplikasi yang berfungsi atau kesiapan produk.**
 
 Kredit parsial diberikan hanya pada subdeliverable yang memiliki bukti tertulis. Pemetaan UI mendapat 11/12 setelah pemetaan aksi utama dan mismatch Home/Research Mode. Audit provider mendapat 4/8 setelah tracing refresh katalog, penyimpanan model, dan transport credential; verifikasi provider live (harga, ketersediaan, kuota, region, billing) masih terbuka. Nilai keamanan, media, endpoint, tes, dan backlog mengikuti progres Sections 40–44 di laporan audit.
 
@@ -799,3 +799,12 @@ Audit report commit: `c391f8e70064ddaff10ee935da8ed9ffac6f654f` pada branch `pha
 Tracing lanjutan menambahkan AUD-94 (usage ledger kuota melakukan load-modify-save tanpa lock/transaction sehingga request paralel dapat lost update; kegagalan save tidak diperiksa) dan AUD-95 (fungsi `_probe_candidate()` untuk provider direct hanya memeriksa key + katalog cache melalui `is_configured()`, bukan melakukan koneksi live walau komentar menyebut live probe). Temuan ini dicatat pada laporan audit Section 46. Progres Fase 0 tetap **83%** karena belum ada reproduksi concurrent test atau provider live verification. Fase 1 tetap NOT STARTED.
 
 Audit report commit terbaru: `1840f58a50ab3053691754a29e8daf4ec9c91d51` pada branch `phase-0/audit-progress`.
+
+
+## 38. Finalisasi source mapping layar Extensions — 2026-12-08
+
+Audit layar Extensions menelusuri tab Skills/MCP/Media, refresh, load awal, update yt-dlp, penyimpanan Pexels/Pixabay keys, serta fungsi runtime dan endpoint yang dipanggil. Pemetaan UI yang sebelumnya 11/12 kini 12/12 pada tingkat source. Dua temuan error-state ditambahkan ke backlog: AUD-96 (kegagalan list Skills/MCP disamarkan sebagai daftar kosong) dan AUD-97 (kegagalan refresh Media Config mempertahankan status lama tanpa penanda error).
+
+Kredit UI bertambah 11/12 → 12/12. Total progres Fase 0 menjadi **84%** (84/100). Ini penyelesaian source mapping layar, bukan bukti runtime. Error injection, Bridge/device test, audit keamanan menyeluruh, live provider verification, dan E2E pipeline tetap terbuka.
+
+Bukti: laporan `docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md`, Section 47, commit `c781a66103a2efa917c0376704b7e37ced682468` pada branch `phase-0/audit-progress`. Baseline source `main@a3c24864851aad70155d4c580ac560daf840bb52`. Tidak ada source produksi diubah, test run, merge PR, atau APK.
