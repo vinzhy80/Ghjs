@@ -283,3 +283,37 @@ Required remediation: define a secure internal IPC/auth design that does not exp
 - The Python CLI's `call_bridge()` catches all exceptions and returns `None`, making authentication failures indistinguishable from a bridge that is offline.
 - The CLI project create/delete commands proceed with direct filesystem mutations even if the bridge request failed; this can bypass bridge validation, state updates and endpoint-specific behavior. This is a separate consequence of AUD-21 and should be covered by integration tests.
 - The bridge has process-level `uncaughtException` and `unhandledRejection` handlers that log errors. Their presence is not evidence of request-level recovery; individual endpoint and child-process failure behavior still needs testing.
+
+
+## 11. Android API client, runtime readiness and repository state audit
+
+Inspected on `main`: `StudioApiClient.kt`, `LinuxRuntimeManager.kt`, `StudioRepository.kt`, `ChatController.kt`, and the bridge's `studioPythonEnv()` / `handleHubChat()` implementation. These checks refine AUD-21 and add three source-level findings.
+
+### AUD-21 refinement — Confirmed on the primary chat execution path
+
+The primary Android chat request authenticates correctly: `LinuxRuntimeManager.sendChatStream()` uses `openBridgeConnection()`, which attaches the per-installation bearer token. The bridge then starts `engine/operator.py` through `handleHubChat()`. However, that child is launched with `studioPythonEnv()`, which spreads `getAntigravityEnv(false)`; the bridge token has already been deleted from `process.env`, and `studioPythonEnv()` does not add it back. The Python operator's `call_bridge()` also sends only `Content-Type`, not Authorization. Thus the Android → bridge → operator path authenticates at ingress, but an operator tool's subsequent Python → bridge call cannot authenticate. This confirms the defect on the primary agent flow, not merely a standalone CLI path.
+
+### AUD-22 — Workspace path containment check accepts sibling-prefix escapes (P1)
+
+In `LinuxRuntimeManager.readWorkspaceTextFile()` and `deleteWorkspaceFile()`, the canonical target path is checked with `targetFile.path.startsWith(wsDir.path)`. This is not a path-component boundary check. If the active workspace directory is `.../workspaces/project`, a canonical target such as `.../workspaces/project-backup/secret.txt` still starts with the string `.../workspaces/project` and can pass the check. A relative path containing `../project-backup/secret.txt` can therefore cross into a sibling workspace whose name shares the prefix. The helper is used by UI-facing workspace file operations; the actual caller reachability and exploitability still need runtime/integration testing.
+
+Required remediation: compare canonical `Path` objects using `target.toPath().startsWith(root.toPath())` after resolving symlinks, and reject targets equal to disallowed roots; apply the same shared guard to every read/write/delete/import helper. Add tests for sibling-prefix names, `..`, symlink escapes, root equality and normal nested files.
+
+### AUD-23 — Runtime setup can report readiness while required production capabilities are absent (P2)
+
+In `LinuxRuntimeManager.startSetup()`, missing FFmpeg only produces a warning and setup continues to `_isReady = true` after bridge health succeeds. The edge-tts installation command's exit status is not checked; the code appends `edge-tts terverifikasi` after `runInPrefix()` returns even when the package install command may have failed. The bridge does have a later `ensureEdgeTts()` check/auto-install path, so this is not proof TTS is permanently unavailable. It does mean the setup log and generic ready state do not accurately communicate which production capabilities are actually installed and usable. Render can be offered even when FFmpeg is missing.
+
+Required remediation: separate runtime/bridge readiness from capability readiness; explicitly probe FFmpeg/ffprobe and Edge TTS imports/voice invocation; show feature-specific unavailable/degraded states; do not label an unchecked install as verified. Test clean install, offline install, package-manager failure, missing ffmpeg and later recovery.
+
+### AUD-24 — Model selection updates client state even when server save fails (P1)
+
+In `StudioRepository.setActiveModel()`, the result of `StudioApiClient.postBlocking('/api/settings/providers', payload)` is not checked before updating `_modelsState` and `ChatController.setHubSelection()`. The bridge endpoint can return HTTP 500 with `status: error` if the settings save fails. `StudioApiResponse.isOk` would detect that failure, but this method ignores it and still presents the requested provider/model as active until a later asynchronous refresh may correct the display. In the meantime, the next chat can use the local selection while persisted server settings remain different.
+
+Required remediation: mutate client state only after a successful persisted response; reload authoritative settings before committing the selection; preserve the previous selection and surface a clear error on failure. Add tests for HTTP 500, JSON `status:error` on 200, disk-full and success.
+
+### Additional Android client behavior
+
+- `StudioApiClient` correctly centralizes authenticated requests and rejects redirects via `openBridgeConnection()`; the primary chat request also handles HTTP 401 explicitly.
+- Several lower-level convenience functions in `LinuxRuntimeManager` catch exceptions and return `false`, `null`, or empty lists. This is acceptable only if callers preserve and display the error; otherwise it collapses offline, unauthorized, empty and malformed-response states into the same UI state. Need trace individual screens before classifying each as a separate defect.
+- `ChatController.sendMessage()` correctly keeps separate state/jobs/connections per session and stops only the selected session. However, if the SSE stream closes without a terminal event, it calls `onDone("")`; this can turn an interrupted/truncated stream into a normal completion with the fallback text `Selesai tanpa output teks.`. The server watchdog usually emits an error first, but disconnect and abrupt process-exit cases need a dedicated integration test before classifying this as an additional finding.
+- `StudioRepository.refreshRuntime()` treats any non-null health JSON as bridge-ready even if its status is not `ok`; because the health helper returns a JSON body for non-2xx HTTP responses rather than throwing, this readiness predicate should be tightened to require `status == ok`. This is a candidate UI-state defect requiring a test with a non-2xx health response.
