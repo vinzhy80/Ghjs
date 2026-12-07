@@ -317,3 +317,35 @@ Required remediation: mutate client state only after a successful persisted resp
 - Several lower-level convenience functions in `LinuxRuntimeManager` catch exceptions and return `false`, `null`, or empty lists. This is acceptable only if callers preserve and display the error; otherwise it collapses offline, unauthorized, empty and malformed-response states into the same UI state. Need trace individual screens before classifying each as a separate defect.
 - `ChatController.sendMessage()` correctly keeps separate state/jobs/connections per session and stops only the selected session. However, if the SSE stream closes without a terminal event, it calls `onDone("")`; this can turn an interrupted/truncated stream into a normal completion with the fallback text `Selesai tanpa output teks.`. The server watchdog usually emits an error first, but disconnect and abrupt process-exit cases need a dedicated integration test before classifying this as an additional finding.
 - `StudioRepository.refreshRuntime()` treats any non-null health JSON as bridge-ready even if its status is not `ok`; because the health helper returns a JSON body for non-2xx HTTP responses rather than throwing, this readiness predicate should be tightened to require `status == ok`. This is a candidate UI-state defect requiring a test with a non-2xx health response.
+
+
+## 12. UI state and user-visible operation audit
+
+Inspected on `main`: `VoiceoverScreen.kt`, `GalleryScreen.kt`, `SettingsModelSection.kt`, `StudioRepository.kt`, and the relevant Android runtime methods. Source inspection only; no device interaction or runtime reproduction.
+
+### AUD-25 — Runtime readiness accepts any non-null health response (P1)
+
+In `StudioRepository.refreshRuntime()`, `bridgeReady` is computed as `health?.optString("status") == "ok" || health != null`. The second condition makes the first status check ineffective for every non-null JSON response. If the health endpoint returns an error payload, degraded status, or other non-`ok` JSON, the repository still records `bridgeReady = true`. This can cause UI surfaces to report a working bridge when the bridge health contract says otherwise.
+
+Required remediation: readiness must require a successful HTTP response and the exact expected health status plus required capability checks; preserve error details in `lastError`. Add tests for `status=ok`, `status=error`, missing status, malformed JSON, HTTP 401/500 and timeout.
+
+### AUD-26 — Voiceover reports audio deletion success without checking filesystem result (P1)
+
+In `VoiceoverScreen.kt`, the audio-list Delete action calls `item.file.delete()`, ignores the returned Boolean, unconditionally sets `statusMessage = "File $name deleted"`, then refreshes the list. If deletion fails because of permissions, a locked/open file, storage error or path mismatch, the UI still reports success. The subsequent refresh may leave the file visible, contradicting the success message.
+
+Required remediation: check the deletion result and/or use a backend delete endpoint that returns a structured result; only show success after verifying the file is absent. Show a failure reason and retain the item on failure. Add tests for successful deletion, permission denied, nonexistent file and refresh failure.
+
+### AUD-24 refinement — Provider selection is optimistic before persistence
+
+In `SettingsModelSection.selectProvider()`, the UI immediately updates `StudioSettings.autoMode` and `ChatController.setHubSelection()` before calling `StudioRepository.setActiveModel()`. The repository method itself does not check `res.isOk` before updating `_modelsState` and chat selection. Thus a server persistence failure can leave three local state holders showing the requested provider even though the server did not save it. The later asynchronous refresh is not an immediate transaction rollback and can fail independently.
+
+Required remediation: use one authoritative selection state; persist first; update UI/chat state only after confirmed success; restore previous selection and surface the error otherwise. Test save failure and refresh failure.
+
+### UI areas reviewed and remaining coverage
+
+- Chat screen: session initialization, workspace switcher, draft prompt auto-send, attachment upload fallback, streaming state and session history. The attachment path falls back to a local cached path when bridge upload fails; this behavior needs end-to-end verification that the Python operator can access that exact path and that user-visible attachment state distinguishes uploaded from merely cached.
+- Gallery screen: list/filter/album state is populated from `StudioRepository.refreshGallery()`; a complete audit of asset detail actions, open/share/delete, and path ownership is still pending.
+- Voiceover screen: TTS and audio mastering inspect the returned `status == "ok"` before showing success. Voice profile save also checks returned status. Local audio deletion is the confirmed false-success defect above.
+- Settings model screen: provider test and key test have result-aware status messages, but provider selection is optimistic as described in AUD-24.
+- Extensions screen: skill and MCP lists are read from runtime methods; a deeper audit of MCP configuration, consent, tool execution and extension install/update lifecycle remains pending.
+- Home, Project Board, workspace details, settings subsections, setup and routing screens still require complete action-to-endpoint mapping. No claim is made that the UI audit is complete.
