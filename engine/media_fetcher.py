@@ -535,7 +535,13 @@ def _resolve_workspace_dir(project_name: str) -> Path:
     ):
         raise ValueError("Nama workspace tidak valid")
     root = Path("workspaces").resolve()
-    workspace = (root / name).resolve(strict=True)
+    candidate = root / name
+    if candidate.is_symlink():
+        raise ValueError("Workspace symlink tidak diizinkan")
+    try:
+        workspace = candidate.resolve(strict=True)
+    except FileNotFoundError as exc:
+        raise ValueError("Workspace tidak ditemukan") from exc
     if os.path.commonpath([str(root), str(workspace)]) != str(root) or workspace == root:
         raise ValueError("Workspace berada di luar direktori yang diizinkan")
     if not workspace.is_dir():
