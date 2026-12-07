@@ -311,22 +311,55 @@ function sendJson(res, statusCode, data) {
 
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
-    let raw = '';
+    const maxBytes = 2 * 1024 * 1024;
+    let chunks = [];
+    let totalBytes = 0;
+    let settled = false;
+
+    const rejectOnce = (error) => {
+      if (settled) return;
+      settled = true;
+      chunks = [];
+      totalBytes = 0;
+      reject(error);
+    };
+    const declaredLength = Number(req.headers && req.headers['content-length']);
+    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+      const error = new Error('Body terlalu besar');
+      error.statusCode = 413;
+      rejectOnce(error);
+      req.resume();
+      return;
+    }
+
     req.on('data', (chunk) => {
-      raw += chunk;
-      if (raw.length > 2 * 1024 * 1024) {
-        reject(new Error('Body terlalu besar'));
+      if (settled) return;
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      totalBytes += buffer.length;
+      if (totalBytes > maxBytes) {
+        const error = new Error('Body terlalu besar');
+        error.statusCode = 413;
+        rejectOnce(error);
+        // Drain without retaining any more request bytes in application memory.
+        req.resume();
+        return;
       }
+      chunks.push(buffer);
     });
     req.on('end', () => {
-      if (!raw.trim()) return resolve({});
+      if (settled) return;
+      settled = true;
+      if (totalBytes === 0) return resolve({});
       try {
-        resolve(JSON.parse(raw));
-      } catch (e) {
-        reject(e);
+        resolve(JSON.parse(Buffer.concat(chunks, totalBytes).toString('utf8')));
+      } catch (error) {
+        reject(error);
+      } finally {
+        chunks = [];
       }
     });
-    req.on('error', reject);
+    req.on('error', rejectOnce);
+    req.on('aborted', () => rejectOnce(new Error('Request dibatalkan sebelum selesai')));
   });
 }
 
@@ -4101,6 +4134,7 @@ if (require.main === module) {
 
 module.exports = {
   isBridgeRequestAuthorized,
+  readJsonBody,
   stripAnsi,
   cleanStderr,
   resolveRenderDimensions,
