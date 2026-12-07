@@ -68,3 +68,19 @@ test('JSON body reader rejects oversized declared content length', async () => {
   req.end();
   await assert.rejects(parsed, (error) => error.statusCode === 413);
 });
+
+test('media API keys are stored atomically with private file and directory permissions', () => {
+  const result = bridge.saveMediaConfig({ pexelsKey: 'pexels-test-secret', pixabayKey: 'pixabay-test-secret' });
+  assert.equal(result.pexelsConfigured, true);
+  assert.equal(result.pixabayConfigured, true);
+  const keyPath = path.join(studioRoot, '.cache', 'media_keys.json');
+  const stat = fs.statSync(keyPath);
+  if (process.platform !== 'win32') {
+    assert.equal(stat.mode & 0o777, 0o600);
+    assert.equal(fs.statSync(path.dirname(keyPath)).mode & 0o777, 0o700);
+  }
+  const parsed = JSON.parse(fs.readFileSync(keyPath, 'utf8'));
+  assert.equal(parsed.pexelsKey, 'pexels-test-secret');
+  assert.equal(parsed.pixabayKey, 'pixabay-test-secret');
+  assert.equal(fs.readdirSync(path.dirname(keyPath)).some((name) => name.endsWith('.tmp')), false);
+});
