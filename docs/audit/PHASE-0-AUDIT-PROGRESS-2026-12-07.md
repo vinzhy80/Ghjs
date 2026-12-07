@@ -643,3 +643,10 @@ Verification boundary:
 - The `main` branch remains unchanged.
 
 **Phase 0 deliverable:** static repository audit, risk register and feature readiness matrix. **Next phase:** implementation and remediation planning only after the user's explicit approval. APK packaging remains deferred until critical user workflows pass functional and reliability QA.
+
+
+### AUD-58 — User-supplied media filename is passed to yt-dlp as an unconstrained output path (P1, filesystem path escape)
+
+The Bridge's `downloadMedia()` forwards `body.filename` directly as the `--filename` argument to `engine/media_fetcher.py`. In `media_fetcher.py::download()`, that value becomes `out_template` and is joined with `Path("library/media") / out_template` without rejecting absolute paths, parent segments, separators, control characters or yt-dlp output-template path components. A crafted filename can therefore cause the downloader's output target to resolve outside the intended `library/media` directory. The bridge sanitizes the project name with `path.basename`, but does not apply equivalent validation to the output filename. This is a source-level path-confinement defect; no file write was executed.
+
+Required remediation: treat the filename as a basename only; reject absolute paths, separators, parent traversal, NUL/control characters and template directives that can introduce paths; resolve the final output and verify canonical containment under the intended destination before launching yt-dlp. Use a unique per-job directory and only copy a verified output into the workspace. Add tests for absolute paths, `../`, Windows separators, encoded traversal, template injection and normal filenames.
