@@ -3254,7 +3254,29 @@ async function handleChat(req, res) {
 
 const MEDIA_KEYS_FILE = path.join(CONTENT_STUDIO_DIR, '.cache', 'media_keys.json');
 
+function assertMediaKeysDirectory(create = false) {
+  const rootStat = fs.lstatSync(CONTENT_STUDIO_DIR);
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    throw new Error('Root ContentStudio tidak aman untuk menyimpan API key');
+  }
+  const dir = path.dirname(MEDIA_KEYS_FILE);
+  if (create) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try {
+    const dirStat = fs.lstatSync(dir);
+    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+      throw new Error('Direktori cache media tidak aman');
+    }
+    const expected = path.join(fs.realpathSync(CONTENT_STUDIO_DIR), '.cache');
+    if (fs.realpathSync(dir) !== expected) throw new Error('Direktori cache media keluar dari root ContentStudio');
+  } catch (err) {
+    if (err.code === 'ENOENT' && !create) return false;
+    throw err;
+  }
+  return true;
+}
+
 function readMediaKeys() {
+  if (!assertMediaKeysDirectory(false)) return {};
   let stat;
   try { stat = fs.lstatSync(MEDIA_KEYS_FILE); } catch (err) {
     if (err.code === 'ENOENT') return {};
@@ -3279,8 +3301,9 @@ function readMediaKeys() {
 }
 
 function writePrivateJsonAtomic(filePath, data) {
+  if (filePath !== MEDIA_KEYS_FILE) throw new Error('Target penyimpanan rahasia tidak valid');
   const dir = path.dirname(filePath);
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  assertMediaKeysDirectory(true);
   const dirStat = fs.lstatSync(dir);
   if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
     throw new Error('Direktori konfigurasi API key tidak aman');
