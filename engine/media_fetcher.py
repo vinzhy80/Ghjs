@@ -69,8 +69,14 @@ def _log_step(message: str) -> None:
     sys.stderr.flush()
 
 def _media_cache_dir() -> Path:
-    home = Path(os.getenv("HOME") or Path.home())
-    return home / "ContentStudio" / ".cache"
+    home = Path(os.getenv("HOME") or Path.home()).resolve()
+    studio_dir = home / "ContentStudio"
+    if studio_dir.is_symlink():
+        raise RuntimeError("Root ContentStudio tidak boleh berupa symlink")
+    cache_dir = studio_dir / ".cache"
+    if cache_dir.is_symlink():
+        raise RuntimeError("Direktori cache media tidak boleh berupa symlink")
+    return cache_dir
 
 
 def _media_keys_path() -> Path:
@@ -78,9 +84,13 @@ def _media_keys_path() -> Path:
 
 
 def _ensure_cache_bin() -> Path:
-    cache_dir = _media_cache_dir() / "bin"
+    cache_dir = _media_cache_dir()
     cache_dir.mkdir(parents=True, exist_ok=True)
-    return cache_dir
+    bin_dir = cache_dir / "bin"
+    if bin_dir.is_symlink():
+        raise RuntimeError("Direktori binary cache tidak boleh berupa symlink")
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    return bin_dir
 
 def _download_file(url: str, dest: Path, timeout: int = 30) -> None:
     _log_step(f"Downloading {url} → {dest}")
@@ -244,16 +254,8 @@ def search(args):
     parser.add_argument("--limit", type=int, default=8)
     opts = parser.parse_args(args)
 
-    # Resolve BYOK keys
-    key_path = _media_keys_path()
-    pexels_key = pixabay_key = None
-    if key_path.exists():
-        try:
-            keys = json.load(open(key_path))
-            pexels_key = keys.get("pexelsKey")
-            pixabay_key = keys.get("pixabayKey")
-        except Exception:
-            pass
+    # Resolve BYOK keys from the same private path used by the Bridge.
+    pexels_key, pixabay_key = _load_stock_keys()
 
     results = []
     sources = []
@@ -281,16 +283,23 @@ def search(args):
     sys.stdout.flush()
 
 def _load_stock_keys() -> tuple:
-    """Baca BYOK stok visual dari ContentStudio/.cache/media_keys.json (tanpa mencetak key)."""
-    key_path = Path(os.getenv("HOME", "~")) / ".cache" / "media_keys.json"
+    """Baca BYOK stok visual dari ContentStudio/.cache/media_keys.json tanpa mencetak key."""
+    key_path = _media_keys_path()
     pexels_key = pixabay_key = None
+    if key_path.is_symlink():
+        raise RuntimeError("File API key media tidak boleh berupa symlink")
     if key_path.exists():
+        if not key_path.is_file():
+            raise RuntimeError("File API key media bukan file reguler")
         try:
-            keys = json.load(open(key_path))
+            with key_path.open("r", encoding="utf-8") as handle:
+                keys = json.load(handle)
+            if not isinstance(keys, dict):
+                raise ValueError("Format API key media tidak valid")
             pexels_key = keys.get("pexelsKey")
             pixabay_key = keys.get("pixabayKey")
-        except Exception:
-            pass
+        except (OSError, json.JSONDecodeError, ValueError) as exc:
+            raise RuntimeError("Konfigurasi API key media tidak dapat dibaca") from exc
     return pexels_key, pixabay_key
 
 
