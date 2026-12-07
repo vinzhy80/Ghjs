@@ -629,3 +629,8 @@ Peta alur UI→controller→transport→Bridge/engine ditambahkan untuk prompt, 
 Setelah deliverable tracing konkret bertambah, skor berbobot diperbarui dari 63% menjadi **65%**: pemetaan UI 8/12 dan pemetaan Bridge/engine 9/15. Bobot tetap sama. Ini kemajuan penyelesaian audit, bukan bukti fungsi tersebut telah lulus runtime/E2E.
 
 Audit commit: `1af28fb5437d39435b0176ee44a2bd922b123d33` pada branch `phase-0/audit-progress`. Fase 1–7 tetap NOT STARTED; tidak ada perubahan kode produksi, merge, atau APK.
+
+
+### Catatan tambahan tracing lampiran — 2026-12-08
+
+Pemeriksaan kontrak sampai `engine/llm_hub.py` menambahkan AUD-64: Chat UI memakai picker `*/*`, Bridge upload hanya menerima ekstensi gambar/video, sedangkan encoder engine tidak memiliki parser dokumen/audio dan memaksa MIME non-image menjadi `image/jpeg`. Daftar format yang didukung harus diselaraskan antara UI, upload, engine dan pesan error. Temuan ini dicatat pada Section 31.8 laporan audit. Tidak ada tambahan kredit progres pada snapshot ini karena temuan baru memperjelas gap yang sama; progres tetap **65%** sampai deliverable audit lain benar-benar selesai.
