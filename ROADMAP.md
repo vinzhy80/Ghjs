@@ -591,9 +591,9 @@ Angka 55% sebelumnya adalah snapshot historis yang belum memakai rubrik bobot ek
 | Audit pipeline media/render | 10 | 5 |
 | Inventaris tes, hasil CI dan batas verifikasi | 8 | 6 |
 | Backlog prioritas dan rencana remediasi Fase 1 | 7 | 2 |
-| **Total** | **100** | **77** |
+| **Total** | **100** | **80** |
 
-**Progres Fase 0: 77% (deliverable audit berbobot), bukan persentase fitur aplikasi yang berfungsi atau kesiapan produk.**
+**Progres Fase 0: 80% (deliverable audit berbobot), bukan persentase fitur aplikasi yang berfungsi atau kesiapan produk.**
 
 Kredit parsial diberikan hanya pada subdeliverable yang memiliki bukti tertulis. Contohnya, pemetaan UI mendapat 7/12 karena semua 23 file layar telah diinventarisasi dan aksi utama dipetakan, tetapi tidak semua callback diuji/ditelusuri sampai hasil. Audit provider mendapat 3/8 karena yang tersedia baru pemeriksaan source dan mock/static tests, belum verifikasi provider live.
 
@@ -610,7 +610,7 @@ Pekerjaan yang tetap terbuka:
 - Pengujian media/render dengan fixture dan output nyata.
 - Backlog lengkap dengan reproduksi/status, akar masalah bila diketahui, dan kriteria penerimaan per temuan.
 
-Formula snapshot sebelumnya: 63 ÷ 100 = 63%. Setelah tracing Section 31, kredit UI bertambah 1 poin dan Bridge/engine bertambah 1 poin (65%). Setelah tracing Workspace/Gallery/Extensions di Section 32, kredit UI bertambah 1 poin (66%). Setelah tracing Guide/Gallery/provider settings di Section 33, kredit UI bertambah 1 poin; skor setelah Section 33 adalah 67 ÷ 100 = 67%. Setelah verifikasi Check Runs pada SHA main di Section 35, kelompok test baseline bertambah dari 5/8 menjadi 6/8; skor setelah Section 35 adalah 68 ÷ 100 = 68%. Setelah tracing Home mode sampai request ChatController di Section 36, kredit UI bertambah 1 poin; skor setelah Section 36 adalah 69 ÷ 100 = 69%. Setelah penelusuran parser request dan rantai download pada Section 37, kredit endpoint/Bridge/engine bertambah 1 poin; skor setelah Section 37 adalah 70 ÷ 100 = 70%. Setelah audit kuota dan capability enforcement Auto Router pada Section 38, kredit pemetaan endpoint/Bridge/engine bertambah 1 poin; skor setelah Section 38 adalah 71 ÷ 100 = 71%. Setelah tracing refresh katalog dan transport credential di Section 39, kredit audit provider AI bertambah 1 poin; skor setelah Section 39 adalah 72 ÷ 100 = 72%. Setelah audit bootstrap extraction dan post-render QA di Section 40, kredit keamanan bertambah 1 poin dan media/render bertambah 1 poin; skor setelah Section 40 adalah 74 ÷ 100 = 74%. Setelah menelusuri kontrak download sampai QA response di Section 41, kredit pipeline media/render bertambah 1 poin; skor setelah Section 41 adalah 75 ÷ 100 = 75%. Section 42 menambah satu poin pemetaan worker dan satu poin audit keamanan/QA berdasarkan trace isolasi job, batas resource, dan fail-open behavior; skor terbaru 77 ÷ 100 = 77%. Bobot tidak boleh diubah untuk mempercepat kenaikan angka. Kemajuan berikutnya harus berasal dari deliverable baru yang diverifikasi. Fase 1–7 tetap NOT STARTED; tidak ada kode produksi yang diubah, PR yang digabung, atau APK yang dibangun dalam rekonsiliasi ini.
+Formula snapshot sebelumnya: 63 ÷ 100 = 63%. Setelah tracing Section 31, kredit UI bertambah 1 poin dan Bridge/engine bertambah 1 poin (65%). Setelah tracing Workspace/Gallery/Extensions di Section 32, kredit UI bertambah 1 poin (66%). Setelah tracing Guide/Gallery/provider settings di Section 33, kredit UI bertambah 1 poin; skor setelah Section 33 adalah 67 ÷ 100 = 67%. Setelah verifikasi Check Runs pada SHA main di Section 35, kelompok test baseline bertambah dari 5/8 menjadi 6/8; skor setelah Section 35 adalah 68 ÷ 100 = 68%. Setelah tracing Home mode sampai request ChatController di Section 36, kredit UI bertambah 1 poin; skor setelah Section 36 adalah 69 ÷ 100 = 69%. Setelah penelusuran parser request dan rantai download pada Section 37, kredit endpoint/Bridge/engine bertambah 1 poin; skor setelah Section 37 adalah 70 ÷ 100 = 70%. Setelah audit kuota dan capability enforcement Auto Router pada Section 38, kredit pemetaan endpoint/Bridge/engine bertambah 1 poin; skor setelah Section 38 adalah 71 ÷ 100 = 71%. Setelah tracing refresh katalog dan transport credential di Section 39, kredit audit provider AI bertambah 1 poin; skor setelah Section 39 adalah 72 ÷ 100 = 72%. Setelah audit bootstrap extraction dan post-render QA di Section 40, kredit keamanan bertambah 1 poin dan media/render bertambah 1 poin; skor setelah Section 40 adalah 74 ÷ 100 = 74%. Setelah menelusuri kontrak download sampai QA response di Section 41, kredit pipeline media/render bertambah 1 poin; skor setelah Section 41 adalah 75 ÷ 100 = 75%. Section 42 menambah satu poin pemetaan worker dan satu poin audit keamanan/QA berdasarkan trace isolasi job, batas resource, dan fail-open behavior; skor setelah Section 42 adalah 77 ÷ 100 = 77%. Section 43 menambah satu poin pemetaan endpoint, satu poin keamanan path boundary, dan satu poin audio QA/resource audit; skor terbaru 80 ÷ 100 = 80%. Bobot tidak boleh diubah untuk mempercepat kenaikan angka. Kemajuan berikutnya harus berasal dari deliverable baru yang diverifikasi. Fase 1–7 tetap NOT STARTED; tidak ada kode produksi yang diubah, PR yang digabung, atau APK yang dibangun dalam rekonsiliasi ini.
 
 Audit detail: docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md, Section 30, branch phase-0/audit-progress, commit 3f82ed4952fe4a3567bdf46a1553a0848e071e8e.
 
@@ -753,3 +753,14 @@ Section 42 laporan audit menambahkan:
 Kredit endpoint/Bridge/engine/worker/storage bertambah 11/15 → 12/15; keamanan/privasi/path bertambah 9/15 → 10/15. Progres Fase 0 menjadi **77%** (77/100). Temuan masih source-level; test race, resource exhaustion, corrupt fixtures, dan device runtime belum dilakukan.
 
 Audit commit: `afe59778b8f7f231ae38b1a42a2cbf252aacb2b3` pada branch `phase-0/audit-progress`. Tidak ada perubahan source produksi, test run, merge, atau APK.
+
+## 34. Audit TTS dan audio mastering — 2026-12-08
+
+Section 43 laporan audit menambahkan:
+- AUD-89: `/audio/master` me-resolve input path tanpa memastikan canonical path tetap di dalam workspace; output juga dibuat di direktori input tersebut. Ini temuan source-level P1, belum diuji melalui request.
+- AUD-90: audio mastering menulis langsung ke output final dan status sukses hanya bergantung exit code serta file non-kosong; tidak ada FFprobe/decode gate atau atomic commit.
+- AUD-91: handler TTS tidak memiliki batas panjang naskah khusus, concurrency cap yang tampak, atau nama output unik per job; validasi hasil hanya file non-kosong.
+
+Kredit endpoint/Bridge/engine/worker/storage 12/15 → 13/15; keamanan 10/15 → 11/15; pipeline media/render 7/10 → 8/10. Progres Fase 0 menjadi **80%** (80/100), tetap merupakan kemajuan deliverable audit source-level dan bukan product readiness.
+
+Audit commit: `68dddaeb47c67d7de8eaf8be21dfcb511b9c4fce` pada branch `phase-0/audit-progress`. Tidak ada perubahan source produksi, test run, merge, atau APK.
