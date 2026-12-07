@@ -33,6 +33,23 @@ const PATTERNS_FILE = path.join(CONTENT_STUDIO_DIR, 'patterns.json');
 const LIBRARY_DIR = path.join(CONTENT_STUDIO_DIR, 'library');
 const LIBRARY_CATEGORIES = ['video', 'audio', 'image', 'other'];
 
+// Shared top-level normalizer: project readers and writers run outside request handlers.
+function normalizeAspectRatio(value, fallback = '16:9') {
+  const raw = String(value || '').trim().toLowerCase().replace(/[\\/x]/g, ':').replace(/\\s+/g, '');
+  const aliases = {
+    '16:9': '16:9',
+    '9:16': '9:16',
+    '1:1': '1:1',
+    '4:5': '4:5',
+    landscape: '16:9',
+    portrait: '9:16',
+    square: '1:1',
+  };
+  if (aliases[raw]) return aliases[raw];
+  if (fallback === '') return '';
+  return ['16:9', '9:16', '1:1', '4:5'].includes(fallback) ? fallback : '9:16';
+}
+
 const ANTIGRAVITY_BIN = path.join(PREFIX_DIR, 'bin', 'antigravity');
 const AUTH_MARKER_FILE = path.join(HOME_DIR, '.antigravity_auth_ok');
 const PTY_BRIDGE_PATH = path.join(HOME_DIR, 'pty-bridge.py');
