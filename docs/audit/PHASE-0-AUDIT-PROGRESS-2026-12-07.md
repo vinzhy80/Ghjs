@@ -1571,3 +1571,52 @@ Kriteria penerimaan: hasil harus diambil dari path output yang dikonfirmasi oleh
 - AUD-74 dan AUD-75 adalah temuan source-level; tidak ada exploit, request fuzzing, atau runtime test dilakukan.
 - Catatan kandidat AUD-76 perlu ditetapkan setelah test stub memastikan perilaku pada file yang sudah ada.
 - Jumlah temuan unik tercatat sampai **76** jika AUD-76 dikonfirmasi; sementara AUD-74/AUD-75 memiliki bukti kode langsung. Tidak ada source produksi yang diubah.
+
+
+## 38. Auto Router: kuota dan hard-lock capability — 2026-12-08
+
+Source yang diperiksa:
+- `engine/task_router.py`: `_quota_ok()`, `_model_matches()`, `_route_for()`, `select_best_route()`.
+- `engine/usage_tracker.py`: `quota_status()`, `summary()`, `is_available()`.
+- `tests/test_provider_free_policy.py`, `tests/test_llm_hub_routing.py`, `tests/test_usage_tracker_retry_after.py`.
+
+### 38.1 AUD-76 — P1/P2 free-tier quota guard dapat dilewati pada fallback terakhir
+
+Bukti:
+- `_quota_ok()` mengembalikan `True` jika `usage_tracker is None`, jika provider row tidak ditemukan, jika status selain `exhausted`, dan bahkan saat exception.
+- Dua loop utama memang memanggil `_quota_ok()`, tetapi fallback terakhir di `select_best_route()` (ketika `candidates` kosong) memilih provider pertama yang `_route_for()`-nya berhasil tanpa memanggil `_quota_ok()` sama sekali.
+- `usage_tracker.is_available()` sendiri membaca `quota_status()`; tetapi saat summary/tracker tidak tersedia, router fail-open.
+- Test `test_provider_free_policy.py` menguji model free/paid dan fallback provider, tetapi tidak menguji exhausted quota, tracker `None`, missing row, exception, atau bypass pada fallback terakhir. `test_usage_tracker_retry_after.py` menguji parsing Retry-After, bukan pemilihan rute saat kuota habis.
+
+Dampak:
+- Auto Router dapat memilih provider meskipun kuota diketahui habis jika jalur fallback terakhir digunakan; kegagalan pembacaan ledger juga dianggap tersedia.
+- Ini bertentangan dengan klaim router memilih provider yang memenuhi batas kuota dan dapat menyebabkan request gagal/berulang ke provider yang sudah rate-limited.
+- Klasifikasi P1 untuk jaminan fallback gratis/kuota; severity final bergantung pada apakah aplikasi harus fail-closed saat status kuota tidak diketahui. Untuk tujuan gratis tanpa billing, rekomendasi fail-closed atau minta konfirmasi eksplisit.
+
+Kriteria penerimaan:
+1. Terapkan satu predicate availability yang konsisten pada semua jalur, termasuk fallback terakhir.
+2. Definisikan status `unknown/stale/error`; jangan samakan dengan `ok` tanpa kebijakan eksplisit.
+3. Tambahkan test: exhausted semua provider, exhausted provider prioritas + provider kedua sehat, tracker None, row hilang, status malformed, exception, serta fallback_order kosong.
+4. Pastikan tidak ada provider berbayar/kuota tidak diketahui dipilih otomatis; manual BYOK harus tetap memberi peringatan biaya/kuota.
+
+### 38.2 AUD-77 — P2 capability contract — flag `requires_reasoning` tidak ditegakkan oleh selector
+
+Bukti:
+- `classify_task()` mengatur `requires_reasoning=True` untuk `deep_creative`.
+- `_model_matches()` hanya memeriksa `requires_multimodal`; tidak memeriksa `requires_reasoning`.
+- `_route_for()` memfilter `requires_tools`, tetapi tidak menguji capability reasoning sebelum memilih model.
+- Katalog model dapat membawa `capabilities.reasoning`, namun flag ini tidak menjadi hard-lock di selector.
+
+Dampak:
+- Task yang diklasifikasikan sebagai riset kreatif mendalam dapat diarahkan ke model yang katalog tandai tidak memiliki capability reasoning, walaupun request profile menyatakan capability tersebut diperlukan.
+- `reasoning_effort` API/provider bukan bukti bahwa model menyediakan reasoning capability; perlu bedakan effort parameter dari capability model.
+
+Kriteria penerimaan:
+1. Putuskan apakah `requires_reasoning` merupakan hard requirement atau sekadar preferensi. Jika hard requirement, filter model dengan `capabilities.reasoning` dan jelaskan fallback bila tidak tersedia.
+2. Jika preferensi, ubah nama/kontrak field agar tidak menyatakan requirement.
+3. Tambahkan test model reasoning false/true dan seluruh fallback chain.
+
+### 38.3 Batas verifikasi
+
+- Kedua temuan source-level. Belum ada test baru dijalankan atau perubahan produksi.
+- Jumlah temuan unik menjadi **77** (AUD-01 sampai AUD-77); kandidat AUD-76 pada Section 37 tentang output download lama belum dipromosikan karena masih menunggu fixture tersendiri, sehingga nomor AUD-76 di Section ini merujuk pada quota guard; catatan Section 37 perlu dibaca sebagai kandidat belum bernomor.
