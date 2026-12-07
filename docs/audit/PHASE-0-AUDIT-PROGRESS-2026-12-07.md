@@ -1668,3 +1668,86 @@ Kriteria penerimaan:
 
 - Temuan source-level; tidak ada request provider live atau pemeriksaan log jaringan yang dilakukan.
 - Jumlah temuan unik menjadi **79** (AUD-01 sampai AUD-79). Tidak ada source produksi yang diubah.
+
+
+## 40. Bootstrap extraction, dependency readiness, dan render output QA — 2026-12-08
+
+Baseline yang diperiksa adalah `main` pada saat audit, bukan PR draft yang belum merge:
+- `android/app/src/main/java/com/contentstudio/app/runtime/BootstrapInstaller.kt`
+- `android/app/src/main/java/com/contentstudio/app/runtime/LinuxRuntimeManager.kt`
+- `android/app/src/main/assets/studio-bridge.js`, `executeRenderPipeline()`
+- `engine/build.py`, `mix_and_finalize()` dan `render_pipeline()`
+- `engine/assets/qa_gate.py`, `verify_asset()`
+
+### 40.1 AUD-80 — P1 supply-chain/filesystem integrity — bootstrap ZIP extraction di main belum membatasi entry path dan symlink failures ditelan
+
+Bukti source pada `BootstrapInstaller.kt`:
+- Entry file diekstrak dengan `File(stagingPath, entry.name)` tanpa pemeriksaan canonical path berada di bawah staging root pada file yang diperiksa.
+- Tidak ada batas jumlah ZIP entries, ukuran per entry, atau total expanded bytes pada loop extraction.
+- `SYMLINKS.txt` membangun `linkPath` langsung dari nama path di arsip dan target dari teks arsip; tidak ada validasi canonical link path/target sebelum symlink dibuat.
+- Exception `Os.symlink()` ditangkap, hanya dilog, lalu installer tetap melanjutkan dan memindahkan staging tree ke prefix seolah instalasi berhasil.
+- Kode ini berada di `main` baseline. PR #1 sebelumnya memiliki sebagian hardening ZIP/symlink pada draft yang belum merge; perbaikan draft tidak boleh dianggap berlaku pada main.
+
+Dampak:
+- Jika asset bootstrap salah, rusak, atau terganti, entry traversal/symlink dapat menulis atau mengarahkan path di luar staging root, dan arsip bomb dapat menghabiskan storage.
+- Symlink penting yang gagal dibuat tidak menghentikan instalasi, sehingga prefix dapat dinyatakan terpasang meski tidak konsisten.
+- Arsip bootstrap saat ini dikemas sebagai APK asset tepercaya; ini mengurangi paparan input eksternal langsung, tetapi tidak menghilangkan risiko supply-chain/build artifact atau corrupted asset.
+
+Kriteria penerimaan:
+1. Normalisasi setiap entry dan pastikan canonical destination berada di bawah canonical staging root; tolak absolute path, `..`, backslash traversal, drive prefix, NUL, duplicate/conflicting entries.
+2. Terapkan entry-count, per-entry expanded-size, total expanded-size, dan batas panjang nama yang sesuai ukuran bootstrap resmi.
+3. Validasi link path serta symlink target; hanya izinkan target yang berada dalam prefix/staging atau daftar target sistem yang ditetapkan secara eksplisit.
+4. Setiap symlink wajib berhasil atau instalasi gagal dan staging dibersihkan; jangan lanjut ke prefix commit dalam kondisi parsial.
+5. Tambahkan fixture ZIP normal, traversal, absolute, duplicate, symlink escape, broken symlink, oversized entry, dan ZIP bomb; uji instalasi ulang/interupsi.
+
+### 40.2 AUD-81 — P1/P2 setup integrity — dependency optional dilaporkan “terverifikasi” walau command gagal atau tidak menguji binary
+
+Bukti source pada `LinuxRuntimeManager.kt`:
+- Instalasi FFmpeg menjalankan rangkaian `apt-get ... || true`, `dpkg-deb ... || true`, dan `chmod ... || true`; setelah command, kode hanya memeriksa `ffmpegBin.exists()`, tidak menjalankan `ffmpeg -version` atau `ffprobe -version`. Bila binary tidak ada, setup tetap lanjut dengan warning, padahal video render bergantung pada FFmpeg.
+- Edge TTS install command menggunakan `python3 -c "import edge_tts" ... || pip install ... || ... || true`; setelah `runInPrefix()` kembali tanpa exception, log selalu menyatakan `edge-tts terverifikasi`, tanpa memeriksa exit code atau mengulang import test.
+- Dampak: setup dapat tampak sukses tetapi fitur video/TTS tidak siap; khusus Edge TTS, pesan sukses dapat salah walau modul tidak terpasang.
+
+Kriteria penerimaan:
+1. Pisahkan dependency wajib untuk fitur yang dijanjikan dari optional dependency; jika render video wajib, setup harus memverifikasi FFmpeg + FFprobe dapat dieksekusi atau memberi status fitur unavailable yang jelas.
+2. Jalankan `ffmpeg -version`, `ffprobe -version`, `python -c 'import edge_tts'` dan periksa exit code/output aktual.
+3. Jangan menulis status “terverifikasi” sebelum probe sukses; simpan status capability per dependency dan tampilkan pada Setup/Settings.
+4. Uji network failure, repository unavailable, paket parsial, executable ada tetapi tidak dapat dijalankan, serta retry.
+
+### 40.3 AUD-82 — P1/P2 media integrity — final render hanya divalidasi sebagai file non-kosong, bukan media yang benar-benar playable
+
+Bukti:
+- Android `executeRenderPipeline()` setelah FFmpeg final hanya memeriksa `exists()` dan `size > 0`, lalu menyimpan `proj.output_file` dan menandai `job.status = 'done'`.
+- Tidak ada pemanggilan FFprobe atau `qa_gate.verify_asset()` pada hasil akhir di jalur ini; tidak diverifikasi stream video/audio, duration > 0, resolusi sesuai pilihan, codec/container, atau kemampuan decode.
+- Python `engine/build.py` memanggil `mix_and_finalize()`, yang setelah FFmpeg return code 0 langsung `os.replace(tmp_full_file, target_full_file)` tanpa probe final output. Exit code 0 dan file ada bukan bukti output valid secara menyeluruh.
+- `qa_gate.py` mempunyai pemeriksaan FFprobe untuk video/audio, tetapi integrasi ke kedua jalur final render yang diperiksa tidak ditemukan.
+
+Dampak:
+- File terpotong, salah stream, durasi nol/tidak sesuai, atau resolusi salah dapat masuk Gallery sebagai hasil render sukses; validasi terjadi terlalu dini pada segmen/plan atau hanya berdasarkan exit code.
+- Tidak ada klaim bahwa kerusakan ini sudah direproduksi; temuan adalah kekurangan post-render acceptance gate source-level.
+
+Kriteria penerimaan:
+1. Render output ke file sementara unik, jalankan FFprobe, pastikan video stream, resolusi, frame rate, duration > 0, audio stream sesuai kontrak, dan ukuran minimal.
+2. Lakukan decode smoke test pada awal/tengah/akhir atau `ffmpeg -v error -i output -f null -` sebelum atomic rename ke final path.
+3. Jika validasi gagal, jangan set job done dan jangan ubah `output_file`; simpan diagnostic yang aman dan hapus/karantina file parsial.
+4. Uji video-only, video+VO, video+BGM, dual audio, subtitle, transisi, storage penuh, process kill, dan FFmpeg return-code 0 dengan output invalid.
+
+### 40.4 AUD-83 — P2 export integrity — kegagalan ekspor audio stems tidak mengubah status render
+
+Bukti:
+- `engine/build.py` saat `export_stems=True` menjalankan dua `subprocess.run()` untuk voice.wav dan bgm.wav, tetapi tidak memeriksa `returncode` atau memastikan file output ada dan valid.
+- Fungsi tetap mencetak “Stems berhasil diekspor” dan mengembalikan `target_full_file` meski proses ekspor stem gagal.
+
+Dampak:
+- Paket output dapat tidak lengkap sementara pengguna melihat render sukses dan pesan ekspor berhasil.
+- Ini tidak selalu membatalkan video utama, tetapi kontrak opsi export_stems tidak terpenuhi.
+
+Kriteria penerimaan:
+1. Validasi setiap stem yang diminta dan kembalikan status hasil per artefak.
+2. Pisahkan status video utama dari status optional stems; jangan laporkan stems sukses jika command gagal atau output hilang.
+3. Tambahkan test FFmpeg gagal untuk voice stem dan BGM stem, serta kasus input audio tidak tersedia.
+
+### 40.5 Batas verifikasi
+
+- AUD-80–83 merupakan temuan source-level pada `main`; belum dilakukan fixture ZIP, instalasi Android, render fixture, FFprobe, atau fault injection.
+- Draft PR yang belum merge tidak mengubah baseline `main` dan perlu dievaluasi ulang saat PR direvisi/diintegrasikan.
+- Jumlah temuan unik menjadi **83** (AUD-01 sampai AUD-83). Tidak ada source produksi yang diubah atau test suite dijalankan dalam audit ini.
