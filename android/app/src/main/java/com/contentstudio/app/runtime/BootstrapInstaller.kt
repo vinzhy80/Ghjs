@@ -43,7 +43,8 @@ object BootstrapInstaller {
 
     fun isBootstrapInstalled(context: Context): Boolean {
         val paths = getPaths(context)
-        return File(paths.prefixDir).isDirectory && File(paths.prefixDir, "bin/sh").exists()
+        val prefix = File(paths.prefixDir)
+        return !isSymlink(prefix) && prefix.isDirectory && File(prefix, "bin/sh").isFile
     }
 
     fun install(
@@ -52,8 +53,11 @@ object BootstrapInstaller {
     ) {
         val paths = getPaths(context)
         val prefixFile = File(paths.prefixDir)
+        if (isSymlink(prefixFile)) {
+            throw RuntimeException("Direktori prefix bootstrap tidak boleh berupa symlink")
+        }
 
-        if (prefixFile.isDirectory && File(prefixFile, "bin/sh").exists()) {
+        if (prefixFile.isDirectory && File(prefixFile, "bin/sh").isFile) {
             Log.i(TAG, "Bootstrap sudah terpasang di ${paths.prefixDir}")
             File(paths.homeDir).mkdirs()
             File(paths.tmpDir).mkdirs()
