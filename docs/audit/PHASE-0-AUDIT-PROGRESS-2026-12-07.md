@@ -1282,3 +1282,104 @@ Dampak:
 - Empty state dan error state masih perlu diuji saat Bridge mati, HTTP 401/500, JSON malformed, dan direktori kosong.
 - Gallery asset sheet, Workspace Guide persistence, seluruh Media Engine save/update action, serta seluruh callback Project Board/Voiceover belum ditelusuri sampai tuntas.
 - Jumlah temuan unik bertambah menjadi **66** (AUD-01 sampai AUD-66). Tidak ada kode produksi yang diubah atau test suite yang dijalankan.
+
+
+## 33. Tracing Workspace Guide, Gallery error handling, dan provider settings — 2026-12-08
+
+Source yang diperiksa:
+- `WorkspaceGuideTab.kt`, `StudioSettings.kt`, `LinuxRuntimeManager.kt`.
+- `engine/llm_hub.py` dan `engine/operator.py` untuk konsumsi workspace context.
+- `GalleryScreen.kt`, `StudioRepository.kt`, `StudioApiClient.kt`, `WorkspaceCommon.kt`.
+- `SettingsScreen.kt`, `SettingsModelSection.kt`, `provider_config.py`, serta route provider di `studio-bridge.js`.
+
+### 33.1 Workspace Guide — alur tersambung, tetapi kegagalan persistensi tersembunyi
+
+Alur normal terkonfirmasi secara source-level:
+1. `WorkspaceGuideTab.update()` memperbarui Compose state.
+2. `StudioSettings.saveGuide()` menulis nilai per-field ke SharedPreferences.
+3. `LinuxRuntimeManager.saveWorkspaceGuide()` menulis `guide.json` di direktori workspace.
+4. `engine/llm_hub.py` membaca `guide.json`, mengubah field niche/audience/format/narration/banned/referenceNotes/referenceAssets/agentPresets menjadi locked decisions dalam working memory.
+
+Jadi, Workspace Guide bukan sekadar UI-only; ada jalur konsumsi engine. Namun, terdapat gap error handling: pemanggilan `saveWorkspaceGuide()` dibungkus `runCatching` tanpa memeriksa hasil, sementara UI selalu menampilkan “Tersimpan otomatis”. `saveWorkspaceGuide()` sendiri bertipe `Unit` dan memakai `File.writeText()` langsung, tanpa atomic temp/rename. SharedPreferences dapat tersimpan sementara `guide.json` gagal ditulis; UI tetap terlihat sukses dan engine akan memakai panduan lama/tidak ada.
+
+### 33.2 AUD-67 — P2 persistence consistency — Workspace Guide melaporkan auto-save tanpa konfirmasi file engine
+
+Lokasi:
+- `WorkspaceGuideTab.kt`, fungsi `update()` dan teks “Tersimpan otomatis”.
+- `StudioSettings.kt`, `saveGuide()`.
+- `LinuxRuntimeManager.kt`, `saveWorkspaceGuide()` sekitar baris 1958–1972.
+- `engine/llm_hub.py`, pembacaan `guide.json` sekitar baris 1203–1225.
+
+Bukti:
+- UI memperbarui state dan SharedPreferences lebih dulu.
+- File yang dibaca engine ditulis lewat `writeText()` dan exception-nya dibuang oleh `runCatching`.
+- Tidak ada `Result<Boolean>` atau callback status untuk membedakan file berhasil/tidak berhasil ditulis.
+- Tidak ada atomic replacement untuk `guide.json`.
+
+Dampak: preferensi lokal UI dapat berbeda dari context yang diterima agent. Proses mati/ruang penyimpanan penuh/permission error saat menulis file berpotensi meninggalkan JSON lama atau parsial tanpa peringatan.
+
+Kriteria penerimaan:
+1. Simpan guide melalui temp file di direktori sama lalu atomic rename.
+2. Kembalikan Result dan tampilkan status saved/error; jangan menyatakan sukses sebelum file engine tersimpan.
+3. Setelah save, baca ulang dan validasi JSON serta workspace yang dituju.
+4. Uji ruang penuh, direktori tidak writable, proses terhenti saat save, dan restart aplikasi.
+
+### 33.3 AUD-68 — P2 observability/data accuracy — Gallery menyamakan kegagalan load dengan galeri kosong
+
+Lokasi:
+- `LinuxRuntimeManager.fetchGalleryTree()` sekitar baris 2789–2893.
+- `StudioRepository.refreshGallery()`.
+- `GalleryScreen.LaunchedEffect` dan empty state “Belum ada aset”.
+
+Bukti:
+- HTTP non-200 dan exception di `fetchGalleryTree()` menghasilkan `GalleryTreeResult()` kosong tanpa error metadata.
+- `StudioRepository.refreshGallery()` selalu menulis hasil tersebut ke `_galleryTree`, tanpa mempertahankan status error/loading.
+- `GalleryScreen` membungkus refresh dengan `runCatching` dan menampilkan empty state jika daftar kosong.
+
+Dampak: Bridge mati, 401/500, timeout, atau JSON malformed dapat terlihat persis seperti workspace tidak memiliki aset. Pengguna tidak mendapat tindakan pemulihan dan dapat salah menyimpulkan data hilang.
+
+Kriteria penerimaan:
+1. Pisahkan `loading`, `success(empty)`, dan `error` pada state Gallery.
+2. Jangan menghapus data terakhir yang berhasil dimuat hanya karena refresh gagal.
+3. Tampilkan pesan error dan tombol retry; uji Bridge stop, 401, 500, timeout, malformed JSON, dan direktori benar-benar kosong.
+
+### 33.4 AUD-69 — P2 state consistency — pemilihan model di repository optimistik meski POST gagal
+
+Lokasi: `StudioRepository.setActiveModel()` sekitar baris 207–224 dan pemanggil `SettingsModelSection.selectProvider()`.
+
+Bukti:
+- Repository mengirim POST `/api/settings/providers`.
+- Tanpa memeriksa `res.isOk` atau `res.body.status`, repository tetap mengubah `_modelsState` dan `ChatController.setHubSelection()` ke provider/model yang diminta, lalu baru menjadwalkan refresh.
+- `SettingsModelSection.selectProvider()` juga mengubah pilihan lokal `StudioSettings.autoMode` dan ChatController sebelum hasil penyimpanan server diketahui.
+
+Dampak: jika Bridge/server menolak atau gagal menyimpan konfigurasi, UI dan controller dapat sementara menunjukkan model baru padahal config backend masih model lama. Hasil chat berikutnya bergantung pada apakah backend atau client state yang menjadi sumber keputusan pada jalur tersebut; perlu uji fault injection untuk membuktikan perilaku yang tampak oleh pengguna.
+
+Kriteria penerimaan:
+1. Periksa status response sebelum mengubah state yang dianggap persisted.
+2. Pada kegagalan, pulihkan pilihan sebelumnya dan tampilkan alasan; atau tandai pilihan sebagai belum tersimpan.
+3. Uji HTTP 400/500, timeout, dan JSON error; pastikan refresh tidak menimbulkan flicker/state zombie.
+
+### 33.5 AUD-70 — P2 false-success risk — status provider “Terverifikasi” tidak menunggu penyimpanan pengaturan lanjutan
+
+Lokasi: `SettingsScreen.kt`, `testAndSaveProvider()` dan `testAndSaveCustom()` sekitar baris 118–181; `LinuxRuntimeManager.saveHubSettings()`.
+
+Bukti:
+- Endpoint `/api/settings/providers/test` menjalankan `verify_and_fetch_models()`; fungsi tersebut menyimpan verified model dan key yang diberikan ke provider config.
+- Setelah test berhasil, SettingsScreen melakukan POST penyimpanan tambahan melalui `saveHubSettings()` untuk payload keys/custom.
+- Hasil response `saveHubSettings()` tidak diperiksa. UI kemudian mengubah status menjadi “Terverifikasi · N model” atau “Endpoint terhubung”, mengosongkan input key, dan refresh settings.
+- `saveRouting()` juga mengabaikan response save, namun state lokal diubah langsung.
+
+Dampak/ketepatan:
+- Untuk provider API key, verifikasi endpoint memang telah menyimpan key dan verified models, sehingga tidak tepat menyatakan bahwa key selalu hilang jika POST kedua gagal. Namun, status UI tidak membedakan verifikasi koneksi dari keberhasilan persistensi konfigurasi tambahan (khususnya custom base/model fields dan routing settings).
+- Severity P2 consistency/false-success; jalur persis perlu diuji dengan response POST kedua yang gagal.
+
+Kriteria penerimaan:
+1. Pisahkan status “koneksi terverifikasi” dan “konfigurasi tersimpan”.
+2. Periksa response save dan pertahankan input jika persistensi yang dibutuhkan gagal.
+3. Uji POST kedua HTTP 500/timeout setelah test provider sukses; verifikasi custom URL/model/key setelah restart.
+
+### 33.6 Batas verifikasi
+
+- Engine membaca `guide.json` terkonfirmasi dari source `llm_hub.py`; jadi temuan Guide adalah reliability/persistence, bukan klaim tidak ada integrasi engine.
+- Temuan Gallery, provider selection, dan save settings masih source-level. Tidak ada fault injection, tes Android, atau E2E dijalankan dalam update ini.
+- Jumlah temuan unik bertambah menjadi **70** (AUD-01 sampai AUD-70). Tidak ada source produksi yang diubah.
