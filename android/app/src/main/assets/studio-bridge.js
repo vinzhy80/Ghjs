@@ -1126,6 +1126,31 @@ Kembalikan HANYA JSON murni tanpa markdown:
 
 // ── Workspace & Project Management ──────────────────────────────────────────
 
+function normalizeAspectRatio(value, fallback = '16:9') {
+  const raw = String(value || '').trim().toLowerCase().replace(/[\/x]/g, ':').replace(/\s+/g, '');
+  const aliases = {
+    '16:9': '16:9',
+    '9:16': '9:16',
+    '1:1': '1:1',
+    '4:5': '4:5',
+    landscape: '16:9',
+    portrait: '9:16',
+    square: '1:1',
+  };
+  if (aliases[raw]) return aliases[raw];
+  try {
+    if (raw.includes(':')) {
+      const [width, height] = raw.split(':', 2).map(Number);
+      const ratio = width / height;
+      if (Math.abs(ratio - (16 / 9)) < 0.06) return '16:9';
+      if (Math.abs(ratio - (9 / 16)) < 0.06) return '9:16';
+      if (Math.abs(ratio - 1) < 0.03) return '1:1';
+      if (Math.abs(ratio - (4 / 5)) < 0.04) return '4:5';
+    }
+  } catch (_) {}
+  return ['16:9', '9:16', '1:1', '4:5'].includes(fallback) ? fallback : '16:9';
+}
+
 function isPathWithin(rootPath, targetPath) {
   const relative = path.relative(rootPath, targetPath);
   return relative === '' || (relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative));
