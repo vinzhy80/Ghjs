@@ -832,3 +832,15 @@ Guardrail biaya source-level tetap ada: katalog Auto memfilter model non-free un
 Bukti: laporan audit Section 49, commit `4edf9a9bf04247a222ed0c641f39baae194ebc59` pada branch `phase-0/audit-progress`. Baseline `main@a3c24864851aad70155d4c580ac560daf840bb52`.
 
 **Progres Fase 0 tetap 84%.** Temuan dicatat; belum ada source production fix, regression test baru, atau live provider verification. Fase 1 tetap NOT STARTED.
+
+
+## 41. Audit coverage regression untuk Auto Router — 2026-12-08
+
+Empat file test routing/provider/quota yang sudah ada direkonsiliasi dengan AUD-99 dan AUD-100:
+- Free-tier allowlist, penolakan provider non-free pada Auto, header key Gemini, explicit model selection, dan format Retry-After sudah memiliki sebagian regression coverage.
+- Belum ada test untuk quota tracker hilang/row tidak tersedia/status unknown/exception pada `task_router._quota_ok()`.
+- Belum ada assertion bahwa capability Gemini dan OpenRouter Free Router harus berasal dari bukti per-model; test saat ini tidak menguji klaim capability sintetis.
+
+Bukti dan detail: laporan audit Section 50, commit `fa69da1e60a98b5662eeff4221fb361f6963c074` pada branch `phase-0/audit-progress`.
+
+**Progres Fase 0 tetap 84%.** Audit coverage ini memperjelas kriteria test, tetapi belum menambah test, menjalankan test, atau menutup temuan. Fase 1 tetap NOT STARTED.
