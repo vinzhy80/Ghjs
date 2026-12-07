@@ -1002,3 +1002,13 @@ Kriteria reproduksi/perbaikan:
 ### 29.5 Status verifikasi
 
 Semua butir di atas diperoleh dari source main dan belum diuji dengan instrumented Android, provider dokumen buatan, yt-dlp fixture, atau kondisi storage perangkat. Butir 29.1 adalah kelemahan containment yang dapat dibuktikan dari logika prefix; 29.2 dan 29.3 masih membutuhkan reproduksi eksploitabilitas; 29.4 bergantung konfigurasi runtime. Tidak ada perubahan kode produksi pada Fase 0.
+
+
+### 29.6 Pemeriksaan tes keamanan yang ada
+
+File yang diperiksa:
+- `tests/test_android_runtime_security.py`: hanya memastikan proxy lama tidak dikirim/dijalankan.
+- `tests/test_android_backup_security.py`: menguji konfigurasi backup manifest dan exclusion rules.
+- Keduanya tidak menguji canonical path boundary pada `readWorkspaceTextFile`/ `deleteWorkspaceFile`, nama file dari document provider, collision saat import, output template yt-dlp, atau kesamaan workspace root antar-runtime.
+- Dengan demikian, temuan 29.1–29.4 belum memiliki regression test yang terlihat pada dua file tes Android tersebut. Ini adalah gap coverage berdasarkan file tes yang diperiksa, bukan klaim bahwa tidak ada tes serupa di seluruh repository; pencarian tes terkait yang lebih luas masih harus dituntaskan.
+- Tidak ada test suite yang dieksekusi pada sesi ini. Source dibaca melalui GitHub connector; tidak tersedia bukti eksekusi lokal/perangkat pada commit main untuk laporan ini.
