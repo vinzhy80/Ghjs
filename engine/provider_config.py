@@ -662,7 +662,9 @@ def load_config() -> Dict[str, Any]:
         logging.getLogger(__name__).error(
             "Provider config JSON is invalid; original preserved at %s", backup
         )
-        return _merge_defaults({})
+        raise RuntimeError(
+            f"Konfigurasi provider rusak; file asli diamankan di {backup}"
+        ) from exc
     except OSError as exc:
         raise RuntimeError("Konfigurasi provider tidak dapat dibaca") from exc
     if not isinstance(data, dict):
