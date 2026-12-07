@@ -440,7 +440,7 @@ Persentase adalah estimasi deliverable fase yang telah diselesaikan dan diverifi
 
 | Fase | Status | Progres |
 |---|---|---:|
-| Fase 0 — Audit menyeluruh dan baseline produk | IN PROGRESS | **46%** |
+| Fase 0 — Audit menyeluruh dan baseline produk | IN PROGRESS | **48%** |
 | Fase 1 — Stabilitas fondasi dan kontrak integrasi | NOT STARTED | **0%** |
 | Fase 2 — Platform AI gratis, routing, dan fallback | NOT STARTED | **0%** |
 | Fase 3 — Penyelesaian alur kerja inti dan persistensi | NOT STARTED | **0%** |
@@ -465,3 +465,16 @@ Temuan tambahan yang dicatat:
 Pemetaan layar pada dokumen ini bersifat parsial: sejumlah aksi kritis telah ditelusuri, tetapi belum seluruh callback/dialog sampai ke hasil UI dan penyimpanan. Seluruh temuan keamanan di atas masih hasil inspeksi statis; belum ada reproduksi request runtime atau uji symlink/traversal. Tidak ada kode produksi yang diubah, tidak ada PR merge, dan tidak ada APK build.
 
 Persentase Fase 0 diperbarui dari 43% menjadi **46%** karena deliverable pemetaan UI/backend dan review keamanan tambahan telah didokumentasikan dan diverifikasi. Fase 1–7 tetap **0% / NOT STARTED**.
+
+
+## 15. Audit konsistensi operasi UI — 2026-12-07
+
+Dokumen [PHASE_0_UI_OPERATIONAL_CONSISTENCY_AUDIT_2026-12-07.md](docs/PHASE_0_UI_OPERATIONAL_CONSISTENCY_AUDIT_2026-12-07.md) telah ditambahkan melalui commit `df64ad965f420bcd68d7a2543252e2b083f92a46`. Dokumen diverifikasi setelah commit; mencakup empat temuan tambahan dan matriks uji minimum untuk attachment, provider, routing, render, TTS, dan mastering.
+
+Temuan:
+- **[P1]** Chat menambahkan label attachment walau upload bridge dan cache lokal sama-sama gagal; perlu memastikan label tidak menjadi pseudo-attachment.
+- **[P1/P2]** UI provider dapat menyatakan terverifikasi/terhubung dan mengosongkan input key tanpa memeriksa keberhasilan penyimpanan konfigurasi.
+- **[P2]** Pengaturan routing memperbarui state UI sebelum save backend terkonfirmasi.
+- **[P2]** Status start render tidak cukup untuk menyatakan hasil akhir valid; validasi job dan output harus menjadi kriteria selesai.
+
+Seluruhnya masih temuan inspeksi statis, belum reproduksi runtime. Tidak ada kode produksi yang diubah. Fase 0 diperbarui dari 46% menjadi **48%** karena review konsistensi operasi dan matriks pengujian tambahan telah didokumentasikan. Fase 1–7 tetap 0%.
