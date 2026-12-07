@@ -2218,3 +2218,31 @@ Kriteria penerimaan:
 ### 49.2 Status audit
 
 Dua temuan ditambahkan: AUD-99 dan AUD-100. Tidak ada source produksi yang diubah dan tidak ada test suite yang dijalankan. Temuan memerlukan regression tests dan fault-injection terkontrol sebelum implementasi perbaikan. Persentase Fase 0 tidak berubah karena audit free-provider/quota belum lengkap secara live dan end-to-end.
+
+
+## 50. Rekonsiliasi temuan Auto Router dengan regression tests — 2026-12-08
+
+File test baseline yang diperiksa:
+- `tests/test_provider_free_policy.py` (195 baris)
+- `tests/test_llm_hub_routing.py` (70 baris)
+- `tests/test_usage_tracker_retry_after.py` (56 baris)
+- `tests/test_provider_model_selection.py` (32 baris)
+
+### Cakupan yang memang sudah ada
+
+- Free policy tests memastikan Gemini hanya menerima allowlist, OpenRouter hanya model `:free` plus free router, Groq/Cerebras/custom tidak diklaim gratis, dan Auto tidak memilih provider yang hanya memiliki model non-free.
+- Gemini discovery test memverifikasi header API key tidak diletakkan di URL.
+- Explicit model selection test memastikan model ID yang sudah hilang tidak diam-diam diganti.
+- Retry-After tests mencakup HTTP-date, tanggal lampau, durasi numerik, dan pembersihan lock ketika remaining quota positif.
+- Hub routing tests mencakup explicit provider yang tidak dikonfigurasi, model explicit yang hilang, fallback free saat diaktifkan, serta blokir Antigravity CLI.
+
+### Gap regresi yang terkonfirmasi
+
+1. Tidak ada test untuk `task_router._quota_ok()` saat tracker `None`, row provider hilang/None, status unknown/empty, atau exception. Ini meninggalkan AUD-99 tanpa regression protection.
+2. Tidak ada test yang memeriksa capability flags Gemini terhadap metadata modality/function-calling. Fixture Gemini hanya menyuplai `supportedGenerationMethods`; test menerima model lalu tidak memeriksa capability.
+3. Test OpenRouter secara eksplisit mengharapkan `openrouter/free` muncul, tetapi tidak memeriksa bahwa capability multimodal/tools/reasoning router sintetis adalah unknown atau dibatasi. Ini belum melindungi AUD-100.
+4. Retry-After tests tidak menguji kondisi ledger hilang/rusak ketika router memilih provider; unit quota tracker tidak menutup kontrak fail-closed pada task router.
+
+### Kesimpulan
+
+Temuan AUD-99/AUD-100 bukan sekadar dugaan karena test suite yang tersedia belum memiliki kasus untuk kontrak yang dilanggar. Namun ini adalah audit coverage, bukan bukti bahwa seluruh routing provider gagal pada setiap kondisi. Tidak ada test baru yang ditambahkan dan tidak ada suite dijalankan dalam langkah audit ini; source produksi tetap tidak diubah. Kriteria regresi untuk penutupan kedua temuan telah dicatat pada Section 49.
