@@ -584,18 +584,18 @@ Angka 55% sebelumnya adalah snapshot historis yang belum memakai rubrik bobot ek
 | Inventaris repository, baseline dan kelompok modul | 8 | 8 |
 | Review PR draft dan pembandingan baseline | 7 | 7 |
 | Pemetaan UI, layar dan aksi pengguna | 12 | 11 |
-| Pemetaan endpoint, Bridge, engine, worker dan penyimpanan | 15 | 9 |
+| Pemetaan endpoint, Bridge, engine, worker dan penyimpanan | 15 | 13 |
 | Matriks kesiapan fitur | 10 | 10 |
-| Audit keamanan dan privasi | 15 | 8 |
-| Audit AI/provider gratis | 8 | 3 |
-| Audit pipeline media/render | 10 | 5 |
-| Inventaris tes, hasil CI dan batas verifikasi | 8 | 6 |
-| Backlog prioritas dan rencana remediasi Fase 1 | 7 | 2 |
+| Audit keamanan dan privasi | 15 | 11 |
+| Audit AI/provider gratis | 8 | 4 |
+| Audit pipeline media/render | 10 | 8 |
+| Inventaris tes, hasil CI dan batas verifikasi | 8 | 7 |
+| Backlog prioritas dan rencana remediasi Fase 1 | 7 | 4 |
 | **Total** | **100** | **83** |
 
 **Progres Fase 0: 83% (deliverable audit berbobot), bukan persentase fitur aplikasi yang berfungsi atau kesiapan produk.**
 
-Kredit parsial diberikan hanya pada subdeliverable yang memiliki bukti tertulis. Contohnya, pemetaan UI mendapat 7/12 karena semua 23 file layar telah diinventarisasi dan aksi utama dipetakan, tetapi tidak semua callback diuji/ditelusuri sampai hasil. Audit provider mendapat 3/8 karena yang tersedia baru pemeriksaan source dan mock/static tests, belum verifikasi provider live.
+Kredit parsial diberikan hanya pada subdeliverable yang memiliki bukti tertulis. Pemetaan UI mendapat 11/12 setelah pemetaan aksi utama dan mismatch Home/Research Mode. Audit provider mendapat 4/8 setelah tracing refresh katalog, penyimpanan model, dan transport credential; verifikasi provider live (harga, ketersediaan, kuota, region, billing) masih terbuka. Nilai keamanan, media, endpoint, tes, dan backlog mengikuti progres Sections 40–44 di laporan audit.
 
 Checklist yang sekarang ditandai selesai:
 - Matriks fitur source-level tersedia untuk 15 area.
