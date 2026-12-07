@@ -68,8 +68,17 @@ def _log_step(message: str) -> None:
     sys.stderr.write(f"[STEP] {message}\n")
     sys.stderr.flush()
 
+def _media_cache_dir() -> Path:
+    home = Path(os.getenv("HOME") or Path.home())
+    return home / "ContentStudio" / ".cache"
+
+
+def _media_keys_path() -> Path:
+    return _media_cache_dir() / "media_keys.json"
+
+
 def _ensure_cache_bin() -> Path:
-    cache_dir = Path(os.getenv("HOME", "~")) / ".cache" / "bin"
+    cache_dir = _media_cache_dir() / "bin"
     cache_dir.mkdir(parents=True, exist_ok=True)
     return cache_dir
 
@@ -236,7 +245,7 @@ def search(args):
     opts = parser.parse_args(args)
 
     # Resolve BYOK keys
-    key_path = Path(os.getenv("HOME", "~")) / ".cache" / "media_keys.json"
+    key_path = _media_keys_path()
     pexels_key = pixabay_key = None
     if key_path.exists():
         try:
@@ -272,7 +281,7 @@ def search(args):
     sys.stdout.flush()
 
 def _load_stock_keys() -> tuple:
-    """Baca BYOK stok visual dari ~/.cache/media_keys.json (tanpa mencetak key)."""
+    """Baca BYOK stok visual dari ContentStudio/.cache/media_keys.json (tanpa mencetak key)."""
     key_path = Path(os.getenv("HOME", "~")) / ".cache" / "media_keys.json"
     pexels_key = pixabay_key = None
     if key_path.exists():
