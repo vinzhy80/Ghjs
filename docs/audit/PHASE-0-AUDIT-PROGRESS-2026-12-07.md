@@ -2246,3 +2246,47 @@ File test baseline yang diperiksa:
 ### Kesimpulan
 
 Temuan AUD-99/AUD-100 bukan sekadar dugaan karena test suite yang tersedia belum memiliki kasus untuk kontrak yang dilanggar. Namun ini adalah audit coverage, bukan bukti bahwa seluruh routing provider gagal pada setiap kondisi. Tidak ada test baru yang ditambahkan dan tidak ada suite dijalankan dalam langkah audit ini; source produksi tetap tidak diubah. Kriteria regresi untuk penutupan kedua temuan telah dicatat pada Section 49.
+
+
+## 51. Audit download media dan update yt-dlp — 2026-12-08
+
+Baseline source: `main@a3c24864851aad70155d4c580ac560daf840bb52`.
+File: `studio-bridge.js`, `engine/media_fetcher.py`, dan `LinuxRuntimeManager.kt`.
+
+### AUD-101 — P1: update yt-dlp tidak atomik dan menghapus binary lama sebelum unduhan baru tervalidasi
+
+Bukti pada `engine/media_fetcher.py:update_ytdlp()`:
+1. Jika file lama ada, file tersebut dihapus lebih dahulu.
+2. Unduhan dilakukan langsung ke path final `~/.cache/bin/yt-dlp`.
+3. Tidak ada file staging, pemeriksaan ukuran minimum, checksum/signature, atau uji `--version` sebelum binary dianggap terpasang.
+4. Jika download terputus atau file rusak, binary lama sudah hilang dan path final dapat berisi file parsial.
+
+Dampak:
+- Gangguan jaringan atau kegagalan download dapat merusak fitur search/download yang bergantung pada yt-dlp. Pengguna kehilangan versi terakhir yang masih dapat dipakai.
+
+Kriteria penerimaan:
+- Download ke file sementara; verifikasi HTTPS, ukuran minimum, checksum resmi yang diverifikasi, dan eksekusi `--version`; atomically replace hanya setelah valid.
+- Kegagalan harus mempertahankan binary lama dan membersihkan file sementara.
+- Tambahkan test untuk download timeout, file kosong/truncated, checksum mismatch, chmod/rename failure, dan binary lama tetap dapat dipakai.
+
+### AUD-102 — P1: nama output download diteruskan sebagai output template tanpa containment
+
+Bukti:
+- Android `LinuxRuntimeManager.downloadMedia()` menerima parameter `filename` dan meneruskannya di JSON request.
+- Bridge `downloadMedia()` memasukkan nilai tersebut langsung ke argumen `--filename` untuk `media_fetcher.py`.
+- Python membentuk `out_template = opts.filename` lalu menggabungkannya ke `library/media / out_template` sebagai output template yt-dlp. Tidak ada penolakan separator/path traversal atau containment hasil akhir di dalam `library/media`.
+
+Dampak:
+- Jika nama file yang dikendalikan pemanggil mengandung path separator atau segmen traversal, output template berpotensi diarahkan ke lokasi di luar folder media. Efektivitas eksploitasi bergantung pada perilaku sanitasi template yt-dlp; belum dilakukan PoC runtime sehingga temuan ini diperlakukan sebagai risiko HIGH yang harus ditutup dengan allowlist basename.
+
+Kriteria penerimaan:
+- Terima basename saja; tolak separator POSIX/Windows, segmen `..`, path absolut, control chars, dan placeholder template yang tidak diperlukan.
+- Resolve hasil akhir dan pastikan tetap berada di bawah `library/media`.
+- Tambahkan test traversal POSIX, Windows, absolute path, dot segments, Unicode, dan nama normal; pastikan tidak ada file di luar root.
+
+### Catatan tambahan
+
+- Argumen section download dibentuk sebagai `--download-sections="*start-end"` dalam list argumen subprocess. Karena tidak memakai shell, karakter quote merupakan bagian literal argumen. Perlu test terhadap versi yt-dlp aktual untuk memastikan parser section menerima atau menolak bentuk ini; belum diklasifikasikan sebagai defect terkonfirmasi.
+- `downloadMedia()` mengembalikan raw stdout sebagai `status: ok` jika output bukan JSON valid. Ini dapat menyamarkan format output tak terduga; keberhasilan tetap perlu dibuktikan dengan file hasil yang terdeteksi, tervalidasi, dan dikembalikan.
+- Search media menangkap error tiap sumber lalu mengembalikan array hasil yang mungkin kosong; UI perlu membedakan hasil kosong dari semua provider gagal. Belum dipastikan apakah UI memiliki error detail terpisah.
+- Tidak ada network download atau PoC dijalankan. Source audit saja; tidak ada production code berubah.
