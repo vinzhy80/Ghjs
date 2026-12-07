@@ -57,10 +57,10 @@ Required remediation: retain HTTP only for the loopback bridge through a narrowl
 
 Required remediation: define mandatory checks per media type; fail closed for required structural validation; make optional visual heuristics explicit and visible to the caller. Add tests for missing Pillow/ffprobe/ffmpeg and corrupt files.
 
-### AUD-07 — Free-provider claims and actual routing need end-to-end proof (P1)
-`provider_config.py`, `llm_hub.py`, and `usage_tracker.py` expose a mixture of provider registries and static quota baselines. The code includes direct providers and model discovery, but static quota values do not establish current free eligibility. The final route, model pricing/eligibility, fallback behavior, and user-facing failure state must be traced together.
+### AUD-07 — Free-provider eligibility and quota reporting need end-to-end proof (P2)
+The inspected `task_router.py` explicitly filters automatic routing to models marked `free=True`. `provider_config.py` currently treats custom endpoints as non-free, and keeps Groq/Cerebras available for manual selection while marking their account-specific billing tier as unverified/non-free for Auto. Gemini uses a static free-model allowlist; OpenRouter discovery checks zero input/output pricing, but the later catalog path trusts cached `:free` model IDs and adds `openrouter/free` without a fresh price lookup. `usage_tracker.py` also contains static quota baselines that are not proof of a user's current provider quota.
 
-Required remediation: allowlist only verified zero-cost model routes; do not silently fall back to paid/credit-based providers; verify both input and output pricing where applicable; distinguish a free-tier limit from a guaranteed unlimited service; test quota exhaustion, 401/403, 429, 5xx, timeout, and restart persistence.
+This is a more careful baseline than an unrestricted fallback, but it still needs tests and freshness rules. Required remediation: preserve the free-only Auto invariant; revalidate cached OpenRouter pricing/model availability or expire the cache; ensure fallback never crosses to paid/credit routes; distinguish provider free-tier limits from unlimited service; test quota exhaustion, 401/403, 429, 5xx, timeout, and restart persistence.
 
 ### AUD-08 — Runtime bridge retains legacy package-path fallbacks (P1)
 `studio-bridge.js` contains legacy `/data/user/0/com.agy/...` candidates for Python and PTY bridge lookup even though the Android package is `com.contentstudio.app`. Current-prefix candidates are tried first, but stale fallbacks increase ambiguity and can mask packaging/configuration defects.
@@ -91,6 +91,11 @@ However, the referenced `network_security_config.xml` was not present at the ins
 
 ### Positive control observed — local bridge authentication
 `LinuxRuntimeManager` creates a random per-installation bridge token in Android `noBackupFilesDir`, sends it as a bearer token, restricts the HTTP client URL to `127.0.0.1:18950`, and disables redirects. `bridge-auth.js` uses constant-time token comparison and the bridge checks authorization before routing requests. This is a useful existing security boundary; it still requires runtime tests and review of media URL token exposure.
+
+### AUD-11 — Provider and media API keys are stored unencrypted at rest (P2)
+`provider_config.py` persists provider keys directly in `config/providers.json`. The bridge also persists Pexels/Pixabay keys as plaintext JSON in `.cache/media_keys.json`. The paths are within the app's private runtime storage as configured, and Android backup is disabled in the inspected manifest, which limits exposure to other ordinary apps; however, the secrets are not encrypted at rest and storage permissions/retention are not yet verified across all runtime layouts.
+
+Required remediation: use Android Keystore-backed encryption or a narrowly scoped encrypted secret store; ensure secrets never enter logs, crash reports, backups, or exported workspace files; test migration of existing keys without losing configuration.
 
 ## 4. UI and bridge flow map (initial inventory)
 
@@ -146,7 +151,7 @@ The following remain open and are required before Phase 0 can be called complete
 - Android build/install: not run.
 - End-to-end workflows: not run.
 - Production fixes: none applied.
-- Audit document update: added bridge-auth architecture, refined the cleartext finding to account for loopback HTTP, confirmed provider-settings persistence false-success behavior, and recorded the first navigation/endpoint inventory.
+- Audit document update: added bridge-auth architecture, refined the cleartext finding to account for loopback HTTP, confirmed provider-settings persistence false-success behavior, mapped the first navigation/endpoint inventory, refined free-only routing assessment, and identified plaintext API-key persistence.
 - Main branch: unchanged by this audit note.
 - APK/build: intentionally deferred.
 
