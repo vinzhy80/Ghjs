@@ -583,7 +583,7 @@ Angka 55% sebelumnya adalah snapshot historis yang belum memakai rubrik bobot ek
 |---|---:|---:|
 | Inventaris repository, baseline dan kelompok modul | 8 | 8 |
 | Review PR draft dan pembandingan baseline | 7 | 7 |
-| Pemetaan UI, layar dan aksi pengguna | 12 | 8 |
+| Pemetaan UI, layar dan aksi pengguna | 12 | 9 |
 | Pemetaan endpoint, Bridge, engine, worker dan penyimpanan | 15 | 9 |
 | Matriks kesiapan fitur | 10 | 10 |
 | Audit keamanan dan privasi | 15 | 8 |
@@ -591,9 +591,9 @@ Angka 55% sebelumnya adalah snapshot historis yang belum memakai rubrik bobot ek
 | Audit pipeline media/render | 10 | 5 |
 | Inventaris tes, hasil CI dan batas verifikasi | 8 | 5 |
 | Backlog prioritas dan rencana remediasi Fase 1 | 7 | 2 |
-| **Total** | **100** | **65** |
+| **Total** | **100** | **66** |
 
-**Progres Fase 0: 65% (deliverable audit berbobot), bukan persentase fitur aplikasi yang berfungsi atau kesiapan produk.**
+**Progres Fase 0: 66% (deliverable audit berbobot), bukan persentase fitur aplikasi yang berfungsi atau kesiapan produk.**
 
 Kredit parsial diberikan hanya pada subdeliverable yang memiliki bukti tertulis. Contohnya, pemetaan UI mendapat 7/12 karena semua 23 file layar telah diinventarisasi dan aksi utama dipetakan, tetapi tidak semua callback diuji/ditelusuri sampai hasil. Audit provider mendapat 3/8 karena yang tersedia baru pemeriksaan source dan mock/static tests, belum verifikasi provider live.
 
@@ -610,7 +610,7 @@ Pekerjaan yang tetap terbuka:
 - Pengujian media/render dengan fixture dan output nyata.
 - Backlog lengkap dengan reproduksi/status, akar masalah bila diketahui, dan kriteria penerimaan per temuan.
 
-Formula snapshot sebelumnya: 63 ÷ 100 = 63%. Setelah tracing lanjutan Section 31, kredit UI bertambah 1 poin dan tracing Bridge/engine bertambah 1 poin; skor terbaru 65 ÷ 100 = 65%. Bobot tidak boleh diubah untuk mempercepat kenaikan angka. Kemajuan berikutnya harus berasal dari deliverable baru yang diverifikasi. Fase 1–7 tetap NOT STARTED; tidak ada kode produksi yang diubah, PR yang digabung, atau APK yang dibangun dalam rekonsiliasi ini.
+Formula snapshot sebelumnya: 63 ÷ 100 = 63%. Setelah tracing Section 31, kredit UI bertambah 1 poin dan Bridge/engine bertambah 1 poin (65%). Setelah tracing Workspace/Gallery/Extensions di Section 32, kredit UI bertambah 1 poin; skor terbaru 66 ÷ 100 = 66%. Bobot tidak boleh diubah untuk mempercepat kenaikan angka. Kemajuan berikutnya harus berasal dari deliverable baru yang diverifikasi. Fase 1–7 tetap NOT STARTED; tidak ada kode produksi yang diubah, PR yang digabung, atau APK yang dibangun dalam rekonsiliasi ini.
 
 Audit detail: docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md, Section 30, branch phase-0/audit-progress, commit 3f82ed4952fe4a3567bdf46a1553a0848e071e8e.
 
@@ -634,3 +634,14 @@ Audit commit: `1af28fb5437d39435b0176ee44a2bd922b123d33` pada branch `phase-0/au
 ### Catatan tambahan tracing lampiran — 2026-12-08
 
 Pemeriksaan kontrak sampai `engine/llm_hub.py` menambahkan AUD-64: Chat UI memakai picker `*/*`, Bridge upload hanya menerima ekstensi gambar/video, sedangkan encoder engine tidak memiliki parser dokumen/audio dan memaksa MIME non-image menjadi `image/jpeg`. Daftar format yang didukung harus diselaraskan antara UI, upload, engine dan pesan error. Temuan ini dicatat pada Section 31.8 laporan audit. Tidak ada tambahan kredit progres pada snapshot ini karena temuan baru memperjelas gap yang sama; progres tetap **65%** sampai deliverable audit lain benar-benar selesai.
+
+
+## 24. Audit lanjutan Workspace, Gallery, dan Extensions — 2026-12-08
+
+Tracing source-level ditambahkan untuk daftar/buat workspace, detail workspace, tab proyek/aset/panduan, Gallery refresh/filter/preview, serta Extensions Skills/MCP/Media. Dua temuan baru dicatat:
+- AUD-65: tombol `Proyek Baru` pada detail workspace menggunakan dialog dan endpoint `createWorkspace`, sehingga membuat workspace root baru, bukan nested project. Perlu penegasan model Workspace vs Project.
+- AUD-66: label `Jumlah proyek` menampilkan `files_count` hasil hitung file dari Bridge, bukan jumlah project.
+
+Skor berbobot bertambah dari 65% menjadi **66%**: kredit pemetaan UI 8/12 → 9/12. Tidak ada tambahan kredit pada kelompok lain. Audit ini tetap source-level; error state saat Bridge gagal, Gallery stream, Workspace Guide persistence, dan media engine belum diuji runtime.
+
+Audit commit: `eec130a009949723431195cef4a564c713a0186a` pada branch `phase-0/audit-progress`. Fase 1–7 tetap NOT STARTED; tidak ada perubahan kode produksi, merge, atau APK.
