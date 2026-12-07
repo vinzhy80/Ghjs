@@ -440,7 +440,7 @@ Persentase adalah estimasi deliverable fase yang telah diselesaikan dan diverifi
 
 | Fase | Status | Progres |
 |---|---|---:|
-| Fase 0 — Audit menyeluruh dan baseline produk | IN PROGRESS | **48%** |
+| Fase 0 — Audit menyeluruh dan baseline produk | IN PROGRESS | **50%** |
 | Fase 1 — Stabilitas fondasi dan kontrak integrasi | NOT STARTED | **0%** |
 | Fase 2 — Platform AI gratis, routing, dan fallback | NOT STARTED | **0%** |
 | Fase 3 — Penyelesaian alur kerja inti dan persistensi | NOT STARTED | **0%** |
@@ -478,3 +478,19 @@ Temuan:
 - **[P2]** Status start render tidak cukup untuk menyatakan hasil akhir valid; validasi job dan output harus menjadi kriteria selesai.
 
 Seluruhnya masih temuan inspeksi statis, belum reproduksi runtime. Tidak ada kode produksi yang diubah. Fase 0 diperbarui dari 46% menjadi **48%** karena review konsistensi operasi dan matriks pengujian tambahan telah didokumentasikan. Fase 1–7 tetap 0%.
+
+
+## 16. Audit keamanan workspace dan AI router — 2026-12-07
+
+Dokumen [PHASE_0_WORKSPACE_SECURITY_AI_ROUTER_AUDIT_2026-12-07.md](docs/PHASE_0_WORKSPACE_SECURITY_AI_ROUTER_AUDIT_2026-12-07.md) ditambahkan melalui commit `17feff6db3405cbb3430803e57c2f368a0726507`.
+
+Temuan baru:
+- **[P1] F0-SEC-09:** Tool `workspace_read_write_artifact` menggabungkan path workspace dan artefak tanpa canonical containment check; `../` dan symlink belum ditolak. Risiko baca/tulis di luar workspace.
+- **[P1] F0-SEC-10:** Nama workspace juga belum divalidasi sebelum digabungkan ke root workspaces.
+- **[P1] F0-AI-03:** Router kuota fail-open pada tracker/status yang tidak diketahui; jalur fallback terakhir juga dapat memilih route tanpa pemeriksaan kuota.
+- **[P2] F0-AI-04:** Baseline kuota bukan limit aktual akun/model; UI/API perlu membedakan estimasi dan live limit.
+- **[P2] F0-AI-05:** Capability `multimodal/tools` untuk OpenRouter Free Router dideklarasikan secara agregat dan belum membuktikan dukungan model yang benar-benar dipilih.
+
+Test suite yang diperiksa memiliki test untuk kebijakan model gratis dan Retry-After, tetapi belum ditemukan test traversal/symlink tool artefak, quota unknown/fallback enforcement, atau capability aktual router. Test belum dieksekusi pada sesi audit ini.
+
+Fase 0 berubah dari 48% menjadi **50%** setelah audit source dan cakupan test tambahan didokumentasikan. Fase 1–7 tetap 0%. Tidak ada kode produksi diubah.
