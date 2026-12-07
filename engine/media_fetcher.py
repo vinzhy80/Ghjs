@@ -501,6 +501,44 @@ def qa(args):
 # Download implementation
 # ---------------------------------------------------------------------------
 
+def _validate_output_filename(value: str) -> str:
+    name = str(value or "").strip()
+    if (
+        not name
+        or len(name) > 180
+        or name in (".", "..")
+        or Path(name).name != name
+        or "/" in name
+        or "\\" in name
+        or "\x00" in name
+        or any(ord(ch) < 32 or ord(ch) == 127 for ch in name)
+        or "%" in name
+    ):
+        raise ValueError("Nama file tidak valid; gunakan nama file saja tanpa path atau template")
+    return name
+
+
+def _resolve_workspace_dir(project_name: str) -> Path:
+    name = str(project_name or "").strip()
+    if (
+        not name
+        or name in (".", "..")
+        or Path(name).name != name
+        or "/" in name
+        or "\\" in name
+        or "\x00" in name
+        or any(ord(ch) < 32 or ord(ch) == 127 for ch in name)
+    ):
+        raise ValueError("Nama workspace tidak valid")
+    root = Path("workspaces").resolve()
+    workspace = (root / name).resolve(strict=True)
+    if os.path.commonpath([str(root), str(workspace)]) != str(root) or workspace == root:
+        raise ValueError("Workspace berada di luar direktori yang diizinkan")
+    if not workspace.is_dir():
+        raise RuntimeError("Workspace tidak ditemukan")
+    return workspace
+
+
 def download(args):
     parser = argparse.ArgumentParser(prog="media_fetcher.py download")
     parser.add_argument("--url", required=True)
@@ -526,20 +564,7 @@ def download(args):
 
     try:
         if opts.filename:
-            requested_name = str(opts.filename).strip()
-            if (
-                not requested_name
-                or len(requested_name) > 180
-                or requested_name in (".", "..")
-                or Path(requested_name).name != requested_name
-                or "/" in requested_name
-                or "\\" in requested_name
-                or "\x00" in requested_name
-                or any(ord(ch) < 32 or ord(ch) == 127 for ch in requested_name)
-                or "%" in requested_name
-            ):
-                raise ValueError("Nama file tidak valid; gunakan nama file saja tanpa path atau template")
-            out_template = requested_name
+            out_template = _validate_output_filename(opts.filename)
         else:
             out_template = "%(title)s.%(ext)s"
 
@@ -579,21 +604,7 @@ def download(args):
 
         if opts.project:
             project_name = str(opts.project).strip()
-            if (
-                not project_name
-                or project_name in (".", "..")
-                or Path(project_name).name != project_name
-                or "/" in project_name
-                or "\\" in project_name
-                or "\x00" in project_name
-            ):
-                raise ValueError("Nama workspace tidak valid")
-            workspace_root = Path("workspaces").resolve()
-            ws_dir = (workspace_root / project_name).resolve(strict=True)
-            if os.path.commonpath([str(workspace_root), str(ws_dir)]) != str(workspace_root) or ws_dir == workspace_root:
-                raise ValueError("Workspace berada di luar direktori yang diizinkan")
-            if not ws_dir.is_dir():
-                raise RuntimeError("Workspace tidak ditemukan")
+            ws_dir = _resolve_workspace_dir(project_name)
             assets_dir = ws_dir / "assets"
             audio_dir = ws_dir / "audio"
             assets_dir.mkdir(parents=True, exist_ok=True)
