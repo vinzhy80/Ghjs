@@ -2166,3 +2166,55 @@ Kriteria penerimaan:
 ### 48.5 Status progres
 
 Pemetaan inventaris route dan hubungan source Bridge/client kini terdokumentasi sebagai deliverable audit. Ini tidak menaikkan persentase Fase 0 karena deliverable berbobot endpoint/engine belum dinyatakan selesai: penelusuran seluruh alur dari aksi UI hingga hasil/persistensi masih perlu direkonsiliasi per fitur dan dibuktikan dengan test integrasi. Tidak ada perubahan source produksi dan tidak ada klaim runtime/E2E.
+
+
+## 49. Audit ketepatan capability dan fail-open quota pada Auto Router — 2026-12-08
+
+Baseline: `main@a3c24864851aad70155d4c580ac560daf840bb52`.
+File: `engine/provider_config.py`, `engine/task_router.py`, `engine/usage_tracker.py`, dan pemanggil route pada `engine/llm_hub.py`.
+
+### AUD-99 — P1: Auto Router mengizinkan provider ketika status quota tidak tersedia / pemeriksaan gagal
+
+Bukti pada `engine/task_router.py` fungsi `_quota_ok()`:
+- Jika `usage_tracker is None`, hasil langsung `True`.
+- Jika dictionary tidak memiliki row provider atau row bukan dictionary, fungsi berakhir dengan `True`.
+- Exception apa pun ketika membaca quota juga menghasilkan `True`.
+- Status row selain string `exhausted` dianggap tersedia; status kosong/default juga lolos.
+
+Dampak:
+- Ketika ledger rusak, status provider tidak ditemukan, atau pemeriksaan quota gagal, router tetap dapat memilih provider. Ini bertentangan dengan klaim fail-closed untuk kuota dan membuat UI tidak dapat membedakan quota sehat dari quota yang tidak diketahui.
+- Model yang masuk Auto memang difilter `free is True`, sehingga temuan ini bukan bukti langsung penggunaan model berbayar. Dampak yang dibuktikan adalah pembatasan free-tier dapat terlewati dan request berulang tetap diarahkan ke provider yang status kuotanya tidak diketahui.
+
+Kriteria penerimaan:
+1. Status quota yang tidak diketahui harus diperlakukan sebagai unavailable pada Auto, bukan `True`.
+2. Bedakan status `ok`, `warning`, `exhausted`, dan `unknown/error`; jangan menganggap string kosong sebagai ok.
+3. Tambahkan test untuk tracker None, dictionary tanpa row, row None, status unknown/empty, exception, dan status valid.
+4. Pastikan fallback hanya memilih kandidat lain yang status quota-nya diketahui layak.
+
+### AUD-100 — P1: metadata capability model Gemini/OpenRouter Free Router dinyatakan tanpa verifikasi per-model
+
+Bukti:
+- `engine/provider_config.py` pada `verify_and_fetch_models()` hanya memeriksa `supportedGenerationMethods` berisi `generateContent` untuk Gemini dan model ID termasuk allowlist. Setelah itu setiap model diberi `multimodal=True` dan `tools=True` tanpa membaca metadata input modality atau dukungan function/tool calling model tersebut.
+- `provider_models('openrouter')` menambahkan model sintetis `openrouter/free` dengan `multimodal=True`, `tools=True`, dan `reasoning=True` ketika katalog verified tidak memuat model router tersebut.
+- Jalur verifikasi OpenRouter juga menambahkan model sintetis dengan ketiga capability tersebut tanpa memeriksa kemampuan model yang benar-benar dipilih oleh router.
+
+Dampak:
+- `task_router._model_matches()` memakai flag multimodal untuk mengunci rute visual; `_route_for()` memakai flag tools untuk mengunci tugas pipeline. Metadata yang terlalu optimistis dapat membuat Auto Router memilih model yang ternyata tidak menerima gambar atau tidak mendukung tools. Request kemudian gagal di provider atau berperilaku berbeda dari kontrak UI.
+- Klaim reasoning pada router juga tidak didukung bukti capability per model.
+
+Kriteria penerimaan:
+1. Capability berasal dari metadata resmi per model yang relevan atau hasil probe kemampuan yang eksplisit; bila tidak diketahui, set false/unknown.
+2. Router OpenRouter harus diperlakukan sebagai router dinamis dengan capability tidak diketahui kecuali dokumentasi/API menyediakan kontrak yang dapat diverifikasi.
+3. Jangan menampilkan multimodal/tools/reasoning sebagai tersedia jika model tujuan aktual belum dipastikan.
+4. Tambahkan test agar model dengan capability unknown/false tidak lolos hard-lock visual/tools.
+
+### 49.1 Pemisahan free-tier dan batas bukti
+
+- `provider_models()` mengizinkan Gemini hanya untuk model ID dalam `GEMINI_FREE_CHAT_MODELS`; OpenRouter hanya model dengan suffix `:free` ditambah router sintetis. Groq/Cerebras/custom ditandai non-free pada katalog ini.
+- Auto Router kemudian memfilter non-CLI ke `free is True`; ini merupakan guardrail biaya yang baik pada tingkat source.
+- Katalog model dinamis dan kuota tidak membuktikan bahwa akun pengguna masih memiliki free-tier, kuota belum habis, atau endpoint provider sedang tersedia.
+- Belum dilakukan verifikasi live API terhadap key pengguna (tidak ada key yang digunakan), dan tidak ada klaim provider live siap digunakan.
+
+### 49.2 Status audit
+
+Dua temuan ditambahkan: AUD-99 dan AUD-100. Tidak ada source produksi yang diubah dan tidak ada test suite yang dijalankan. Temuan memerlukan regression tests dan fault-injection terkontrol sebelum implementasi perbaikan. Persentase Fase 0 tidak berubah karena audit free-provider/quota belum lengkap secara live dan end-to-end.
