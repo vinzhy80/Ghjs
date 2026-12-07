@@ -110,3 +110,18 @@ Commit `bb66baaa711699bd441550d2e9a5a41695509d64` pada branch `phase-1/security-
 - Android Kotlin compile (no APK packaging): SUCCESS.
 
 Ini hanya bukti untuk commit dan branch tersebut. Commit tidak berada pada `main`, dan CI tersebut tidak membuktikan lima temuan P0-059 sampai P0-063 telah diperbaiki. Tidak mengubah status fase maupun status PR.
+
+
+### Cakupan tes pada baseline dan status CI main
+
+Pemeriksaan file tes di `main@a3c24864851aad70155d4c580ac560daf840bb52` menunjukkan:
+- `tests/test_bridge_auth.test.js` hanya menguji kontrak autentikasi bridge; tidak ada pengujian pada file ini untuk containment `target_dir`, kegagalan tulis `project.json`, atau operasi copy/delete workspace.
+- `tests/test_provider_free_policy.py` menguji kebijakan model gratis dan invalidasi katalog saat API key berubah, tetapi tidak menguji bahwa `apply_settings()` mengembalikan kegagalan ketika `save_config()` gagal.
+- `tests/test_generate_worker_policy.py` menguji larangan fallback provider gambar berbayar dan kontrak provider, bukan validitas file image melalui signature/decoder atau hasil render akhir.
+- `.github/workflows/engine-tests.yml` menjalankan Python unittest, compileall, Node syntax/auth tests, dan Kotlin compile. Workflow ini tidak menjalankan instrumented Android tests, UI automation, bridge integration tests terhadap seluruh route, fault injection filesystem, atau E2E render/TTS.
+
+CI baseline `main@a3c24864851aad70155d4c580ac560daf840bb52` terakhir yang diperiksa:
+- Run `47639290315`: SUCCESS.
+- Run sebelumnya `47639248718`, `47639233436`, `47639167845`, dan `47639152465`: FAILURE pada commit sebelum baseline terakhir. Baseline terbaru memperbaiki rangkaian kegagalan tersebut, tetapi cakupan tes tetap terbatas seperti di atas.
+
+Kesimpulan: status CI main hijau untuk quality gates yang ada; bukan bukti kesiapan produk atau penutupan P0-059 sampai P0-063. Perlu tes regresi spesifik untuk lima temuan tersebut sebelum implementasi perbaikannya dapat dinyatakan aman.
