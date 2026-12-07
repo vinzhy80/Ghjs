@@ -4235,6 +4235,7 @@ module.exports = {
   isBridgeRequestAuthorized,
   readJsonBody,
   resolveSafeMediaPath,
+  resolveWorkspaceRoot,
   resolveDeletableMediaPath,
   stripAnsi,
   cleanStderr,
