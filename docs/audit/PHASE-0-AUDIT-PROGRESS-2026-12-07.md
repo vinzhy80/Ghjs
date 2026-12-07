@@ -2101,3 +2101,68 @@ Kredit pemetaan UI bertambah dari **11/12 menjadi 12/12**. Total progres deliver
 - AUD-96 dan AUD-97 belum diuji melalui fault injection.
 - Tidak ada source produksi yang diubah dan tidak ada test suite yang dijalankan.
 - Fase 1–7 tetap NOT STARTED; temuan ini menjadi backlog untuk remediasi setelah Fase 0 selesai dan disetujui.
+
+
+## 48. Pemetaan inventaris endpoint Bridge dan client Android — 2026-12-08
+
+### 48.1 Batas dan metode
+
+Baseline yang ditelusuri: `main@a3c24864851aad70155d4c580ac560daf840bb52`.
+File yang dibandingkan:
+- `android/app/src/main/assets/studio-bridge.js` — router HTTP, autentikasi, handler dan fungsi persistence.
+- `android/app/src/main/java/com/contentstudio/app/runtime/LinuxRuntimeManager.kt` — HTTP client Android, SSE/chat, upload, gallery, runtime, media, provider, dan memory.
+- `engine/studio_cli.py` — subcommand CLI dan pemanggilan Bridge.
+- `engine/provider_config.py` — konfigurasi/provider settings yang dipanggil Bridge melalui Python.
+
+### 48.2 Peta kelompok route
+
+| Kelompok | Endpoint yang ditemukan | Client / handler | Status pemetaan source |
+|---|---|---|---|
+| Health/auth | `GET /health` | `refreshHealth()`; middleware token global | Terpetakan |
+| Channel & DNA | `GET/POST /channels`, `PUT/DELETE /channels/:id`, `POST /channels/:id/extract-dna` | LinuxRuntimeManager + fungsi channel/DNA bridge | Terpetakan |
+| Workspace/project | `GET/POST /workspaces`, `GET/PUT /workspaces/:id/project`, `GET /workspaces/:id/files`, `DELETE /workspaces/:id` | Workspace UI → LinuxRuntimeManager → Bridge | Terpetakan |
+| Render | `POST /workspaces/:id/render`, `GET /workspaces/:id/render/status` | Workspace render actions → bridge render queue/pipeline | Terpetakan; belum E2E |
+| Pattern/DNA/VO | `GET/POST /patterns`, `DELETE /patterns/:id`, workspace save/apply pattern, promote DNA, sync VO duration, publish kit | Workspace/board actions → runtime manager → Bridge | Terpetakan |
+| Library | `GET /library`, `DELETE /library/:category/:name`, `POST /library/copy-to-workspace` | Library calls → Bridge filesystem handlers | Terpetakan |
+| Session/chat | `GET/POST /sessions`, `GET/DELETE /sessions/:id`, `PATCH /sessions/:id`, `POST /chat`, `POST /chat/stop` | ChatController/LinuxRuntimeManager → SSE/Hub process | Terpetakan; belum E2E provider |
+| Provider/model | `GET /api/models`, provider test/status/login/login-status/login-code, refresh models, get/save settings | AI settings/chat → LinuxRuntimeManager → Python provider_config | Terpetakan; live provider belum diverifikasi |
+| Attachment | `POST /api/upload-attachment` | Android attachment upload → Bridge file write | Terpetakan; validasi konten file belum diverifikasi |
+| Media config/stock | `GET/POST /media/config`, search/download/update yt-dlp | Extensions/media UI → LinuxRuntimeManager → media_fetcher/yt-dlp | Terpetakan; provider live dan download E2E belum diuji |
+| Memory | `GET/POST/DELETE /memory` | Memory UI/runtime → JSON persistence | Terpetakan; temuan AUD-98 |
+| Extensions | `GET /extensions/skills`, `GET /extensions/mcp` | ExtensionsScreen → LinuxRuntimeManager → filesystem/config scan | Terpetakan; temuan AUD-96 |
+| Gallery/media | `GET /api/gallery/tree`, `GET /api/media[/index]`, stream/thumb, delete | GalleryScreen → LinuxRuntimeManager → scanner/stream/thumb/delete handlers | Terpetakan; belum device/E2E |
+| TTS/audio | `POST /tts`, `POST /audio/master` | VoiceoverScreen → LinuxRuntimeManager → Edge TTS/FFmpeg | Terpetakan; belum audio QA E2E |
+| Project alias | `GET /api/projects`, `DELETE /api/projects/:id` | Alias API → list/delete workspace | Terpetakan |
+
+Semua route yang ditemukan pada router telah dicocokkan ke handler Bridge; jalur client Android telah dicocokkan untuk fungsi-fungsi yang memiliki pemanggil langsung di `LinuxRuntimeManager.kt`. CLI merupakan jalur tambahan dan tidak boleh dianggap sebagai jalur yang pasti dipakai UI Android. Inventaris ini belum membuktikan seluruh tombol layar mengaktifkan setiap route saat runtime.
+
+### 48.3 Temuan baru
+
+**AUD-98 — P1: endpoint memory mengirim status sukses walaupun persistence gagal**
+
+Bukti:
+- `writeMemory(project, list)` pada `studio-bridge.js` menangkap semua exception filesystem dan tidak mengembalikan status keberhasilan/kegagalan.
+- `POST /memory` memanggil `writeMemory()` lalu selalu mengirim HTTP 200 `{status: 'ok'}`.
+- `DELETE /memory` juga memanggil `writeMemory()` lalu selalu mengirim HTTP 200 `{status: 'ok'}` dan `removed_id`, walaupun penulisan file gagal.
+- File ditulis melalui temporary file dan rename, tetapi error mkdir/write/rename ditelan.
+
+Dampak:
+- UI dapat menyatakan memori tersimpan atau terhapus padahal file lama tetap ada. Setelah restart, catatan yang dianggap tersimpan dapat hilang atau catatan yang dianggap terhapus dapat muncul kembali.
+
+Kriteria penerimaan:
+1. `writeMemory()` mengembalikan hasil eksplisit atau melempar error yang diteruskan ke router.
+2. POST/DELETE hanya mengirim status sukses setelah rename berhasil; selain itu balas error yang konsisten.
+3. Tambahkan fault-injection untuk mkdir, writeFile, dan rename; pastikan UI menerima kegagalan dan data sebelumnya tidak rusak.
+4. Uji POST → GET → restart simulation → GET, serta DELETE → GET.
+
+### 48.4 Kontrak transport dan keamanan yang terkonfirmasi dari source
+
+- Bridge menolak request yang tidak lolos `isBridgeRequestAuthorized()`; token privat diwajibkan pada semua route. Token query dibatasi untuk GET stream/thumbnail.
+- Android `openBridgeConnection()` membatasi URL ke HTTP loopback `127.0.0.1` dan port Bridge, menonaktifkan redirect, dan memasang Bearer token.
+- Attachment dibatasi maksimum 25 MiB dan ekstensi allowlist; source belum menunjukkan pemeriksaan signature/magic bytes atau decoding konten sebelum menyimpan.
+- Kegagalan transport pada `httpRequest()` hanya mencoba revive untuk ConnectException/EOFException; error HTTP non-2xx dikembalikan sebagai JSONObject dari errorStream, sehingga caller harus memeriksa status response sendiri.
+- `studio_cli.call_bridge()` tetap memiliki semantik berbeda: exception dikonversi menjadi `None`. Jangan menyamakan kontrak CLI dengan kontrak Android client.
+
+### 48.5 Status progres
+
+Pemetaan inventaris route dan hubungan source Bridge/client kini terdokumentasi sebagai deliverable audit. Ini tidak menaikkan persentase Fase 0 karena deliverable berbobot endpoint/engine belum dinyatakan selesai: penelusuran seluruh alur dari aksi UI hingga hasil/persistensi masih perlu direkonsiliasi per fitur dan dibuktikan dengan test integrasi. Tidak ada perubahan source produksi dan tidak ada klaim runtime/E2E.
