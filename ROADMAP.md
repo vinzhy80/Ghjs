@@ -440,7 +440,7 @@ Persentase adalah estimasi deliverable fase yang telah diselesaikan dan diverifi
 
 | Fase | Status | Progres |
 |---|---|---:|
-| Fase 0 — Audit menyeluruh dan baseline produk | IN PROGRESS | **50%** |
+| Fase 0 — Audit menyeluruh dan baseline produk | IN PROGRESS | **52%** |
 | Fase 1 — Stabilitas fondasi dan kontrak integrasi | NOT STARTED | **0%** |
 | Fase 2 — Platform AI gratis, routing, dan fallback | NOT STARTED | **0%** |
 | Fase 3 — Penyelesaian alur kerja inti dan persistensi | NOT STARTED | **0%** |
@@ -494,3 +494,17 @@ Temuan baru:
 Test suite yang diperiksa memiliki test untuk kebijakan model gratis dan Retry-After, tetapi belum ditemukan test traversal/symlink tool artefak, quota unknown/fallback enforcement, atau capability aktual router. Test belum dieksekusi pada sesi audit ini.
 
 Fase 0 berubah dari 48% menjadi **50%** setelah audit source dan cakupan test tambahan didokumentasikan. Fase 1–7 tetap 0%. Tidak ada kode produksi diubah.
+
+
+## 17. Audit bootstrap installer dan upload lampiran — 2026-12-07
+
+Dokumen [PHASE_0_BOOTSTRAP_UPLOAD_AUDIT_2026-12-07.md](docs/PHASE_0_BOOTSTRAP_UPLOAD_AUDIT_2026-12-07.md) ditambahkan melalui commit `5c1d6b18c37222da6c0a59649bfcd9e7e7021ede`.
+
+Temuan:
+- **[P1] F0-SEC-11:** Ekstraksi ZIP bootstrap tidak melakukan canonical containment check terhadap entry ZIP; traversal dapat keluar dari staging.
+- **[P1] F0-SEC-12:** Kegagalan membuat symlink hanya dicatat sebagai warning, tetapi staging tetap dipromosikan dan instalasi dinyatakan berhasil.
+- **[P1/P2] F0-SEC-13:** APT dikonfigurasi menerima repository insecure dan URL sumber HTTPS diturunkan menjadi HTTP.
+- **[P2] F0-UPLOAD-04:** Android membaca seluruh lampiran ke RAM sebelum mengecek batas 25 MiB.
+- **[P2] F0-UPLOAD-05:** Bridge memvalidasi ekstensi upload, tetapi tidak signature konten/MIME aktual.
+
+Temuan ini statis; belum dilakukan fixture ZIP adversarial, uji OOM, atau pengujian perangkat. Tidak ada kode produksi diubah. Fase 0 naik dari 50% menjadi **52%**. Fase 1–7 tetap 0%.
