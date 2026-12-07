@@ -1433,3 +1433,28 @@ Kriteria penerimaan:
 - Pemeriksaan ini menelusuri konsumen utama yang terlihat di source; belum merupakan bukti matematis tidak ada pemakaian dinamis/reflection di seluruh repo.
 - Setup retry, Android battery optimization intent, clipboard redaction, crash recovery, dan cache deletion belum diuji runtime.
 - Jumlah temuan unik menjadi **71** (AUD-01 sampai AUD-71). Tidak ada source produksi yang diubah dan tidak ada test suite yang dijalankan.
+
+
+## 35. Verifikasi CI baseline pada SHA `main` terkini — 2026-12-08
+
+Pemeriksaan GitHub Actions terhadap commit `main` saat audit:
+- `main` menunjuk SHA `a3c24864851aad70155d4c580ac560daf840bb52` (`Make image provider failure assertion case-insensitive`, 2026-12-06 10:35:45 UTC).
+- Workflow `Engine Tests`, run `47639290315` (`run_number 81`, event push, SHA yang sama) selesai `success`.
+- Job `Python syntax and unit tests` selesai `success`: compile engine modules, deterministic unit tests, dan Bridge JavaScript syntax/auth contract step seluruhnya sukses.
+- Job `Android Kotlin compile (no APK packaging)` selesai `success`: Kotlin sources compile berhasil. Ini bukan APK packaging, instalasi, instrumented test, atau device runtime test.
+- Run sebelumnya `47639248718` pada parent SHA `13d5a947dbf0f60677d0cfe1a3aaf83c8ff5a972` gagal pada step `Run deterministic unit tests`; compile engine sukses, dan job Kotlin compile sukses. Commit berikutnya mengubah assertion pada `tests/test_generate_worker_policy.py` menjadi case-insensitive, lalu run 81 sukses.
+- Combined commit status API melaporkan `pending` dengan `total_count: 0` status contexts, sementara Check Runs yang eksplisit untuk SHA main berstatus completed/success. Untuk penilaian CI, gunakan Check Runs per job, bukan status aggregate kosong ini.
+
+### 35.1 Interpretasi baseline
+
+Ini memberi bukti bahwa pada SHA main tersebut, compile engine, deterministic Python unit tests, Bridge JS syntax/auth contract, dan compile Kotlin berhasil di GitHub-hosted runner. Bukti ini memperbarui baseline CI dokumenter.
+
+Batas penting:
+- Tidak ada tes Android instrumented/emulator/device dalam dua job tersebut.
+- Tidak membuktikan Bridge bisa start dan melayani semua endpoint pada perangkat Android.
+- Tidak membuktikan upload `content://`, chat SSE end-to-end, Workspace Guide save/read setelah restart, gallery media stream/range, render FFmpeg, TTS, audio mastering, atau output QA.
+- Ini adalah hasil workflow yang sudah terjadi pada SHA main, bukan test run yang saya jalankan ulang saat sesi audit ini.
+
+### 35.2 Pembaruan bukti test baseline
+
+Kredit kelompok inventaris tes/CI/batas verifikasi bertambah dari 5/8 menjadi 6/8 karena hasil terbaru pada SHA main berhasil dan kegagalan run parent dapat dikaitkan ke perubahan assertion yang diperbaiki pada commit berikutnya. Poin terakhir tetap terbuka untuk baseline rerun yang terkontrol, bukti E2E/device, dan laporan coverage yang lebih lengkap.
