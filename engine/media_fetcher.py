@@ -86,11 +86,13 @@ def _media_keys_path() -> Path:
 
 def _ensure_cache_bin() -> Path:
     cache_dir = _media_cache_dir()
-    cache_dir.mkdir(parents=True, exist_ok=True)
+    cache_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(cache_dir, 0o700)
     bin_dir = cache_dir / "bin"
     if bin_dir.is_symlink():
         raise RuntimeError("Direktori binary cache tidak boleh berupa symlink")
-    bin_dir.mkdir(parents=True, exist_ok=True)
+    bin_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(bin_dir, 0o700)
     return bin_dir
 
 def _read_url_limited(url: str, max_bytes: int, timeout: int = 30) -> bytes:
@@ -115,7 +117,9 @@ def _read_url_limited(url: str, max_bytes: int, timeout: int = 30) -> bytes:
 def _download_file(url: str, dest: Path, timeout: int = 30, max_bytes: int = 64 * 1024 * 1024) -> None:
     _log_step(f"Downloading verified runtime asset: {dest.name}")
     data = _read_url_limited(url, max_bytes=max_bytes, timeout=timeout)
-    with open(dest, "xb") as out:
+    flags = os.O_WRONLY | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(dest, flags)
+    with os.fdopen(fd, "wb") as out:
         out.write(data)
         out.flush()
         os.fsync(out.fileno())
