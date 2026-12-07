@@ -589,11 +589,11 @@ Angka 55% sebelumnya adalah snapshot historis yang belum memakai rubrik bobot ek
 | Audit keamanan dan privasi | 15 | 8 |
 | Audit AI/provider gratis | 8 | 3 |
 | Audit pipeline media/render | 10 | 5 |
-| Inventaris tes, hasil CI dan batas verifikasi | 8 | 5 |
+| Inventaris tes, hasil CI dan batas verifikasi | 8 | 6 |
 | Backlog prioritas dan rencana remediasi Fase 1 | 7 | 2 |
-| **Total** | **100** | **67** |
+| **Total** | **100** | **68** |
 
-**Progres Fase 0: 67% (deliverable audit berbobot), bukan persentase fitur aplikasi yang berfungsi atau kesiapan produk.**
+**Progres Fase 0: 68% (deliverable audit berbobot), bukan persentase fitur aplikasi yang berfungsi atau kesiapan produk.**
 
 Kredit parsial diberikan hanya pada subdeliverable yang memiliki bukti tertulis. Contohnya, pemetaan UI mendapat 7/12 karena semua 23 file layar telah diinventarisasi dan aksi utama dipetakan, tetapi tidak semua callback diuji/ditelusuri sampai hasil. Audit provider mendapat 3/8 karena yang tersedia baru pemeriksaan source dan mock/static tests, belum verifikasi provider live.
 
@@ -610,7 +610,7 @@ Pekerjaan yang tetap terbuka:
 - Pengujian media/render dengan fixture dan output nyata.
 - Backlog lengkap dengan reproduksi/status, akar masalah bila diketahui, dan kriteria penerimaan per temuan.
 
-Formula snapshot sebelumnya: 63 ÷ 100 = 63%. Setelah tracing Section 31, kredit UI bertambah 1 poin dan Bridge/engine bertambah 1 poin (65%). Setelah tracing Workspace/Gallery/Extensions di Section 32, kredit UI bertambah 1 poin (66%). Setelah tracing Guide/Gallery/provider settings di Section 33, kredit UI bertambah 1 poin; skor terbaru 67 ÷ 100 = 67%. Bobot tidak boleh diubah untuk mempercepat kenaikan angka. Kemajuan berikutnya harus berasal dari deliverable baru yang diverifikasi. Fase 1–7 tetap NOT STARTED; tidak ada kode produksi yang diubah, PR yang digabung, atau APK yang dibangun dalam rekonsiliasi ini.
+Formula snapshot sebelumnya: 63 ÷ 100 = 63%. Setelah tracing Section 31, kredit UI bertambah 1 poin dan Bridge/engine bertambah 1 poin (65%). Setelah tracing Workspace/Gallery/Extensions di Section 32, kredit UI bertambah 1 poin (66%). Setelah tracing Guide/Gallery/provider settings di Section 33, kredit UI bertambah 1 poin; skor setelah Section 33 adalah 67 ÷ 100 = 67%. Setelah verifikasi Check Runs pada SHA main di Section 35, kelompok test baseline bertambah dari 5/8 menjadi 6/8; skor terbaru 68 ÷ 100 = 68%. Bobot tidak boleh diubah untuk mempercepat kenaikan angka. Kemajuan berikutnya harus berasal dari deliverable baru yang diverifikasi. Fase 1–7 tetap NOT STARTED; tidak ada kode produksi yang diubah, PR yang digabung, atau APK yang dibangun dalam rekonsiliasi ini.
 
 Audit detail: docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md, Section 30, branch phase-0/audit-progress, commit 3f82ed4952fe4a3567bdf46a1553a0848e071e8e.
 
@@ -665,3 +665,12 @@ Audit commit: `57078c7fbc045e4f04c779e838ca6e2f1a553377` pada branch `phase-0/au
 Section 34 laporan audit memetakan Settings Agents/App, Setup, Crash, dan Home sheets. AUD-71 mencatat mismatch penting: switch “Konfirmasi aksi sensitif” menyimpan preferensi lokal dan mengubah subtitle, tetapi tidak ditemukan consumer/enforcement pada jalur render, delete, publish, Bridge, dan engine yang diperiksa. Severity final menunggu tracing seluruh call graph dan keputusan apakah fitur ini guardrail wajib. Setup retry, crash restart, clipboard redaction, dan cache clear masih perlu runtime test.
 
 Skor berbobot tetap **67%**. Tidak ada kredit tambahan karena pemetaan seluruh callback dan enforcement belum selesai. Audit commit: `86758c69ddbf78a83fef2f97677ae4a9298326f5` pada branch `phase-0/audit-progress`. Tidak ada perubahan kode produksi, test run, merge, atau APK.
+
+
+## 26. Bukti CI baseline `main` — 2026-12-08
+
+Check Runs pada SHA main `a3c24864851aad70155d4c580ac560daf840bb52` (run `47639290315`, Engine Tests #81) selesai sukses untuk Python compile + deterministic unit tests + Bridge JS syntax/auth contract, serta Android Kotlin compile tanpa APK packaging. Run parent SHA sebelumnya gagal pada deterministic unit tests; commit main terbaru mengubah assertion case-insensitive dan run berikutnya sukses. Detail dan batas bukti ada di Section 35 laporan audit.
+
+Kredit test baseline bertambah dari 5/8 menjadi 6/8; progres berbobot Fase 0 sekarang **68%**. Ini hasil CI historis pada SHA main, bukan pengujian ulang saat sesi ini dan bukan bukti E2E/device. Instrumented tests, runtime Android, dan alur produksi end-to-end masih terbuka.
+
+Audit commit: `1119316ecf246a22ba54afff19df48dd98cfc318` pada branch `phase-0/audit-progress`. Fase 1–7 tetap NOT STARTED; tidak ada kode produksi diubah, merge, atau APK.
