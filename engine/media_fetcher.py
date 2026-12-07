@@ -39,9 +39,11 @@ def _get_ffmpeg_bin() -> str:
     which = shutil.which("ffmpeg")
     if which:
         return which
-    for p in ["/data/user/0/com.agy/files/usr/bin/ffmpeg", "/data/data/com.agy/files/usr/bin/ffmpeg", "/system/bin/ffmpeg"]:
-        if os.path.exists(p):
-            return p
+    prefix = os.environ.get("PREFIX")
+    candidates = ([os.path.join(prefix, "bin", "ffmpeg")] if prefix else []) + ["/system/bin/ffmpeg"]
+    for candidate in candidates:
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
     return "ffmpeg"
 
 def _get_ffprobe_bin() -> str:
@@ -51,9 +53,11 @@ def _get_ffprobe_bin() -> str:
     which = shutil.which("ffprobe")
     if which:
         return which
-    for p in ["/data/user/0/com.agy/files/usr/bin/ffprobe", "/data/data/com.agy/files/usr/bin/ffprobe", "/system/bin/ffprobe"]:
-        if os.path.exists(p):
-            return p
+    prefix = os.environ.get("PREFIX")
+    candidates = ([os.path.join(prefix, "bin", "ffprobe")] if prefix else []) + ["/system/bin/ffprobe"]
+    for candidate in candidates:
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
     return "ffprobe"
 
 # ---------------------------------------------------------------------------
