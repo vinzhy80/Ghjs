@@ -733,3 +733,14 @@ Semua butir di atas merupakan temuan source-level atau risiko yang memerlukan re
 - Belum semua route diuji dengan request valid, invalid, tanpa auth, timeout, payload besar, atau path traversal.
 - Belum ada uji Android perangkat, provider gratis live, upload URI, TTS, mastering, download, render, restart, atau E2E.
 - Karena cakupan granular belum lengkap dan belum ada eksekusi runtime, checklist Fase 0 untuk pemetaan UI dan seluruh endpoint tetap belum ditandai selesai. Progres fase tetap 55%.
+
+
+### 25.6 Koreksi hasil verifikasi lanjutan
+
+Pemeriksaan handler Bridge untuk workspace memperjelas risiko pada butir 25.4 nomor 2:
+- createWorkspace() mengubah nama menjadi karakter [A-Za-z0-9_-] dan mengganti karakter lain dengan underscore.
+- deleteWorkspace() mengambil basename, menolak nama kosong/dot, lalu memeriksa hasil path.resolve agar tetap berada di bawah WORKSPACES_DIR sebelum penghapusan.
+- Karena itu, interpolasi nama pada StudioRepository.deleteWorkspace() belum membuktikan path traversal. Risiko ini diturunkan menjadi pemeriksaan kontrak encoding/error handling, bukan temuan path traversal terkonfirmasi.
+- Belum diuji nama Unicode, nama dengan slash/percent-encoding, nama bentrok setelah normalisasi, atau efek dua nama berbeda yang menjadi nama normalisasi sama. Create workspace juga memakai mkdir recursive dan perlu diuji perilaku saat nama sudah ada agar tidak menganggap operasi create selalu membuat workspace baru.
+
+Pemeriksaan setActiveModel() juga menunjukkan refreshModels() dijadwalkan setelah update state lokal. Dengan demikian, temuan yang tepat adalah kemungkinan state sementara optimistis saat POST gagal, bukan bukti state salah permanen. Perlu fault-injection untuk mengukur apakah UI segera dikoreksi dan apakah pengguna diberi error yang jelas.
