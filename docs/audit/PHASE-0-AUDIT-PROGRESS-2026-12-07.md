@@ -793,3 +793,37 @@ Pemeriksaan setActiveModel() juga menunjukkan refreshModels() dijadwalkan setela
 ### 26.4 Status pemetaan
 
 Peta subsystem dan alur utama telah dicatat secara source-level. Pekerjaan Fase 0 yang belum selesai: tracing setiap tool/action hingga fungsi konkret, mencocokkan seluruh caller dan payload dengan endpoint, memeriksa path boundary setiap worker, memverifikasi free-only routing melalui fault injection, dan menjalankan tes/fixture. Checklist Fase 0 tetap belum dicentang untuk keseluruhan endpoint, provider, pipeline, dan test baseline. Progres Fase 0 tetap 55%; tidak ada klaim uji runtime.
+
+
+## 27. Review baseline workflow dan test coverage — 2026-12-07
+
+### 27.1 Workflow yang aktif pada source main
+
+Workflow Engine Tests berjalan pada push/PR jika path engine, android, tests, atau workflow berubah, serta dapat dipanggil manual. Isinya:
+- Python 3.12, compileall untuk engine.
+- unittest discovery untuk folder tests.
+- Node syntax check untuk studio-bridge.js dan bridge-auth.js.
+- Node test untuk bridge-auth.
+- Android Kotlin compileDebugKotlin dengan Java 17 dan Android SDK 34.
+
+Workflow Build Android APK hanya workflow_dispatch (manual). Ini konsisten dengan kebijakan menunda packaging sampai functional QA lulus. File workflow build APK menyiapkan bootstrap Termux dan binary FFmpeg/FFprobe ARM64 lalu assembleDebug; keberhasilan workflow tersebut tetap bukan bukti aplikasi terpasang/berjalan pada perangkat.
+
+### 27.2 Test yang diperiksa secara statis
+
+- test_provider_free_policy.py menggunakan konfigurasi dan respons HTTP tiruan untuk allowlist/model pricing, free-only auto route, invalidasi katalog setelah key berubah, dan header API key Gemini.
+- test_llm_hub_routing.py menggunakan mock untuk konfigurasi provider, model tidak tersedia, fallback aktif/nonaktif, dan penolakan provider Antigravity.
+- test_bridge_auth.test.js menguji token hilang/valid, bearer auth, dan query token terbatas pada media GET stream/thumb.
+- Tes tersebut memberi regression coverage untuk kebijakan yang diuji, tetapi bukan validasi ketersediaan provider/model, kuota akun/region, billing aktual, multimodal/tools capability, atau performa provider live.
+- Test suite yang terdaftar di tree juga mencakup runtime/bootstrap security, Android backup security, generate worker policy, legacy free router policy, provider model selection, reference DNA, dan Retry-After. File-file tersebut belum seluruhnya dibaca/di-review dalam tahap ini.
+
+### 27.3 Gap coverage dan bukti
+
+- Tidak ada bukti dari workflow YAML bahwa tes dijalankan di Android device/emulator atau menguji UI Compose secara instrumented.
+- Tidak ada workflow engine test yang menjalankan server Bridge lengkap lalu mengirim request untuk seluruh route.
+- Belum ada tes end-to-end untuk upload content URI dari Android, SSE chat sampai selesai, session persistence setelah process death, render video valid, TTS audio, audio mastering, gallery stream/range, media download, atau output QA.
+- Provider tests yang diperiksa sebagian besar memakai mock. Klaim gratis harus dibuktikan dengan pemeriksaan pricing/availability terkini dan request live yang tidak menghasilkan biaya; CI saat ini tidak membuktikannya.
+- Test count/run number yang dicatat di bagian sebelumnya berasal dari rekaman GitHub Actions pada commit audit yang disebutkan di Section 23, bukan hasil eksekusi lokal pada sesi ini. Tidak ada test baru yang diklaim berjalan pada sesi ini.
+
+### 27.4 Kesimpulan
+
+CI saat ini adalah baseline syntax/unit/compile yang berguna, tetapi coverage belum mewakili kualitas platform AI end-to-end. Acceptance Fase 0 masih membutuhkan test inventory per fitur, bukti workflow terbaru pada SHA baseline, serta skenario integrasi/fault-injection yang dapat diulang. Fase 0 tetap 55%.
