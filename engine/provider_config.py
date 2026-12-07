@@ -28,6 +28,8 @@ import json
 import shutil
 import subprocess
 import time
+import tempfile
+import logging
 import urllib.request
 import urllib.error
 from datetime import datetime, timezone
@@ -642,29 +644,75 @@ def _merge_defaults(data: Any) -> Dict[str, Any]:
 
 def load_config() -> Dict[str, Any]:
     path = get_config_path()
-    data: Any = {}
-    if os.path.exists(path):
+    if not os.path.exists(path):
+        return _merge_defaults({})
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        # Preserve the corrupt source file before allowing defaults to be used.
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        backup = f"{path}.corrupt.{stamp}"
         try:
-            with open(path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-        except Exception:
-            data = {}
+            os.replace(path, backup)
+        except OSError as move_error:
+            raise RuntimeError(
+                "Konfigurasi provider rusak dan file aslinya tidak dapat diamankan"
+            ) from move_error
+        logging.getLogger(__name__).error(
+            "Provider config JSON is invalid; original preserved at %s", backup
+        )
+        return _merge_defaults({})
+    except OSError as exc:
+        raise RuntimeError("Konfigurasi provider tidak dapat dibaca") from exc
+    if not isinstance(data, dict):
+        raise RuntimeError("Format konfigurasi provider tidak valid (harus berupa object JSON)")
     return _merge_defaults(data)
+
 
 def save_config(config: Dict[str, Any]) -> bool:
     path = get_config_path()
+    temp_path = None
     try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
+        directory = os.path.dirname(path)
+        os.makedirs(directory, mode=0o700, exist_ok=True)
         payload = _merge_defaults(config)
-        import time
-        payload["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
-        tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(payload, f, indent=2, ensure_ascii=False)
-        os.replace(tmp, path)
-        return True
+        payload["updated_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+        fd, temp_path = tempfile.mkstemp(prefix=".providers.", suffix=".tmp", dir=directory)
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(payload, f, indent=2, ensure_ascii=False)
+                f.flush()
+                os.fsync(f.fileno())
+        except Exception:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            raise
+        os.replace(temp_path, path)
+        temp_path = None
+        try:
+            dir_fd = os.open(directory, os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
+        except OSError:
+            # Some Android filesystems do not support fsync on directories.
+            pass
+        with open(path, "r", encoding="utf-8") as f:
+            persisted = json.load(f)
+        return isinstance(persisted, dict) and persisted == payload
     except Exception:
         return False
+    finally:
+        if temp_path:
+            try:
+                os.unlink(temp_path)
+            except OSError:
+                pass
 
 def _env_lookup(names: List[str]) -> str:
     for n in names:
@@ -891,8 +939,10 @@ def apply_settings(payload: Dict[str, Any]) -> Dict[str, Any]:
         cfg["custom"] = base
 
     cfg["updated_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-    save_config(cfg)
-    return sanitized_settings(cfg)
+    if not save_config(cfg):
+        raise RuntimeError("Pengaturan provider gagal disimpan ke penyimpanan")
+    persisted = load_config()
+    return sanitized_settings(persisted)
 
 def sanitized_settings(cfg: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     cfg = cfg or load_config()
