@@ -33,6 +33,7 @@ class PhaseOneAndroidPathAndBootstrapTests(unittest.TestCase):
             Path("engine/runtime.py").read_text(encoding="utf-8"),
             Path("engine/media_fetcher.py").read_text(encoding="utf-8"),
             Path("android/app/src/main/assets/studio-bridge.js").read_text(encoding="utf-8"),
+            Path("android/app/src/main/java/com/contentstudio/app/runtime/LinuxRuntimeManager.kt").read_text(encoding="utf-8"),
         ]
         for source in sources:
             self.assertNotIn("/com.agy/", source)
