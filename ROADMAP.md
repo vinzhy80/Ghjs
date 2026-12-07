@@ -874,3 +874,17 @@ Inventaris repository menunjukkan 9 branch. README pada `main` kini berisi peta 
 - Aksi GitHub yang tersedia pada koneksi saat ini tidak menyediakan operasi delete branch. Karena itu penghapusan branch tidak dapat dieksekusi secara aman melalui sesi ini; README menjelaskan status dan aturan pembersihannya.
 
 **Progres Fase 0 tetap 84%.** Temuan baru masih source-level dan belum memiliki reproduksi runtime/regression suite atau pipeline E2E. Fase 1 tetap NOT STARTED. Tidak ada source produksi yang diubah dan APK tidak dibangun.
+
+
+## 44. Audit workspace, attachment upload, audio mastering, dan bootstrap — 2026-12-08
+
+Source review pada Bridge Android dan `BootstrapInstaller.kt` menambahkan:
+- **AUD-105 (P1):** `target_dir` dari endpoint copy-to-workspace digunakan untuk membentuk direktori tujuan tanpa containment ke workspace.
+- **AUD-106 (P1):** audio mastering me-resolve file dari input pemanggil, tetapi hanya memvalidasi file ada/regular; containment workspace tidak diperiksa. Beririsan dengan P0-064 yang telah ada pada review PR.
+- **AUD-107 (P1):** ekstraksi bootstrap belum memvalidasi canonical containment entry/symlink path dan belum membatasi jumlah/ukuran hasil ekstraksi.
+- **AUD-108 (P1):** kegagalan pembuatan symlink bootstrap hanya menjadi warning; instalasi masih dapat berlanjut dan dinyatakan berhasil tanpa verifikasi link wajib.
+- **AUD-109 (P2):** upload attachment membatasi ukuran dan ekstensi, tetapi tidak memverifikasi signature konten sebelum menyimpan serta menentukan jenis media berdasarkan ekstensi.
+
+Bukti, dampak, kriteria penerimaan, dan batas PoC ada di laporan audit Section 53, commit `4fdd71e0e8377e56c13c689c56deb22b4c958ffb` pada branch `phase-0/audit-progress`.
+
+**Progres Fase 0 tetap 84%.** Temuan ini source-level; belum ada payload runtime, fault injection, tes perangkat, atau E2E. Fase 1 tetap NOT STARTED. Tidak ada source produksi yang diubah atau APK dibangun.
