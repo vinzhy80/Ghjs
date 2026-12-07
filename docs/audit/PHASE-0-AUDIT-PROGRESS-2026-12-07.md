@@ -220,3 +220,46 @@ Required remediation: use atomic writes with unique temporary files, preserve ma
 ### Scope and verification update
 
 Still not verified: the complete `operator.py` tool execution path and sandbox boundaries; all bridge-to-engine request/response mappings; render process lifecycle/cancellation/recovery; final output validation and atomic promotion; concurrent scene/render behavior; provider quota/fallback in live calls; and real Android end-to-end behavior. Static source inspection alone cannot establish that these workflows succeed on a device.
+
+
+## 9. Agent operator and tool execution audit — static source findings
+
+Files inspected on `main`: `engine/operator.py` including `CORE_TOOLS`, `execute_local_tool()`, `execute_autonomous_agent()`, tool dispatch, history persistence, and slash-command routing. No agent request was executed.
+
+### AUD-17 — File tools permit arbitrary absolute paths and lack root/symlink confinement (P1)
+
+The local agent exposes `ls_dir`, `read_file`, `write_file`, and `delete_path`. Their handlers accept absolute paths directly; relative paths are joined to `get_root_dir()` and normalized with `abspath()`, but there is no canonical containment check against the permitted root. There is also no explicit symlink resolution/containment check. Consequently, a tool call can target files outside the intended ContentStudio workspace/root, subject to the Android process's filesystem permissions. The delete tool can recursively remove a directory with `shutil.rmtree()`; the write tool can overwrite an existing file.
+
+This is especially important because the tools are exposed to an autonomous LLM loop, and tool calls can be influenced by untrusted prompt content or imported project material.
+
+Required remediation: define separate allowlisted roots and operations; reject absolute paths unless explicitly authorized; resolve real paths and enforce containment after symlink resolution; deny sensitive runtime/config/secret paths; require explicit user confirmation for destructive operations; add traversal, symlink, absolute-path, overwrite and recursive-delete tests.
+
+### AUD-18 — Render preparation does not enforce its own validation precondition (P1)
+
+The `prepare_render` handler only resolves the supplied path, stores it in session as `last_plan_path`, and returns a `[RENDER_READY]` marker. It does not check that the file exists, parse its JSON, call `validate_plan`/ `validate_plan_file`, or verify that the plan belongs to the active/authorized workspace. The tool schema description says the path must be a 100%-validated plan, but that is descriptive text rather than an enforced condition.
+
+Required remediation: validate the exact file immediately before creating an Action Card; enforce workspace ownership and canonical path confinement; persist a validation fingerprint/hash and invalidate it if the plan changes; do not expose a render action on failure. Test nonexistent, malformed, modified-after-validation, and cross-workspace plans.
+
+### AUD-19 — Plan validation can return success after persistence failure (P1)
+
+The `validate_plan` handler mutates output settings, attempts to write the plan file, and silently ignores any exception from that write. It then calls `engine.build.validate_plan(plan_dict, target_p)` using the in-memory object. A valid in-memory object can therefore produce the success message `Preflight validation SUKSES 100%` even though the updated plan was not persisted to disk. This is distinct from AUD-10, which concerns provider settings persistence.
+
+Required remediation: fail immediately on write failure; use atomic write/replace; reload the exact saved file and validate the reloaded content; report success only after persistence and validation both succeed. Add permission-denied, disk-full, replace-failure and stale-file tests.
+
+### AUD-20 — Unhandled tool exceptions can abort an agent turn (P1)
+
+In `execute_autonomous_agent()`, calls to `call_mcp_tool()` and `execute_local_tool()` are not enclosed in a per-tool exception boundary. The outer AI-router call is caught, but an exception thrown by an individual local or MCP tool can escape the agent loop before a structured tool result is appended. This risks a failed request with incomplete step reporting and inconsistent session/history state.
+
+Required remediation: catch exceptions around each tool invocation; return a structured error to the model and UI; continue or stop according to an explicit policy; always finalize session/history state; ensure errors and secrets are redacted. Add tests for local filesystem exceptions, MCP timeout/transport errors, malformed tool arguments and callback exceptions.
+
+### Additional operator observations
+
+- Tool-call execution is sequential within the returned `tool_calls` list, but the implementation does not enforce a per-call confirmation policy for destructive tools such as `delete_path`; the system prompt's natural-language approval protocol is not an authorization boundary.
+- The agent loop caps model iterations at `MAX_AGENT_STEPS = 12`, but it does not impose a separate aggregate execution budget for all tools within one iteration. A model response may contain multiple tool calls; expensive operations can therefore accumulate in one turn.
+- The agent's top-level return uses `status: "ok"` even when the router failed and `final_reply` contains an error message. Consumers must inspect nested text/steps rather than relying on the top-level status. This requires tracing the bridge/UI interpretation before classifying it as a user-visible defect.
+- Tool output classification marks an error only when the returned text begins with `[ERR`; other failure formats or structured objects may be classified as done. This is fragile and should be replaced with typed result objects.
+- `prepare_render` creates the action card after the handler returns, regardless of whether the supplied plan path exists or is valid. This corroborates AUD-18.
+
+### Updated audit boundary
+
+The operator's filesystem tool surface is now mapped at source level, but the complete UI caller-to-bridge contract, MCP trust/consent model, project path confinement across `studio_cli.py` and all workers, and runtime behavior remain unverified. Do not treat these findings as runtime reproductions or fixes.
