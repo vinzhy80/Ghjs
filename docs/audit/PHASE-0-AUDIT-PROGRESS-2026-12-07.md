@@ -132,16 +132,16 @@ Endpoint presence only establishes routing code exists. Request/response contrac
 
 ## 5. Runtime and integration evidence not available in this audit
 
-The following are explicit verification limits and acceptance requirements for the later implementation/QA phases; they are not being represented as completed runtime tests:
-- Full screen/navigation inventory and whether every visible control has a real handler.
-- UI → JS bridge → HTTP endpoint → Python engine mapping, including request schemas and error propagation.
-- Chat/session creation, streaming, cancellation, context persistence, and restart recovery.
-- Provider key entry, storage, redaction, model verification, routing, free-only enforcement, and fallback behavior.
-- Project/workspace isolation and path confinement across all file operations.
-- Image, audio, TTS, stock retrieval, video assembly, render, export and gallery flows.
-- Authentication/authorization boundaries for local bridge endpoints.
-- Test inventory, CI workflow configuration, and actual test execution.
-- README/product claims versus shipped and working functionality.
+The following are explicit verification limits and acceptance requirements for later implementation/QA phases; they are not being represented as completed runtime tests:
+- Runtime interaction of every visible control and every screen state. All 23 Android screen source files were statically reviewed, including a scan for placeholder/TODO markers and empty click handlers, but no control was exercised on a device.
+- Full dynamic request/response contract for every Bridge endpoint, especially endpoints not covered by existing unit tests.
+- Chat/session creation, streaming, cancellation, context persistence, and restart recovery under real process/network/storage failures.
+- Provider key entry, live model verification, quota exhaustion, free-only routing and fallback behavior against real provider responses.
+- Project/workspace isolation and path confinement with real symlink, race, corrupt-file and permission-denied fixtures.
+- Image, audio, TTS, stock retrieval, video assembly, render, export and gallery flows using real media and storage.
+- Authentication/authorization behavior under runtime tests, including token loss, expiry-like states and stream URL handling.
+- Device installation, cold start, Android background/foreground lifecycle, process death and recovery.
+- User-facing README/product claims have been checked; the documentation gap is recorded in AUD-56.
 
 ## 6. CI evidence (GitHub Actions history)
 
@@ -166,7 +166,7 @@ The APK workflow `.github/workflows/build-apk.yml` is manual-only (`workflow_dis
 - Android Kotlin compile: passed in GitHub Actions run #81; APK packaging, installation and device runtime validation were not run.
 - End-to-end workflows: not run.
 - Production fixes: none applied.
-- Audit document update: records source findings AUD-01 through AUD-56, CI evidence and coverage limits. The document remains a living audit record; no production fix is claimed.
+- Audit document update: records source findings AUD-01 through AUD-58, CI evidence and coverage limits. The document remains a living audit record; no production fix is claimed.
 - Main branch: unchanged by this audit note.
 - APK/build: intentionally deferred.
 
@@ -631,9 +631,9 @@ This matrix is a static implementation/readiness assessment, not a claim that ev
 
 ## 23. Phase 0 completion record
 
-The repository tree at audited `main` commit `a3c24864851aad70155d4c580ac560daf840bb52` was enumerated (164 tracked paths). The audit traced the principal Android UI, local Bridge, Python agent/provider router, media workers, workspace/project persistence, render lifecycle, TTS, gallery and CI paths. The readiness matrix in Section 22 classifies each major feature without equating source presence with working product behavior.
+The repository tree at audited `main` commit `a3c24864851aad70155d4c580ac560daf840bb52` was enumerated (164 tracked paths). The audit enumerated 164 tracked repository paths and reviewed all 23 Android screen source files plus the principal local Bridge, Python agent/provider router, media workers, workspace/project persistence, render lifecycle, TTS, gallery and CI paths. The readiness matrix in Section 22 classifies each major feature without equating source presence with working product behavior.
 
-The audit contains **57 unique source-backed findings (AUD-01 through AUD-57)**. Two findings (AUD-21 and AUD-24) have additional refinement headings in the document; they are not extra unique findings. Findings include security/path confinement, data-loss and persistence behavior, provider/quota reliability, UI false-success states, media integration, attachment handling, render recovery, CI/release integrity and user-facing documentation gaps.
+The audit contains **58 unique source-backed findings (AUD-01 through AUD-58)**. Two findings (AUD-21 and AUD-24) have additional refinement headings in the document; they are not extra unique findings. Findings include security/path confinement, data-loss and persistence behavior, provider/quota reliability, UI false-success states, media integration, attachment handling, render recovery, CI/release integrity and user-facing documentation gaps.
 
 Verification boundary:
 - GitHub Actions run #81 for the audited main commit: 49 Python unit tests passed; JavaScript syntax checks passed; 4 Node bridge-auth tests passed; Android Kotlin compilation passed.
