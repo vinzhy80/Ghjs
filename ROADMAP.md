@@ -557,3 +557,15 @@ Section 28 pada dokumen audit fase 0 mencatat:
 
 Commit audit: 8c61bf0e42f627975f0b781a1e75729b5fd4827a.
 Semua merupakan temuan source-level; belum diuji pada perangkat atau runtime. Tidak ada kode produksi diubah. Fase 0 tetap 55% IN PROGRESS, Fase 1–7 tetap NOT STARTED. 
+
+
+## 21. Audit lanjutan — batas workspace dan media file paths — 2026-12-07
+
+Section 29 pada dokumen audit fase 0 menambahkan:
+- P1: read/delete workspace memakai canonical-path string prefix tanpa separator boundary; berpotensi menerima sibling path dengan nama berawalan sama.
+- P1 potential: import asset/audio memakai DISPLAY_NAME provider dokumen tanpa sanitasi konsisten, canonical containment, atau collision protection.
+- P1 potential: filename unduhan diteruskan ke yt-dlp sebagai output template tanpa validasi/canonical containment yang tampak.
+- P2: sumber direktori workspace berbeda antara Bridge, engine runtime, media fetcher, dan Android; perlu validasi pada konfigurasi storage perangkat.
+
+Commit audit: 41af6b396596d7a7cce69da02da8f8c9b9036f23.
+Semua temuan masih source-level. Belum ada reproduksi runtime/perangkat dan tidak ada kode produksi yang diubah. Fase 0 tetap IN PROGRESS pada 55%; checklist audit keamanan dan endpoint tetap belum dinyatakan selesai.
