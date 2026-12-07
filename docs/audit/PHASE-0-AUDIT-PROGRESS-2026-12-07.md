@@ -666,3 +666,70 @@ Hasil terverifikasi:
 Tidak ada kode produksi yang diubah atau PR yang digabung. Hasil CI PR tidak dianggap sebagai bukti kesiapan produk. Fase 0 tetap IN PROGRESS; uji runtime, provider, perangkat, dan end-to-end masih belum dilakukan.
 
 Progres Fase 0 diperbarui dari 52% menjadi **55%** karena deliverable review PR draft dan rekonsiliasi baseline kini memiliki bukti terperiksa. Persentase ini tidak berarti PR sudah layak digabung atau aplikasi sudah siap digunakan.
+
+## 25. Pemetaan layar Android, aksi UI, dan kontrak bridge — 2026-12-07
+
+### 25.1 Inventaris layar dan jalur navigasi
+
+Inventaris diambil dari pohon main (164 path, tree tidak terpotong) dan file sumber pada commit yang diaudit. AppShell.kt menjadi dispatcher navigasi utama. Route yang terlihat di source:
+- Home → HomeScreen: buka Settings; pilih Research/Auto mode; pilih workspace; pilih lampiran; kirim prompt.
+- Workspace list → WorkspaceListScreen: buka workspace dan dialog pembuatan workspace.
+- Workspace detail → WorkspaceDetailsScreen: tab proyek/aset/panduan; pencarian lokal; buka Board, Voiceover, Chat; buat workspace/project; buka aset.
+- Project Board → ProjectBoardScreen: muat/simpan data project, simpan script, pecah script menjadi scene, pilih aset/audio, preview audio, navigasi Voiceover, pola produksi, dan operasi render/export.
+- Chat → ChatScreen: pilih workspace, buka Board, sesi baru/riwayat, kirim pesan/slash command, lampiran, pilih model, memory, edit/undo pesan, approve/dismiss action plan, preview media, retry, serta pengaturan.
+- Voiceover → VoiceoverScreen: pilih mode, voice/rate/pitch, script, teleprompter, rekam audio, countdown/cancel, import audio, playback, dan pilih project.
+- Gallery → GalleryScreen: filter album/tipe, lihat aset, dan buka preview.
+- Settings → SettingsHomeScreen dan sub-route AI keys, runtime, extensions.
+- Extensions → ExtensionsScreen; crash flow → CrashScreen.
+
+Daftar file UI lain yang terinventarisasi: SetupScreen, CrashScreen, HomeSheets, SettingsAgentsSection, SettingsAppSection, SettingsEngineSection, SettingsModelSection, WorkspaceGuideTab, WorkspaceCommon, StudioCreateWorkspaceDialog, StudioModelPickerSheet, StudioProviderLoginDialog, StudioMediaComponents, StudioThinkingBlock, dan StudioMarkdownText. Daftar ini inventaris layar/komponen, bukan bukti setiap kontrol sudah diuji.
+
+### 25.2 Kontrak transport dan repository
+
+- StudioApiClient.kt adalah HTTP client Android tunggal untuk bridge lokal: GET, POST, DELETE; default connect timeout 6 detik, read timeout 25 detik untuk GET dan 45 detik untuk POST/DELETE. Request menggunakan LinuxRuntimeManager.openBridgeConnection; respons non-2xx menjadi StudioApiResponse dengan error. Belum ada wrapper PUT/PATCH.
+- StudioRepository.kt memuat bootstrap data runtime/workspace/gallery/model; operasi yang tampak meliputi workspace create/delete, media delete, model selection, provider test/login/status/code, dan provider key test-and-save.
+- AppShell.kt menjalankan ChatController.ensureInitialized() dan StudioRepository.bootstrap() saat pertama tampil; route dan sticky workspace disimpan dalam state Compose lokal.
+- Bridge studio-bridge.js mengikat server ke 127.0.0.1:18950, menggunakan bridge-auth, dan mendefinisikan route yang terdeteksi secara statis berikut:
+
+| Metode | Endpoint |
+|---|---|
+| GET | /health, /channels, /workspaces, /patterns, /library, /sessions, /api/models, /api/providers/status, /api/providers/login/status, /api/settings/providers, /media/config, /memory, /extensions/skills, /extensions/mcp, /api/gallery/tree, /api/media/stream, /api/media/thumb, /api/projects |
+| POST | /channels, /workspaces, /patterns, /library/copy-to-workspace, /sessions, /api/settings/providers/test, /api/providers/login, /api/providers/login/code, /api/models/refresh, /api/settings/providers, /api/upload-attachment, /chat/stop, /chat, /media/config, /media/search, /media/download, /media/update-ytdlp, /memory, /api/media/delete, /tts, /audio/master |
+| DELETE | /memory, /api/media |
+
+Catatan: daftar ini berasal dari pemeriksaan literal route di file Bridge, bukan hasil request runtime. Endpoint dinamis/alias dan panggilan engine langsung masih perlu dicocokkan dengan seluruh pemanggil Android/Python.
+
+### 25.3 Peta alur fitur utama (source-level)
+
+| Aksi pengguna | UI/controller | Transport/engine | Hasil/persistensi | Status audit |
+|---|---|---|---|---|
+| Kirim prompt dari Home | HomeScreen.submit → AppShell → ChatController | ChatController / bridge /chat → operator.py → llm_hub.py | SSE/chat session JSON | Terhubung di source; perlu uji E2E; lampiran Home memiliki temuan AUD-27 |
+| Kirim pesan Chat | ChatScreen.sendCurrentInput → ChatController.sendMessage atau dispatchSlashCommand | bridge /chat dan command path | sesi tersimpan oleh bridge; streaming ke UI | Terhubung di source; provider/live streaming belum diuji |
+| Workspace CRUD | WorkspaceListScreen / WorkspaceDetailsScreen → StudioRepository | StudioApiClient → /workspaces → Bridge filesystem | daftar workspace dan file proyek | Terhubung sebagian; lihat temuan data-integrity AUD-22, AUD-35–39 |
+| Board/script/scene | ProjectBoardScreen → LinuxRuntimeManager | Bridge project/file actions → project data + director.py/workers | metadata project dan file script/scene | Parsial; belum ada uji simpan-buka ulang dan race |
+| Voiceover/TTS | VoiceoverScreen | Bridge /tts → Edge TTS/engine → audio output | file audio workspace | Source-level connected; belum diuji dengan suara, file, atau perangkat nyata |
+| Audio mastering | Board audio controls | Bridge /audio/master → FFmpeg | file audio hasil mastering | Endpoint terdaftar; belum ada bukti output tervalidasi |
+| Media search/download | Board/library controls | Bridge /media/search, /media/download → media_fetcher.py/providers | file library/workspace | Ada gap integrasi dan path safety; AUD-45–50, AUD-58 |
+| Gallery | GalleryScreen → StudioRepository.refreshGallery | /api/gallery/tree, media index/stream/thumb | metadata dan preview aset | Capability gap; AUD-33, AUD-38, AUD-49 |
+| Provider/model settings | Settings/model picker → StudioRepository | /api/settings/providers*, /api/models, /api/providers/* → provider config/router | konfigurasi model/provider | Parsial; free-tier/live availability dan false-success perlu uji |
+| Memory | Chat memory UI/controller | /memory → Bridge memory files | JSON memory | False-success/persistence risk AUD-57 |
+| Extensions/MCP | ExtensionsScreen | /extensions/skills, /extensions/mcp dan MCP client | daftar/konfigurasi extension | Parsial; handshake dan konfigurasi end-to-end belum terbukti |
+
+### 25.4 Temuan kontrak UI yang perlu ditindaklanjuti
+
+1. P1/P2 — Home attachment entry point tidak terbukti memakai upload flow yang sama dengan Chat. HomeScreen menggunakan GetContent() dan langsung memanggil ChatController.addAttachment(uri.toString()). Ini konsisten dengan AUD-27: URI content:// perlu diuji pada jalur yang akhirnya mengirim file ke bridge; jangan menyamakan URI lokal dengan file yang sudah diunggah ke workspace.
+2. P2 — Workspace delete membangun URL dengan interpolasi nama mentah. StudioRepository.deleteWorkspace() memanggil deleteBlocking("/workspaces/$name"). Harus diverifikasi apakah seluruh nama workspace dibatasi ke karakter aman dan apakah Bridge melakukan decode/validasi canonical path. Jangan menganggap aman hanya karena nama berasal dari UI.
+3. P2 — Provider selection memperbarui state UI sebelum memeriksa keberhasilan penyimpanan. setActiveModel() mengirim POST, lalu memperbarui _modelsState dan ChatController tanpa memeriksa res.isOk; respons error tetap dikembalikan setelah state lokal berubah. Ini berpotensi menampilkan model aktif yang tidak tersimpan di backend. Perlu reproduksi dengan bridge menolak POST dan uji reload state.
+4. P2 — StudioApiClient hanya mengekspos GET/POST/DELETE. Ini bukan bug otomatis, tetapi setiap fitur yang memerlukan PUT/PATCH harus menggunakan kontrak POST yang eksplisit atau implementasi client tambahan; verifikasi seluruh caller agar tidak ada metode semantik yang salah.
+5. P2 — Home prompt mengosongkan teks sebelum hasil pemrosesan diterima. HomeScreen.submit() mengosongkan prompt lalu menavigasi ke Chat. Chat mengirim pesan kemudian; perlu uji kegagalan saat perpindahan route atau controller tidak siap agar input pengguna tidak hilang.
+6. P2 — State navigasi dan sticky workspace berada di memori Compose. AppShell menyimpan stack dan stickyWorkspace melalui remember, bukan persisted state. Perlu uji process death/rotation untuk memastikan tidak ada konteks project yang hilang atau salah dipulihkan.
+
+Semua butir di atas merupakan temuan source-level atau risiko yang memerlukan reproduksi, bukan klaim bahwa skenario runtime telah diuji. Kode produksi tidak diubah.
+
+### 25.5 Batas verifikasi dan pekerjaan tersisa
+
+- Semua 23 file layar Android telah masuk cakupan inventaris sebelumnya; sesi ini menambah pemetaan route, callback penting, repository, transport, dan route literal Bridge.
+- Belum seluruh aksi di file besar (ChatScreen, ProjectBoardScreen, VoiceoverScreen, Settings dan Extensions) ditelusuri satu per satu hingga fungsi engine/penyimpanan.
+- Belum semua route diuji dengan request valid, invalid, tanpa auth, timeout, payload besar, atau path traversal.
+- Belum ada uji Android perangkat, provider gratis live, upload URI, TTS, mastering, download, render, restart, atau E2E.
+- Karena cakupan granular belum lengkap dan belum ada eksekusi runtime, checklist Fase 0 untuk pemetaan UI dan seluruh endpoint tetap belum ditandai selesai. Progres fase tetap 55%.
