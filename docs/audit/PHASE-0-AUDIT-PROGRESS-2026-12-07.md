@@ -1383,3 +1383,53 @@ Kriteria penerimaan:
 - Engine membaca `guide.json` terkonfirmasi dari source `llm_hub.py`; jadi temuan Guide adalah reliability/persistence, bukan klaim tidak ada integrasi engine.
 - Temuan Gallery, provider selection, dan save settings masih source-level. Tidak ada fault injection, tes Android, atau E2E dijalankan dalam update ini.
 - Jumlah temuan unik bertambah menjadi **70** (AUD-01 sampai AUD-70). Tidak ada source produksi yang diubah.
+
+
+## 34. Audit pengaturan agen, aplikasi, setup, dan crash recovery UI — 2026-12-08
+
+Source yang diperiksa:
+- `SettingsAgentsSection.kt`, `SettingsAppSection.kt`, `SettingsCommon.kt`.
+- `SetupScreen.kt`, `CrashScreen.kt`, `HomeSheets.kt`.
+- `StudioSettings.kt`, `ProjectBoardScreen.kt`, `studio-bridge.js`, dan `engine/operator.py` untuk mencari konsumen pengaturan konfirmasi aksi sensitif.
+
+### 34.1 Peta aksi dan hasil
+
+| Area | Aksi UI | Jalur yang ditemukan | Catatan |
+|---|---|---|---|
+| Settings > Agen | Switch konfirmasi aksi sensitif | `StudioSettings.setConfirmSensitive()` → SharedPreferences | Tidak ditemukan konsumen nilai tersebut di ProjectBoard, Bridge, atau engine yang ditelusuri; indikasi toggle belum menegakkan konfirmasi |
+| Settings > Ekstensi | Navigasi Skills/MCP | `SettingsNavRow` → `ExtensionsScreen` | Daftar Skills/MCP masih observability/read-only; media config punya aksi terpisah |
+| Settings > Aplikasi | Tema | `StudioSettings.setThemeMode()` → SharedPreferences/StateFlow | Terhubung ke state tema |
+| Settings > Aplikasi | Bersihkan cache | `StudioSettings.clearCache()` menghapus isi `cacheDir` secara rekursif | Tidak menyentuh direktori workspace berdasarkan fungsi yang diperiksa; dampak terhadap cache attachment/media perlu uji pemakaian |
+| Setup | Copy log | Menyalin `logs.joinToString` ke clipboard | Tidak ada sanitasi redaksi pada handler UI; audit konten log/secret tetap diperlukan |
+| Setup | Izin background | Intent Android `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Exception ditelan; UI tidak melaporkan kegagalan membuka Settings |
+| Setup | Retry | `LinuxRuntimeManager.startSetup(context, forceRetry=true)` | Terhubung; hasil akhir harus diuji pada instalasi bersih dan bootstrap gagal |
+| Crash | Salin log | Callback `onCopy` dari AppShell | Terhubung; perlu audit redaksi stack/log sebelum disalin |
+| Crash | Mulai ulang | Callback `onRestart` dari AppShell | Terhubung; recovery process/service belum diuji di perangkat |
+| Home sheets | Mode riset dan mode model | Callback diteruskan ke Home/AppShell | Persistensi dan dampak aktual pada prompt/engine belum sepenuhnya ditrace |
+
+### 34.2 AUD-71 — P1/P2 safety UX gap — Switch “Konfirmasi aksi sensitif” tidak memiliki enforcement consumer yang ditemukan
+
+Lokasi:
+- `SettingsAgentsSection.kt`, switch “Konfirmasi aksi sensitif”.
+- `StudioSettings.kt`, `KEY_CONFIRM`, `confirmSensitive`, `setConfirmSensitive()`.
+- Pemeriksaan consumer pada `ProjectBoardScreen.kt`, `LinuxRuntimeManager.kt`, `studio-bridge.js`, dan `engine/operator.py`.
+
+Bukti:
+- Switch hanya menyimpan boolean ke SharedPreferences dan mengubah subtitle Settings.
+- Tidak ditemukan pembacaan `confirmSensitive`/`confirm_sensitive` pada handler render, delete media, publish kit, Bridge, atau engine dalam file consumer yang ditelusuri.
+- UI menjanjikan “Minta izin sebelum render, hapus aset, atau publikasi”, tetapi nilai tidak tampak diteruskan ke operasi tersebut.
+
+Dampak:
+- Pengguna dapat mengaktifkan kontrol keamanan dengan asumsi operasi sensitif akan meminta persetujuan, padahal enforcement belum ditemukan. Ini adalah mismatch klaim kontrol keamanan dan perilaku implementasi source-level.
+- Klasifikasi: P1 jika fitur dimaksudkan sebagai guardrail keamanan wajib; P2 jika hanya preferensi UI yang belum diimplementasikan. Perlu keputusan produk dan penelusuran seluruh call graph sebelum final severity.
+
+Kriteria penerimaan:
+1. Hubungkan preferensi ke satu enforcement point yang tidak dapat dilewati oleh semua jalur UI/agent/Bridge untuk render, delete, dan publish; atau hapus/nonaktifkan klaim switch sampai siap.
+2. Uji preferensi ON dan OFF untuk operasi dari UI serta tool/agent, termasuk jalur langsung API.
+3. Pastikan operasi destruktif tidak berjalan sebelum konfirmasi ketika ON dan tidak meminta konfirmasi tambahan ketika OFF, sesuai kebijakan produk.
+
+### 34.3 Batas verifikasi
+
+- Pemeriksaan ini menelusuri konsumen utama yang terlihat di source; belum merupakan bukti matematis tidak ada pemakaian dinamis/reflection di seluruh repo.
+- Setup retry, Android battery optimization intent, clipboard redaction, crash recovery, dan cache deletion belum diuji runtime.
+- Jumlah temuan unik menjadi **71** (AUD-01 sampai AUD-71). Tidak ada source produksi yang diubah dan tidak ada test suite yang dijalankan.
