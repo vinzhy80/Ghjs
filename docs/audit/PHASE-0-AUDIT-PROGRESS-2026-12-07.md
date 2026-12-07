@@ -1216,3 +1216,69 @@ Kriteria penerimaan:
 2. Untuk format yang tidak didukung, tolak di UI sebelum upload dengan alasan jelas; jangan mengubah MIME non-image menjadi image/jpeg.
 3. Uji minimal JPEG/PNG, MP4, MP3/WAV, PDF, TXT, file kosong, file >25 MiB, MIME mismatch, dan ekstensi palsu.
 4. Pastikan kegagalan tidak menghilangkan lampiran atau prompt pengguna.
+
+
+## 32. Tracing lanjutan Workspace, Gallery, dan Extensions — 2026-12-08
+
+Source yang diperiksa:
+- `WorkspaceListScreen.kt`, `WorkspaceDetailsScreen.kt`, `StudioCreateWorkspaceDialog.kt`.
+- `GalleryScreen.kt`, `ExtensionsScreen.kt`.
+- `StudioRepository.kt` dan `studio-bridge.js` untuk kontrak workspace dan gallery.
+
+### 32.1 Peta alur aksi
+
+| Aksi | Handler | Jalur data | Status source-level |
+|---|---|---|---|
+| Refresh workspace list | `WorkspaceListScreen.LaunchedEffect` → `StudioRepository.refreshWorkspaces()` | GET `/workspaces` → Bridge `listWorkspaces()` → state `workspaces` | Terhubung; kegagalan ditelan oleh `runCatching`, sehingga layar tidak membedakan daftar kosong dari refresh gagal |
+| Buat workspace | `StudioCreateWorkspaceDialog.submit()` → `StudioRepository.createWorkspace()` | POST `/workspaces` → Bridge `createWorkspace()` → folder dan project default | Terhubung; dialog menampilkan error saat status error, lalu membuka workspace dari callback |
+| Buka detail workspace | `WorkspaceListScreen.WorkspaceCard` → `AppShell.openWorkspace` | State route + refresh workspace/gallery di detail | Terhubung; tidak ada operasi delete/rename workspace pada daftar UI yang ditelusuri |
+| Search aset di workspace | `WorkspaceDetailsScreen` state `query` | Filter lokal atas `folder.finished + folder.raw` | Lokal saja; tidak melakukan pencarian server |
+| Tab Proyek/Aset/Panduan | `WorkspaceTabs` → `tabIndex` | Pilih komponen UI | Tab Panduan menggunakan `WorkspaceGuideTab`; save/load guide perlu ditelusuri terpisah |
+| Buat “Proyek Baru” dari detail workspace | `onNewProject` → `StudioCreateWorkspaceDialog(title="Proyek Baru")` | `StudioRepository.createWorkspace(clean)` → POST `/workspaces` | Sebenarnya membuat workspace baru, bukan nested project pada workspace aktif (AUD-65) |
+| Gallery refresh | `GalleryScreen.LaunchedEffect` | `StudioRepository.refreshGallery()` → `LinuxRuntimeManager.fetchGalleryTree()` → GET `/api/gallery/tree` | Terhubung; exception dibungkus `runCatching`, UI dapat tampak kosong tanpa state error yang terlihat |
+| Filter Gallery | Filter chip, album, `typeFilter` | Filter lokal `tree.projects` dan `tree.general.items` | Terhubung lokal; tidak memanggil backend |
+| Preview aset | `activeAsset` → `StudioAssetSheet` | Media item stream/thumb URL dan action sheet | Preview/action detail perlu audit terpisah; belum ada uji URL/range di perangkat |
+| Refresh Extensions | `refreshData()` dan `refreshMediaConfig()` | GET `/extensions/skills`, `/extensions/mcp`, `/media/config` | Terhubung; kesalahan pembacaan daftar dapat berubah menjadi list kosong karena manager mengembalikan emptyList |
+| Skills/MCP | Daftar read-only | Metadata hasil Bridge | Tidak ada aksi install/enable/disable/remove/config test pada UI yang ditelusuri |
+| Media Engine | Media config; Pexels/Pixabay key dan yt-dlp actions | `/media/config`, update yt-dlp, save key | Ada operasi konfigurasi nyata; verifikasi persistensi dan sanitasi rahasia masih perlu diuji |
+
+### 32.2 AUD-65 — P2 capability/label mismatch — “Proyek Baru” di dalam workspace membuat workspace baru
+
+Lokasi:
+- `WorkspaceDetailsScreen.kt`, `showCreateProject` dan `WorkspaceProjectsTab` sekitar baris 60–210 dan 259–315.
+- `StudioCreateWorkspaceDialog.kt`, `submit()` sekitar baris 48–68.
+- `StudioRepository.createWorkspace()` sekitar baris 187–198.
+
+Bukti:
+- Tombol di detail workspace berlabel `+ Proyek Baru` dan dialog title `Proyek Baru`.
+- Dialog yang dipakai tetap `StudioCreateWorkspaceDialog`; teks input-nya `Nama workspace baru`.
+- `submit()` memanggil `StudioRepository.createWorkspace(clean)` tanpa parent workspace identifier.
+- Repository mengirim POST `/workspaces` dengan `{name}`; tidak ada endpoint nested project pada jalur ini.
+- Setelah sukses, callback detail workspace hanya menutup dialog dan memanggil `refreshAll()`; ia tidak membuat project di bawah workspace saat ini.
+
+Dampak:
+- Pengguna dapat mengira sedang menambahkan project ke workspace yang sedang dibuka, padahal aplikasi membuat workspace baru di root. Jika konsep produk memang 1 workspace = 1 project, label/struktur navigasi harus diperjelas; jika nested project dimaksudkan, implementasi sekarang tidak memenuhi kontrak tersebut.
+- Status: perilaku aktual source-level terkonfirmasi; ketidaksesuaian terhadap model produk perlu keputusan definisi Workspace vs Project.
+- Kriteria penerimaan: definisikan model data; ubah label menjadi `Workspace Baru` jika memang membuat workspace root, atau implementasikan parent-child project API dan tampilan daftar project jika nested project adalah kebutuhan.
+
+### 32.3 AUD-66 — P2 UI data accuracy — Label “Jumlah proyek” menampilkan jumlah file
+
+Lokasi:
+- `WorkspaceDetailsScreen.kt`, pemanggilan `WorkspaceProjectsTab` sekitar baris 155–175 dan `StudioInfoRow("Jumlah proyek", filesCount.toString())` di sekitar baris 280.
+- `studio-bridge.js`, `listWorkspaces()` sekitar baris 1260–1300.
+
+Bukti:
+- UI mengisi parameter `filesCount` dari `workspace?.filesCount`.
+- Bridge menghitung nilai tersebut dengan iterasi file di workspace (`count`) dan mengembalikannya sebagai `files_count`.
+- UI menampilkan nilai itu sebagai `Jumlah proyek`, bukan `Jumlah file/aset`.
+
+Dampak:
+- Angka yang ditampilkan tidak merepresentasikan jumlah project; ia merepresentasikan jumlah file yang dihitung Bridge. Ini dapat menyesatkan pengguna ketika menilai isi workspace.
+- Kriteria penerimaan: ubah label menjadi `Jumlah file/aset` atau hitung entitas project yang sebenarnya dari data project.
+
+### 32.4 Batas verifikasi
+
+- Peta di atas adalah tracing source-level; tidak ada request runtime untuk endpoint workspace/gallery/extensions pada update ini.
+- Empty state dan error state masih perlu diuji saat Bridge mati, HTTP 401/500, JSON malformed, dan direktori kosong.
+- Gallery asset sheet, Workspace Guide persistence, seluruh Media Engine save/update action, serta seluruh callback Project Board/Voiceover belum ditelusuri sampai tuntas.
+- Jumlah temuan unik bertambah menjadi **66** (AUD-01 sampai AUD-66). Tidak ada kode produksi yang diubah atau test suite yang dijalankan.
