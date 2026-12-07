@@ -1562,7 +1562,7 @@ Kriteria penerimaan:
 
 ### 37.3 Catatan tambahan: hasil download dapat salah menunjuk file lama
 
-`media_fetcher.py` membandingkan set entri direktori sebelum/sesudah download dan memilih file baru pertama; bila tidak ada file baru, ia memilih file terbaru yang sudah ada. Karena itu, jika yt-dlp mengakhiri proses sukses tanpa menghasilkan file baru (misalnya file sudah ada/skip), respons dapat menunjuk file lama sebagai `downloaded_file`, lalu menjalankan QA atas file tersebut dan mengembalikan status `ok`. Perlu dibuktikan dengan fixture/yt-dlp stub; kandidat AUD-76 P2 false-success/output provenance.
+`media_fetcher.py` membandingkan set entri direktori sebelum/sesudah download dan memilih file baru pertama; bila tidak ada file baru, ia memilih file terbaru yang sudah ada. Karena itu, jika yt-dlp mengakhiri proses sukses tanpa menghasilkan file baru (misalnya file sudah ada/skip), respons dapat menunjuk file lama sebagai `downloaded_file`, lalu menjalankan QA atas file tersebut dan mengembalikan status `ok`. Perlu dibuktikan dengan fixture/yt-dlp stub; kandidat temuan P2 false-success/output provenance (belum diberi ID).
 
 Kriteria penerimaan: hasil harus diambil dari path output yang dikonfirmasi oleh yt-dlp untuk invocation saat ini; jika tidak ada output baru/selesai, kembalikan status skipped/error yang eksplisit dan jangan QA file lama sebagai hasil baru.
 
@@ -1570,7 +1570,7 @@ Kriteria penerimaan: hasil harus diambil dari path output yang dikonfirmasi oleh
 
 - AUD-74 dan AUD-75 adalah temuan source-level; tidak ada exploit, request fuzzing, atau runtime test dilakukan.
 - Catatan kandidat AUD-76 perlu ditetapkan setelah test stub memastikan perilaku pada file yang sudah ada.
-- Jumlah temuan unik tercatat sampai **76** jika AUD-76 dikonfirmasi; sementara AUD-74/AUD-75 memiliki bukti kode langsung. Tidak ada source produksi yang diubah.
+- AUD-74 dan AUD-75 memiliki bukti kode langsung. Kandidat false-success/output provenance tetap belum diberi nomor dan menunggu fixture. Section 38 kemudian menambahkan AUD-76 (quota guard) dan AUD-77 (reasoning capability). Tidak ada source produksi yang diubah.
 
 
 ## 38. Auto Router: kuota dan hard-lock capability — 2026-12-08
