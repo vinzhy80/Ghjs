@@ -1916,3 +1916,68 @@ Kriteria penerimaan:
 
 - AUD-89–91 merupakan temuan source-level; belum dilakukan request Bridge, stress test TTS, FFprobe fixture, atau uji Android.
 - Total temuan unik menjadi **91** (AUD-01 sampai AUD-91). Tidak ada source produksi yang diubah atau test suite dijalankan.
+
+## 44. Test inventory aktual dan gap verifikasi — 2026-12-08
+
+Audit tree `main` menunjukkan 10 file test aktif di direktori `tests/`, dengan 53 test case berdasarkan deklarasi test yang diperiksa. Ini adalah inventory source, bukan jumlah test yang dijalankan pada sesi ini.
+
+| File | Jumlah test | Fokus yang benar-benar diuji dari source test |
+|---|---:|---|
+| `test_android_backup_security.py` | 3 | Manifest backup dan exclusion rules |
+| `test_android_runtime_security.py` | 1 | Proxy legacy tidak dikirim/dijalankan |
+| `test_bridge_auth.test.js` | 4 | Token Bridge, bearer auth, pembatasan query token untuk media GET |
+| `test_generate_worker_policy.py` | 6 | Paid image provider opt-in, fallback Pollinations, Gemini key header |
+| `test_legacy_router_free_policy.py` | 8 | Legacy provider routing, Retry-After, key identifier, free variant |
+| `test_llm_hub_routing.py` | 5 | Explicit provider/model failure dan fallback, Antigravity block |
+| `test_provider_free_policy.py` | 11 | Free model catalog, paid exclusion, provider key invalidation, Gemini header |
+| `test_provider_model_selection.py` | 4 | Verified model selection dan explicit model preservation |
+| `test_reference_dna.py` | 7 | Aspect ratio, resolution, scene contract, DNA validation |
+| `test_usage_tracker_retry_after.py` | 4 | Retry-After parsing dan retry deadline |
+| **Total** | **53** | **Provider/policy dan beberapa Android security contract; bukan E2E produk** |
+
+### 44.1 Area kritis yang belum memiliki test spesifik yang ditemukan dalam inventory
+
+- ZIP bootstrap extraction: traversal, symlink escape/failure, ZIP bomb, partial install cleanup.
+- Workspace boundary/canonical path: read/delete sibling prefix, symlink escape, audio mastering `../`/absolute path.
+- Android import: malicious DISPLAY_NAME, duplicate overwrite, file size cap, partial copy cleanup.
+- Media download: filename traversal, stale-file selection, QA rejected, no-output false success, parallel download.
+- Asset workers: bounded response size, corrupted image/audio, QA dependency absent, clip temp collision, stock ledger concurrent update.
+- Final render dan audio mastering: FFprobe/decode acceptance, atomic output, process kill, disk full, retry/recovery.
+- TTS: input length, voice/rate/pitch validation, output decode, timeout, duplicate filename, concurrency cap, cancellation.
+- UI/API contract: Home attachment URI upload, SSE chat terminal states, provider settings persistence, Gallery stream/range, render poll error/backoff, workspace state after process death.
+- Runtime/device: install APK, bootstrap real Android, battery/process recreation, real FFmpeg/FFprobe, TTS, storage permissions, low-memory operation.
+
+### 44.2 Batas cakupan test saat ini
+
+- Test provider sebagian besar menggunakan mock/fake response; tidak membuktikan harga aktual, ketersediaan, quota, region, billing, atau kapabilitas model live.
+- Android workflow compile Kotlin, tetapi tidak menggantikan instrumented/device test.
+- Keberhasilan CI yang sudah dicatat di Section 27/35 hanya membuktikan test job yang ada pada commit terkait, bukan seluruh alur produk.
+- Pada pembaruan ini test tidak dieksekusi ulang; inventory dibuat dari isi file di baseline `main`.
+
+### 44.3 Prioritas backlog remediasi untuk rencana Fase 1 (belum dimulai)
+
+| Prioritas | Kelompok temuan | Acceptance gate minimum sebelum dinyatakan selesai |
+|---|---|---|
+| P0 — security/data boundary | AUD-80, AUD-89, AUD-29 dan temuan import/download path terkait | Canonical containment, fail-closed extraction, symlink handling, fixture traversal/symlink/ZIP bomb; tidak ada akses tulis/baca di luar workspace |
+| P0 — hasil palsu / integritas output | AUD-82–84, AUD-85, AUD-90 | Output render/download/audio hanya sukses setelah QA sesuai media; tidak ada stale file atau hasil indeterminate yang dianggap pass |
+| P1 — free AI/provider correctness | AUD-76–79 dan provider catalog gaps | Quota unknown/exhausted tidak dipakai otomatis; model capability benar; key hanya header; refresh catalog benar-benar memengaruhi selector; no paid routing tanpa opt-in |
+| P1 — data loss / reliability | AUD-59–64, AUD-67–70, AUD-74–75, AUD-87–88 | Attachment retry, atomic persistence, validasi JSON konsisten, job isolation, download bounded, no concurrent overwrite |
+| P1 — feature workflow correctness | AUD-65–66, AUD-71–73 dan seluruh UI/backend mismatch | Label sesuai aksi, setting benar-benar memengaruhi engine, error state dapat dipulihkan, alur UI→Bridge→engine→output terbukti |
+| P2 — operability dan capability completeness | AUD-81, AUD-83, AUD-86, AUD-91 serta Extensions gaps | Dependency capability akurat, worker resource limits, TTS queue/limits, optional exports berstatus terpisah, fitur yang dijanjikan benar-benar dapat dikelola |
+
+### 44.4 Urutan kerja Fase 1 yang direkomendasikan (proposal, bukan otorisasi mulai)
+
+1. **Fase 1A — security baseline:** workspace/path boundary, archive extraction fail-closed, import/download filename confinement, credential redaction. Tutup P0 security dengan unit/fixture tests.
+2. **Fase 1B — output integrity:** standardize PASS/FAIL/INDETERMINATE QA contract; post-render FFprobe/decode; download provenance; atomic finalization untuk video, image, audio, stems.
+3. **Fase 1C — provider correctness:** quota fail-closed, live catalog source-of-truth, capability-aware model routing, provider fallback and key transport.
+4. **Fase 1D — reliability and persistence:** job IDs/locks, atomic writes, retry/cancel/recovery, upload limits, process restart, render polling and UI state.
+5. **Fase 1E — workflow E2E:** Home/Chat attachments, Research mode, Board/scene pipeline, TTS/record/import/mastering, Gallery, Settings, Workspace and Extensions.
+6. **Fase 1F — device acceptance:** Android 13 target device plus minimum 4 GB RAM profile; network interruption, low storage, background/foreground, process kill, reinstall and recovery.
+
+Setiap kelompok harus mempunyai test evidence dan tidak boleh ditutup hanya berdasarkan source edit atau compile. Fase 1A–1F adalah usulan sequencing; seluruhnya tetap NOT STARTED sampai Fase 0 selesai dan pengguna memberi persetujuan eksplisit.
+
+### 44.5 Batas verifikasi
+
+- Inventory ini mencakup 10 file test yang ditemukan pada tree baseline; belum mengklaim tidak ada test lain di workflow atau script di luar direktori tersebut.
+- Jumlah 53 adalah deklarasi test case yang dibaca, bukan hasil eksekusi.
+- Temuan unik tetap **91** (AUD-01 sampai AUD-91). Tidak ada source produksi yang diubah atau test dijalankan.
