@@ -1616,261 +1616,48 @@ function walkMedia(currentDir, baseDir, project, items) {
   }
 }
 
+function resolveMediaPathWithoutSymlinks(base, relPath) {
+  if (typeof relPath !== 'string' || !relPath || relPath.includes('\0')) return null;
+  const normalized = relPath.replace(/\\/g, '/');
+  if (normalized.startsWith('/') || /^[A-Za-z]:/.test(normalized)) return null;
+  const segments = normalized.split('/');
+  if (segments.some((part) => !part || part === '.' || part === '..')) return null;
+
+  let baseReal;
+  try { baseReal = fs.realpathSync(base); } catch (_) { return null; }
+  const candidate = path.resolve(baseReal, ...segments);
+  const relative = path.relative(baseReal, candidate);
+  if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) return null;
+
+  let cursor = baseReal;
+  for (const segment of segments) {
+    cursor = path.join(cursor, segment);
+    let stat;
+    try { stat = fs.lstatSync(cursor); } catch (_) { return null; }
+    if (stat.isSymbolicLink()) return null;
+  }
+  try {
+    const real = fs.realpathSync(candidate);
+    const realRelative = path.relative(baseReal, real);
+    if (!realRelative || realRelative === '..' || realRelative.startsWith('..' + path.sep) || path.isAbsolute(realRelative)) return null;
+    if (!fs.statSync(real).isFile()) return null;
+    return real;
+  } catch (_) {
+    return null;
+  }
+}
+
 function resolveSafeMediaPath(relPath) {
   if (!relPath) return null;
   let decoded;
-  try { decoded = decodeURIComponent(relPath); } catch (_) { decoded = relPath; }
-  // Normalize separators
-  decoded = decoded.replace(/\\/g, '/');
-  // Remove leading slashes
-  decoded = decoded.replace(/^\/+/, '');
-  // Prevent traversal
-  const parts = decoded.split('/');
-  if (parts.some(p => p === '..' || p === '' && false)) {
-    // allow single empty? no
-  }
-  if (decoded.includes('..')) return null;
-  // Candidate bases
-  const candidates = [CONTENT_STUDIO_DIR, HOME_DIR];
-  for (const base of candidates) {
-    const full = path.resolve(base, decoded);
-    const baseResolved = path.resolve(base);
-    if (full === baseResolved) continue;
-    if (!full.startsWith(baseResolved + path.sep)) continue;
-    if (!fs.existsSync(full) || !fs.statSync(full).isFile()) continue;
-    return full;
+  try { decoded = decodeURIComponent(String(relPath)); } catch (_) { return null; }
+  decoded = decoded.replace(/\\/g, '/').replace(/^\/+/, '');
+  if (!decoded || decoded.includes('..') || decoded.includes('\0')) return null;
+  for (const base of [CONTENT_STUDIO_DIR, HOME_DIR]) {
+    const safe = resolveMediaPathWithoutSymlinks(base, decoded);
+    if (safe) return safe;
   }
   return null;
-}
-
-function buildGalleryTree() {
-  const MEDIA_EXTS = new Set(['.mp4', '.mov', '.mkv', '.jpg', '.jpeg', '.png', '.webp', '.mp3', '.wav', '.m4a']);
-  const VIDEO_EXTS = new Set(['.mp4', '.mov', '.mkv']);
-  const AUDIO_EXTS = new Set(['.mp3', '.wav', '.m4a']);
-  const IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp']);
-  const JUNK_DIRS = new Set(['_attachments', 'cache', 'tmp', 'temp', 'segments', 'contact_sheet', '.git', '__pycache__']);
-  const RAW_SUBDIRS = new Set(['assets', 'raw', 'clips', 'audio', 'images']);
-  const FINISHED_SUBDIRS = new Set(['output', 'exports', 'final', 'renders']);
-
-  function getMediaType(ext) {
-    if (VIDEO_EXTS.has(ext)) return 'video';
-    if (AUDIO_EXTS.has(ext)) return 'audio';
-    if (IMAGE_EXTS.has(ext)) return 'image';
-    return null;
-  }
-
-  function isJunkFile(fname) {
-    const lower = fname.toLowerCase();
-    if (lower.startsWith('seg_') || lower.startsWith('temp_') || lower.startsWith('thumb_') || lower.startsWith('preview_tmp') || lower.startsWith('.')) {
-      return true;
-    }
-    const ext = path.extname(lower);
-    if (!MEDIA_EXTS.has(ext)) return true;
-    return false;
-  }
-
-  const projects = [];
-
-  if (fs.existsSync(WORKSPACES_DIR)) {
-    let wsEntries = [];
-    try { wsEntries = fs.readdirSync(WORKSPACES_DIR, { withFileTypes: true }); } catch (_) {}
-    for (const we of wsEntries) {
-      if (!we.isDirectory()) continue;
-      if (we.name.startsWith('.') || we.name === '_attachments') continue;
-      const projFolder = we.name;
-      const projDir = path.join(WORKSPACES_DIR, projFolder);
-
-      let projTitle = projFolder;
-      const projJsonPath = path.join(projDir, 'project.json');
-      let updatedAt = 0;
-      if (fs.existsSync(projJsonPath)) {
-        try {
-          const pj = JSON.parse(fs.readFileSync(projJsonPath, 'utf8'));
-          projTitle = pj.title || pj.name || projFolder;
-          updatedAt = pj.updated_at || pj.updatedAt || 0;
-        } catch (_) {}
-      }
-      try {
-        const stat = fs.statSync(projDir);
-        if (!updatedAt) updatedAt = stat.mtimeMs;
-      } catch (_) {}
-
-      const finished = [];
-      const raw = [];
-
-      function scanDir(dir, relPath) {
-        let entries = [];
-        try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
-        for (const ent of entries) {
-          if (ent.name.startsWith('.')) continue;
-          const full = path.join(dir, ent.name);
-          const entRel = relPath ? `${relPath}/${ent.name}` : ent.name;
-          if (ent.isDirectory()) {
-            const dirLower = ent.name.toLowerCase();
-            if (JUNK_DIRS.has(dirLower)) continue;
-            scanDir(full, entRel);
-          } else if (ent.isFile()) {
-            if (isJunkFile(ent.name)) continue;
-            const ext = path.extname(ent.name).toLowerCase();
-            const type = getMediaType(ext);
-            if (!type) continue;
-            let stat;
-            try { stat = fs.statSync(full); } catch (_) { continue; }
-            const relToStudio = path.relative(CONTENT_STUDIO_DIR, full).replace(/\\/g, '/');
-            const streamUrl = `/api/media/stream?path=${encodeURIComponent(relToStudio)}`;
-            const thumbUrl = type === 'video'
-              ? `/api/media/thumb?path=${encodeURIComponent(relToStudio)}`
-              : (type === 'image' ? streamUrl : '');
-
-            const item = {
-              id: crypto.createHash('md5').update(full).digest('hex'),
-              name: ent.name,
-              path: relToStudio,
-              fullPath: full,
-              type,
-              size: stat.size,
-              modifiedAt: stat.mtimeMs,
-              streamUrl,
-              thumbUrl,
-            };
-
-            const topDir = entRel.includes('/') ? entRel.split('/')[0].toLowerCase() : '';
-            const isFinalNamed = ent.name.toLowerCase().startsWith('final') ||
-                                 ent.name.toLowerCase().startsWith('export_') ||
-                                 ent.name.toLowerCase().startsWith('render_') ||
-                                 ent.name.toLowerCase() === 'final.mp4';
-            if (FINISHED_SUBDIRS.has(topDir) || (!topDir && isFinalNamed && type === 'video')) {
-              finished.push(item);
-            } else {
-              raw.push(item);
-            }
-          }
-        }
-      }
-
-      scanDir(projDir, '');
-
-      finished.sort((a, b) => b.modifiedAt - a.modifiedAt);
-      raw.sort((a, b) => b.modifiedAt - a.modifiedAt);
-
-      const coverThumb = (finished[0] && finished[0].thumbUrl) ||
-                         (raw.find(r => r.thumbUrl) && raw.find(r => r.thumbUrl).thumbUrl) ||
-                         '';
-
-      projects.push({
-        projectId: projFolder,
-        projectName: projTitle,
-        updatedAt: updatedAt || Date.now(),
-        coverThumb,
-        finishedCount: finished.length,
-        rawCount: raw.length,
-        finished,
-        raw,
-      });
-    }
-  }
-
-  projects.sort((a, b) => b.updatedAt - a.updatedAt);
-
-  const general = [];
-  const libMediaDir = path.join(LIBRARY_DIR, 'media');
-  const targetLib = fs.existsSync(libMediaDir) ? libMediaDir : LIBRARY_DIR;
-  if (fs.existsSync(targetLib)) {
-    function scanLib(dir) {
-      let entries = [];
-      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
-      for (const ent of entries) {
-        if (ent.name.startsWith('.')) continue;
-        const full = path.join(dir, ent.name);
-        if (ent.isDirectory()) {
-          if (['sessions'].includes(ent.name.toLowerCase())) continue;
-          scanLib(full);
-        } else if (ent.isFile()) {
-          if (isJunkFile(ent.name)) continue;
-          const ext = path.extname(ent.name).toLowerCase();
-          const type = getMediaType(ext);
-          if (!type) continue;
-          let stat;
-          try { stat = fs.statSync(full); } catch (_) { continue; }
-          const relToStudio = path.relative(CONTENT_STUDIO_DIR, full).replace(/\\/g, '/');
-          const streamUrl = `/api/media/stream?path=${encodeURIComponent(relToStudio)}`;
-          const thumbUrl = type === 'video'
-            ? `/api/media/thumb?path=${encodeURIComponent(relToStudio)}`
-            : (type === 'image' ? streamUrl : '');
-          general.push({
-            id: crypto.createHash('md5').update(full).digest('hex'),
-            name: ent.name,
-            path: relToStudio,
-            fullPath: full,
-            type,
-            size: stat.size,
-            modifiedAt: stat.mtimeMs,
-            streamUrl,
-            thumbUrl,
-          });
-        }
-      }
-    }
-    scanLib(targetLib);
-    general.sort((a, b) => b.modifiedAt - a.modifiedAt);
-  }
-
-  return { projects, general };
-}
-
-function handleMediaIndex(req, res, urlObj) {
-  const tree = buildGalleryTree();
-  const flat = [];
-  for (const p of tree.projects) {
-    for (const f of p.finished) {
-      flat.push({
-        id: f.id,
-        name: f.name,
-        type: f.type,
-        category: 'render',
-        project: p.projectId,
-        relativePath: f.path,
-        sizeBytes: f.size,
-        updatedAt: f.modifiedAt,
-        streamUrl: f.streamUrl,
-        thumbUrl: f.thumbUrl,
-      });
-    }
-    for (const r of p.raw) {
-      flat.push({
-        id: r.id,
-        name: r.name,
-        type: r.type,
-        category: 'asset',
-        project: p.projectId,
-        relativePath: r.path,
-        sizeBytes: r.size,
-        updatedAt: r.modifiedAt,
-        streamUrl: r.streamUrl,
-        thumbUrl: r.thumbUrl,
-      });
-    }
-  }
-  for (const g of tree.general) {
-    flat.push({
-      id: g.id,
-      name: g.name,
-      type: g.type,
-      category: 'general',
-      project: '',
-      relativePath: g.path,
-      sizeBytes: g.size,
-      updatedAt: g.modifiedAt,
-      streamUrl: g.streamUrl,
-      thumbUrl: g.thumbUrl,
-    });
-  }
-  return sendJson(res, 200, {
-    status: 'ok',
-    projects: tree.projects,
-    general: tree.general,
-    items: flat,
-  });
 }
 
 function handleMediaStream(req, res, urlObj) {
@@ -2050,27 +1837,15 @@ async function handleMediaThumb(req, res, urlObj) {
 function resolveDeletableMediaPath(relPath) {
   if (!relPath) return null;
   let decoded;
-  try {
-    decoded = decodeURIComponent(String(relPath));
-  } catch (_) {
-    decoded = String(relPath);
-  }
+  try { decoded = decodeURIComponent(String(relPath)); } catch (_) { return null; }
   decoded = decoded.replace(/\\/g, '/').replace(/^\/+/, '');
   if (!decoded || decoded.includes('..') || decoded.includes('\0')) return null;
-
-  const baseResolved = path.resolve(CONTENT_STUDIO_DIR);
-  const full = path.resolve(baseResolved, decoded);
-  if (full === baseResolved || !full.startsWith(baseResolved + path.sep)) return null;
-
   const topDir = decoded.split('/')[0];
   if (!MEDIA_DELETE_ROOTS.includes(topDir)) return null;
-
-  try {
-    if (!fs.existsSync(full) || !fs.statSync(full).isFile()) return null;
-  } catch (_) {
-    return null;
-  }
-  return { full, rel: path.relative(baseResolved, full).replace(/\\/g, '/') };
+  const full = resolveMediaPathWithoutSymlinks(CONTENT_STUDIO_DIR, decoded);
+  if (!full) return null;
+  const baseReal = fs.realpathSync(CONTENT_STUDIO_DIR);
+  return { full, rel: path.relative(baseReal, full).replace(/\\/g, '/') };
 }
 
 async function handleMediaDelete(req, res) {
