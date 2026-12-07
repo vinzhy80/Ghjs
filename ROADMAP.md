@@ -855,3 +855,22 @@ Audit source pada `media_fetcher.py`, `studio-bridge.js`, dan `LinuxRuntimeManag
 Kedua temuan masih perlu regression test/fault injection; AUD-102 belum memiliki PoC runtime dan dicatat sebagai risiko HIGH, bukan klaim eksploitasi yang telah berhasil. Detail serta kriteria penerimaan ada pada laporan audit Section 51, commit `6613dc33e5a80fea3bdf2b489c00f452566ec007` di branch `phase-0/audit-progress`.
 
 **Progres Fase 0 tetap 84%.** Belum ada source produksi yang diubah, test runtime dijalankan, atau pipeline download E2E dibuktikan. Fase 1 tetap NOT STARTED.
+
+
+## 43. Audit lanjutan media QA dan tata kelola branch — 2026-12-08
+
+Audit source media pada HEAD `main@404e4524ffd8dc156fd674bbe48ff3a2fc3c7d0e` menambahkan:
+- **AUD-103 (P1):** `run_qa()` dapat mengembalikan `ok: true, passed: true` ketika probe stream wajib gagal/tidak menghasilkan stream tetapi probe format masih memberikan durasi positif. Kontrak probe harus fail-closed dan dibedakan per tipe media.
+- **AUD-104 (P1):** download memakai direktori bersama dan pemilihan file berdasarkan perbedaan snapshot/mtime. Unduhan paralel dapat memilih artefak job lain; ketika tidak ada file baru fungsi masih dapat mengembalikan status ok dengan file null. Bridge juga mengubah stdout non-JSON menjadi status ok.
+- Detail bukti, dampak, dan kriteria penerimaan ada pada laporan audit Section 52, commit `8c1e635410db66e9c8ff547ede9275a07b64cce8` di branch `phase-0/audit-progress`.
+
+### Tata kelola branch
+
+Inventaris repository menunjukkan 9 branch. README pada `main` kini berisi peta fungsi/status setiap branch dan aturan kapan branch boleh dihapus. Tidak ada branch yang dihapus pada langkah ini:
+- Branch head PR #1 dan #2 dipertahankan karena PR masih open/draft.
+- `phase-0/audit-progress` dan `docs/content-studio-roadmap` dipertahankan sebagai rekam audit dan roadmap.
+- `phase-1/security-data-integrity` dipertahankan sebagai karantina karena memiliki 62 commit yang belum ada di `main`; nama branch tidak mengubah status Fase 1 yang belum dimulai.
+- `audit/core-reliability-2026-12` dan `audit/quality-validation` memiliki 256 dan 30 commit ahead serta perubahan file unik; belum aman dihapus tanpa rekonsiliasi/deduplikasi.
+- Aksi GitHub yang tersedia pada koneksi saat ini tidak menyediakan operasi delete branch. Karena itu penghapusan branch tidak dapat dieksekusi secara aman melalui sesi ini; README menjelaskan status dan aturan pembersihannya.
+
+**Progres Fase 0 tetap 84%.** Temuan baru masih source-level dan belum memiliki reproduksi runtime/regression suite atau pipeline E2E. Fase 1 tetap NOT STARTED. Tidak ada source produksi yang diubah dan APK tidak dibangun.
