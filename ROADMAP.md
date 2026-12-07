@@ -844,3 +844,14 @@ Empat file test routing/provider/quota yang sudah ada direkonsiliasi dengan AUD-
 Bukti dan detail: laporan audit Section 50, commit `fa69da1e60a98b5662eeff4221fb361f6963c074` pada branch `phase-0/audit-progress`.
 
 **Progres Fase 0 tetap 84%.** Audit coverage ini memperjelas kriteria test, tetapi belum menambah test, menjalankan test, atau menutup temuan. Fase 1 tetap NOT STARTED.
+
+
+## 42. Audit unduhan media dan pembaruan yt-dlp — 2026-12-08
+
+Audit source pada `media_fetcher.py`, `studio-bridge.js`, dan `LinuxRuntimeManager.kt` menambahkan:
+- **AUD-101 (P1):** updater yt-dlp menghapus binary lama sebelum mengunduh ke file final dan tidak melakukan validasi checksum/versi sebelum mengganti binary.
+- **AUD-102 (P1):** parameter filename dari Android diteruskan sebagai output template yt-dlp tanpa pembatasan basename atau containment path.
+
+Kedua temuan masih perlu regression test/fault injection; AUD-102 belum memiliki PoC runtime dan dicatat sebagai risiko HIGH, bukan klaim eksploitasi yang telah berhasil. Detail serta kriteria penerimaan ada pada laporan audit Section 51, commit `6613dc33e5a80fea3bdf2b489c00f452566ec007` di branch `phase-0/audit-progress`.
+
+**Progres Fase 0 tetap 84%.** Belum ada source produksi yang diubah, test runtime dijalankan, atau pipeline download E2E dibuktikan. Fase 1 tetap NOT STARTED.
