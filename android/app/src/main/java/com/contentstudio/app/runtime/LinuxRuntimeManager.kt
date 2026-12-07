@@ -1824,14 +1824,14 @@ object LinuxRuntimeManager {
 
     fun readWorkspaceTextFile(workspace: String, relPath: String): Result<String> {
         return runCatching {
-            val wsDir = getWorkspaceDir(workspace).canonicalFile
+            val paths = appContext?.let { BootstrapInstaller.getPaths(it) }
+                ?: error("Runtime belum siap")
+            val workspacesRoot = File(paths.homeDir, "ContentStudio/workspaces").canonicalFile
+            val wsDir = File(workspacesRoot, workspace).canonicalFile
+            requirePathWithin(workspacesRoot, wsDir, "Workspace tidak valid")
             val targetFile = File(wsDir, relPath).canonicalFile
-            if (!targetFile.path.startsWith(wsDir.path)) {
-                error("Akses file di luar workspace dilarang")
-            }
-            if (!targetFile.exists() || !targetFile.isFile) {
-                error("File tidak ditemukan")
-            }
+            requirePathWithin(wsDir, targetFile, "Akses file di luar workspace dilarang")
+            if (!targetFile.exists() || !targetFile.isFile) error("File tidak ditemukan")
             targetFile.readText(Charsets.UTF_8)
         }
     }
@@ -1843,19 +1843,22 @@ object LinuxRuntimeManager {
 
     fun deleteWorkspaceFile(workspace: String, relPath: String): Boolean {
         return try {
-            val wsDir = getWorkspaceDir(workspace).canonicalFile
+            val paths = appContext?.let { BootstrapInstaller.getPaths(it) } ?: return false
+            val workspacesRoot = File(paths.homeDir, "ContentStudio/workspaces").canonicalFile
+            val wsDir = File(workspacesRoot, workspace).canonicalFile
+            requirePathWithin(workspacesRoot, wsDir, "Workspace tidak valid")
             val targetFile = File(wsDir, relPath).canonicalFile
-            if (!targetFile.path.startsWith(wsDir.path)) {
-                return false
-            }
-            if (targetFile.exists() && targetFile.isFile) {
-                targetFile.delete()
-            } else {
-                false
-            }
+            requirePathWithin(wsDir, targetFile, "Akses file di luar workspace dilarang")
+            targetFile.exists() && targetFile.isFile && targetFile.delete()
         } catch (_: Exception) {
             false
         }
+    }
+
+    private fun requirePathWithin(root: File, candidate: File, message: String) {
+        val rootPath = root.canonicalFile.toPath().normalize()
+        val candidatePath = candidate.canonicalFile.toPath().normalize()
+        require(candidatePath.startsWith(rootPath) && candidatePath != rootPath) { message }
     }
 
     fun deleteWorkspaceFile(context: Context, workspace: String, relPath: String): Boolean {
