@@ -2037,3 +2037,67 @@ Tambahan hasil tracing jalur pemanggilan dan ledger kuota:
 - **AUD-95 — kandidat Auto Router tidak benar-benar di-probe ke provider live (P1).** Komentar `_probe_candidate()` menyebut API key valid/model live-verified, tetapi implementasi direct provider hanya memanggil `pc.is_configured()`. Fungsi tersebut memeriksa keberadaan key dan cached `verified_models`; tidak mengirim request uji ke endpoint model. Akibatnya provider/model yang sudah tidak tersedia, key revoked, atau account tidak punya akses dapat dianggap ready sampai request produksi gagal. Lokasi: `engine/llm_hub.py` sekitar baris 1280–1305 dan `engine/provider_config.py` sekitar baris 712–725. Belum dilakukan koneksi provider live.
 
 Konsekuensi audit: status `connected/ready` perlu dibedakan menjadi key-present, catalog-cached, dan live-verified; hanya hasil live check yang segar boleh disebut terverifikasi. Retry/fallback tetap harus tunduk pada free eligibility, quota, capability, dan batas percobaan. Tidak ada source produksi diubah dan tidak ada test run.
+
+## 47. Audit finalisasi layar Extensions dan kontrak error state — 2026-12-08
+
+### 47.1 Pemetaan kontrol UI Extensions sampai transport
+
+Baseline source: `main@a3c24864851aad70155d4c580ac560daf840bb52`.
+
+| Kontrol/aksi | Handler UI | Runtime/Bridge | Hasil yang ditampilkan |
+|---|---|---|---|
+| Tab Skills/MCP/Media | `selectedTab = idx` | State lokal Compose | Mengganti panel; tidak ada mutasi backend |
+| Refresh | `refreshData(); refreshMediaConfig()` | GET `/extensions/skills`, GET `/extensions/mcp`, GET `/media/config` | Memuat ulang daftar dan status konfigurasi |
+| Buka layar | `LaunchedEffect(Unit)` | Jalur GET yang sama | Memuat data awal |
+| Update yt-dlp | `LinuxRuntimeManager.updateYtdlp()` | POST `/media/update-ytdlp` | Pesan berhasil/gagal berdasarkan boolean HTTP 200 |
+| Simpan Pexels/Pixabay key | `LinuxRuntimeManager.saveMediaConfig()` | POST `/media/config` | Pesan berhasil/gagal berdasarkan boolean HTTP 200; input dikosongkan dan status di-refresh hanya jika true |
+| Skills/MCP cards | Hanya menampilkan item hasil GET | Tidak ditemukan aksi create/edit/delete/enable pada layar ini | Read-only inventory, bukan extension manager lengkap |
+
+Sumber yang diperiksa:
+- `ExtensionsScreen.kt` blob `99ef522c3d48e31cba0fb5fd76acad487c4c270e`, termasuk `refreshData()`, `refreshMediaConfig()`, refresh button, update yt-dlp, dan save media keys.
+- `LinuxRuntimeManager.kt` pada baseline main, fungsi `listExtensionSkills()`, `listExtensionMcp()`, `getMediaConfig()`, `saveMediaConfig()`, dan `updateYtdlp()`.
+- `AppShell.kt` blob `432aaa4db9c7d75fb3616c02d08b28b724126d98` untuk navigasi ke Extensions.
+
+### 47.2 Temuan baru
+
+**AUD-96 — P1: kegagalan Skills/MCP list disamarkan sebagai daftar kosong**
+
+Bukti:
+- `LinuxRuntimeManager.listExtensionSkills()` dan `listExtensionMcp()` menangkap seluruh exception dan mengembalikan `emptyList()`.
+- `ExtensionsScreen.refreshData()` mengisi state dengan list tersebut tanpa menerima status error.
+- Jika bridge mati, token gagal, timeout, HTTP error, atau JSON tidak sesuai, layar menampilkan “Tidak ada custom skills aktif” / “Tidak ada server MCP terkonfigurasi”, sama seperti respons sukses dengan array kosong.
+
+Dampak:
+- Pengguna tidak dapat membedakan kondisi benar-benar tidak ada extension dari backend yang gagal diakses. Refresh berulang juga tidak memberikan alasan kegagalan.
+
+Kriteria penerimaan:
+1. Ganti return type menjadi result terstruktur yang memisahkan success-empty dari failure.
+2. UI tampilkan error dan tombol retry; jangan tampilkan empty state pada kegagalan.
+3. Tambahkan test untuk array kosong sukses, data sukses, HTTP 401/500, timeout, malformed JSON, dan bridge unavailable.
+
+**AUD-97 — P2: kegagalan refresh Media Config mempertahankan status lama tanpa indikator error**
+
+Bukti:
+- `LinuxRuntimeManager.getMediaConfig()` mengembalikan `null` pada HTTP non-200 dan exception.
+- `ExtensionsScreen.refreshMediaConfig()` hanya memperbarui state ketika hasil tidak null; pada null, nilai `ytdlpReady`, `pexelsConfigured`, dan `pixabayConfigured` sebelumnya tetap dipakai dan tidak ada error state.
+
+Dampak:
+- Status konfigurasi media yang sudah kedaluwarsa dapat tetap ditampilkan seolah-olah status terkini setelah refresh gagal.
+
+Kriteria penerimaan:
+1. Pisahkan loading/success/error pada model media config.
+2. Tandai status tidak diketahui ketika refresh gagal; jangan mempertahankan nilai lama sebagai status terkini tanpa penanda.
+3. Uji HTTP error, timeout, JSON invalid, dan pemulihan refresh sukses.
+
+### 47.3 Penyelesaian pemetaan layar Extensions
+
+Semua kontrol yang ditemukan pada layar Extensions telah dipetakan ke state lokal atau fungsi runtime/endpoint di atas. Skills dan MCP hanya menampilkan daftar read-only pada implementasi yang diperiksa; tidak ditemukan alur pengelolaan extension dari layar ini. Media tab hanya menyediakan update yt-dlp dan simpan API key Pexels/Pixabay. Ini menutup sisa pemetaan aksi layar Extensions pada tingkat source, tetapi tidak menyatakan fitur tersebut lolos runtime.
+
+Kredit pemetaan UI bertambah dari **11/12 menjadi 12/12**. Total progres deliverable Fase 0 menjadi **84% (84/100)**. Tidak ada kredit tambahan untuk keamanan, provider live, endpoint/engine, media E2E, atau pengujian runtime.
+
+### 47.4 Batas verifikasi
+
+- Pemeriksaan source-level pada baseline main; tidak ada request Bridge, emulator, atau perangkat yang dijalankan.
+- AUD-96 dan AUD-97 belum diuji melalui fault injection.
+- Tidak ada source produksi yang diubah dan tidak ada test suite yang dijalankan.
+- Fase 1–7 tetap NOT STARTED; temuan ini menjadi backlog untuk remediasi setelah Fase 0 selesai dan disetujui.
