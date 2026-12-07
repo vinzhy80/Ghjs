@@ -28,9 +28,8 @@ def get_ffmpeg_bin() -> str:
     which_bin = shutil.which("ffmpeg")
     if which_bin:
         return which_bin
-    known_paths = [
-        "/data/user/0/com.agy/files/usr/bin/ffmpeg",
-        "/data/data/com.agy/files/usr/bin/ffmpeg",
+    prefix = os.environ.get("PREFIX")
+    known_paths = ([os.path.join(prefix, "bin", "ffmpeg")] if prefix else []) + [
         "/system/bin/ffmpeg"
     ]
     for p in known_paths:
@@ -47,9 +46,8 @@ def get_ffprobe_bin() -> str:
     which_bin = shutil.which("ffprobe")
     if which_bin:
         return which_bin
-    known_paths = [
-        "/data/user/0/com.agy/files/usr/bin/ffprobe",
-        "/data/data/com.agy/files/usr/bin/ffprobe",
+    prefix = os.environ.get("PREFIX")
+    known_paths = ([os.path.join(prefix, "bin", "ffprobe")] if prefix else []) + [
         "/system/bin/ffprobe"
     ]
     for p in known_paths:
