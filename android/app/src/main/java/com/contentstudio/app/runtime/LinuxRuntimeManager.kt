@@ -1856,9 +1856,9 @@ object LinuxRuntimeManager {
     }
 
     private fun requirePathWithin(root: File, candidate: File, message: String) {
-        val rootPath = root.canonicalFile.toPath().normalize()
-        val candidatePath = candidate.canonicalFile.toPath().normalize()
-        require(candidatePath.startsWith(rootPath) && candidatePath != rootPath) { message }
+        val rootPath = root.canonicalPath.trimEnd(File.separatorChar)
+        val candidatePath = candidate.canonicalPath
+        require(candidatePath.startsWith(rootPath + File.separator)) { message }
     }
 
     fun deleteWorkspaceFile(context: Context, workspace: String, relPath: String): Boolean {
