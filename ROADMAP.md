@@ -569,3 +569,7 @@ Section 29 pada dokumen audit fase 0 menambahkan:
 
 Commit audit: 41af6b396596d7a7cce69da02da8f8c9b9036f23.
 Semua temuan masih source-level. Belum ada reproduksi runtime/perangkat dan tidak ada kode produksi yang diubah. Fase 0 tetap IN PROGRESS pada 55%; checklist audit keamanan dan endpoint tetap belum dinyatakan selesai.
+
+
+Tambahan bukti coverage (Section 29.6 audit): tes Android runtime security yang diperiksa hanya menguji tidak dikirimnya proxy lama; tes backup menguji manifest dan exclusion rules. Keduanya tidak mencakup path boundary workspace, import filename/collision, output path yt-dlp, atau penyamaan workspace root. Belum ada tes baru dijalankan pada sesi ini.
+Commit audit coverage: b91ce32324737ea52e09b1279971f920c79ab346. Fase 0 tetap 55%.
