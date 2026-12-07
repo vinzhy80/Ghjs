@@ -1802,16 +1802,38 @@ object LinuxRuntimeManager {
 
     fun listWorkspaceFiles(workspace: String): JSONObject = getWorkspaceFiles(workspace)
 
+    private fun resolveWorkspaceDirectory(homeDir: String, workspaceName: String): File {
+        val name = workspaceName.trim()
+        require(name.isNotEmpty() && name != "." && name != "..") { "Nama workspace tidak valid" }
+        require(!name.contains('/') && !name.contains('\\') && !name.contains('\u0000')) {
+            "Nama workspace tidak boleh berisi path"
+        }
+        val root = File(homeDir, "ContentStudio/workspaces").canonicalFile
+        val raw = File(root, name).absoluteFile
+        val resolved = raw.canonicalFile
+        require(resolved.parentFile == root) { "Workspace berada di luar direktori yang diizinkan" }
+        if (raw.exists()) {
+            try {
+                android.system.Os.readlink(raw.absolutePath)
+                throw IllegalArgumentException("Workspace symlink tidak diizinkan")
+            } catch (e: android.system.ErrnoException) {
+                // ENOENT/EINVAL means this existing path is not a symlink.
+            }
+        }
+        return resolved
+    }
+
     fun getWorkspaceDir(workspaceName: String): File {
         val homeDir = appContext?.let { BootstrapInstaller.getPaths(it).homeDir }
-            ?: (System.getenv("HOME") ?: "/data/user/0/com.agy/files")
-        return File(homeDir, "ContentStudio/workspaces/$workspaceName")
+            ?: System.getenv("HOME")
+            ?: throw IllegalStateException("Application context/runtime HOME belum tersedia")
+        return resolveWorkspaceDirectory(homeDir, workspaceName)
     }
 
     fun getWorkspaceDir(context: Context, workspaceName: String): File {
         setApplicationContext(context)
         val paths = BootstrapInstaller.getPaths(context)
-        return File(paths.homeDir, "ContentStudio/workspaces/$workspaceName")
+        return resolveWorkspaceDirectory(paths.homeDir, workspaceName)
     }
 
     fun getWorkspaceFile(workspaceName: String, relPath: String): File {
