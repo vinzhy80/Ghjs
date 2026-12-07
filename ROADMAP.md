@@ -583,7 +583,7 @@ Angka 55% sebelumnya adalah snapshot historis yang belum memakai rubrik bobot ek
 |---|---:|---:|
 | Inventaris repository, baseline dan kelompok modul | 8 | 8 |
 | Review PR draft dan pembandingan baseline | 7 | 7 |
-| Pemetaan UI, layar dan aksi pengguna | 12 | 9 |
+| Pemetaan UI, layar dan aksi pengguna | 12 | 10 |
 | Pemetaan endpoint, Bridge, engine, worker dan penyimpanan | 15 | 9 |
 | Matriks kesiapan fitur | 10 | 10 |
 | Audit keamanan dan privasi | 15 | 8 |
@@ -591,9 +591,9 @@ Angka 55% sebelumnya adalah snapshot historis yang belum memakai rubrik bobot ek
 | Audit pipeline media/render | 10 | 5 |
 | Inventaris tes, hasil CI dan batas verifikasi | 8 | 5 |
 | Backlog prioritas dan rencana remediasi Fase 1 | 7 | 2 |
-| **Total** | **100** | **66** |
+| **Total** | **100** | **67** |
 
-**Progres Fase 0: 66% (deliverable audit berbobot), bukan persentase fitur aplikasi yang berfungsi atau kesiapan produk.**
+**Progres Fase 0: 67% (deliverable audit berbobot), bukan persentase fitur aplikasi yang berfungsi atau kesiapan produk.**
 
 Kredit parsial diberikan hanya pada subdeliverable yang memiliki bukti tertulis. Contohnya, pemetaan UI mendapat 7/12 karena semua 23 file layar telah diinventarisasi dan aksi utama dipetakan, tetapi tidak semua callback diuji/ditelusuri sampai hasil. Audit provider mendapat 3/8 karena yang tersedia baru pemeriksaan source dan mock/static tests, belum verifikasi provider live.
 
@@ -610,7 +610,7 @@ Pekerjaan yang tetap terbuka:
 - Pengujian media/render dengan fixture dan output nyata.
 - Backlog lengkap dengan reproduksi/status, akar masalah bila diketahui, dan kriteria penerimaan per temuan.
 
-Formula snapshot sebelumnya: 63 ÷ 100 = 63%. Setelah tracing Section 31, kredit UI bertambah 1 poin dan Bridge/engine bertambah 1 poin (65%). Setelah tracing Workspace/Gallery/Extensions di Section 32, kredit UI bertambah 1 poin; skor terbaru 66 ÷ 100 = 66%. Bobot tidak boleh diubah untuk mempercepat kenaikan angka. Kemajuan berikutnya harus berasal dari deliverable baru yang diverifikasi. Fase 1–7 tetap NOT STARTED; tidak ada kode produksi yang diubah, PR yang digabung, atau APK yang dibangun dalam rekonsiliasi ini.
+Formula snapshot sebelumnya: 63 ÷ 100 = 63%. Setelah tracing Section 31, kredit UI bertambah 1 poin dan Bridge/engine bertambah 1 poin (65%). Setelah tracing Workspace/Gallery/Extensions di Section 32, kredit UI bertambah 1 poin (66%). Setelah tracing Guide/Gallery/provider settings di Section 33, kredit UI bertambah 1 poin; skor terbaru 67 ÷ 100 = 67%. Bobot tidak boleh diubah untuk mempercepat kenaikan angka. Kemajuan berikutnya harus berasal dari deliverable baru yang diverifikasi. Fase 1–7 tetap NOT STARTED; tidak ada kode produksi yang diubah, PR yang digabung, atau APK yang dibangun dalam rekonsiliasi ini.
 
 Audit detail: docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md, Section 30, branch phase-0/audit-progress, commit 3f82ed4952fe4a3567bdf46a1553a0848e071e8e.
 
@@ -645,3 +645,16 @@ Tracing source-level ditambahkan untuk daftar/buat workspace, detail workspace, 
 Skor berbobot bertambah dari 65% menjadi **66%**: kredit pemetaan UI 8/12 → 9/12. Tidak ada tambahan kredit pada kelompok lain. Audit ini tetap source-level; error state saat Bridge gagal, Gallery stream, Workspace Guide persistence, dan media engine belum diuji runtime.
 
 Audit commit: `eec130a009949723431195cef4a564c713a0186a` pada branch `phase-0/audit-progress`. Fase 1–7 tetap NOT STARTED; tidak ada perubahan kode produksi, merge, atau APK.
+
+
+## 25. Audit Workspace Guide, Gallery error state, dan Provider Settings — 2026-12-08
+
+Tracing lanjutan pada UI dan engine mengonfirmasi bahwa Workspace Guide memang dibaca `engine/llm_hub.py` dari `guide.json`; alur integrasi ada, tetapi penyimpanan file engine dapat gagal diam-diam sementara UI tetap menyatakan auto-save. Tiga gap lain dicatat di Section 33 laporan audit:
+- AUD-67: Workspace Guide tidak mengonfirmasi keberhasilan persistensi `guide.json`, menggunakan write langsung non-atomic, dan membuang exception.
+- AUD-68: Gallery mengubah HTTP error/timeout/JSON invalid menjadi hasil kosong, sehingga error dapat tampil sebagai “Belum ada aset”.
+- AUD-69: `StudioRepository.setActiveModel()` memperbarui model state dan ChatController tanpa memeriksa response POST save.
+- AUD-70: Settings menyatakan provider/custom endpoint terverifikasi/terhubung tanpa memeriksa hasil POST save konfigurasi lanjutan; verifikasi koneksi dan persistensi belum dipisahkan.
+
+Kredit UI bertambah dari 9/12 menjadi 10/12 setelah pemetaan Guide/Gallery/Settings diperinci. Total skor Fase 0 menjadi **67%** (kredit 67/100). Tidak ada kredit tambahan pada kelompok keamanan, provider live, media E2E, atau test baseline. Source produksi tidak diubah dan tidak ada tes runtime/E2E yang dijalankan.
+
+Audit commit: `57078c7fbc045e4f04c779e838ca6e2f1a553377` pada branch `phase-0/audit-progress`. Fase 1–7 tetap NOT STARTED; tidak ada merge atau APK.
