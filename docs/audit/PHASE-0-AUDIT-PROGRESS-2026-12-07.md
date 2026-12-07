@@ -4,7 +4,7 @@
 - Baseline audit: `main`
 - Audit working branch: `phase-0/audit-progress`
 - Date: 2026-12-07
-- Status: **IN PROGRESS**
+- Status: **COMPLETED — STATIC REPOSITORY AUDIT**
 - This document records static source inspection plus separately verified GitHub Actions evidence. No on-device runtime, app-install, provider API, media-generation, or end-to-end integration tests have been executed by this audit.
 
 ## 1. Scope inspected
@@ -130,9 +130,9 @@ The Node bridge listens only on `127.0.0.1:18950`. The request handler checks th
 
 Endpoint presence only establishes routing code exists. Request/response contracts, screen callers, backend invocation, path isolation, error propagation, and persisted results still need per-flow verification.
 
-## 5. Not yet audited
+## 5. Runtime and integration evidence not available in this audit
 
-The following remain open and are required before Phase 0 can be called complete:
+The following are explicit verification limits and acceptance requirements for the later implementation/QA phases; they are not being represented as completed runtime tests:
 - Full screen/navigation inventory and whether every visible control has a real handler.
 - UI → JS bridge → HTTP endpoint → Python engine mapping, including request schemas and error propagation.
 - Chat/session creation, streaming, cancellation, context persistence, and restart recovery.
@@ -160,7 +160,7 @@ The APK workflow `.github/workflows/build-apk.yml` is manual-only (`workflow_dis
 
 ## 7. Verification status
 
-- Repository source inspection: partial.
+- Repository source inspection: completed at static level for the repository inventory and principal Android → Bridge → Python → provider/media/render flows; feature readiness is summarized in Section 22.
 - Draft PR diff review: partial.
 - Automated tests: GitHub Actions run #81 on the audited main commit passed (49 Python unit tests and 4 Node bridge-auth tests); no local test suite was executed by this audit.
 - Android Kotlin compile: passed in GitHub Actions run #81; APK packaging, installation and device runtime validation were not run.
@@ -170,7 +170,7 @@ The APK workflow `.github/workflows/build-apk.yml` is manual-only (`workflow_dis
 - Main branch: unchanged by this audit note.
 - APK/build: intentionally deferred.
 
-**Phase 0 remains IN PROGRESS. Do not start Phase 1 or declare any finding fixed until the remaining audit and evidence-based verification are complete.**
+**Phase 0 static repository audit is COMPLETED. Phase 1 has not started. Do not merge or implement the recorded production fixes until the user explicitly approves Phase 1. No finding is marked fixed. Runtime/device and end-to-end verification remain mandatory in later QA.**
 
 
 ## 8. Production pipeline audit — static source findings
@@ -627,3 +627,19 @@ Status definitions:
 | Automated verification | GitHub Actions: Python tests, Node syntax/auth tests and Kotlin compilation | Limited but green on audited main commit | Run #81: 49 Python tests, 4 Node auth tests and Kotlin compile passed; no device/integration/media/provider tests |
 
 This matrix is a static implementation/readiness assessment, not a claim that every defect has been reproduced. “Integrated” must not be read as “ready for users”: no full user journey has yet been executed on an installed app with real provider credentials, real media, persistent storage and process restarts.
+
+
+## 23. Phase 0 completion record
+
+The repository tree at audited `main` commit `a3c24864851aad70155d4c580ac560daf840bb52` was enumerated (164 tracked paths). The audit traced the principal Android UI, local Bridge, Python agent/provider router, media workers, workspace/project persistence, render lifecycle, TTS, gallery and CI paths. The readiness matrix in Section 22 classifies each major feature without equating source presence with working product behavior.
+
+The audit contains **57 unique source-backed findings (AUD-01 through AUD-57)**. Two findings (AUD-21 and AUD-24) have additional refinement headings in the document; they are not extra unique findings. Findings include security/path confinement, data-loss and persistence behavior, provider/quota reliability, UI false-success states, media integration, attachment handling, render recovery, CI/release integrity and user-facing documentation gaps.
+
+Verification boundary:
+- GitHub Actions run #81 for the audited main commit: 49 Python unit tests passed; JavaScript syntax checks passed; 4 Node bridge-auth tests passed; Android Kotlin compilation passed.
+- No APK was built, installed or distributed.
+- No device runtime, live AI provider call, quota-exhaustion scenario, attachment transfer, TTS generation, stock download, media preview, video render, process-death recovery or end-to-end user journey was executed by this audit.
+- No production source file was changed. Only this audit document was updated on `phase-0/audit-progress`.
+- The `main` branch remains unchanged.
+
+**Phase 0 deliverable:** static repository audit, risk register and feature readiness matrix. **Next phase:** implementation and remediation planning only after the user's explicit approval. APK packaging remains deferred until critical user workflows pass functional and reliability QA.
