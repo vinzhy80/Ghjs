@@ -430,12 +430,13 @@ def _resolve_safe_local_tool_path(root: str, raw_path: Any) -> str:
         cursor = os.path.join(cursor, part)
         if os.path.lexists(cursor) and os.path.islink(cursor):
             raise ValueError("Path yang melewati symlink tidak diizinkan")
-    parent = os.path.realpath(os.path.dirname(candidate))
-    try:
-        if os.path.commonpath([root_real, parent]) != root_real:
-            raise ValueError("Direktori tujuan keluar dari root")
-    except ValueError as exc:
-        raise ValueError("Direktori tujuan keluar dari root") from exc
+    if candidate != root_real:
+        parent = os.path.realpath(os.path.dirname(candidate))
+        try:
+            if os.path.commonpath([root_real, parent]) != root_real:
+                raise ValueError("Direktori tujuan keluar dari root")
+        except ValueError as exc:
+            raise ValueError("Direktori tujuan keluar dari root") from exc
     if os.path.lexists(candidate):
         resolved = os.path.realpath(candidate)
         try:
