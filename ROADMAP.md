@@ -776,3 +776,11 @@ Backlog diprioritaskan: P0 security/data boundary dan output integrity; P1 provi
 Kredit test inventory 6/8 → 7/8; prioritized backlog/Phase 1 plan 2/7 → 4/7. Progres Fase 0 menjadi **83%** (83/100). Tidak ada test run pada update ini; 53 adalah deklarasi test case yang dibaca, bukan hasil pass.
 
 Audit commit: `9487f21db772025998e6efd1d2e6e2d0ae1a25b9` pada branch `phase-0/audit-progress`. Fase 1 tetap NOT STARTED, menunggu penyelesaian Fase 0 dan persetujuan eksplisit pengguna.
+
+## 36. Rekonsiliasi PR draft dengan main terbaru — 2026-12-08
+
+PR #1 (`codex/security-hardening`) dan PR #2 (`audit/security-workspace-provider-fixes`) diperiksa ulang. Keduanya masih OPEN/DRAFT dan `mergeable=false`. Compare terhadap `main` menunjukkan PR #1 274 ahead/91 behind dan PR #2 120 ahead/91 behind; merge base sama `404e4524ffd8dc156fd674bbe48ff3a2fc3c7d0e`, sedangkan main pada compare `a3c24864851aad70155d4c580ac560daf840bb52`.
+
+Keputusan: jangan merge langsung. Patch yang diperlukan harus dipilih, diport/rebase ke branch baru berbasis main terkini, lalu seluruh CI dan pengujian relevan dijalankan ulang. CI sukses historis pada head PR tidak membuktikan kompatibilitas setelah 91 commit divergence.
+
+Laporan audit Section 45 mencatat bukti dan batas verifikasi. PR tidak diubah/ditutup/merge. Skor Fase 0 tetap **83%**; review PR sudah mendapat kredit penuh pada deliverable review baseline, sedangkan acceptance akhir masih menunggu validasi patch dan test evidence.
