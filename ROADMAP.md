@@ -67,7 +67,7 @@ Ruang lingkup:
 - [ ] Audit keamanan menyeluruh: autentikasi, otorisasi, secrets, network, path traversal, arsip, unduhan, file upload, workspace, dan log.
 - [ ] Audit provider AI gratis: model yang benar-benar tersedia, kuota, rate limit, fallback, dan perilaku saat provider gagal.
 - [ ] Audit pipeline media: fetch, image, audio/TTS, video, FFmpeg/FFprobe, render, QA, dan output.
-- [ ] Memeriksa konflik, basis commit, perubahan, dan status CI dari PR draft sebelum menyarankan integrasi.
+- [x] Memeriksa konflik, basis commit, perubahan, dan status CI dari PR draft sebelum menyarankan integrasi. Hasil dan gap tersisa: `docs/audit/PHASE-0-PR-DRAFT-REVIEW-2026-12-07.md` pada branch `phase-0/audit-progress`.
 - [ ] Menjalankan atau mengumpulkan pengujian yang relevan tanpa mengubah kode.
 - [ ] Menyusun backlog bug dengan tingkat keparahan, bukti reproduksi, dampak, dan kriteria perbaikan.
 - [ ] Menetapkan baseline hasil tes dan keterbatasan yang belum dapat diverifikasi.
@@ -508,3 +508,21 @@ Temuan:
 - **[P2] F0-UPLOAD-05:** Bridge memvalidasi ekstensi upload, tetapi tidak signature konten/MIME aktual.
 
 Temuan ini statis; belum dilakukan fixture ZIP adversarial, uji OOM, atau pengujian perangkat. Tidak ada kode produksi diubah. Fase 0 naik dari 50% menjadi **52%**. Fase 1–7 tetap 0%.
+
+
+## 18. Review PR draft dan snapshot progres — 2026-12-07
+
+Review PR #1 dan PR #2 terhadap baseline `main@a3c24864851aad70155d4c580ac560daf840bb52` telah didokumentasikan pada branch `phase-0/audit-progress` melalui commit `3fc041985d97b29a13d43234bd1735d24801279d`, kemudian dirujuk dari audit progress commit terbaru. Kedua PR tetap DRAFT/UNMERGED dan divergen dari main; tidak ada integrasi yang dilakukan. CI head PR #1 dan #2 sukses, tetapi masing-masing tetap memiliki gap yang dicatat dalam laporan review dan belum memiliki bukti uji perangkat/end-to-end.
+
+| Fase | Status | Progres |
+|---|---|---:|
+| Fase 0 — Audit menyeluruh dan baseline produk | IN PROGRESS | **55%** |
+| Fase 1 — Stabilitas fondasi dan kontrak integrasi | NOT STARTED | **0%** |
+| Fase 2 — Platform AI gratis, routing, dan fallback | NOT STARTED | **0%** |
+| Fase 3 — Penyelesaian alur kerja inti dan persistensi | NOT STARTED | **0%** |
+| Fase 4 — Pipeline produksi konten dan media | NOT STARTED | **0%** |
+| Fase 5 — UI/UX, aksesibilitas, keamanan, dan QA regresi | NOT STARTED | **0%** |
+| Fase 6 — Validasi kesiapan penggunaan | NOT STARTED | **0%** |
+| Fase 7 — Distribusi/build Android (opsional, paling akhir) | NOT STARTED | **0%** |
+
+Kenaikan 52% → 55% hanya mencerminkan penyelesaian deliverable review PR draft dan pembandingan baseline. Sisa Fase 0 tetap mencakup pemetaan granular semua aksi UI, fault injection, validasi provider gratis aktual, pengujian runtime Android, dan bukti end-to-end. Tidak ada kode produksi diubah, PR digabung, atau APK dibangun dalam pekerjaan ini.
