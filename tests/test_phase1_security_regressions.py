@@ -49,11 +49,12 @@ class PhaseOneSecurityRegressionTests(unittest.TestCase):
             config_path = Path(temp) / "providers.json"
             config_path.write_text("{broken", encoding="utf-8")
             with patch.object(pc, "get_config_path", return_value=str(config_path)):
-                config = pc.load_config()
+                with self.assertRaisesRegex(RuntimeError, "Konfigurasi provider rusak"):
+                    pc.load_config()
             backups = list(Path(temp).glob("providers.json.corrupt.*"))
-            self.assertEqual(config["active_provider"], "auto")
             self.assertEqual(len(backups), 1)
             self.assertEqual(backups[0].read_text(encoding="utf-8"), "{broken")
+            self.assertFalse(config_path.exists())
 
     def test_apply_settings_does_not_report_success_when_save_fails(self):
         with patch.object(pc, "load_config", return_value=pc._merge_defaults({})), patch.object(
