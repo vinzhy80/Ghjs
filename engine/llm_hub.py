@@ -1073,7 +1073,7 @@ def direct_chat(provider: str, model: str, handoff: Dict[str, Any], user_prompt:
                                                  for c in calls]}
             loop_messages.append(assistant_msg)
             for call in calls:
-                output = _execute_tool(call["name"], call["arguments"] or {})
+                output = _execute_tool(call["name"], call["arguments"] or {}, workspace=workspace)
                 steps.append(f"{call['name']}: {str(output)[:160]}")
                 loop_messages.append({"role": "tool", "tool_call_id": call["id"],
                                       "name": call["name"], "content": str(output)[:6000]})
