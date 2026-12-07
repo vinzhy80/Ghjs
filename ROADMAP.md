@@ -414,3 +414,39 @@ Pemeriksaan tambahan terhadap `SettingsModelSection.kt`, `SettingsScreen.kt`, da
 - **[P2] Refresh workspace pada Home/Workspace list menelan exception.** Kedua layar menjalankan `runCatching { StudioRepository.refreshWorkspaces() }` tanpa state error. Saat bridge gagal, daftar kosong/lama dapat terlihat tanpa membedakan kegagalan jaringan dari memang tidak ada workspace. Bukti: `HomeScreen.kt` baris 84–88; `WorkspaceListScreen.kt` baris 49–55.
 
 Temuan ini adalah bukti implementasi statis atas jalur pelaporan error; belum ada fault injection untuk membuktikan tampilan aktual pada kegagalan HTTP. Status Fase 0 tetap IN PROGRESS. Tidak ada perubahan kode produksi, PR merge, atau build APK.
+
+
+
+## 12. Audit lanjutan — bridge, persistensi, dan kuota AI — 2026-12-07
+
+Pemeriksaan statis lanjutan pada `studio-bridge.js`, `LinuxRuntimeManager.kt`, `provider_config.py`, `task_router.py`, dan `usage_tracker.py` menambahkan temuan berikut:
+
+- **[P1] Persistensi memori dapat mengembalikan sukses palsu.** `writeMemory()` menangkap exception tulis/rename tanpa melaporkan kegagalan; handler POST/DELETE `/memory` tetap mengembalikan `status: ok`. Bukti dan batas verifikasi: `docs/PHASE_0_BRIDGE_PERSISTENCE_REVIEW_2026-12-07.md`.
+- **[P2] Beberapa helper state/pola/channel menelan kegagalan tulis.** `writeState()`, `writePatterns()`, dan `writeChannels()` tidak memberikan hasil persistensi yang dapat diperiksa pemanggil.
+- **[P2] Kontrak JSON tidak konsisten.** Sejumlah handler menggunakan `catch (_) {}` untuk body JSON, lalu melanjutkan dengan objek kosong; handler lain sudah mengembalikan 400 untuk JSON invalid.
+- **[P2] Kegagalan provider test/login dikemas dalam HTTP 200.** Body memiliki `ok: false`, sehingga klien wajib memeriksa payload dan tidak boleh mengandalkan status HTTP saja.
+- **[P1] Pemeriksaan kuota Auto Router bersifat fail-open pada status tidak diketahui.** `task_router._quota_ok()` mengembalikan `True` jika usage tracker tidak tersedia atau melempar exception. Ini perlu dibedakan dari status provider benar-benar tersedia.
+- **[P2] Angka baseline kuota bersifat statis.** `usage_tracker.BASELINE_LIMITS` tidak membuktikan kuota aktual per akun/model; UI harus membedakan baseline, live header, dan unknown.
+
+Inventaris kelompok route HTTP juga diperiksa langsung pada router bridge: health, channel, workspace/render, pattern, library, session/chat, provider/model, upload attachment, media, memory, extensions, gallery/media stream, project alias, TTS, dan audio mastering. Pencocokan route ini belum menuntaskan setiap call-site UI, payload, response, maupun uji runtime.
+
+Dokumen hasil: [PHASE_0_BRIDGE_PERSISTENCE_REVIEW_2026-12-07.md](docs/PHASE_0_BRIDGE_PERSISTENCE_REVIEW_2026-12-07.md), commit `a9d992e8420ac1df46772f72b39f1df652f5f927`; file diverifikasi kembali melalui GitHub Contents API (blob `6daed35a01f437694e12b0a4e8f6800de125f76a`).
+
+Tidak ada kode produksi yang diubah. Belum dilakukan fault injection, uji HTTP runtime, uji disk penuh, atau uji perangkat Android. Status Fase 0 tetap IN PROGRESS.
+
+## 13. Snapshot persentase fase — 2026-12-07
+
+Persentase adalah estimasi deliverable fase yang telah diselesaikan dan diverifikasi; bukan ukuran jumlah commit atau file. Nilai hanya berubah jika bukti pekerjaan baru tersedia.
+
+| Fase | Status | Progres |
+|---|---|---:|
+| Fase 0 — Audit menyeluruh dan baseline produk | IN PROGRESS | **43%** |
+| Fase 1 — Stabilitas fondasi dan kontrak integrasi | NOT STARTED | **0%** |
+| Fase 2 — Platform AI gratis, routing, dan fallback | NOT STARTED | **0%** |
+| Fase 3 — Penyelesaian alur kerja inti dan persistensi | NOT STARTED | **0%** |
+| Fase 4 — Pipeline produksi konten dan media | NOT STARTED | **0%** |
+| Fase 5 — UI/UX, aksesibilitas, keamanan, dan QA regresi | NOT STARTED | **0%** |
+| Fase 6 — Validasi kesiapan penggunaan | NOT STARTED | **0%** |
+| Fase 7 — Distribusi/build Android (opsional, paling akhir) | NOT STARTED | **0%** |
+
+Fase 0 bertambah dari estimasi 40% menjadi 43% karena review bridge/persistensi/kontrak HTTP dan pemeriksaan awal kebijakan kuota AI telah didokumentasikan serta diverifikasi di GitHub. Persentase belum lebih tinggi karena pemetaan granular seluruh UI call-site, uji fault injection, verifikasi layanan gratis aktual, audit keamanan penuh, dan matriks end-to-end masih belum selesai. Fase 1–7 tidak dikerjakan dan tetap 0%.
