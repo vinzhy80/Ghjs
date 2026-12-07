@@ -80,3 +80,33 @@ Deliverable review PR draft dan pembandingan baseline kini terdokumentasi. Audit
 - backlog 58 temuan perlu diprioritaskan dan ditinjau terhadap acceptance criteria satu per satu.
 
 Status Fase 0 tetap **IN PROGRESS**. Fase 1 belum dimulai.
+
+## 7. Verifikasi ulang source pada baseline `main@a3c24864851aad70155d4c580ac560daf840bb52`
+
+Tanggal verifikasi ulang: 2026-12-08. Pemeriksaan dilakukan langsung pada file baseline `main`, bukan mengasumsikan perubahan pada PR atau branch audit sudah aktif.
+
+### Temuan terkonfirmasi
+
+| ID | Lokasi | Bukti source | Dampak | Prioritas |
+|---|---|---|---|---|
+| P0-059 | `android/app/src/main/assets/studio-bridge.js:1232-1238` | `targetDir` dipakai langsung sebagai segmen `path.join(wsPath, sub)`; tidak ada normalisasi, allowlist, atau pemeriksaan containment sebelum `mkdirSync` dan `copyFileSync`. | Request `POST /library/copy-to-workspace` yang dapat mengendalikan `target_dir` berpotensi membuat/menulis direktori di luar workspace melalui path traversal. Exploitability dari UI belum dibuktikan; kontrak bridge menerima nilai tersebut langsung dari body request. | HIGH |
+| P0-060 | `android/app/src/main/assets/studio-bridge.js:1348-1350` | Kegagalan `writeFileSync(project.json)` ditangkap dengan `catch (_) {}`; fungsi tetap mengembalikan objek project. Endpoint `POST /workspaces` kemudian mengembalikan `status: ok`. | Workspace dapat dilaporkan berhasil dibuat walaupun metadata proyek gagal disimpan. | HIGH |
+| P0-061 | `engine/provider_config.py:894-895` | `apply_settings()` memanggil `save_config(cfg)` tetapi mengabaikan nilai boolean hasil simpan, lalu mengembalikan `sanitized_settings(cfg)`. | API dapat mengembalikan settings seolah tersimpan padahal penulisan konfigurasi gagal; perubahan hilang saat proses/restart berikutnya. | HIGH |
+| P0-062 | `engine/studio_cli.py:60-72, 561-579` | `call_bridge()` menelan seluruh exception menjadi `None`. `cmd_render_start()` mengirim `POST /render/{project}`; jika bridge tidak memberi response, fallback lokal mengubah stage menjadi render dan mengembalikan `status: ok`. | Kegagalan komunikasi atau route yang tidak cocok dapat disajikan sebagai render berhasil dimulai, padahal tidak ada job render yang terkonfirmasi. | CRITICAL |
+| P0-063 | `engine/studio_cli.py:178-185` | `cmd_project_delete()` menghapus direktori lokal setelah pemanggilan bridge, tanpa mensyaratkan response sukses; hasil akhirnya selalu `status: ok`. | Penghapusan lokal dapat terjadi saat penghapusan bridge gagal; state antar-lapisan dapat tidak konsisten dan data proyek berisiko hilang. | HIGH |
+
+### Catatan batas pembuktian
+
+- P0-059 adalah bukti kurangnya containment pada fungsi sink; belum dilakukan uji runtime dengan payload traversal dan symlink.
+- P0-060 dan P0-061 adalah jalur sukses palsu yang tampak langsung dari kontrol alur; fault injection filesystem belum dijalankan.
+- P0-062 adalah defect pada CLI lama/terpisah. Belum ada bukti bahwa CLI tersebut dipanggil oleh UI Android; jangan menyimpulkan semua render dari UI utama pasti melewati fungsi ini. Namun fungsi CLI tidak boleh mengklaim render sukses ketika job tidak terkonfirmasi.
+- P0-063 memerlukan uji kegagalan bridge untuk mengukur kondisi metadata remote dan direktori lokal setelah operasi delete.
+- Tidak ada source code produksi yang diubah dalam pembaruan audit ini. Semua temuan tetap backlog Fase 0 untuk klasifikasi dan rencana perbaikan; implementasi perbaikannya menunggu gerbang fase yang disetujui.
+
+### Hasil pengujian CI terbaru yang diperiksa
+
+Commit `bb66baaa711699bd441550d2e9a5a41695509d64` pada branch `phase-1/security-data-integrity` memiliki workflow `47942436034` dengan kedua job sukses:
+- Python syntax and unit tests: SUCCESS.
+- Android Kotlin compile (no APK packaging): SUCCESS.
+
+Ini hanya bukti untuk commit dan branch tersebut. Commit tidak berada pada `main`, dan CI tersebut tidak membuktikan lima temuan P0-059 sampai P0-063 telah diperbaiki. Tidak mengubah status fase maupun status PR.
