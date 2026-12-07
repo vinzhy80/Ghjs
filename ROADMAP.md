@@ -819,3 +819,16 @@ Audit ini menghasilkan temuan baru **AUD-98 (P1)**: `writeMemory()` menelan kega
 **Progres Fase 0 tetap 84%.** Inventaris route source sudah terdokumentasi, tetapi rekonsiliasi alur UI → route → engine → output → persistence dan pembuktian integrasi belum lengkap. Tidak ada kenaikan persentase sampai deliverable berbobot tersebut benar-benar selesai. Fase 1 tetap NOT STARTED.
 
 Bukti: `docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md`, Section 48, commit `5ddf8221b498a2958ff8b1aaa340020001620093` pada branch `phase-0/audit-progress`. Baseline audit: `main@a3c24864851aad70155d4c580ac560daf840bb52`.
+
+
+## 40. Audit Auto Router: quota dan capability model — 2026-12-08
+
+Audit source pada `provider_config.py`, `task_router.py`, `usage_tracker.py`, dan `llm_hub.py` menemukan:
+- **AUD-99 (P1):** Auto Router fail-open ketika quota tracker tidak tersedia, row provider hilang, status tidak dikenal, atau terjadi exception. Kandidat masih dapat dipilih meskipun status quota tidak diketahui.
+- **AUD-100 (P1):** capability Gemini ditandai multimodal/tools secara seragam tanpa verifikasi metadata per model; OpenRouter Free Router sintetis diberi multimodal/tools/reasoning tanpa bukti capability model tujuan aktual.
+
+Guardrail biaya source-level tetap ada: katalog Auto memfilter model non-free untuk provider BYOK. Namun status gratis dan quota aktual belum diverifikasi secara live, dan belum ada E2E request terhadap provider.
+
+Bukti: laporan audit Section 49, commit `4edf9a9bf04247a222ed0c641f39baae194ebc59` pada branch `phase-0/audit-progress`. Baseline `main@a3c24864851aad70155d4c580ac560daf840bb52`.
+
+**Progres Fase 0 tetap 84%.** Temuan dicatat; belum ada source production fix, regression test baru, atau live provider verification. Fase 1 tetap NOT STARTED.
