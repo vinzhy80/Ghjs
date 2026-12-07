@@ -744,3 +744,52 @@ Pemeriksaan handler Bridge untuk workspace memperjelas risiko pada butir 25.4 no
 - Belum diuji nama Unicode, nama dengan slash/percent-encoding, nama bentrok setelah normalisasi, atau efek dua nama berbeda yang menjadi nama normalisasi sama. Create workspace juga memakai mkdir recursive dan perlu diuji perilaku saat nama sudah ada agar tidak menganggap operasi create selalu membuat workspace baru.
 
 Pemeriksaan setActiveModel() juga menunjukkan refreshModels() dijadwalkan setelah update state lokal. Dengan demikian, temuan yang tepat adalah kemungkinan state sementara optimistis saat POST gagal, bukan bukti state salah permanen. Perlu fault-injection untuk mengukur apakah UI segera dikoreksi dan apakah pengguna diberi error yang jelas.
+
+
+## 26. Pemetaan engine, AI orchestration, dan worker media — 2026-12-07
+
+### 26.1 Pembagian tanggung jawab source
+
+| Komponen | Fungsi yang ditemukan | Titik integrasi |
+|---|---|---|
+| engine/operator.py | CLI agent, session/workspace context, tool execution, slash command, progress event | Dipanggil Bridge untuk eksekusi percakapan/agent |
+| engine/llm_hub.py | Provider adapters, direct chat, streaming, attachment preparation, tool execution, fallback chain, retryability | Jalur utama AI chat dari operator |
+| engine/task_router.py | Klasifikasi task dan pemilihan route berdasarkan katalog, model dan usage tracker | Pemilihan provider/model untuk tugas |
+| engine/provider_config.py | Config provider, API key, katalog model, status/test/login dan settings | Dipanggil endpoint provider Bridge |
+| engine/usage_tracker.py | Pencatatan penggunaan/kuota dan refresh | Dipakai router dan status provider |
+| engine/director.py | Riset/perencanaan/produksi plan dan scene | Dipakai agent/workflow produksi |
+| engine/reference_dna.py | Struktur referensi/identitas konten | Konteks untuk director dan asset routing |
+| engine/assets/router.py | Resolusi aset per scene ke clip/generate/stock/local/graphic worker | Memanggil worker berdasarkan kontrak scene |
+| engine/assets/clip_worker.py | Pencarian dan normalisasi klip/video | yt-dlp, FFmpeg/FFprobe |
+| engine/assets/generate_worker.py | Generasi gambar dengan provider terpilih | Gemini/Pollinations dan opsi OpenAI yang harus dibatasi kebijakan gratis |
+| engine/assets/stock_worker.py | Pencarian/download visual stok, orientasi, deduplikasi penggunaan | Pexels/Pixabay/Wikimedia dan sumber lain sesuai konfigurasi |
+| engine/assets/local_worker.py | Menemukan aset lokal dalam workspace | File lokal |
+| engine/assets/graphic_worker.py | Grafis statis/bergerak berbasis template | Pillow/FFmpeg |
+| engine/assets/qa_gate.py | Sniff tipe, probe media, statistik frame, validasi metadata | Gate kualitas sebelum aset diterima |
+| engine/media_fetcher.py | Search/download/QA media dan asset resolution command | Bridge media endpoints dan worker |
+| engine/build.py | Validasi plan, segment render, subtitle ASS/SRT, audio mix, final output | Project Board render pipeline |
+| engine/runtime.py | Runtime/bootstrap/helper CLI | Integrasi runtime Android |
+
+### 26.2 Jalur kerja yang harus diuji secara end-to-end
+
+1. Chat: Home/Chat → ChatController → Bridge /chat → operator.py → llm_hub.py → task_router/provider adapter → SSE events → session persistence.
+2. Research/planning: operator tool → director.py/reference_dna.py → plan/scene contract → workspace project data.
+3. Asset resolution: project scenes → assets/router.py → clip/generate/stock/local/graphic worker → qa_gate.py → scene visual reference.
+4. Render: Project Board → Bridge render job → build.py → FFmpeg/FFprobe → output file → project metadata/gallery index.
+5. Voiceover: VoiceoverScreen → Bridge /tts → TTS engine (Edge TTS path) → audio file; optional mastering via /audio/master → FFmpeg.
+6. External media: UI search/download → Bridge → media_fetcher.py → source provider/yt-dlp → QA → library/workspace storage.
+7. Provider configuration: Settings → Bridge settings/test/login endpoints → provider_config.py → llm_hub/task_router → usage tracking and UI refresh.
+
+### 26.3 Batas dan risiko yang terkonfirmasi dari source map
+
+- CLI/worker entrypoints tersedia, tetapi inventaris entrypoint bukan bukti worker dapat dijalankan dari APK pada konfigurasi runtime aktual.
+- Beberapa worker menerima nama project/output path melalui argumen CLI; canonical containment perlu diaudit di setiap worker, bukan hanya di Bridge.
+- LLM hub memiliki fallback chain dan retry logic; efektivitas fallback gratis harus diuji terhadap model yang benar-benar tersedia, tugas multimodal/tools, quota, dan respons provider.
+- Generate worker memiliki cabang Pollinations, Gemini, dan OpenAI. Kebijakan no-paid-fallback harus diuji untuk seluruh urutan error, bukan hanya konfigurasi default.
+- QA gate mengandalkan tool eksternal (FFprobe dan image inspection/Pillow bila tersedia); status missing dependency harus menghasilkan kegagalan eksplisit dan tidak boleh meloloskan aset yang tidak dapat diperiksa.
+- Render pipeline memiliki banyak tahap (plan validation, segment rendering, subtitle generation, audio mixing/finalization); perlu fixture input dan validasi hasil menggunakan FFprobe serta playback.
+- Bridge menyimpan beberapa state/session/workspace melalui file lokal; atomic write, concurrent access, process interruption, dan read-after-write perlu diuji lintas modul.
+
+### 26.4 Status pemetaan
+
+Peta subsystem dan alur utama telah dicatat secara source-level. Pekerjaan Fase 0 yang belum selesai: tracing setiap tool/action hingga fungsi konkret, mencocokkan seluruh caller dan payload dengan endpoint, memeriksa path boundary setiap worker, memverifikasi free-only routing melalui fault injection, dan menjalankan tes/fixture. Checklist Fase 0 tetap belum dicentang untuk keseluruhan endpoint, provider, pipeline, dan test baseline. Progres Fase 0 tetap 55%; tidak ada klaim uji runtime.
