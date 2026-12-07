@@ -154,7 +154,7 @@ Inspected workflow file `.github/workflows/engine-tests.yml` and recent Actions 
 
 The inspected logs show the #80 failure was a brittle, case-sensitive test assertion: it expected the display string `Pollinations`, while the production error text contained the normalized provider ID `pollinations`. The same test passed in #81 after the assertion was made case-insensitive. This specific red CI streak is therefore evidenced as a test assertion mismatch, not proof that the paid-provider fallback was triggered. Other functional defects remain independent and are not cleared by this green run.
 
-Important coverage limitation: `engine-tests.yml` runs Python unit tests, Node syntax/auth tests, and Kotlin compilation. It does not run Android instrumentation/UI tests, install the app on a device/emulator, exercise real provider requests, render media end-to-end, or verify persisted state after process death. The workflow also triggers only when selected source paths change; changes limited to docs do not run it.
+Important coverage limitation: `engine-tests.yml` runs Python unit tests, Node syntax/auth tests, and Kotlin compilation. The repository tree currently contains 9 Python test modules and 1 Node test file, but no `android/app/src/test/` or `android/app/src/androidTest/` test sources. It does not install the app on a device/emulator, exercise real provider requests, render media end-to-end, or verify persisted state after process death. The workflow also triggers only when selected source paths change; changes limited to docs do not run it.
 
 The APK workflow `.github/workflows/build-apk.yml` is manual-only (`workflow_dispatch`) and packages a debug APK. Its presence is not evidence that a usable product build has passed functional QA.
 
@@ -166,7 +166,7 @@ The APK workflow `.github/workflows/build-apk.yml` is manual-only (`workflow_dis
 - Android build/install: not run.
 - End-to-end workflows: not run.
 - Production fixes: none applied.
-- Audit document update: added bridge-auth architecture, refined the cleartext finding to account for loopback HTTP, confirmed provider-settings persistence false-success behavior, mapped the first navigation/endpoint inventory, refined free-only routing assessment, identified plaintext API-key persistence, and recorded recent CI outcomes plus coverage limitations.
+- Audit document update: added bridge-auth architecture, refined the cleartext finding to account for loopback HTTP, confirmed provider-settings persistence false-success behavior, mapped the first navigation/endpoint inventory, refined free-only routing assessment, identified plaintext API-key persistence, and recorded recent CI outcomes plus test inventory/coverage limitations.
 - Main branch: unchanged by this audit note.
 - APK/build: intentionally deferred.
 
