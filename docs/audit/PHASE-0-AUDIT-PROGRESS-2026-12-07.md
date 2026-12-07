@@ -650,3 +650,19 @@ Verification boundary:
 The Bridge's `downloadMedia()` forwards `body.filename` directly as the `--filename` argument to `engine/media_fetcher.py`. In `media_fetcher.py::download()`, that value becomes `out_template` and is joined with `Path("library/media") / out_template` without rejecting absolute paths, parent segments, separators, control characters or yt-dlp output-template path components. A crafted filename can therefore cause the downloader's output target to resolve outside the intended `library/media` directory. The bridge sanitizes the project name with `path.basename`, but does not apply equivalent validation to the output filename. This is a source-level path-confinement defect; no file write was executed.
 
 Required remediation: treat the filename as a basename only; reject absolute paths, separators, parent traversal, NUL/control characters and template directives that can introduce paths; resolve the final output and verify canonical containment under the intended destination before launching yt-dlp. Use a unique per-job directory and only copy a verified output into the workspace. Add tests for absolute paths, `../`, Windows separators, encoded traversal, template injection and normal filenames.
+
+
+## 24. Review PR draft dan pembandingan baseline — 2026-12-07
+
+Dokumen [PHASE-0-PR-DRAFT-REVIEW-2026-12-07.md](PHASE-0-PR-DRAFT-REVIEW-2026-12-07.md) ditambahkan pada branch audit. Review mencakup daftar file berubah dan patch PR #1/#2, metadata base/head, perbandingan terhadap `main`, serta hasil GitHub Actions pada head masing-masing.
+
+Hasil terverifikasi:
+- PR #1: OPEN/DRAFT/UNMERGED, 24 file berubah, base `codex/stabilization-audit`, head `codex/security-hardening`, 274 commit ahead dan 91 behind dari `main`; mergeability false. CI run 47598625272 sukses, termasuk bridge/Python tests, Android bootstrap path unit tests, dan build debug APK. Tidak ada bukti instalasi atau uji perangkat.
+- PR #2: OPEN/DRAFT/UNMERGED, 34 file berubah, base `main` pada SHA lama `404e4524...`, head `audit/security-workspace-provider-fixes`, 120 commit ahead dan 91 behind dari `main`; mergeability false. CI run 47605368582 sukses untuk Node bridge dan Python tests; tidak menjalankan Android/device tests.
+- Kedua PR memiliki perubahan yang tumpang tindih pada file kritis dan tidak boleh digabung langsung.
+- Gap PR #1 yang masih terbuka: kegagalan symlink bootstrap masih ditelan, ZIP expansion limits tidak ditambahkan, Pillow/image QA masih dapat dilewati, dan versi yt-dlp pada deskripsi PR tidak cocok dengan konstanta versi dalam patch.
+- Gap PR #2 yang masih terbuka: quota tracker row hilang/status unknown masih dapat dianggap tersedia; capability OpenRouter Free Router masih statis; free-tier/model availability belum dibuktikan secara live; foreground service dan loopback cleartext belum diuji pada perangkat.
+
+Tidak ada kode produksi yang diubah atau PR yang digabung. Hasil CI PR tidak dianggap sebagai bukti kesiapan produk. Fase 0 tetap IN PROGRESS; uji runtime, provider, perangkat, dan end-to-end masih belum dilakukan.
+
+Progres Fase 0 diperbarui dari 52% menjadi **55%** karena deliverable review PR draft dan rekonsiliasi baseline kini memiliki bukti terperiksa. Persentase ini tidak berarti PR sudah layak digabung atau aplikasi sudah siap digunakan.
