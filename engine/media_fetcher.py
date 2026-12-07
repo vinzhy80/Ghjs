@@ -30,6 +30,7 @@ import urllib.parse
 import time
 import re
 import tempfile
+import hashlib
 from pathlib import Path
 
 def _get_ffmpeg_bin() -> str:
@@ -92,47 +93,107 @@ def _ensure_cache_bin() -> Path:
     bin_dir.mkdir(parents=True, exist_ok=True)
     return bin_dir
 
-def _download_file(url: str, dest: Path, timeout: int = 30) -> None:
-    _log_step(f"Downloading {url} → {dest}")
-    with urllib.request.urlopen(url, timeout=timeout) as resp, open(dest, "wb") as out:
-        shutil.copyfileobj(resp, out)
-    _log_step(f"Saved {dest.name} ({dest.stat().st_size} bytes)")
+def _read_url_limited(url: str, max_bytes: int, timeout: int = 30) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": "ContentStudio/1.0"})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        declared = response.headers.get("Content-Length")
+        if declared and int(declared) > max_bytes:
+            raise RuntimeError("Ukuran artefak unduhan melebihi batas")
+        chunks = []
+        total = 0
+        while True:
+            chunk = response.read(64 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise RuntimeError("Ukuran artefak unduhan melebihi batas")
+            chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def _download_file(url: str, dest: Path, timeout: int = 30, max_bytes: int = 64 * 1024 * 1024) -> None:
+    _log_step(f"Downloading verified runtime asset: {dest.name}")
+    data = _read_url_limited(url, max_bytes=max_bytes, timeout=timeout)
+    with open(dest, "xb") as out:
+        out.write(data)
+        out.flush()
+        os.fsync(out.fileno())
+    _log_step(f"Downloaded {dest.name} ({dest.stat().st_size} bytes)")
+
 
 # ---------------------------------------------------------------------------
-# yt‑dlp setup
+# yt-dlp setup
 # ---------------------------------------------------------------------------
 
 def update_ytdlp() -> None:
     cache_bin = _ensure_cache_bin()
     ytdlp_path = cache_bin / "yt-dlp"
-    if ytdlp_path.exists():
-        _log_step("Removing old yt‑dlp binary")
-        ytdlp_path.unlink()
-    url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
-    _download_file(url, ytdlp_path)
-    ytdlp_path.chmod(0o755)
-    _log_step("yt‑dlp updated and executable")
+    if ytdlp_path.is_symlink():
+        raise RuntimeError("Binary yt-dlp tidak boleh berupa symlink")
 
-    # FFmpeg shim – look for libffmpeg.so / ffmpeg in PATH
+    base_url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download"
+    manifest = _read_url_limited(base_url + "/SHA2-256SUMS", max_bytes=256 * 1024)
+    expected_hash = None
+    for line in manifest.decode("utf-8", errors="strict").splitlines():
+        match = re.match(r"^([0-9a-fA-F]{64})\s+\*?yt-dlp$", line.strip())
+        if match:
+            expected_hash = match.group(1).lower()
+            break
+    if not expected_hash:
+        raise RuntimeError("Checksum resmi yt-dlp tidak ditemukan; binary lama dipertahankan")
+
+    temp_path = None
+    try:
+        fd, temp_name = tempfile.mkstemp(prefix=".yt-dlp-", suffix=".part", dir=str(cache_bin))
+        temp_path = Path(temp_name)
+        os.fchmod(fd, 0o600)
+        os.close(fd)
+        _download_file(base_url + "/yt-dlp", temp_path, max_bytes=64 * 1024 * 1024)
+        actual_hash = hashlib.sha256(temp_path.read_bytes()).hexdigest()
+        if actual_hash != expected_hash:
+            raise RuntimeError("Checksum yt-dlp tidak cocok; binary lama dipertahankan")
+        temp_path.chmod(0o755)
+        probe = subprocess.run(
+            [sys.executable, str(temp_path), "--version"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=20,
+            check=False,
+        )
+        if probe.returncode != 0 or not probe.stdout.strip():
+            raise RuntimeError("Binary yt-dlp hasil unduhan gagal menjalankan pemeriksaan versi")
+        os.replace(temp_path, ytdlp_path)
+        temp_path = None
+        _log_step("yt-dlp berhasil diverifikasi checksum dan versi sebelum penggantian")
+    finally:
+        if temp_path and temp_path.exists():
+            try:
+                temp_path.unlink()
+            except OSError:
+                pass
+
+    # FFmpeg shim – look for ffmpeg in PATH.
     ffmpeg_shim_dir = cache_bin
-    ffmpeg_shim = ffmpeg_shim_dir / "ffmpeg"
-    ffprobe_shim = ffmpeg_shim_dir / "ffprobe"
-    # If real ffmpeg exists in PATH we are fine; otherwise try shared libs.
-    def _create_shim(name: str, lib_name: str):
+
+    def _create_shim(name: str):
         if shutil.which(name):
             _log_step(f"System {name} found in PATH – no shim needed")
             return
-        lib_path = shutil.which(lib_name)  # may be None
+        lib_path = shutil.which(name)
         if lib_path:
-            _log_step(f"Creating shim for {name} -> {lib_path}")
             script = f"#!/usr/bin/env bash\nexec \"{lib_path}\" \"$@\""
             shim_path = ffmpeg_shim_dir / name
-            shim_path.write_text(script)
-            shim_path.chmod(0o755)
+            temp_shim = shim_path.with_name("." + name + ".tmp")
+            temp_shim.write_text(script, encoding="utf-8")
+            temp_shim.chmod(0o700)
+            os.replace(temp_shim, shim_path)
         else:
-            _log_step(f"Warning: {name} not found and no shared lib {lib_name} – yt‑dlp may fail")
-    _create_shim("ffmpeg", "ffmpeg")
-    _create_shim("ffprobe", "ffprobe")
+            _log_step(f"Warning: {name} not found in PATH – yt-dlp may fail")
+
+    _create_shim("ffmpeg")
+    _create_shim("ffprobe")
     _log_step("FFmpeg/FFprobe shim preparation complete")
 
 # ---------------------------------------------------------------------------
