@@ -526,3 +526,22 @@ Review PR #1 dan PR #2 terhadap baseline `main@a3c24864851aad70155d4c580ac560daf
 | Fase 7 — Distribusi/build Android (opsional, paling akhir) | NOT STARTED | **0%** |
 
 Kenaikan 52% → 55% hanya mencerminkan penyelesaian deliverable review PR draft dan pembandingan baseline. Sisa Fase 0 tetap mencakup pemetaan granular semua aksi UI, fault injection, validasi provider gratis aktual, pengujian runtime Android, dan bukti end-to-end. Tidak ada kode produksi diubah, PR digabung, atau APK dibangun dalam pekerjaan ini.
+
+
+## 19. Pemetaan UI, Bridge, engine, dan baseline test — 2026-12-07
+
+Audit source-level diperluas pada branch phase-0/audit-progress. Catatan rinci ditambahkan pada Section 25–27 di PHASE-0-AUDIT-PROGRESS-2026-12-07.md:
+- Inventaris route Android dan callback utama untuk Home, Workspace, Board, Chat, Voiceover, Gallery, Settings, Extensions, serta komponen UI pendukung.
+- Pemetaan StudioApiClient/StudioRepository ke route literal Bridge.
+- Peta source-level chat, planning, asset routing, render, TTS, media, provider settings, dan memory.
+- Pemeriksaan lanjutan mengoreksi dua risiko yang belum terbukti: workspace deletion memiliki basename + canonical containment guard; setActiveModel menjadwalkan refresh setelah optimistic local state.
+- Workflow Engine Tests hanya mencakup Python compile/unit, Node syntax/auth, dan Kotlin compile; APK workflow manual. Tidak ada device/instrumented/full E2E test pada workflow tersebut.
+- Test provider yang diperiksa menggunakan mock; belum membuktikan availability, quota, region, harga, atau capability provider aktual.
+
+Dokumen audit diperbarui melalui commit:
+- c841a77d028e45cb5afcb753e42e9f3c1b832651 — UI screen/action and Bridge map.
+- af96ad346bb3951d4f11980c368af685d4080e5f — qualification/correction of source findings.
+- 8f6164cf054a9f312477ff60ddf3799004c47676 — engine and media worker map.
+- 86cdc6605ec0bf9f9240d6af325b5d18d37d4e38 — CI/test coverage boundaries.
+
+Status Fase 0 tetap **IN PROGRESS — 55%**. Persentase tidak dinaikkan karena granular tracing belum mencakup seluruh callback dan caller, seluruh endpoint belum diuji, provider/live runtime belum diverifikasi, dan tidak ada uji perangkat/E2E baru. Fase 1–7 tetap 0%; tidak ada perubahan kode produksi, merge PR, atau build APK.
