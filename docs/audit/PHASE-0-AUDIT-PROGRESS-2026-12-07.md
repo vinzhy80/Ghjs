@@ -432,3 +432,32 @@ Required remediation: make guide persistence a repository operation with a struc
 In `ProjectBoardScreen.kt::loadProject()`, the result of `LinuxRuntimeManager.getProject(workspaceName)` is handled only with `onSuccess`; there is no `onFailure` branch or loading/error state. The subsequent `readWorkspaceTextFile(workspaceName, "scripts/main.txt")` is likewise handled only with `onSuccess`. If the bridge is unavailable, the project file is missing/corrupt, or script reading fails, the board can retain default/previous in-memory values or show empty fields without telling the user that authoritative data was not loaded. The screen also has a manual Refresh action whose status message is set to `Project refreshed from disk` immediately after invoking the asynchronous `loadProject()`, not after a successful read. A user can therefore mistake stale/default state for a successfully loaded project and later overwrite data.
 
 Required remediation: expose explicit loading, loaded, partial-load and error states; handle project and script failures separately; do not display a success refresh message until both relevant reads have succeeded; disable destructive/save actions while initial data is unresolved; preserve drafts and offer retry. Add tests for missing project.json, malformed JSON, bridge offline, script missing, script read failure, refresh success/failure and avoiding overwrite after failed load.
+
+
+## 16. Workspace creation, project recovery and media path security audit
+
+Inspected on `main`: `studio-bridge.js`, `StudioRepository.kt`, and `StudioCreateWorkspaceDialog.kt`. Static source inspection only; no workspace was created/deleted and no symlink or corrupt project fixture was executed.
+
+### AUD-36 — Duplicate workspace creation can overwrite an existing project's project.json (P1, data-loss risk)
+
+`createWorkspace()` sanitizes the submitted name, then calls `fs.mkdirSync(wsPath, { recursive: true })` without checking whether the workspace already exists. It proceeds to create subdirectories and unconditionally writes a fresh, empty `project.json`; the write exception is swallowed. The endpoint then returns success. The Android create dialog does not check for an existing name, and `StudioRepository.createWorkspace()` does not reject a duplicate before issuing the POST. Therefore, submitting the name of an existing workspace can replace its project metadata/scenes/audio/output references with a blank initial project while leaving the workspace's other files in place. This is a source-confirmed destructive path; it has not been reproduced on a device.
+
+Required remediation: make workspace creation exclusive (atomic directory creation or explicit existing-path rejection); never overwrite an existing project on create; return the canonical server name; add duplicate-name and concurrent-create tests that prove existing project.json bytes and media remain unchanged.
+
+### AUD-37 — Corrupt project.json is silently replaced by a default project during read (P1, data-loss risk)
+
+`readWorkspaceProject()` catches JSON parse errors for an existing `project.json` and falls through to constructing a default empty project. It then writes that default JSON to the same path, also swallowing write errors, and returns the default object as if the project were read successfully. A malformed/truncated file can therefore be overwritten on a normal GET/read path, destroying recoverable project content and hiding the original parse error. `writeWorkspaceProject()` similarly treats an unreadable existing file as an empty object before writing a merged replacement.
+
+Required remediation: distinguish missing file from malformed/unreadable file; only initialize defaults when the file is genuinely absent; preserve corrupt originals (backup/quarantine) and return an explicit recovery error; use atomic writes and schema validation. Add tests for truncated JSON, invalid types, permission errors, absent project and recovery without data loss.
+
+### AUD-38 — Media delete path validation does not resolve symlinked parent directories before unlinking (P1 security)
+
+`resolveDeletableMediaPath()` resolves the requested path lexically beneath `CONTENT_STUDIO_DIR`, checks that the first path segment is one of `workspaces`, `library` or `assets`, then uses `fs.statSync(full)` to confirm it is a file. It does not resolve the real path of the target or each parent directory. If an allowed-root subdirectory is a symlink to a directory outside the Content Studio root, a request for a child file through that symlink can pass the lexical prefix check; `fs.statSync` follows the parent symlink and `fs.unlinkSync(full)` can unlink the external target file. This is a source-level symlink-confinement gap; exploitability depends on whether an untrusted or malformed workflow can place such a symlink under an allowed root.
+
+Required remediation: reject symlink components and verify canonical/real parent containment immediately before deletion; use directory-handle/no-follow semantics where available to reduce TOCTOU risk; apply equivalent real-path containment to media streaming and thumbnail paths; test direct symlink, parent symlink, nested symlink, race replacement and ordinary deletion.
+
+### AUD-39 — Workspace name normalization is not propagated back to Android active-workspace state (P2)
+
+The bridge `createWorkspace()` normalizes names by replacing every character outside `[a-zA-Z0-9_-]` with underscores and returns the canonical `created.name`. However, `StudioRepository.createWorkspace(name)` ignores `res.body.workspace.name` and calls `setActiveWorkspace(name)` with the original user input. `StudioCreateWorkspaceDialog` also invokes `onCreated(clean)` with the unnormalized input. For names containing spaces or other normalized characters, the actual directory can be `my_project` while Android selects/navigates to `my project`; subsequent project, render and asset requests can target a different/nonexistent workspace. Duplicate-name collisions after normalization (for example, `my project` and `my_project`) also need explicit conflict handling.
+
+Required remediation: use the canonical workspace name returned by the server for active state and navigation; reject normalization collisions instead of silently mapping two distinct names to one; test spaces, Unicode, punctuation, leading/trailing whitespace, normalized collisions and subsequent project/render calls.
