@@ -1126,27 +1126,125 @@ Kembalikan HANYA JSON murni tanpa markdown:
 
 // ── Workspace & Project Management ──────────────────────────────────────────
 
+function isPathWithin(rootPath, targetPath) {
+  const relative = path.relative(rootPath, targetPath);
+  return relative === '' || (relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative));
+}
+
+function resolveWorkspaceRoot(workspace) {
+  const rawName = String(workspace || '').trim();
+  const name = path.basename(rawName);
+  if (!name || name !== rawName || name === '.' || name === '..' || name === '_attachments') {
+    const err = new Error('Nama workspace tidak valid');
+    err.statusCode = 400;
+    throw err;
+  }
+  const root = fs.realpathSync(WORKSPACES_DIR);
+  const candidate = path.resolve(root, name);
+  if (!isPathWithin(root, candidate) || candidate === root || !fs.existsSync(candidate)) {
+    const err = new Error('Workspace tidak ditemukan');
+    err.statusCode = 404;
+    throw err;
+  }
+  const stat = fs.lstatSync(candidate);
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    const err = new Error('Workspace symlink atau bukan direktori tidak diizinkan');
+    err.statusCode = 400;
+    throw err;
+  }
+  const resolved = fs.realpathSync(candidate);
+  if (!isPathWithin(root, resolved) || resolved !== candidate) {
+    const err = new Error('Workspace berada di luar root yang diizinkan');
+    err.statusCode = 400;
+    throw err;
+  }
+  return resolved;
+}
+
+function ensureWorkspaceSubdir(workspaceRoot, subdir) {
+  const root = fs.realpathSync(workspaceRoot);
+  const name = String(subdir || '').trim();
+  if (!name || path.basename(name) !== name || name === '.' || name === '..') {
+    throw new Error('Nama subdirektori workspace tidak valid');
+  }
+  const candidate = path.resolve(root, name);
+  if (!isPathWithin(root, candidate) || candidate === root) throw new Error('Subdirektori berada di luar workspace');
+  if (fs.existsSync(candidate)) {
+    const stat = fs.lstatSync(candidate);
+    if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error('Subdirektori workspace tidak valid');
+  } else {
+    fs.mkdirSync(candidate, { recursive: false, mode: 0o700 });
+  }
+  const resolved = fs.realpathSync(candidate);
+  if (!isPathWithin(root, resolved) || resolved !== candidate || !fs.statSync(resolved).isDirectory()) {
+    throw new Error('Subdirektori workspace berada di luar root atau bukan direktori');
+  }
+  return resolved;
+}
+
+function writeAtomicWorkspaceJson(workspaceRoot, filename, data) {
+  const root = fs.realpathSync(workspaceRoot);
+  const name = String(filename || '').trim();
+  if (!name || path.basename(name) !== name || name === '.' || name === '..') {
+    throw new Error('Nama file workspace tidak valid');
+  }
+  const target = path.resolve(root, name);
+  if (!isPathWithin(root, target) || target === root) throw new Error('File target berada di luar workspace');
+  if (fs.existsSync(target)) {
+    if (fs.lstatSync(target).isSymbolicLink() || !fs.statSync(target).isFile()) {
+      throw new Error('File target bukan file reguler');
+    }
+  }
+  const part = path.join(root, '.' + name + '.' + crypto.randomBytes(8).toString('hex') + '.part');
+  let fd = null;
+  try {
+    fd = fs.openSync(part, 'wx', 0o600);
+    fs.writeFileSync(fd, JSON.stringify(data, null, 2), 'utf8');
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = null;
+    fs.renameSync(part, target);
+    try { fs.chmodSync(target, 0o600); } catch (_) {}
+    return target;
+  } catch (err) {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch (_) {}
+    }
+    try { if (fs.existsSync(part)) fs.unlinkSync(part); } catch (_) {}
+    throw err;
+  }
+}
+
 function readWorkspaceProject(wsName) {
-  const cleanName = path.basename(String(wsName || ''));
-  const wsPath = path.join(WORKSPACES_DIR, cleanName);
-  if (!cleanName || !fs.existsSync(wsPath)) {
-    throw new Error(`Workspace "${wsName}" tidak ditemukan`);
-  }
+  const wsPath = resolveWorkspaceRoot(wsName);
+  const cleanName = path.basename(String(wsName || '').trim());
   const projPath = path.join(wsPath, 'project.json');
+
   if (fs.existsSync(projPath)) {
+    if (fs.lstatSync(projPath).isSymbolicLink() || !fs.statSync(projPath).isFile()) {
+      throw new Error('project.json bukan file reguler');
+    }
+    let parsed;
     try {
-      const parsed = JSON.parse(fs.readFileSync(projPath, 'utf8'));
-      if (parsed && typeof parsed === 'object') {
-        if (!parsed.version) parsed.version = 1;
-        if (!parsed.name && parsed.title) parsed.name = parsed.title;
-        if (!parsed.aspect_ratio) parsed.aspect_ratio = '9:16';
-        if (!parsed.stage) parsed.stage = 'script';
-        if (!Array.isArray(parsed.scenes)) parsed.scenes = [];
-        if (!parsed.audio) parsed.audio = { vo_file: null, bgm_file: null, bgm_volume: 0.18 };
-        return parsed;
-      }
-    } catch (_) {}
+      parsed = JSON.parse(fs.readFileSync(projPath, 'utf8'));
+    } catch (err) {
+      throw new Error('project.json rusak atau tidak valid; file asli dipertahankan: ' + (err.message || err));
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('project.json harus berupa objek JSON');
+    }
+    if (!parsed.version) parsed.version = 1;
+    if (!parsed.name && parsed.title) parsed.name = parsed.title;
+    parsed.name = cleanName;
+    parsed.aspect_ratio = normalizeAspectRatio(parsed.aspect_ratio, '9:16');
+    if (!parsed.stage) parsed.stage = 'script';
+    if (parsed.scenes == null) parsed.scenes = [];
+    if (!Array.isArray(parsed.scenes)) throw new Error('project.json memiliki scenes yang tidak valid');
+    if (parsed.audio == null) parsed.audio = { vo_file: null, bgm_file: null, bgm_volume: 0.18 };
+    if (typeof parsed.audio !== 'object' || Array.isArray(parsed.audio)) throw new Error('project.json memiliki audio yang tidak valid');
+    return parsed;
   }
+
   const defProj = {
     version: 1,
     name: cleanName,
@@ -1154,32 +1252,27 @@ function readWorkspaceProject(wsName) {
     aspect_ratio: '9:16',
     stage: 'script',
     scenes: [],
-    audio: {
-      vo_file: null,
-      bgm_file: null,
-      bgm_volume: 0.18,
-    },
+    audio: { vo_file: null, bgm_file: null, bgm_volume: 0.18 },
     output_file: null,
     updated_at: new Date().toISOString(),
   };
-  try {
-    fs.writeFileSync(projPath, JSON.stringify(defProj, null, 2));
-  } catch (_) {}
+  writeAtomicWorkspaceJson(wsPath, 'project.json', defProj);
   return defProj;
 }
 
 function writeWorkspaceProject(wsName, projectData) {
-  const cleanName = path.basename(String(wsName || ''));
-  const wsPath = path.join(WORKSPACES_DIR, cleanName);
-  if (!cleanName || !fs.existsSync(wsPath)) {
-    throw new Error(`Workspace "${wsName}" tidak ditemukan`);
+  const wsPath = resolveWorkspaceRoot(wsName);
+  const cleanName = path.basename(String(wsName || '').trim());
+  if (!projectData || typeof projectData !== 'object' || Array.isArray(projectData)) {
+    throw new Error('Data project harus berupa objek JSON');
   }
-  const projPath = path.join(wsPath, 'project.json');
-  let current = {};
-  if (fs.existsSync(projPath)) {
-    try { current = JSON.parse(fs.readFileSync(projPath, 'utf8')); } catch (_) {}
+  if (projectData.scenes != null && !Array.isArray(projectData.scenes)) {
+    throw new Error('Daftar scenes project tidak valid');
   }
-
+  if (projectData.audio != null && (typeof projectData.audio !== 'object' || Array.isArray(projectData.audio))) {
+    throw new Error('Data audio project tidak valid');
+  }
+  const current = readWorkspaceProject(cleanName);
   const merged = {
     version: 1,
     name: cleanName,
@@ -1191,10 +1284,19 @@ function writeWorkspaceProject(wsName, projectData) {
     output_file: null,
     ...current,
     ...projectData,
+    audio: {
+      vo_file: null,
+      bgm_file: null,
+      bgm_volume: 0.18,
+      ...(current.audio || {}),
+      ...(projectData.audio && typeof projectData.audio === 'object' ? projectData.audio : {}),
+    },
     name: cleanName,
     updated_at: new Date().toISOString(),
   };
-  fs.writeFileSync(projPath, JSON.stringify(merged, null, 2));
+  if (!Array.isArray(merged.scenes)) throw new Error('Daftar scenes project tidak valid');
+  merged.aspect_ratio = normalizeAspectRatio(merged.aspect_ratio, '9:16');
+  writeAtomicWorkspaceJson(wsPath, 'project.json', merged);
   return merged;
 }
 
