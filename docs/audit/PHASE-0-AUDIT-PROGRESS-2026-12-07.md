@@ -4,7 +4,7 @@
 - Baseline audit: `main`
 - Audit working branch: `phase-0/audit-progress`
 - Date: 2026-12-07
-- Status: **COMPLETED — STATIC REPOSITORY AUDIT**
+- Status: **STATIC SOURCE AUDIT DELIVERABLE RECORDED; PHASE 0 OVERALL STILL IN PROGRESS**
 - This document records static source inspection plus separately verified GitHub Actions evidence. No on-device runtime, app-install, provider API, media-generation, or end-to-end integration tests have been executed by this audit.
 
 ## 1. Scope inspected
@@ -1012,3 +1012,53 @@ File yang diperiksa:
 - Keduanya tidak menguji canonical path boundary pada `readWorkspaceTextFile`/ `deleteWorkspaceFile`, nama file dari document provider, collision saat import, output template yt-dlp, atau kesamaan workspace root antar-runtime.
 - Dengan demikian, temuan 29.1–29.4 belum memiliki regression test yang terlihat pada dua file tes Android tersebut. Ini adalah gap coverage berdasarkan file tes yang diperiksa, bukan klaim bahwa tidak ada tes serupa di seluruh repository; pencarian tes terkait yang lebih luas masih harus dituntaskan.
 - Tidak ada test suite yang dieksekusi pada sesi ini. Source dibaca melalui GitHub connector; tidak tersedia bukti eksekusi lokal/perangkat pada commit main untuk laporan ini.
+
+
+## 30. Rekonsiliasi progres berbobot Fase 0 — 2026-12-08
+
+### 30.1 Mengapa angka sebelumnya stagnan
+
+Snapshot 55% sebelumnya dipertahankan karena roadmap tidak memiliki bobot per deliverable dan beberapa checklist masih berstatus belum selesai meskipun sebagian hasilnya sudah tercatat pada Section 22–27. Akibatnya, pekerjaan seperti feature readiness matrix dan pengumpulan bukti CI belum tercermin secara eksplisit. Sebaliknya, source inspection yang belum mencakup seluruh endpoint/callback juga tidak boleh dianggap selesai.
+
+Angka lama 55% adalah snapshot historis, bukan pengukuran berbobot yang dapat direproduksi. Mulai snapshot ini, persentase dihitung dengan bobot tetap dan kredit parsial hanya diberikan untuk subdeliverable yang memiliki bukti tertulis.
+
+### 30.2 Rubrik bobot dan skor
+
+| Deliverable | Bobot | Kredit saat ini | Dasar kredit dan sisa pekerjaan |
+|---|---:|---:|---|
+| Inventaris repository, baseline dan kelompok modul | 8 | 8 | Tree dan kelompok modul telah diinventarisasi; baseline commit dicatat |
+| Review PR draft dan pembandingan baseline | 7 | 7 | Dua PR, perubahan tumpang tindih, divergensi, dan CI head ditinjau |
+| Pemetaan UI, layar dan aksi pengguna | 12 | 7 | Seluruh 23 file layar diinventarisasi dan alur aksi utama dipetakan; belum semua callback ditelusuri sampai handler dan hasil |
+| Pemetaan endpoint, Bridge, engine, worker dan penyimpanan | 15 | 8 | Daftar route dan peta subsystem/alur inti tersedia; belum semua caller, payload, response/error contract dan storage path diverifikasi |
+| Matriks kesiapan fitur | 10 | 10 | Section 22 mengklasifikasikan 15 area fitur dan membedakan integrasi source dari E2E readiness |
+| Audit keamanan dan privasi | 15 | 8 | 58 temuan unik awal dan temuan lanjutan terdokumentasi; belum semua boundary, route, worker, race, symlink dan exploitability diuji |
+| Audit AI/provider gratis | 8 | 3 | Routing dan sebagian test mock/static diperiksa; belum ada verifikasi live ketersediaan, harga, kuota, wilayah dan fallback aktual |
+| Audit pipeline media/render | 10 | 5 | Peta worker dan render tersedia serta temuan QA/media dicatat; belum ada fixture/output nyata dan uji E2E |
+| Inventaris tes, hasil CI dan batas verifikasi | 8 | 5 | Workflow dan hasil CI historis dicatat; belum ada baseline ulang pada SHA terkini dan tidak ada tes perangkat/E2E |
+| Backlog prioritas dan rencana remediasi Fase 1 | 7 | 2 | Banyak temuan memiliki severity, bukti source dan kriteria perbaikan; belum disatukan menjadi backlog lengkap dengan reproduksi/status per temuan dan estimasi dependensi |
+| **Total** | **100** | **63** | **63% deliverable audit berbobot** |
+
+Formula: jumlah kredit yang diperoleh ÷ jumlah bobot total × 100 = 63 ÷ 100 × 100 = **63%**.
+
+Kredit parsial bukan klaim bahwa fungsi produk telah lulus. Contoh: 7/12 pada UI berarti inventaris layar dan aksi utama sudah tersedia, bukan seluruh tombol telah diuji. 5/8 pada tes berarti workflow/hasil CI terdokumentasi, bukan runtime Android atau E2E telah lulus.
+
+### 30.3 Checklist roadmap yang dapat ditandai berdasarkan bukti
+
+Dari checklist Fase 0:
+- Inventaris repository/struktur: selesai.
+- Review PR draft: selesai.
+- Feature readiness matrix: selesai pada tingkat klasifikasi source-level; status E2E tiap fitur tetap dinyatakan belum terverifikasi.
+- Pengumpulan bukti pengujian yang tersedia tanpa perubahan kode: selesai pada tingkat pengumpulan hasil CI historis dan pencatatan gap.
+- Baseline hasil tes dan batas verifikasi: selesai pada tingkat dokumentasi bukti CI yang tersedia dan keterbatasannya.
+
+Masih terbuka:
+- Pemetaan granular seluruh aksi UI/callback.
+- Tracing seluruh endpoint dan kontrak request/response sampai penyimpanan.
+- Audit keamanan menyeluruh dan reproduksi/fault injection.
+- Verifikasi aktual provider gratis.
+- Uji pipeline media dengan fixture dan output nyata.
+- Backlog lengkap dengan langkah reproduksi/status dan kriteria penerimaan per item.
+
+### 30.4 Batas skor
+
+63% adalah kemajuan penyelesaian deliverable **Fase 0 (audit)**, bukan tingkat fungsi, kualitas, atau kesiapan Content Studio. Tidak ada implementasi produksi yang diperbaiki dalam fase audit ini. Fase 1–7 tetap belum dimulai. Angka berikutnya hanya berubah bila kredit pada tabel berubah dengan bukti baru; bobot tidak boleh diubah untuk membuat persentase tampak naik.
