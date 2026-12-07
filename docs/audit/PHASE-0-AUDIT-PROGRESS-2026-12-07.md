@@ -1620,3 +1620,51 @@ Kriteria penerimaan:
 
 - Kedua temuan source-level. Belum ada test baru dijalankan atau perubahan produksi.
 - Jumlah temuan unik menjadi **77** (AUD-01 sampai AUD-77); kandidat AUD-76 pada Section 37 tentang output download lama belum dipromosikan karena masih menunggu fixture tersendiri, sehingga nomor AUD-76 di Section ini merujuk pada quota guard; catatan Section 37 perlu dibaca sebagai kandidat belum bernomor.
+
+
+## 39. Provider refresh pipeline dan secret transport — 2026-12-08
+
+Source yang diperiksa:
+- `engine/usage_tracker.py`: `refresh_live_catalog_and_limits()` dan `LIVE_MODEL_ENDPOINTS`.
+- `engine/provider_config.py`: `provider_models()`, `catalog()`, `verify_and_fetch_models()`.
+- `studio-bridge.js`: `POST /api/models/refresh`.
+
+### 39.1 AUD-78 — P2 integration defect — hasil dynamic model refresh tidak menjadi katalog model aktif
+
+Bukti:
+- `usage_tracker.refresh_live_catalog_and_limits()` mengambil daftar model live dan menyimpan hasil ke `cfg["dynamic_models"][provider]`.
+- `provider_config.provider_models()` membangun model aktif dari `cfg["verified_models"]`; tidak membaca `dynamic_models`.
+- `provider_config.catalog()` menggunakan `provider_models()` untuk seluruh provider.
+- Endpoint `/api/models/refresh` memanggil `usage_tracker.py refresh` dan mengembalikan hasil sync, tetapi jalur katalog aktif yang diperiksa tidak mengonsumsi field `dynamic_models`.
+
+Dampak:
+- UI dapat menerima pesan refresh/sinkronisasi model berhasil, tetapi model baru hasil refresh tidak otomatis muncul di katalog pilihan aktif hanya dari data `dynamic_models` tersebut.
+- Pengguna perlu melakukan verifikasi provider terpisah (`verify_and_fetch_models`) yang menulis `verified_models`; perbedaan fungsi refresh vs verify tidak jelas pada kontrak UI/API.
+
+Kriteria penerimaan:
+1. Satukan sumber data katalog: refresh harus memperbarui katalog yang benar-benar dibaca selector, dengan aturan free-tier/capability tetap diterapkan.
+2. Atau ubah label dan kontrak refresh agar jelas bahwa itu hanya sinkronisasi metadata/kuota, bukan refresh pilihan model.
+3. Uji model baru muncul/hilang setelah refresh, restart, key change, dan provider verification; model berbayar tidak boleh masuk Auto Router.
+
+### 39.2 AUD-79 — P1 potential secret exposure — Gemini key dikirim sebagai query parameter pada usage refresh
+
+Lokasi: `engine/usage_tracker.py`, `refresh_live_catalog_and_limits()`, cabang Gemini.
+
+Bukti:
+- Request Gemini untuk daftar model dibentuk dengan `url_with_key = f"{url}?key={key}"` dan header hanya `Accept`.
+- Jalur verifikasi provider utama di `engine/provider_config.py` sudah memakai header `x-goog-api-key`.
+- Query string berpotensi masuk ke access/proxy logs, diagnostics, URL telemetry, atau pesan error pada lapisan jaringan; key tidak perlu ditempatkan di URL untuk API tersebut.
+
+Dampak:
+- Memperbesar permukaan kebocoran API key dibandingkan header; belum ada bukti key benar-benar tercatat di log aplikasi Content Studio.
+- Klasifikasi P1 potensial karena menyangkut credential; remediasi disarankan memakai `x-goog-api-key` konsisten dan memastikan exception/log redaction.
+
+Kriteria penerimaan:
+1. Hapus API key dari URL; gunakan header `x-goog-api-key`.
+2. Redaksi key dari exception, log, telemetry, dan output API.
+3. Tambahkan test yang memastikan URL tidak mengandung key dan header berisi key, serta test bahwa error provider tidak mengembalikan secret.
+
+### 39.3 Batas verifikasi
+
+- Temuan source-level; tidak ada request provider live atau pemeriksaan log jaringan yang dilakukan.
+- Jumlah temuan unik menjadi **79** (AUD-01 sampai AUD-79). Tidak ada source produksi yang diubah.
