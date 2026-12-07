@@ -583,17 +583,17 @@ Angka 55% sebelumnya adalah snapshot historis yang belum memakai rubrik bobot ek
 |---|---:|---:|
 | Inventaris repository, baseline dan kelompok modul | 8 | 8 |
 | Review PR draft dan pembandingan baseline | 7 | 7 |
-| Pemetaan UI, layar dan aksi pengguna | 12 | 7 |
-| Pemetaan endpoint, Bridge, engine, worker dan penyimpanan | 15 | 8 |
+| Pemetaan UI, layar dan aksi pengguna | 12 | 8 |
+| Pemetaan endpoint, Bridge, engine, worker dan penyimpanan | 15 | 9 |
 | Matriks kesiapan fitur | 10 | 10 |
 | Audit keamanan dan privasi | 15 | 8 |
 | Audit AI/provider gratis | 8 | 3 |
 | Audit pipeline media/render | 10 | 5 |
 | Inventaris tes, hasil CI dan batas verifikasi | 8 | 5 |
 | Backlog prioritas dan rencana remediasi Fase 1 | 7 | 2 |
-| **Total** | **100** | **63** |
+| **Total** | **100** | **65** |
 
-**Progres Fase 0: 63% (deliverable audit berbobot), bukan persentase fitur aplikasi yang berfungsi atau kesiapan produk.**
+**Progres Fase 0: 65% (deliverable audit berbobot), bukan persentase fitur aplikasi yang berfungsi atau kesiapan produk.**
 
 Kredit parsial diberikan hanya pada subdeliverable yang memiliki bukti tertulis. Contohnya, pemetaan UI mendapat 7/12 karena semua 23 file layar telah diinventarisasi dan aksi utama dipetakan, tetapi tidak semua callback diuji/ditelusuri sampai hasil. Audit provider mendapat 3/8 karena yang tersedia baru pemeriksaan source dan mock/static tests, belum verifikasi provider live.
 
@@ -610,6 +610,22 @@ Pekerjaan yang tetap terbuka:
 - Pengujian media/render dengan fixture dan output nyata.
 - Backlog lengkap dengan reproduksi/status, akar masalah bila diketahui, dan kriteria penerimaan per temuan.
 
-Formula: kredit diperoleh 63 ÷ bobot total 100 = 63%. Bobot tidak boleh diubah untuk mempercepat kenaikan angka. Kemajuan berikutnya harus berasal dari deliverable baru yang diverifikasi. Fase 1–7 tetap NOT STARTED; tidak ada kode produksi yang diubah, PR yang digabung, atau APK yang dibangun dalam rekonsiliasi ini.
+Formula snapshot sebelumnya: 63 ÷ 100 = 63%. Setelah tracing lanjutan Section 31, kredit UI bertambah 1 poin dan tracing Bridge/engine bertambah 1 poin; skor terbaru 65 ÷ 100 = 65%. Bobot tidak boleh diubah untuk mempercepat kenaikan angka. Kemajuan berikutnya harus berasal dari deliverable baru yang diverifikasi. Fase 1–7 tetap NOT STARTED; tidak ada kode produksi yang diubah, PR yang digabung, atau APK yang dibangun dalam rekonsiliasi ini.
 
 Audit detail: docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md, Section 30, branch phase-0/audit-progress, commit 3f82ed4952fe4a3567bdf46a1553a0848e071e8e.
+
+
+## 23. Audit lanjutan alur Chat, lampiran, Board dan Voiceover — 2026-12-08
+
+Laporan audit Section 31 menelusuri handler dan caller pada `HomeScreen`, `ChatScreen`, `AppShell`, `ChatController`, `LinuxRuntimeManager`, `StudioRepository`, `ProjectBoardScreen`, `VoiceoverScreen`, `SettingsScreen`, serta handler Bridge terkait. Lima temuan source-level baru dicatat sebagai AUD-59–AUD-63:
+- Lampiran Home melewati upload/cache flow yang digunakan Chat; URI `content://` diteruskan langsung sebagai attachment.
+- Upload lampiran membaca seluruh file ke RAM sebelum memeriksa batas 25 MiB; fallback cache tidak menunjukkan batas ukuran.
+- Pending attachment dihapus sebelum server dan sesi siap, dan tidak dipulihkan pada jalur failSend.
+- Penyimpanan script Board menulis langsung tanpa atomic write dan tanpa jalur error UI yang eksplisit.
+- Split Script mengganti seluruh scene aktif tanpa konfirmasi/backup.
+
+Peta alur UI→controller→transport→Bridge/engine ditambahkan untuk prompt, attachment, chat/SSE, project save/load, script save/split, voiceover record/play/import, dan provider settings. Seluruhnya masih source-level; tidak ada test suite, emulator, atau perangkat yang dijalankan pada update ini.
+
+Setelah deliverable tracing konkret bertambah, skor berbobot diperbarui dari 63% menjadi **65%**: pemetaan UI 8/12 dan pemetaan Bridge/engine 9/15. Bobot tetap sama. Ini kemajuan penyelesaian audit, bukan bukti fungsi tersebut telah lulus runtime/E2E.
+
+Audit commit: `1af28fb5437d39435b0176ee44a2bd922b123d33` pada branch `phase-0/audit-progress`. Fase 1–7 tetap NOT STARTED; tidak ada perubahan kode produksi, merge, atau APK.
