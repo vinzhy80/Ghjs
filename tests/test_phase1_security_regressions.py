@@ -46,12 +46,13 @@ class PhaseOneSecurityRegressionTests(unittest.TestCase):
 
     def test_provider_config_corruption_is_preserved_before_defaults(self):
         with tempfile.TemporaryDirectory() as temp:
-            config_path = Path(temp) / "providers.json"
+            config_path = Path(temp) / "config" / "providers.json"
+            config_path.parent.mkdir()
             config_path.write_text("{broken", encoding="utf-8")
-            with patch.object(pc, "get_config_path", return_value=str(config_path)):
+            with patch.object(pc, "get_root_dir", return_value=temp):
                 with self.assertRaisesRegex(RuntimeError, "Konfigurasi provider rusak"):
                     pc.load_config()
-            backups = list(Path(temp).glob("providers.json.corrupt.*"))
+            backups = list(config_path.parent.glob("providers.json.corrupt.*"))
             self.assertEqual(len(backups), 1)
             self.assertEqual(backups[0].read_text(encoding="utf-8"), "{broken")
             self.assertFalse(config_path.exists())
