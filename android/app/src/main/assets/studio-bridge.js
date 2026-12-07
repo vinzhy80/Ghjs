@@ -1686,11 +1686,9 @@ function resolveSafeMediaPath(relPath) {
   try { decoded = decodeURIComponent(String(relPath)); } catch (_) { return null; }
   decoded = decoded.replace(/\\/g, '/').replace(/^\/+/, '');
   if (!decoded || decoded.includes('..') || decoded.includes('\0')) return null;
-  for (const base of [CONTENT_STUDIO_DIR, HOME_DIR]) {
-    const safe = resolveMediaPathWithoutSymlinks(base, decoded);
-    if (safe) return safe;
-  }
-  return null;
+  const allowedRoot = decoded.split('/')[0];
+  if (!MEDIA_DELETE_ROOTS.includes(allowedRoot)) return null;
+  return resolveMediaPathWithoutSymlinks(CONTENT_STUDIO_DIR, decoded);
 }
 
 function buildGalleryTree() {
