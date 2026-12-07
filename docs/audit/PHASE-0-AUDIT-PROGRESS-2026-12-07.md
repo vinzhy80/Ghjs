@@ -1992,7 +1992,7 @@ PR #1 dan #2 diperiksa ulang melalui metadata PR dan compare `main...head` saat 
 | #2 — Audit & perbaikan keamanan, routing gratis, dan guardrail produksi | OPEN / DRAFT | `audit/security-workspace-provider-fixes` | 120 | 91 | false |
 
 Bukti compare:
-- Keduanya memiliki merge base `404e4524ffd8dc156fd674bbe48ff3a2fc3c7d0e`.
+- Keduanya memiliki merge base `a3c24864851aad70155d4c580ac560daf840bb52`.
 - Baseline `main` saat compare adalah `a3c24864851aad70155d4c580ac560daf840bb52`.
 - PR #1 metadata: 24 changed files pada PR, 98 commits, updated 2026-12-06; compare main/head menunjukkan 43 changed paths karena divergence.
 - PR #2 metadata: 34 changed files, 120 commits, updated 2026-12-06; compare menunjukkan 34 changed paths.
@@ -2294,7 +2294,7 @@ Kriteria penerimaan:
 
 ## 52. Audit kontrak hasil download dan media QA — 2026-12-08
 
-Baseline source: `main@404e4524ffd8dc156fd674bbe48ff3a2fc3c7d0e` (HEAD `main` saat audit ini dijalankan).
+Baseline source: `main@a3c24864851aad70155d4c580ac560daf840bb52` (HEAD `main` saat audit ini dijalankan).
 File: `engine/media_fetcher.py` dan `android/app/src/main/assets/studio-bridge.js`.
 
 ### AUD-103 — P1: Media QA dapat meloloskan file ketika probe stream gagal sebagian
