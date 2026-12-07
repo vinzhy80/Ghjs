@@ -389,3 +389,10 @@ Required remediation: distinguish transient polling failures from terminal rende
 - The render flow does include a one-second status polling loop and handles explicit `done`/`error` responses; AUD-30 is specifically the missing failure/recovery path, not a claim that polling is absent.
 
 Updated audit boundary: MCP UI-to-agent configuration parity and render status error handling are now mapped at source level. No runtime MCP handshake, agent tool call, or video render has been executed. Settings subpages, setup lifecycle, complete project CRUD, gallery media operations, and remaining bridge endpoint contracts still require coverage.
+
+
+### AUD-31 — Save Script writes directly to disk without failure handling or atomic persistence (P2)
+
+In `ProjectBoardScreen.kt::saveScriptContent()`, the Save Script action launches an IO coroutine, calls `mkdirs()` without checking its result, then calls `File.writeText(scriptText)` directly. It does not catch filesystem exceptions, verify the written file, use a temporary file/atomic replacement, or expose a failure state. The success message is posted only after `writeText` returns, so the code does not explicitly claim success after a thrown write; however, permission errors, storage exhaustion or directory creation failure escape the coroutine and leave the user without a controlled save error/recovery path. A direct write also risks truncating the previous script if the process or storage operation fails mid-write.
+
+Required remediation: move script persistence behind a shared workspace-safe repository operation; verify directory creation and canonical workspace containment; write to a unique temporary file, flush/close and atomically replace; reload/verify the saved content before reporting success; catch and surface failures without discarding the editor contents. Add tests for unwritable directory, disk-full/short write, interrupted write, missing scripts directory and successful round-trip.
