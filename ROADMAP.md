@@ -591,9 +591,9 @@ Angka 55% sebelumnya adalah snapshot historis yang belum memakai rubrik bobot ek
 | Audit pipeline media/render | 10 | 5 |
 | Inventaris tes, hasil CI dan batas verifikasi | 8 | 6 |
 | Backlog prioritas dan rencana remediasi Fase 1 | 7 | 2 |
-| **Total** | **100** | **70** |
+| **Total** | **100** | **71** |
 
-**Progres Fase 0: 70% (deliverable audit berbobot), bukan persentase fitur aplikasi yang berfungsi atau kesiapan produk.**
+**Progres Fase 0: 71% (deliverable audit berbobot), bukan persentase fitur aplikasi yang berfungsi atau kesiapan produk.**
 
 Kredit parsial diberikan hanya pada subdeliverable yang memiliki bukti tertulis. Contohnya, pemetaan UI mendapat 7/12 karena semua 23 file layar telah diinventarisasi dan aksi utama dipetakan, tetapi tidak semua callback diuji/ditelusuri sampai hasil. Audit provider mendapat 3/8 karena yang tersedia baru pemeriksaan source dan mock/static tests, belum verifikasi provider live.
 
@@ -610,7 +610,7 @@ Pekerjaan yang tetap terbuka:
 - Pengujian media/render dengan fixture dan output nyata.
 - Backlog lengkap dengan reproduksi/status, akar masalah bila diketahui, dan kriteria penerimaan per temuan.
 
-Formula snapshot sebelumnya: 63 ÷ 100 = 63%. Setelah tracing Section 31, kredit UI bertambah 1 poin dan Bridge/engine bertambah 1 poin (65%). Setelah tracing Workspace/Gallery/Extensions di Section 32, kredit UI bertambah 1 poin (66%). Setelah tracing Guide/Gallery/provider settings di Section 33, kredit UI bertambah 1 poin; skor setelah Section 33 adalah 67 ÷ 100 = 67%. Setelah verifikasi Check Runs pada SHA main di Section 35, kelompok test baseline bertambah dari 5/8 menjadi 6/8; skor setelah Section 35 adalah 68 ÷ 100 = 68%. Setelah tracing Home mode sampai request ChatController di Section 36, kredit UI bertambah 1 poin; skor setelah Section 36 adalah 69 ÷ 100 = 69%. Setelah penelusuran parser request dan rantai download pada Section 37, kredit endpoint/Bridge/engine bertambah 1 poin; skor terbaru 70 ÷ 100 = 70%. Bobot tidak boleh diubah untuk mempercepat kenaikan angka. Kemajuan berikutnya harus berasal dari deliverable baru yang diverifikasi. Fase 1–7 tetap NOT STARTED; tidak ada kode produksi yang diubah, PR yang digabung, atau APK yang dibangun dalam rekonsiliasi ini.
+Formula snapshot sebelumnya: 63 ÷ 100 = 63%. Setelah tracing Section 31, kredit UI bertambah 1 poin dan Bridge/engine bertambah 1 poin (65%). Setelah tracing Workspace/Gallery/Extensions di Section 32, kredit UI bertambah 1 poin (66%). Setelah tracing Guide/Gallery/provider settings di Section 33, kredit UI bertambah 1 poin; skor setelah Section 33 adalah 67 ÷ 100 = 67%. Setelah verifikasi Check Runs pada SHA main di Section 35, kelompok test baseline bertambah dari 5/8 menjadi 6/8; skor setelah Section 35 adalah 68 ÷ 100 = 68%. Setelah tracing Home mode sampai request ChatController di Section 36, kredit UI bertambah 1 poin; skor setelah Section 36 adalah 69 ÷ 100 = 69%. Setelah penelusuran parser request dan rantai download pada Section 37, kredit endpoint/Bridge/engine bertambah 1 poin; skor setelah Section 37 adalah 70 ÷ 100 = 70%. Setelah audit kuota dan capability enforcement Auto Router pada Section 38, kredit pemetaan endpoint/Bridge/engine bertambah 1 poin; skor terbaru 71 ÷ 100 = 71%. Bobot tidak boleh diubah untuk mempercepat kenaikan angka. Kemajuan berikutnya harus berasal dari deliverable baru yang diverifikasi. Fase 1–7 tetap NOT STARTED; tidak ada kode produksi yang diubah, PR yang digabung, atau APK yang dibangun dalam rekonsiliasi ini.
 
 Audit detail: docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md, Section 30, branch phase-0/audit-progress, commit 3f82ed4952fe4a3567bdf46a1553a0848e071e8e.
 
@@ -697,3 +697,14 @@ Section 37 laporan audit mencatat:
 Kredit pemetaan endpoint/Bridge/engine bertambah dari 9/15 menjadi 10/15 karena rantai request → handler → CLI argument → file output sudah ditelusuri lebih dalam. Total progres deliverable audit Fase 0 menjadi **70%** (70/100). Tidak ada source produksi diubah, dan belum ada request fuzzing, exploit reproduction, atau runtime test.
 
 Audit commit: `a38aac7e319374a268c10beec38fc99164273c3d` pada branch `phase-0/audit-progress`. Fase 1–7 tetap NOT STARTED; tidak ada merge atau APK.
+
+
+## 29. Auto Router quota guard dan reasoning capability — 2026-12-08
+
+Section 38 laporan audit menambahkan:
+- AUD-76: Auto Router fail-open ketika usage tracker tidak tersedia/error, dan fallback terakhir memilih provider tanpa memeriksa kuota.
+- AUD-77: `requires_reasoning` ditetapkan untuk tugas `deep_creative`, tetapi selector tidak menegakkan capability reasoning pada katalog model.
+
+Kredit pemetaan endpoint/Bridge/engine bertambah dari 10/15 menjadi 11/15 setelah pemetaan jalur klasifikasi → quota tracker → model selector → fallback chain. Progres Fase 0 sekarang **71%** (71/100). Ini hanya kelengkapan deliverable audit; belum membuktikan provider live atau perilaku runtime. Nomor temuan kandidat output download lama di Section 37 belum ditetapkan dan menunggu fixture.
+
+Audit commit: `8c2393538692ad1e4ac10fb1c419bf1e77608218` pada branch `phase-0/audit-progress`; perapian ID temuan dilakukan pada commit lanjutan di branch yang sama. Tidak ada perubahan source produksi, test run, merge, atau APK.
