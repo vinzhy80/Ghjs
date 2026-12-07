@@ -613,6 +613,23 @@ def default_config() -> Dict[str, Any]:
 def get_config_path() -> str:
     return os.path.join(get_root_dir(), CONFIG_REL_PATH)
 
+
+def _validated_config_path() -> str:
+    root = os.path.realpath(get_root_dir())
+    expected = os.path.abspath(os.path.join(root, CONFIG_REL_PATH))
+    path = os.path.abspath(get_config_path())
+    try:
+        if os.path.commonpath([root, path]) != root or path != expected:
+            raise OSError("Lokasi konfigurasi provider keluar dari root aplikasi")
+    except ValueError as exc:
+        raise OSError("Lokasi konfigurasi provider tidak valid") from exc
+    config_dir = os.path.dirname(expected)
+    if os.path.islink(config_dir) or os.path.islink(expected):
+        raise OSError("Symlink pada lokasi konfigurasi provider tidak diizinkan")
+    if os.path.exists(config_dir) and not os.path.isdir(config_dir):
+        raise OSError("Direktori konfigurasi provider bukan direktori")
+    return expected
+
 def _merge_defaults(data: Any) -> Dict[str, Any]:
     cfg = default_config()
     if not isinstance(data, dict):
@@ -643,7 +660,7 @@ def _merge_defaults(data: Any) -> Dict[str, Any]:
     return cfg
 
 def load_config() -> Dict[str, Any]:
-    path = get_config_path()
+    path = _validated_config_path()
     if not os.path.exists(path):
         return _merge_defaults({})
     try:
@@ -673,7 +690,7 @@ def load_config() -> Dict[str, Any]:
 
 
 def save_config(config: Dict[str, Any]) -> bool:
-    path = get_config_path()
+    path = _validated_config_path()
     temp_path = None
     try:
         directory = os.path.dirname(path)
