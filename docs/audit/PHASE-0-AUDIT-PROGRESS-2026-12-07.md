@@ -1458,3 +1458,56 @@ Batas penting:
 ### 35.2 Pembaruan bukti test baseline
 
 Kredit kelompok inventaris tes/CI/batas verifikasi bertambah dari 5/8 menjadi 6/8 karena hasil terbaru pada SHA main berhasil dan kegagalan run parent dapat dikaitkan ke perubahan assertion yang diperbaiki pada commit berikutnya. Poin terakhir tetap terbuka untuk baseline rerun yang terkontrol, bukti E2E/device, dan laporan coverage yang lebih lengkap.
+
+
+## 36. Tracing Home mode controls sampai ChatController dan engine — 2026-12-08
+
+Source yang dibandingkan:
+- `HomeScreen.kt`, `HomeSheets.kt`, `AppShell.kt`.
+- `StudioSettings.kt`, `ChatController.kt`, `SettingsModelSection.kt`.
+
+### 36.1 AUD-72 — P1/P2 functional mismatch — pilihan provider pada Home hanya mengubah label preference, tidak mengganti provider aktif
+
+Lokasi: `HomeScreen.kt`, callback `AutoModeSheet.onSelect`; `HomeSheets.kt`; `ChatController.kt`; `SettingsModelSection.kt`.
+
+Bukti:
+- Home membuka `AutoModeSheet` dengan nilai `StudioSettings.autoMode`.
+- Ketika pengguna memilih opsi, Home hanya memanggil `StudioSettings.setAutoMode(it)` lalu menutup sheet.
+- Callback Home tidak memanggil `ChatController.setHubSelection()` atau `StudioRepository.setActiveModel()`.
+- Jalur Settings > Model AI berbeda: `SettingsModelSection.selectProvider()` memanggil `ChatController.setHubSelection()` dan (bila configured) `StudioRepository.setActiveModel()`.
+- ChatController mengirim `_hubProvider` dan `_hubModel` aktual pada POST `/chat`, bukan label `StudioSettings.autoMode`.
+- Opsi Home mencakup `Antigravity`, sementara `StudioRepository.ALLOWED_PROVIDERS` tidak memasukkan `antigravity` dan jalur Settings model menolak/mengembalikan provider yang tidak diizinkan.
+
+Dampak:
+- Pengguna memilih Gemini/Groq/OpenRouter/Custom di Home tetapi request chat tetap memakai provider/model yang dipilih sebelumnya di ChatController/backend. Label Home dapat tidak sesuai dengan provider yang benar-benar digunakan.
+- Opsi Antigravity di Home lebih jauh tidak sesuai dengan allowlist provider API yang didukung Settings.
+- Klasifikasi P1 bila Home diposisikan sebagai pemilih provider yang berpengaruh pada eksekusi; P2 bila hanya indikator preferensi. Perilaku runtime aktual perlu diverifikasi dengan payload chat.
+
+Kriteria penerimaan:
+1. Home harus memakai satu sumber kebenaran pemilihan model yang sama dengan Settings (provider, model, effort) dan menampilkan state aktual dari repository.
+2. Opsi yang tidak didukung harus dihapus atau diberi status yang jujur; jangan biarkan label berubah tanpa efek.
+3. Uji setiap opsi Home, periksa persisted config dan payload `/chat`, lalu restart aplikasi dan pastikan pilihan tetap konsisten.
+
+### 36.2 AUD-73 — P2 non-functional control — Mode Riset hanya tersimpan lokal dan belum masuk ke prompt/request engine
+
+Lokasi: `HomeScreen.kt`, callback `ResearchModeSheet.onSelectMode`; `HomeSheets.kt`; `StudioSettings.kt`; `AppShell.kt`; `ChatController.sendMessage()`.
+
+Bukti:
+- Pemilihan “Mode Riset”, “Riset Cepat”, atau “Riset Mendalam” hanya memanggil `StudioSettings.setResearchMode(it)`.
+- `AppShell.onSendPrompt` hanya mengirim draft prompt, menandai sesi baru, dan membuka Chat.
+- `ChatController.sendMessage()` membangun request dari prompt, workspace, mode chat, provider/model/effort, dan attachment. Tidak ada parameter `researchMode` yang dibaca dari `StudioSettings` atau dikirim ke `sendChatStream()`.
+- Tidak ditemukan consumer `researchMode` di Bridge/engine dalam jalur yang ditelusuri.
+
+Dampak:
+- Pengguna dapat mengira “Riset Cepat” dan “Riset Mendalam” mengubah kedalaman/strategi riset agent, padahal pada jalur Chat yang diperiksa pilihan tersebut hanya mengubah label preference dan tidak mengubah request engine.
+- Klasifikasi P2 functional gap; perlu dipastikan apakah fitur memang hanya placeholder atau dimaksudkan memengaruhi research tool/agent.
+
+Kriteria penerimaan:
+1. Definisikan kontrak perilaku setiap mode dan teruskan sebagai field request/context yang divalidasi engine; atau sembunyikan pilihan sampai benar-benar berfungsi.
+2. Uji prompt sama dengan tiap mode dan verifikasi perbedaan strategi/anggaran riset yang diharapkan tanpa mengarang hasil.
+3. Pastikan pilihan mode tetap tersimpan dan UI menunjukkan mode yang benar-benar aktif.
+
+### 36.3 Batas verifikasi
+
+- Temuan ini merupakan mismatch source-level antara Home callbacks dan request ChatController; belum ada capture payload runtime.
+- Jumlah temuan unik menjadi **73** (AUD-01 sampai AUD-73). Tidak ada source produksi yang diubah.
