@@ -468,3 +468,20 @@ Required remediation: use the canonical workspace name returned by the server fo
 The bridge stores render job state only in the process-local `renderJobs = new Map()`. The per-workspace duplicate-render guard checks only that map. The render pipeline uses one fixed `<workspace>/.tmp_render` directory and unconditionally removes it at the beginning of each render. If the bridge process restarts while a render subprocess is still active, the in-memory job/lock is lost; the status endpoint then reports `idle` because the map has no entry. A subsequent render request can be accepted and delete/recreate the same `.tmp_render` directory while the earlier render is still using it. This can corrupt or fail the in-progress render and makes the UI unable to recover the true job state after bridge restart.
 
 Required remediation: persist job records and worker ownership outside process memory; use unique per-job temporary directories; maintain an OS/process-level lock or recoverable queue so a second render cannot start while an orphaned worker is active; on startup reconcile stale jobs and subprocesses instead of returning false `idle`. Add integration tests for bridge restart during scene processing, restart during final mux, orphan process detection, duplicate render after restart, status recovery and cleanup isolation between jobs.
+
+
+## 17. AI quota routing and built-in artifact tool path audit
+
+Inspected on `main`: `engine/task_router.py`, `engine/llm_hub.py`, `engine/usage_tracker.py`, and provider policy tests. Static source inspection only; no provider request or filesystem tool call was executed.
+
+### AUD-41 — Auto Router can still send requests to a provider already marked quota-exhausted (P1, free-use reliability)
+
+`task_router._quota_ok()` returns `True` when quota inspection throws an exception, so unknown/unreadable quota state is treated as available. More importantly, `select_best_route()` has a final fallback loop that appends the first capability-matching provider without calling `_quota_ok()`. In `llm_hub.run_agent_turn()`, the exhausted-provider skip is conditional on `idx < len(candidates) - 1`; when the final candidate is exhausted, the request is still sent. Together these paths allow an exhausted provider to be selected/called instead of returning a clear no-free-capacity result. This can repeatedly hit 429/limit responses and defeats the stated quota-aware free-only routing contract.
+
+Required remediation: fail closed on quota-state read errors; apply quota checks to every candidate and every fallback branch; never call an exhausted final candidate; distinguish unknown quota from available quota; add tests for all providers exhausted, final-candidate exhaustion, quota ledger read/corruption errors, and fallback chain behavior.
+
+### AUD-42 — LLM built-in artifact tool can read/write outside the active workspace (P1, path traversal)
+
+The model-callable `workspace_read_write_artifact` tool in `llm_hub._execute_tool()` takes the supplied `path`, applies only `lstrip("/")`, then joins it to `_tool_workspace_dir(workspace)`. It does not reject `..` segments, resolve canonical paths, enforce containment, reject symlink traversal, or restrict the target to approved artifact filenames. A path such as `../../config/providers.json` can escape the workspace; with no content it reads the file, and with content it opens the target in write mode and overwrites it. The workspace name passed to `_tool_workspace_dir()` is also joined without basename/canonical containment validation. This tool is directly exposed in the LLM function schema and therefore is reachable through model-generated tool calls; no runtime exploit was executed.
+
+Required remediation: resolve and validate workspace identity against the canonical workspaces root; restrict artifact paths to an explicit allowlist (e.g. approved files at workspace root) or enforce canonical containment plus no-symlink checks; deny secrets/config/runtime files; use atomic writes and explicit size limits; add traversal, absolute path, symlink, workspace-name and overwrite tests.
