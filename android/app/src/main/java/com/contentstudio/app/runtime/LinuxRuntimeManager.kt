@@ -1683,7 +1683,8 @@ object LinuxRuntimeManager {
 
     fun getLibraryDir(): File {
         val homeDir = appContext?.let { BootstrapInstaller.getPaths(it).homeDir }
-            ?: (System.getenv("HOME") ?: "/data/user/0/com.agy/files")
+            ?: System.getenv("HOME")
+            ?: throw IllegalStateException("Application context/runtime HOME belum tersedia")
         return File(homeDir, "ContentStudio/library")
     }
 
