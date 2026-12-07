@@ -827,3 +827,77 @@ Workflow Build Android APK hanya workflow_dispatch (manual). Ini konsisten denga
 ### 27.4 Kesimpulan
 
 CI saat ini adalah baseline syntax/unit/compile yang berguna, tetapi coverage belum mewakili kualitas platform AI end-to-end. Acceptance Fase 0 masih membutuhkan test inventory per fitur, bukti workflow terbaru pada SHA baseline, serta skenario integrasi/fault-injection yang dapat diulang. Fase 0 tetap 55%.
+
+
+## 28. Audit aksi Settings, Extensions, render polling, dan import audio — 2026-12-07
+
+### 28.1 Project Board — kegagalan polling render tidak ditangani
+
+Bukti source:
+- `ProjectBoardScreen.kt` baris 534–556 menjalankan `while (isRendering)`, menunggu 1 detik, lalu memanggil `LinuxRuntimeManager.getRenderStatus(workspaceName)`.
+- Hanya callback `res.onSuccess` yang diproses. Callback `onFailure` tidak ada.
+- `LinuxRuntimeManager.getRenderStatus()` (baris 1624–1634) mengembalikan `Result.failure` jika HTTP request gagal/exception atau response tidak memiliki field status.
+
+Dampak:
+- Jika Bridge restart, request timeout, atau response malformed ketika render berjalan, polling berulang tiap detik tanpa error yang ditampilkan, tanpa backoff, dan tanpa batas kegagalan.
+- UI dapat terus menunjukkan status rendering meskipun tidak lagi menerima status dari backend. Status render backend mungkin tetap berjalan; kegagalan polling tidak membuktikan job render gagal.
+- Severity awal: P2 (reliability/UX), perlu fault-injection untuk mengukur dampak dan memastikan recovery.
+
+Kriteria reproduksi dan perbaikan:
+1. Mulai render dengan fixture project valid.
+2. Putuskan Bridge atau paksa endpoint status mengembalikan 5xx/timeout/malformed response.
+3. Amati apakah UI memberi pesan koneksi/status tidak diketahui dan apakah polling memakai backoff.
+4. Pulihkan Bridge dan pastikan UI dapat melanjutkan polling tanpa mengirim job render kedua.
+5. Bedakan status job dari status komunikasi; jangan menandai render gagal hanya karena satu request status gagal.
+
+### 28.2 Voiceover — impor audio menggunakan DISPLAY_NAME langsung
+
+Bukti source:
+- `VoiceoverScreen.kt` memanggil `LinuxRuntimeManager.importAudioToWorkspace(context, activeWorkspace, uri)`.
+- `LinuxRuntimeManager.kt` baris 2033–2050 mengambil `OpenableColumns.DISPLAY_NAME`, lalu membuat `File(destDir, fileName)` dan menyalin stream ke sana.
+- Pada fungsi tersebut tidak tampak normalisasi nama, penolakan separator/path traversal, canonical containment check, batas ukuran, atau penanganan nama file bentrok.
+
+Dampak/ketidakpastian:
+- DISPLAY_NAME berasal dari provider dokumen dan harus diperlakukan sebagai input eksternal, bukan nama file tepercaya.
+- Jika provider mengembalikan nama dengan separator atau path traversal yang diterima filesystem, target berpotensi keluar dari folder audio; perlu validasi eksploitabilitas di Android/Java File semantics dan provider yang dapat dikendalikan sebelum menetapkan sebagai path traversal terkonfirmasi.
+- Nama yang sama juga dapat menimpa file audio yang sudah ada karena FileOutputStream membuka target tanpa kebijakan collision yang terlihat.
+- Severity awal: P1 untuk potensi integritas file, status terkonfirmasi sebagai input filename tidak divalidasi pada fungsi ini; eksploitabilitas dan batas sandbox masih harus diuji.
+
+Kriteria reproduksi dan perbaikan:
+1. Uji provider dokumen yang mengembalikan DISPLAY_NAME dengan slash, backslash, dot segments, nama kosong, karakter kontrol, dan nama sangat panjang.
+2. Uji import dua kali dengan nama sama dan pastikan file lama tidak tertimpa tanpa persetujuan.
+3. Bentuk nama tujuan dari basename yang tervalidasi, batasi panjang/karakter, buat nama unik bila collision, dan pastikan canonical destination tetap di dalam audio directory sebelum membuka output.
+4. Tambahkan batas ukuran/stream limit dan bersihkan file parsial jika penyalinan gagal.
+
+### 28.3 Settings — hasil simpan routing/provider tidak diverifikasi
+
+Bukti source:
+- `SettingsScreen.kt` fungsi `saveRouting()` memperbarui state lokal dan `ChatController.setHubEffort()`, lalu memanggil `LinuxRuntimeManager.saveHubSettings(payload)` tanpa memeriksa response `status`.
+- Jalur provider dan custom provider juga memanggil `saveHubSettings()` setelah uji koneksi sukses, tetapi response penyimpanan tidak diperiksa sebelum UI menampilkan pesan berhasil.
+- `saveHubSettings()` di `LinuxRuntimeManager.kt` mengembalikan JSONObject error jika request gagal; karena hasil ini diabaikan, UI dapat menyampaikan sukses walaupun penyimpanan settings kedua gagal.
+
+Dampak:
+- State lokal dapat terlihat tersimpan padahal backend tidak menerima perubahan routing/fallback.
+- Pada jalur provider, status verifikasi koneksi dan status persistensi settings dicampur sehingga pesan sukses tidak menjamin seluruh konfigurasi tersimpan.
+- Severity awal: P2 (data/config consistency).
+
+Kriteria reproduksi dan perbaikan:
+1. Paksa endpoint POST settings mengembalikan error setelah test provider sukses.
+2. Verifikasi pesan UI, reload aplikasi, dan nilai konfigurasi server.
+3. UI hanya menampilkan sukses setelah respons penyimpanan dikonfirmasi; jika gagal, pertahankan input yang diperlukan dan tampilkan error persistensi secara eksplisit.
+
+### 28.4 Extensions — tampilan daftar bukan pengelolaan ekstensi
+
+Bukti source:
+- Tab Skills memuat data melalui `listExtensionSkills()` dan menampilkan nama, deskripsi, path, serta label Active.
+- Tab MCP memuat `listExtensionMcp()` dan menampilkan nama, tipe, target.
+- Pada kedua daftar tidak ditemukan aksi install, enable/disable, remove, edit konfigurasi, atau uji koneksi server MCP.
+- Tab Media memiliki operasi nyata untuk update yt-dlp dan menyimpan Pexels/Pixabay key.
+
+Klasifikasi:
+- Skills dan MCP pada layar ini adalah observability/read-only list, bukan extension manager penuh. Jika produk menjanjikan pengelolaan Skills/MCP, fitur tersebut belum terimplementasi pada UI ini.
+- Severity P2 untuk kesenjangan kapabilitas/ekspektasi; bukan bug pada operasi read-only yang memang dimaksudkan.
+
+### 28.5 Status dan batas audit
+
+Temuan 28.1 dan 28.3 didukung alur source yang jelas; 28.2 adalah validasi filename yang hilang dengan exploitability yang belum diuji; 28.4 adalah gap fungsi UI yang teramati secara statis. Tidak ada skenario tersebut yang diuji pada perangkat atau runtime dalam sesi ini. Tidak ada kode produksi diubah. Fase 0 tetap 55% karena seluruh route, callback, keamanan dan runtime QA belum selesai.
