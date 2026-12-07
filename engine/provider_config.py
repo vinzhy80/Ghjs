@@ -690,9 +690,10 @@ def load_config() -> Dict[str, Any]:
 
 
 def save_config(config: Dict[str, Any]) -> bool:
-    path = _validated_config_path()
+    path = None
     temp_path = None
     try:
+        path = _validated_config_path()
         directory = os.path.dirname(path)
         os.makedirs(directory, mode=0o700, exist_ok=True)
         os.chmod(directory, 0o700)
