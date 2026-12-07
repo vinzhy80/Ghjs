@@ -654,20 +654,67 @@ def _gemini_tools(schemas: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def _tool_workspace_dir(workspace: str) -> str:
-    """Direktori proyek aktif tempat artefak kerja (riset.md dll) disimpan."""
-    try:
-        from engine.runtime import get_workspaces_dir
-        base = get_workspaces_dir()
-    except Exception:
-        base = os.path.join(_ROOT_DIR, "workspaces")
+    """Resolve only the explicitly selected workspace beneath the workspace root."""
+    from engine.runtime import get_workspaces_dir
     name = str(workspace or "").strip()
-    if not name:
+    if not name or name in (".", "..") or "/" in name or "\\" in name or "\x00" in name:
+        raise ValueError("Workspace eksplisit yang valid wajib diberikan")
+    base = os.path.realpath(get_workspaces_dir())
+    candidate = os.path.join(base, name)
+    if os.path.islink(candidate) or not os.path.isdir(candidate):
+        raise ValueError("Workspace tidak ditemukan atau berupa symlink")
+    resolved = os.path.realpath(candidate)
+    try:
+        if os.path.commonpath([base, resolved]) != base or resolved == base:
+            raise ValueError("Workspace berada di luar root yang diizinkan")
+    except ValueError as exc:
+        raise ValueError("Workspace berada di luar root yang diizinkan") from exc
+    return resolved
+
+
+def _resolve_workspace_file(workspace: str, raw_path: str,
+                            allowed_extensions: set, must_exist: bool = False) -> str:
+    root = _tool_workspace_dir(workspace)
+    value = str(raw_path or "").strip()
+    if not value or "\x00" in value:
+        raise ValueError("Path artefak kosong atau tidak valid")
+    if os.path.isabs(value):
+        absolute = os.path.abspath(value)
         try:
-            from engine.operator import load_session
-            name = str(load_session().get("active_workspace") or "default")
-        except Exception:
-            name = "default"
-    return os.path.join(base, name)
+            if os.path.commonpath([root, absolute]) != root:
+                raise ValueError("Path absolut harus berada di workspace aktif")
+        except ValueError as exc:
+            raise ValueError("Path absolut harus berada di workspace aktif") from exc
+        value = os.path.relpath(absolute, root)
+    value = value.replace("\\", "/")
+    parts = value.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        raise ValueError("Path traversal tidak diizinkan")
+    if any(part.startswith(".") for part in parts):
+        raise ValueError("File tersembunyi tidak dapat diakses melalui tool artefak")
+    blocked = {"config", ".cache", ".git", ".ssh", "providers.json", "media_keys.json", ".env"}
+    if any(part.lower() in blocked for part in parts):
+        raise ValueError("Akses ke konfigurasi dan rahasia dibatasi")
+    extension = os.path.splitext(parts[-1])[1].lower()
+    if extension not in allowed_extensions:
+        raise ValueError("Jenis file tidak diizinkan untuk tool ini")
+    target = os.path.abspath(os.path.join(root, *parts))
+    try:
+        if os.path.commonpath([root, target]) != root:
+            raise ValueError("Target file keluar dari workspace")
+    except ValueError as exc:
+        raise ValueError("Target file keluar dari workspace") from exc
+    cursor = root
+    for part in parts:
+        cursor = os.path.join(cursor, part)
+        if os.path.lexists(cursor) and os.path.islink(cursor):
+            raise ValueError("Path yang melewati symlink tidak diizinkan")
+    parent = os.path.realpath(os.path.dirname(target))
+    if os.path.commonpath([root, parent]) != root:
+        raise ValueError("Direktori tujuan keluar dari workspace")
+    if must_exist and not os.path.isfile(target):
+        raise FileNotFoundError("File workspace tidak ditemukan")
+    return target
 
 
 def _execute_tool(name: str, args: Dict[str, Any], workspace: str = "") -> str:
@@ -711,31 +758,57 @@ def _execute_tool(name: str, args: Dict[str, Any], workspace: str = "") -> str:
 
         if name == "inspect_media_file":
             from engine.inspect import inspect_media
-            path = str(args.get("path") or "").strip()
-            _emit_step(f"Memeriksa media: {os.path.basename(path) or path}")
+            path = _resolve_workspace_file(
+                workspace, str(args.get("path") or ""),
+                {".mp4", ".mkv", ".webm", ".mov", ".m4v", ".mp3", ".m4a", ".wav", ".aac", ".flac", ".ogg", ".jpg", ".jpeg", ".png", ".webp"},
+                must_exist=True,
+            )
+            _emit_step(f"Memeriksa media: {os.path.basename(path)}")
             data = inspect_media(path)
             if data.get("status") != "ok":
                 return f"[ERR] Probe media gagal: {data.get('error')}"
             return json.dumps(data, ensure_ascii=False)[:4000]
 
         if name == "workspace_read_write_artifact":
-            rel = str(args.get("path") or "").strip().lstrip("/")
+            rel = str(args.get("path") or "").strip()
             content = args.get("content")
             if not rel:
                 return "[ERR] path artefak kosong"
-            target = os.path.join(_tool_workspace_dir(workspace), rel)
+            allowed = {".md", ".txt", ".json", ".csv", ".srt", ".ass"}
+            target = _resolve_workspace_file(workspace, rel, allowed, must_exist=(content is None or not str(content)))
             if content is None or not str(content):
-                if not os.path.exists(target):
-                    return f"[ERR] Artefak belum ada: {rel}"
-                with open(target, "r", encoding="utf-8") as f:
-                    text = f.read()
+                flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+                fd = os.open(target, flags)
+                with os.fdopen(fd, "r", encoding="utf-8") as f:
+                    text = f.read(12001)
                 _emit_step(f"Membaca artefak: {rel}")
                 return text[:12000] + ("\n... [TERPOTONG]" if len(text) > 12000 else "")
-            os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
-            with open(target, "w", encoding="utf-8") as f:
-                f.write(str(content))
+            text_content = str(content)
+            if len(text_content) > 2 * 1024 * 1024:
+                return "[ERR] Isi artefak melebihi batas 2 MiB"
+            parent = os.path.dirname(target)
+            os.makedirs(parent, exist_ok=True)
+            target = _resolve_workspace_file(workspace, rel, allowed, must_exist=False)
+            fd, temp_path = tempfile.mkstemp(prefix=".artifact-", suffix=".tmp", dir=parent)
+            try:
+                os.fchmod(fd, 0o600)
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    f.write(text_content)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(temp_path, target)
+            except Exception:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+                try:
+                    os.unlink(temp_path)
+                except OSError:
+                    pass
+                raise
             _emit_step(f"Menyimpan artefak: {rel}")
-            return f"[OK] Artefak tersimpan: {rel} ({len(str(content))} karakter)"
+            return f"[OK] Artefak tersimpan: {rel} ({len(text_content)} karakter)"
 
         from engine.operator import execute_local_tool, load_session
         _emit_step(f"Menjalankan tool: {name}")
@@ -985,7 +1058,7 @@ def direct_chat(provider: str, model: str, handoff: Dict[str, Any], user_prompt:
                 {"functionCall": {"name": c["name"], "args": c["arguments"]}} for c in calls
             ]})
             for call in calls:
-                output = _execute_tool(call["name"], call["arguments"] or {})
+                output = _execute_tool(call["name"], call["arguments"] or {}, workspace=workspace)
                 steps.append(f"{call['name']}: {str(output)[:160]}")
                 loop_contents.append({"role": "user", "parts": [
                     {"functionResponse": {"name": call["name"], "response": {"result": str(output)[:4000]}}}
