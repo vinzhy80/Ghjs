@@ -901,3 +901,104 @@ Klasifikasi:
 ### 28.5 Status dan batas audit
 
 Temuan 28.1 dan 28.3 didukung alur source yang jelas; 28.2 adalah validasi filename yang hilang dengan exploitability yang belum diuji; 28.4 adalah gap fungsi UI yang teramati secara statis. Tidak ada skenario tersebut yang diuji pada perangkat atau runtime dalam sesi ini. Tidak ada kode produksi diubah. Fase 0 tetap 55% karena seluruh route, callback, keamanan dan runtime QA belum selesai.
+
+
+## 29. Audit batas workspace, impor file, dan jalur unduhan media — 2026-12-07
+
+### 29.1 P1 — Prefix check canonical path tidak membatasi separator direktori
+
+Lokasi:
+- `android/app/src/main/java/com/contentstudio/app/runtime/LinuxRuntimeManager.kt`
+- `readWorkspaceTextFile()`, baris 1825–1836.
+- `deleteWorkspaceFile()`, baris 1844–1855.
+
+Bukti:
+- Kedua fungsi mengubah workspace dan target menjadi `canonicalFile`.
+- Keduanya hanya memeriksa `targetFile.path.startsWith(wsDir.path)`.
+- Tidak ada syarat bahwa target sama dengan root yang diizinkan atau diawali `wsDir.path + File.separator`.
+
+Dampak:
+- Prefix string bukan pemeriksaan ancestor path yang aman. Workspace bernama `projek` dapat memiliki sibling `projek_lain`; target canonical `.../projek_lain/file` tetap diawali string `.../projek`.
+- Bila pemanggil dapat mengirim relPath `../projek_lain/file`, pemeriksaan dapat menerima file di luar workspace yang dimaksud. Dampaknya meliputi pembacaan dan penghapusan file sibling yang dapat diakses proses aplikasi.
+- Status: defect pada logika containment terkonfirmasi secara source-level; reproduksi runtime dan kemampuan pemanggil mengontrol relPath masih harus diuji.
+- Prioritas: P1 (isolasi/integritas data lintas workspace).
+
+Kriteria reproduksi/perbaikan:
+1. Buat workspace `projek` dan sibling `projek_lain` dengan file sentinel.
+2. Panggil read/delete dari workspace pertama menggunakan `../projek_lain/sentinel`.
+3. Pastikan operasi ditolak dan sentinel tidak terbaca/terhapus.
+4. Ganti pemeriksaan dengan path boundary yang benar (root equality atau prefix root + separator), validasi workspace root, dan uji symlink serta variasi separator.
+5. Tambahkan regression tests untuk read dan delete, bukan hanya salah satunya.
+
+### 29.2 P1 potential — Impor aset dan audio memakai nama dari document provider tanpa validasi yang konsisten
+
+Lokasi:
+- `LinuxRuntimeManager.kt` `importAssetToWorkspace()`, baris 1981–1998.
+- `importAudioToWorkspace()`, baris 2033–2050.
+
+Bukti:
+- Kedua fungsi mengambil `OpenableColumns.DISPLAY_NAME` lalu langsung membuat `File(destDir, fileName)`.
+- Keduanya menyalin dengan `FileOutputStream(destFile)`, sehingga nama bentrok dapat menimpa file sebelumnya.
+- Fungsi `importFileToWorkspaceAssets()` yang berdekatan sudah melakukan sanitasi karakter dan penanganan collision, tetapi pola pengamanan tersebut tidak digunakan oleh dua fungsi lainnya.
+
+Dampak/ketidakpastian:
+- Metadata nama file berasal dari provider dokumen eksternal dan harus dianggap input tak tepercaya.
+- Belum dibuktikan apakah semua provider Android yang didukung dapat mengirim separator/path segment yang dieksploitasi oleh konstruktor File pada target runtime. Karena itu path escape dicatat sebagai risiko potensial, bukan eksploitasi terkonfirmasi.
+- Risiko overwrite collision lebih langsung: FileOutputStream membuka target yang sudah ada tanpa kebijakan collision/konfirmasi.
+- Prioritas: P1 potential untuk integritas file workspace; uji provider dan target Android diperlukan.
+
+Kriteria reproduksi/perbaikan:
+1. Uji DISPLAY_NAME dengan slash, backslash, dot segment, nama kosong, kontrol, nama panjang, dan duplikat.
+2. Pastikan nama menjadi basename aman dengan batas panjang dan ekstensi yang sesuai.
+3. Gunakan nama unik atau minta konfirmasi sebelum overwrite; jangan overwrite diam-diam.
+4. Pastikan canonical target tetap di dalam canonical assets/audio directory.
+5. Batasi ukuran stream dan hapus file parsial saat copy gagal.
+
+### 29.3 P1 potential — Output template unduhan media diteruskan ke yt-dlp tanpa validasi path
+
+Lokasi:
+- `studio-bridge.js`, `downloadMedia()`, baris 3194–3216.
+- `engine/media_fetcher.py`, `download()`, baris 503–535.
+
+Bukti:
+- Bridge meneruskan `body.filename` sebagai argumen `--filename` tanpa normalisasi atau allowlist.
+- Python menyusun output template sebagai `lib_media_dir / out_template`; ketika filename memuat path separator, parent traversal, atau absolute path, hasil Path join/template perlu diperiksa dan tidak ada canonical containment check sebelum yt-dlp dijalankan.
+- Argumen dipasang sebagai array `execFile` (bukan shell string), sehingga tidak ada bukti command injection shell pada jalur ini; risiko yang diaudit adalah kontrol lokasi output file.
+
+Dampak/ketidakpastian:
+- Jika filename dapat dikontrol oleh request Bridge dan yt-dlp menerima path template tersebut, file dapat ditulis di luar library/media. Perilaku aktual yt-dlp template dan pembatasan filesystem Termux perlu direproduksi sebelum menyebut eksploitasi berhasil.
+- Prioritas: P1 potential file integrity; wajib diuji dengan fixture path traversal dan absolute path.
+
+Kriteria reproduksi/perbaikan:
+1. Kirim filename dengan `../`, separator Windows, absolute path, template yt-dlp, dan karakter kontrol.
+2. Pastikan hanya basename yang diizinkan digunakan; ekstensi dan panjang dibatasi.
+3. Setelah proses, canonical output harus berada di dalam canonical library/media.
+4. Terapkan file staging dan atomic rename, serta jangan memilih file lama terbaru sebagai hasil unduhan bila tidak ada file baru (lihat perilaku fallback `files_by_mtime` di baris 540–543).
+
+### 29.4 P2 — Ketidaksamaan sumber direktori workspace berpotensi memecah data lintas engine
+
+Lokasi:
+- `engine/runtime.py`, `get_workspaces_dir()`, baris 88–92.
+- `studio-bridge.js`, konstanta `WORKSPACES_DIR`, baris 27–29.
+- `engine/media_fetcher.py`, download copy project, baris 545–555.
+
+Bukti:
+- Bridge menetapkan workspace ke `$HOME/ContentStudio/workspaces`.
+- Python runtime memilih `/sdcard/ContentStudio/workspaces` bila tersedia dan writable, selain fallback ke root ContentStudio.
+- Media fetcher untuk salinan unduhan project menggunakan path relatif `workspaces/<project>` terhadap current working directory, bukan `get_workspaces_dir()`.
+- Android runtime manager juga membentuk workspace lokal di `$HOME/ContentStudio/workspaces`.
+
+Dampak/ketidakpastian:
+- Jika direktori publik /sdcard ada dan writable sementara Bridge/Android memakai HOME storage, engine worker tertentu dapat membaca/menulis lokasi yang berbeda. Aset yang diunduh bisa tampak sukses di satu direktori tetapi tidak muncul di workspace yang dibaca UI/Bridge.
+- Konfigurasi bootstrap/symlink/storage permission dapat membuat lokasi tersebut sama pada sebagian perangkat; belum ada verifikasi runtime di perangkat. Karena itu ini adalah risiko konsistensi konfigurasi, bukan bug universal.
+- Prioritas: P2 reliability/data consistency.
+
+Kriteria reproduksi/perbaikan:
+1. Catat nilai aktual CONTENTSTUDIO_ROOT, HOME, current working directory, dan get_workspaces_dir() pada runtime Android.
+2. Uji kondisi /sdcard/ContentStudio/workspaces tersedia/tidak tersedia dan writable/tidak writable.
+3. Jalankan download dengan --project lalu verifikasi file terlihat pada endpoint workspace files/gallery dan pada Project Board.
+4. Gunakan satu sumber path runtime yang sama untuk Bridge dan seluruh worker; hindari hardcoded relative workspace root.
+
+### 29.5 Status verifikasi
+
+Semua butir di atas diperoleh dari source main dan belum diuji dengan instrumented Android, provider dokumen buatan, yt-dlp fixture, atau kondisi storage perangkat. Butir 29.1 adalah kelemahan containment yang dapat dibuktikan dari logika prefix; 29.2 dan 29.3 masih membutuhkan reproduksi eksploitabilitas; 29.4 bergantung konfigurasi runtime. Tidak ada perubahan kode produksi pada Fase 0.
