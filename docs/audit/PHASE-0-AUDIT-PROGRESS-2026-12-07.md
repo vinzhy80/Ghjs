@@ -143,7 +143,22 @@ The following remain open and are required before Phase 0 can be called complete
 - Test inventory, CI workflow configuration, and actual test execution.
 - README/product claims versus shipped and working functionality.
 
-## 6. Verification status
+## 6. CI evidence (GitHub Actions history)
+
+Inspected workflow file `.github/workflows/engine-tests.yml` and recent Actions runs on `main`:
+- Run #77 (commit `4f4f39da`): failed in Python unit tests; Android Kotlin compile passed.
+- Run #78 (commit `1f5facad`): failed in Python unit tests; Android Kotlin compile passed.
+- Run #79 (commit `741e797d`): failed in Python unit tests; Android Kotlin compile passed.
+- Run #80 (commit `13d5a947`): failed in Python unit tests; Android Kotlin compile passed.
+- Run #81 (commit `a3c24864`): passed both jobs. Python suite reports 49 tests passed; bridge JavaScript syntax/auth contract passed; Android Kotlin compile passed.
+
+The inspected logs show the #80 failure was a brittle, case-sensitive test assertion: it expected the display string `Pollinations`, while the production error text contained the normalized provider ID `pollinations`. The same test passed in #81 after the assertion was made case-insensitive. This specific red CI streak is therefore evidenced as a test assertion mismatch, not proof that the paid-provider fallback was triggered. Other functional defects remain independent and are not cleared by this green run.
+
+Important coverage limitation: `engine-tests.yml` runs Python unit tests, Node syntax/auth tests, and Kotlin compilation. It does not run Android instrumentation/UI tests, install the app on a device/emulator, exercise real provider requests, render media end-to-end, or verify persisted state after process death. The workflow also triggers only when selected source paths change; changes limited to docs do not run it.
+
+The APK workflow `.github/workflows/build-apk.yml` is manual-only (`workflow_dispatch`) and packages a debug APK. Its presence is not evidence that a usable product build has passed functional QA.
+
+## 7. Verification status
 
 - Repository source inspection: partial.
 - Draft PR diff review: partial.
@@ -151,7 +166,7 @@ The following remain open and are required before Phase 0 can be called complete
 - Android build/install: not run.
 - End-to-end workflows: not run.
 - Production fixes: none applied.
-- Audit document update: added bridge-auth architecture, refined the cleartext finding to account for loopback HTTP, confirmed provider-settings persistence false-success behavior, mapped the first navigation/endpoint inventory, refined free-only routing assessment, and identified plaintext API-key persistence.
+- Audit document update: added bridge-auth architecture, refined the cleartext finding to account for loopback HTTP, confirmed provider-settings persistence false-success behavior, mapped the first navigation/endpoint inventory, refined free-only routing assessment, identified plaintext API-key persistence, and recorded recent CI outcomes plus coverage limitations.
 - Main branch: unchanged by this audit note.
 - APK/build: intentionally deferred.
 
