@@ -109,8 +109,6 @@ function resolvePythonBin() {
   const candidates = [
     path.join(PREFIX_DIR, 'bin', 'python3'),
     path.join(PREFIX_DIR, 'bin', 'python'),
-    '/data/user/0/com.agy/files/usr/bin/python3',
-    '/data/user/0/com.agy/files/usr/bin/python',
     'python3',
     'python',
   ];
@@ -126,7 +124,6 @@ function resolvePtyBridge() {
     PTY_BRIDGE_FALLBACK,
     path.join(HOME_DIR, 'pty-bridge.py'),
     path.join(__dirname, 'pty-bridge.py'),
-    '/data/user/0/com.agy/files/pty-bridge.py',
   ];
   for (const c of candidates) {
     if (c && fs.existsSync(c)) return c;
