@@ -47,10 +47,10 @@ Required remediation: preserve HTTPS, remove insecure repository allowance, veri
 
 Required remediation: use injected `PREFIX`/environment and PATH; avoid package-ID assumptions in Python; test lookup precedence.
 
-### AUD-05 — Android globally permits cleartext traffic (P1)
-`AndroidManifest.xml` sets `android:usesCleartextTraffic="true"`. No matching `network_security_config.xml` was found at the inspected path in `main`.
+### AUD-05 — Android cleartext policy is broader than the local bridge requirement (P1)
+`AndroidManifest.xml` sets `android:usesCleartextTraffic="true"`. The Android client intentionally connects to the bridge at `http://127.0.0.1:18950`, and that bridge requires a per-installation bearer token on every endpoint. Therefore, simply disabling all cleartext without a scoped loopback exception would break the local bridge. No matching `network_security_config.xml` was found at the inspected path in `main`.
 
-Required remediation: deny cleartext by default. If local bridge HTTP is needed, scope exceptions narrowly and verify that provider credentials cannot traverse cleartext.
+Required remediation: retain HTTP only for the loopback bridge through a narrowly scoped network security policy; deny cleartext to external hosts; preserve bearer-token enforcement and redirect refusal. Verify with tests that provider API requests remain HTTPS.
 
 ### AUD-06 — QA acceptance criteria are inconsistent when dependencies are missing (P1)
 `qa_gate.py` rejects video when ffprobe is unavailable, but audio can pass without ffprobe. Image dimensions are not checked if Pillow is missing, and visual-frame checks are reported as skipped while the asset still passes.
@@ -68,9 +68,14 @@ Required remediation: allowlist only verified zero-cost model routes; do not sil
 Required remediation: remove stale hardcoded paths or make all runtime paths injected and verifiable; test cold install and upgrade paths.
 
 ### AUD-09 — QA and usage/config persistence need failure-path verification (P2)
-`usage_tracker.py` writes JSON through a fixed `.tmp` path and swallows save errors; `provider_config.py` contains atomic-write helpers, but its behavior and key storage protections require a complete trace. The UI must not report quota/config changes as persisted when writes fail.
+`usage_tracker.py` writes JSON through a fixed `.tmp` path and swallows save errors. Baseline `provider_config.py` also writes through a fixed `.tmp` path, catches write failures, and returns `False`; `load_config()` silently substitutes defaults when the JSON is malformed. These behaviors can conceal persistence failures or overwrite recoverable configuration on a later save.
 
-Required remediation: test interrupted writes, malformed JSON, concurrent writes, permissions, app restart, and storage-full behavior. Verify key redaction in logs and private file permissions on Android.
+Required remediation: test interrupted writes, malformed JSON, concurrent writes, permissions, app restart, and storage-full behavior. Preserve recoverable corrupt files and surface a clear persistence error rather than silently defaulting.
+
+### AUD-10 — Provider settings can report success when disk persistence failed (P1)
+`engine/provider_config.py::apply_settings()` calls `save_config(cfg)` but ignores its boolean result, then returns `sanitized_settings(cfg)` as if the update succeeded. The bridge's `POST /api/settings/providers` handler returns HTTP 200 with `{status: 'ok', ...saved}` whenever the Python command exits normally. Since `save_config()` catches write errors and returns `False` rather than raising, the UI can receive a success response even though provider settings/API keys were not persisted.
+
+Required remediation: propagate the save result; fail the command and bridge response when persistence fails; reload the saved file before reporting success; add tests that simulate permission denied, disk full, and atomic replace failure.
 
 ## 3. Review of existing draft PR changes
 
@@ -83,6 +88,9 @@ However, the bootstrap loop still catches symlink creation/validation exceptions
 The inspected diff attempts to disable global cleartext and introduce a network security config, tighten provider free-model allowlists and key-file permissions, and disable unsafe CLI execution by default.
 
 However, the referenced `network_security_config.xml` was not present at the inspected `main` path; the PR changed-file list includes it, so its branch content must be inspected before judging whether the manifest reference resolves. Provider model IDs and free-tier status require live authoritative verification; a static allowlist alone does not prove that a model remains free or available. The CLI opt-in and workspace checks also need path/symlink and execution-sandbox review. No tests were run.
+
+### Positive control observed — local bridge authentication
+`LinuxRuntimeManager` creates a random per-installation bridge token in Android `noBackupFilesDir`, sends it as a bearer token, restricts the HTTP client URL to `127.0.0.1:18950`, and disables redirects. `bridge-auth.js` uses constant-time token comparison and the bridge checks authorization before routing requests. This is a useful existing security boundary; it still requires runtime tests and review of media URL token exposure.
 
 ## 4. Not yet audited
 
@@ -105,6 +113,7 @@ The following remain open and are required before Phase 0 can be called complete
 - Android build/install: not run.
 - End-to-end workflows: not run.
 - Production fixes: none applied.
+- Audit document update: added bridge-auth architecture, refined the cleartext finding to account for loopback HTTP, and confirmed provider-settings persistence false-success behavior.
 - Main branch: unchanged by this audit note.
 - APK/build: intentionally deferred.
 
