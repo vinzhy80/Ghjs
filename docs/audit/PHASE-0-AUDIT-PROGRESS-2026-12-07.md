@@ -349,3 +349,16 @@ Required remediation: use one authoritative selection state; persist first; upda
 - Settings model screen: provider test and key test have result-aware status messages, but provider selection is optimistic as described in AUD-24.
 - Extensions screen: skill and MCP lists are read from runtime methods; a deeper audit of MCP configuration, consent, tool execution and extension install/update lifecycle remains pending.
 - Home, Project Board, workspace details, settings subsections, setup and routing screens still require complete action-to-endpoint mapping. No claim is made that the UI audit is complete.
+
+
+### AUD-27 — Home attachment picker queues a content URI as if it were a backend file path (P1)
+
+In `HomeScreen.kt`, the attachment picker uses `ActivityResultContracts.GetContent()` and directly calls `ChatController.addAttachment(uri.toString())`. In contrast, the Chat screen's attachment picker explicitly calls `uploadHubAttachment()` and, if that fails, copies the URI into the app's local attachment cache before adding the resulting path. `ChatController.sendMessage()` forwards pending attachment strings unchanged through `LinuxRuntimeManager.sendChatStream()`; the bridge then passes those strings as `--file` arguments to the Python operator. A `content://...` URI is not a filesystem path readable by the Termux/Python process. Therefore attachments selected from Home can be forwarded in a form the agent cannot open, while attachments selected from Chat use a different path preparation flow.
+
+Required remediation: route Home attachments through the same upload-or-copy pipeline as Chat; do not enqueue a URI string unless the bridge explicitly supports Android content URIs. Show a visible upload/import failure instead of silently queuing a broken reference. Add tests for image, video, denied URI permission, upload failure/local cache fallback and the final path being readable by the Python process.
+
+### AUD-28 — Project Board file deletion removes UI item without verifying disk deletion (P1)
+
+In `ProjectBoardScreen.kt`, the workspace file dialog's Delete action calls `f.delete()`, ignores the Boolean result, removes the item from the in-memory `rawFiles` list and reports `"File deleted"` unconditionally. This can make the file disappear from the current dialog even though it remains on disk; a later refresh can make it reappear. This is a separate user-facing path from the Voiceover audio deletion issue (AUD-26).
+
+Required remediation: use a single guarded delete operation with canonical workspace containment and a structured result; update local state only after confirmed deletion; refresh from the authoritative file index and show failures. Add tests for normal deletion, permission/storage failure, path traversal/symlink escape and refresh after failure.
