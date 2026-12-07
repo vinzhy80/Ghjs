@@ -171,3 +171,52 @@ The APK workflow `.github/workflows/build-apk.yml` is manual-only (`workflow_dis
 - APK/build: intentionally deferred.
 
 **Phase 0 remains IN PROGRESS. Do not start Phase 1 or declare any finding fixed until the remaining audit and evidence-based verification are complete.**
+
+
+## 8. Production pipeline audit — static source findings
+
+Files inspected on `main`: `engine/build.py`, `engine/director.py`, `engine/operator.py`, `engine/assets/router.py`, `generate_worker.py`, `clip_worker.py`, `graphic_worker.py`, `stock_worker.py`, `local_worker.py`, and `qa_gate.py`. This is static inspection; no worker was executed and no media was rendered.
+
+### AUD-12 — Director silently substitutes a different media source (P1)
+
+In `engine/director.py::apply_hard_guardrails()`, a segment source that does not match any inspected media is not rejected. The code falls back to `media_specs[idx % len(media_specs)]`. Matching also accepts basename equality or substring inclusion (`m["filename"] in src`), which can select an unintended file when names overlap. This can silently change the visual content of a scene while still producing a structurally valid plan.
+
+Required remediation: require an unambiguous canonical-path match; reject missing/ambiguous sources and report the affected scene; never substitute another asset by index unless the user explicitly chooses that behavior. Add tests for unknown paths, duplicate basenames, substring collisions, and empty media lists.
+
+### AUD-13 — Clip worker reports success when FFmpeg normalization is skipped (P1)
+
+In `engine/assets/clip_worker.py::_normalize_clip()`, when FFmpeg is unavailable, the raw downloaded file is copied to the requested output path and the function returns success with the message that it was copied unchanged. The caller then returns `status: ok`. The router's QA gate checks media kind, minimum size, stream/duration and minimum dimensions, but does not enforce the project's target aspect ratio or resolution. Therefore a raw clip can be accepted even though the requested crop/blur-fill, 1080p normalization, 30 fps, audio policy, or codec settings were not applied.
+
+Required remediation: fail the normalization stage when FFmpeg is required by the project contract; alternatively make a clearly labelled degraded mode that verifies and reports every unmet output property and requires explicit acceptance. Add tests with FFmpeg absent and with mismatched source aspect/resolution.
+
+### AUD-14 — Director can continue after AI planning failure using a synthetic empty plan (P1)
+
+In `engine/director.py::create_plan_pipeline()`, an exception from `route_call()` is converted to raw response `"{}"`; malformed JSON is also converted to an empty dictionary. The pipeline then invokes hard guardrails and self-healing rather than immediately preserving a clear provider failure. If source media exists, guardrails may construct a fallback plan from those media and the system can proceed without a successful AI-generated plan. This makes the actual outcome ambiguous: a provider failure can become an apparently successful automatic plan.
+
+Required remediation: distinguish provider failure from malformed model output and from a valid plan; expose degraded/manual fallback explicitly in the result and UI; do not label the output as AI-generated when the model call failed. Test timeout, quota exhaustion, invalid JSON, empty media and successful deterministic fallback separately.
+
+### AUD-15 — Stock and image downloads have no bounded streaming limit (P2)
+
+In `engine/assets/stock_worker.py::_download()`, the complete HTTP response is read into memory before it is written to disk. `generate_worker.py::_download_bytes()` uses the same unbounded `resp.read()` pattern for generated image responses. The stock CLI path in `engine/fetch.py` also reads the complete response before writing. These paths have timeouts but no explicit maximum content length or streaming byte cap. Large or unexpectedly sized responses can cause memory pressure or storage exhaustion, particularly on lower-memory Android devices.
+
+Required remediation: stream in bounded chunks to a temporary file; enforce maximum bytes and content type; check Content-Length when present but do not rely on it; delete partial files on failure; atomically rename only after validation. Add oversized-response, interrupted-download and low-storage tests.
+
+### AUD-16 — Stock worker can silently lose anti-duplicate state (P2)
+
+In `engine/assets/stock_worker.py::mark_used()`, updates to `used_assets.json` are written directly to the final file and all write exceptions are swallowed. A crash or write failure can leave truncated JSON or silently disable the project's anti-duplicate history. `load_used()` then returns an empty list on malformed JSON, so later scenes can reuse previously selected assets without warning.
+
+Required remediation: use atomic writes with unique temporary files, preserve malformed state for recovery, surface persistence failure to the router, and test interrupted/concurrent updates.
+
+### Pipeline behavior and boundaries observed
+
+- `director.py` inspects input media, reads workspace/reference DNA, calls the AI router, applies hard guardrails, writes `plan.json` and `contract.json`, then invokes preflight validation/self-healing.
+- `run_self_healing_validation()` can call the AI router again and rewrites `plan.json`; failures are returned after the retry limit.
+- `assets/router.py::resolve_scene()` supports explicit fallback chains and default source-type routing, checks existing checkpoints, runs a worker, then invokes the shared QA gate. A worker result marked `ok` is not itself sufficient; QA can still reject it.
+- Clip fallback can reach graphic generation; stock fallback can reach image generation. Explicit fallback-chain steps not equal to `graphic`, `local`, `stock`, or `generate` are routed to the clip worker by the final `else` branch. This needs schema validation so misspelled/unknown chain entries are rejected rather than interpreted as clip.
+- `qa_gate.py` rejects video if ffprobe is unavailable, but permits audio to pass without ffprobe. Image dimension/decode checks are skipped when Pillow is unavailable; frame heuristics are also optional. This corroborates AUD-06.
+- `clip_worker.py` uses a fixed per-scene temporary filename under `.clip_tmp`; simultaneous retries/renders for the same project and scene may collide. This is a concurrency risk requiring a separate runtime test.
+- `stock_worker.py` selects Pexels/Pixabay only when keys exist and otherwise attempts Wikimedia. The stock source path is not wholly dependent on paid APIs, but successful availability, licensing metadata and actual fallback behavior still require integration verification.
+
+### Scope and verification update
+
+Still not verified: the complete `operator.py` tool execution path and sandbox boundaries; all bridge-to-engine request/response mappings; render process lifecycle/cancellation/recovery; final output validation and atomic promotion; concurrent scene/render behavior; provider quota/fallback in live calls; and real Android end-to-end behavior. Static source inspection alone cannot establish that these workflows succeed on a device.
