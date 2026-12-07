@@ -29,7 +29,7 @@ class PhaseOneSecurityRegressionTests(unittest.TestCase):
                 Path("workspaces").mkdir()
                 outside = Path("outside")
                 outside.mkdir()
-                (Path("workspaces") / "escape").symlink_to(outside, target_is_directory=True)
+                (Path("workspaces") / "escape").symlink_to(outside.resolve(), target_is_directory=True)
                 with self.assertRaises(ValueError):
                     media_fetcher._resolve_workspace_dir("escape")
             finally:
