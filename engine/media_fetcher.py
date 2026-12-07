@@ -29,6 +29,7 @@ import urllib.request
 import urllib.parse
 import time
 import re
+import tempfile
 from pathlib import Path
 
 def _get_ffmpeg_bin() -> str:
@@ -516,64 +517,109 @@ def download(args):
         _log_step("yt‑dlp not found – updating first")
         update_ytdlp()
 
-    # Destination directory
+    # Use an isolated job directory. Never infer this job's output from old library files.
     lib_media_dir = Path("library/media")
     lib_media_dir.mkdir(parents=True, exist_ok=True)
-    before_files = set(lib_media_dir.iterdir()) if lib_media_dir.exists() else set()
-
-    # Determine output template
-    out_template = "%(title)s.%(ext)s" if not opts.filename else opts.filename
-    cmd = [str(ytdlp), opts.url, "-o", str(lib_media_dir / out_template)]
-    if opts.audio_only:
-        cmd.extend(["-x", "--audio-format", "mp3"])
-    if opts.start and opts.end:
-        cmd.append(f"--download-sections=\"*{opts.start}-{opts.end}\"")
-    # Ensure ffmpeg location when needed
-    ffmpeg_dir = str(cache_bin)
-    cmd.append(f"--ffmpeg-location={ffmpeg_dir}")
-    _log_step(f"Running yt‑dlp download: {' '.join(cmd)}")
-    subprocess.run(cmd, check=True)
-
-    after_files = set(lib_media_dir.iterdir()) if lib_media_dir.exists() else set()
-    new_files = list(after_files - before_files)
-    downloaded_file = new_files[0] if new_files else None
-    if not downloaded_file and lib_media_dir.exists():
-        files_by_mtime = sorted(lib_media_dir.iterdir(), key=lambda f: f.stat().st_mtime, reverse=True)
-        if files_by_mtime:
-            downloaded_file = files_by_mtime[0]
-
-    # If a project was supplied, copy to appropriate workspace folder
+    job_dir = Path(tempfile.mkdtemp(prefix=".download-", dir=str(lib_media_dir)))
+    downloaded_file = None
     project_saved_path = None
-    if opts.project and downloaded_file:
-        ws_dir = Path("workspaces") / opts.project
-        if ws_dir.is_dir():
+
+    try:
+        if opts.filename:
+            requested_name = str(opts.filename).strip()
+            if (
+                not requested_name
+                or len(requested_name) > 180
+                or requested_name in (".", "..")
+                or Path(requested_name).name != requested_name
+                or "/" in requested_name
+                or "\\" in requested_name
+                or "\x00" in requested_name
+                or any(ord(ch) < 32 or ord(ch) == 127 for ch in requested_name)
+                or "%" in requested_name
+            ):
+                raise ValueError("Nama file tidak valid; gunakan nama file saja tanpa path atau template")
+            out_template = requested_name
+        else:
+            out_template = "%(title)s.%(ext)s"
+
+        cmd = [str(ytdlp), opts.url, "-o", str(job_dir / out_template), "--no-progress"]
+        if opts.audio_only:
+            cmd.extend(["-x", "--audio-format", "mp3"])
+        if opts.start and opts.end:
+            cmd.append(f"--download-sections=*{opts.start}-{opts.end}")
+        cmd.append(f"--ffmpeg-location={cache_bin}")
+        _log_step("Menjalankan yt-dlp untuk pekerjaan media terisolasi")
+        subprocess.run(cmd, check=True)
+
+        media_exts = {
+            ".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v",
+            ".mp3", ".m4a", ".wav", ".aac", ".flac", ".ogg",
+        }
+        candidates = [
+            item for item in job_dir.rglob("*")
+            if item.is_file() and item.suffix.lower() in media_exts
+            and not item.name.endswith((".part", ".ytdl"))
+        ]
+        if not candidates:
+            raise RuntimeError("yt-dlp selesai tanpa menghasilkan file media yang dapat diverifikasi")
+        candidates.sort(key=lambda item: item.stat().st_mtime, reverse=True)
+        source_file = candidates[0]
+        if source_file.stat().st_size <= 0:
+            raise RuntimeError("File media hasil unduhan kosong")
+
+        final_name = source_file.name
+        final_path = lib_media_dir / final_name
+        suffix_index = 1
+        while final_path.exists():
+            final_path = lib_media_dir / f"{source_file.stem} ({suffix_index}){source_file.suffix}"
+            suffix_index += 1
+        shutil.move(str(source_file), str(final_path))
+        downloaded_file = final_path
+
+        if opts.project:
+            project_name = str(opts.project).strip()
+            if (
+                not project_name
+                or project_name in (".", "..")
+                or Path(project_name).name != project_name
+                or "/" in project_name
+                or "\\" in project_name
+                or "\x00" in project_name
+            ):
+                raise ValueError("Nama workspace tidak valid")
+            workspace_root = Path("workspaces").resolve()
+            ws_dir = (workspace_root / project_name).resolve(strict=True)
+            if os.path.commonpath([str(workspace_root), str(ws_dir)]) != str(workspace_root) or ws_dir == workspace_root:
+                raise ValueError("Workspace berada di luar direktori yang diizinkan")
+            if not ws_dir.is_dir():
+                raise RuntimeError("Workspace tidak ditemukan")
             assets_dir = ws_dir / "assets"
             audio_dir = ws_dir / "audio"
             assets_dir.mkdir(parents=True, exist_ok=True)
             audio_dir.mkdir(parents=True, exist_ok=True)
-            dest = audio_dir / downloaded_file.name if (opts.audio_only or downloaded_file.suffix.lower() in [".mp3", ".wav", ".aac"]) else assets_dir / downloaded_file.name
+            dest_dir = audio_dir if (opts.audio_only or downloaded_file.suffix.lower() in {".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg"}) else assets_dir
+            dest = dest_dir / downloaded_file.name
+            if dest.exists():
+                raise FileExistsError(f"File tujuan sudah ada: {dest.name}")
             shutil.copy2(downloaded_file, dest)
             project_saved_path = str(dest)
-            _log_step(f"Copied media into project '{opts.project}' -> {dest.name}")
+            _log_step(f"Media disimpan ke workspace '{project_name}'")
 
-    _log_step("Download completed")
-
-    # Run Auto-QA
-    qa_res = None
-    if downloaded_file:
-        target_check = project_saved_path if project_saved_path else str(downloaded_file)
-        qa_res = run_qa(target_check)
-
-    res_out = {
-        "status": "ok",
-        "file": str(downloaded_file) if downloaded_file else None,
-        "projectFile": project_saved_path,
-        "project": opts.project,
-        "qa": qa_res
-    }
-    json.dump(res_out, sys.stdout, indent=2, ensure_ascii=False)
-    sys.stdout.write("\n")
-    sys.stdout.flush()
+        qa_target = project_saved_path if project_saved_path else str(downloaded_file)
+        qa_res = run_qa(qa_target)
+        res_out = {
+            "status": "ok",
+            "file": str(downloaded_file),
+            "projectFile": project_saved_path,
+            "project": opts.project,
+            "qa": qa_res,
+        }
+        json.dump(res_out, sys.stdout, indent=2, ensure_ascii=False)
+        sys.stdout.write("\n")
+        sys.stdout.flush()
+    finally:
+        shutil.rmtree(job_dir, ignore_errors=True)
 
 # ---------------------------------------------------------------------------
 # Hybrid Router wrapper (kompatibel dengan engine/assets/router.py)
