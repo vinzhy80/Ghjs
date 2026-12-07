@@ -1495,17 +1495,19 @@ function createWorkspace(rawName, channelId = null) {
 }
 
 function deleteWorkspace(rawName) {
-  const cleanName = path.basename(String(rawName || '')).trim();
-  if (!cleanName || cleanName === '.' || cleanName === '..') {
+  const raw = String(rawName || '').trim();
+  const cleanName = path.basename(raw);
+  if (!raw || raw !== cleanName || !cleanName || cleanName === '.' || cleanName === '..' || cleanName === '_attachments') {
     throw new Error('Nama workspace tidak valid');
   }
-  const wsPath = path.resolve(WORKSPACES_DIR, cleanName);
-  const baseWsDir = path.resolve(WORKSPACES_DIR);
-  if (wsPath !== baseWsDir && !wsPath.startsWith(baseWsDir + path.sep)) {
+  const root = fs.realpathSync(WORKSPACES_DIR);
+  const candidate = path.resolve(root, cleanName);
+  if (!isPathWithin(root, candidate) || candidate === root) {
     throw new Error('Akses direktori di luar workspaces dilarang');
   }
-  if (fs.existsSync(wsPath)) {
-    fs.rmSync(wsPath, { recursive: true, force: true });
+  if (fs.existsSync(candidate)) {
+    const wsPath = resolveWorkspaceRoot(cleanName);
+    fs.rmSync(wsPath, { recursive: true, force: false });
   }
 
   // Bersihkan entri terkait di library/topic_history.json
