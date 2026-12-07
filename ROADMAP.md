@@ -63,14 +63,14 @@ Ruang lingkup:
 - [x] Memeriksa sebagian workflow CI dan beberapa modul inti.
 - [ ] Meninjau seluruh layar UI dan memetakan setiap aksi/tombol ke handler.
 - [ ] Menelusuri semua endpoint, bridge action, engine route, worker, provider, dan penyimpanan.
-- [ ] Membuat matriks fitur: berfungsi, parsial, UI-only, rusak, belum terhubung, belum diuji.
+- [x] Membuat matriks fitur pada tingkat source-level: 15 area fitur diklasifikasikan; integrasi source tidak disamakan dengan kelulusan E2E. Lihat Section 22 laporan audit.
 - [ ] Audit keamanan menyeluruh: autentikasi, otorisasi, secrets, network, path traversal, arsip, unduhan, file upload, workspace, dan log.
 - [ ] Audit provider AI gratis: model yang benar-benar tersedia, kuota, rate limit, fallback, dan perilaku saat provider gagal.
 - [ ] Audit pipeline media: fetch, image, audio/TTS, video, FFmpeg/FFprobe, render, QA, dan output.
 - [x] Memeriksa konflik, basis commit, perubahan, dan status CI dari PR draft sebelum menyarankan integrasi. Hasil dan gap tersisa: `docs/audit/PHASE-0-PR-DRAFT-REVIEW-2026-12-07.md` pada branch `phase-0/audit-progress`.
-- [ ] Menjalankan atau mengumpulkan pengujian yang relevan tanpa mengubah kode.
+- [x] Mengumpulkan bukti pengujian yang tersedia tanpa mengubah kode: hasil CI historis, workflow, cakupan dan gap dicatat. Baseline ulang pada SHA terkini dan E2E tetap terbuka.
 - [ ] Menyusun backlog bug dengan tingkat keparahan, bukti reproduksi, dampak, dan kriteria perbaikan.
-- [ ] Menetapkan baseline hasil tes dan keterbatasan yang belum dapat diverifikasi.
+- [x] Menetapkan baseline dokumenter hasil CI yang tersedia dan keterbatasan verifikasi; tidak ada klaim tes perangkat/E2E.
 
 **Acceptance criteria Fase 0:**
 - Semua modul/fitur yang terlihat pengguna tercatat dalam matriks audit.
@@ -573,3 +573,43 @@ Semua temuan masih source-level. Belum ada reproduksi runtime/perangkat dan tida
 
 Tambahan bukti coverage (Section 29.6 audit): tes Android runtime security yang diperiksa hanya menguji tidak dikirimnya proxy lama; tes backup menguji manifest dan exclusion rules. Keduanya tidak mencakup path boundary workspace, import filename/collision, output path yt-dlp, atau penyamaan workspace root. Belum ada tes baru dijalankan pada sesi ini.
 Commit audit coverage: b91ce32324737ea52e09b1279971f920c79ab346. Fase 0 tetap 55%.
+
+
+## 22. Rekonsiliasi progres berbobot Fase 0 — 2026-12-08
+
+Angka 55% sebelumnya adalah snapshot historis yang belum memakai rubrik bobot eksplisit. Setelah mencocokkan checklist dengan bukti Section 22–30 laporan audit, progres deliverable Fase 0 dihitung ulang menggunakan bobot tetap (total bobot 100):
+
+| Deliverable | Bobot | Kredit |
+|---|---:|---:|
+| Inventaris repository, baseline dan kelompok modul | 8 | 8 |
+| Review PR draft dan pembandingan baseline | 7 | 7 |
+| Pemetaan UI, layar dan aksi pengguna | 12 | 7 |
+| Pemetaan endpoint, Bridge, engine, worker dan penyimpanan | 15 | 8 |
+| Matriks kesiapan fitur | 10 | 10 |
+| Audit keamanan dan privasi | 15 | 8 |
+| Audit AI/provider gratis | 8 | 3 |
+| Audit pipeline media/render | 10 | 5 |
+| Inventaris tes, hasil CI dan batas verifikasi | 8 | 5 |
+| Backlog prioritas dan rencana remediasi Fase 1 | 7 | 2 |
+| **Total** | **100** | **63** |
+
+**Progres Fase 0: 63% (deliverable audit berbobot), bukan persentase fitur aplikasi yang berfungsi atau kesiapan produk.**
+
+Kredit parsial diberikan hanya pada subdeliverable yang memiliki bukti tertulis. Contohnya, pemetaan UI mendapat 7/12 karena semua 23 file layar telah diinventarisasi dan aksi utama dipetakan, tetapi tidak semua callback diuji/ditelusuri sampai hasil. Audit provider mendapat 3/8 karena yang tersedia baru pemeriksaan source dan mock/static tests, belum verifikasi provider live.
+
+Checklist yang sekarang ditandai selesai:
+- Matriks fitur source-level tersedia untuk 15 area.
+- Bukti CI historis, workflow, dan gap test telah dikumpulkan.
+- Baseline dokumenter hasil tes serta batas verifikasinya tercatat.
+
+Pekerjaan yang tetap terbuka:
+- Tracing seluruh callback/aksi UI sampai handler dan hasil.
+- Tracing seluruh endpoint, caller, payload, response/error contract, dan penyimpanan.
+- Audit keamanan lengkap beserta reproduksi/fault injection.
+- Verifikasi harga, ketersediaan, kuota, wilayah dan fallback provider gratis secara aktual.
+- Pengujian media/render dengan fixture dan output nyata.
+- Backlog lengkap dengan reproduksi/status, akar masalah bila diketahui, dan kriteria penerimaan per temuan.
+
+Formula: kredit diperoleh 63 ÷ bobot total 100 = 63%. Bobot tidak boleh diubah untuk mempercepat kenaikan angka. Kemajuan berikutnya harus berasal dari deliverable baru yang diverifikasi. Fase 1–7 tetap NOT STARTED; tidak ada kode produksi yang diubah, PR yang digabung, atau APK yang dibangun dalam rekonsiliasi ini.
+
+Audit detail: docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md, Section 30, branch phase-0/audit-progress, commit 3f82ed4952fe4a3567bdf46a1553a0848e071e8e.
