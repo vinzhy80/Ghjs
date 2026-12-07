@@ -779,7 +779,7 @@ Audit commit: `9487f21db772025998e6efd1d2e6e2d0ae1a25b9` pada branch `phase-0/au
 
 ## 36. Rekonsiliasi PR draft dengan main terbaru — 2026-12-08
 
-PR #1 (`codex/security-hardening`) dan PR #2 (`audit/security-workspace-provider-fixes`) diperiksa ulang. Keduanya masih OPEN/DRAFT dan `mergeable=false`. Compare terhadap `main` menunjukkan PR #1 274 ahead/91 behind dan PR #2 120 ahead/91 behind; merge base sama `404e4524ffd8dc156fd674bbe48ff3a2fc3c7d0e`, sedangkan main pada compare `a3c24864851aad70155d4c580ac560daf840bb52`.
+PR #1 (`codex/security-hardening`) dan PR #2 (`audit/security-workspace-provider-fixes`) diperiksa ulang. Keduanya masih OPEN/DRAFT dan `mergeable=false`. Compare terhadap `main` menunjukkan PR #1 274 ahead/91 behind dan PR #2 120 ahead/91 behind; merge base sama `a3c24864851aad70155d4c580ac560daf840bb52`, sedangkan main pada compare `a3c24864851aad70155d4c580ac560daf840bb52`.
 
 Keputusan: jangan merge langsung. Patch yang diperlukan harus dipilih, diport/rebase ke branch baru berbasis main terkini, lalu seluruh CI dan pengujian relevan dijalankan ulang. CI sukses historis pada head PR tidak membuktikan kompatibilitas setelah 91 commit divergence.
 
@@ -859,7 +859,7 @@ Kedua temuan masih perlu regression test/fault injection; AUD-102 belum memiliki
 
 ## 43. Audit lanjutan media QA dan tata kelola branch — 2026-12-08
 
-Audit source media pada HEAD `main@404e4524ffd8dc156fd674bbe48ff3a2fc3c7d0e` menambahkan:
+Audit source media pada HEAD `main@a3c24864851aad70155d4c580ac560daf840bb52` menambahkan:
 - **AUD-103 (P1):** `run_qa()` dapat mengembalikan `ok: true, passed: true` ketika probe stream wajib gagal/tidak menghasilkan stream tetapi probe format masih memberikan durasi positif. Kontrak probe harus fail-closed dan dibedakan per tipe media.
 - **AUD-104 (P1):** download memakai direktori bersama dan pemilihan file berdasarkan perbedaan snapshot/mtime. Unduhan paralel dapat memilih artefak job lain; ketika tidak ada file baru fungsi masih dapat mengembalikan status ok dengan file null. Bridge juga mengubah stdout non-JSON menjadi status ok.
 - Detail bukti, dampak, dan kriteria penerimaan ada pada laporan audit Section 52, commit `8c1e635410db66e9c8ff547ede9275a07b64cce8` di branch `phase-0/audit-progress`.
