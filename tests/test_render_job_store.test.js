@@ -87,3 +87,22 @@ test('workspace manifest names cannot escape the render job directory', () => {
   assert.throws(() => safeWorkspaceKey('folder/name'), /tidak valid/);
   assert.equal(safeWorkspaceKey('project_1'), 'project_1');
 });
+
+
+test('startup recovery invokes interrupted-output cleanup before marking job interrupted', () => {
+  persistRenderJob({
+    id: 'render-pending',
+    workspace: 'pending_ws',
+    status: 'running',
+    progress: 91,
+    pending_output_file: 'renders/final_partial.mp4',
+    previous_output_file: 'renders/final_previous.mp4',
+  }, directory);
+  let recoveredJob = null;
+  const recovered = recoverRenderJobs(directory, (job) => {
+    recoveredJob = job;
+    assert.equal(job.pending_output_file, 'renders/final_partial.mp4');
+  });
+  assert.equal(recoveredJob.workspace, 'pending_ws');
+  assert.equal(recovered.get('pending_ws').status, 'interrupted');
+});
