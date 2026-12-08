@@ -34,6 +34,30 @@ function makeWorkspace(name = 'sample') {
   return { dir, file: path.join(dir, 'project.json') };
 }
 
+test('running render jobs persist and recover as interrupted after Bridge restart', () => {
+  const job = bridge.createTrackedRenderJob({
+    id: 'render-recovery-test',
+    workspace: 'recovery',
+    status: 'running',
+    progress: 42,
+    step: 'Menggabungkan segmen video...',
+    output_file: null,
+    size: 0,
+    error: null,
+    created_at: new Date().toISOString(),
+  });
+  bridge.renderJobs.set('recovery', job);
+  assert.equal(bridge.persistRenderJobs(), true);
+  const stateFile = path.join(home, '.contentstudio', 'render-jobs.json');
+  assert.equal(JSON.parse(fs.readFileSync(stateFile, 'utf8')).recovery.status, 'running');
+
+  assert.equal(bridge.recoverRenderJobs(), 1);
+  const recovered = bridge.renderJobs.get('recovery');
+  assert.equal(recovered.status, 'interrupted');
+  assert.match(recovered.error, /Bridge dimulai ulang/);
+  assert.equal(JSON.parse(fs.readFileSync(stateFile, 'utf8')).recovery.status, 'interrupted');
+});
+
 test('render publishes only after FFprobe validates the temporary artifact', async () => {
   const { dir } = makeWorkspace('render-valid');
   fs.mkdirSync(path.join(dir, 'renders'), { recursive: true });
