@@ -3157,3 +3157,59 @@ Acceptance/remediasi:
 5. Tambahkan deterministic race tests untuk dua endpoint delete, cancellation timeout, process exit, dan recreate-same-name.
 
 Status: **OPEN — source-level finding**. Belum ada patch production, race test, atau uji perangkat. Tidak mengubah persentase Fase 0: **84/100**. Fase 1 tetap NOT STARTED/unauthorized.
+
+## 86. Audit keamanan ekstraksi arsip Android — 2026-12-08
+
+### AUD-125 — P1: ZIP extraction tidak memvalidasi path entry dan dapat mengalami Zip Slip
+
+Baseline: `main`, `android/app/src/main/java/com/contentstudio/app/runtime/BootstrapInstaller.kt` dan `LinuxRuntimeManager.kt`. Source review only; belum ada malicious-archive runtime reproduction.
+
+Bukti:
+1. `BootstrapInstaller.install()` membentuk `File(stagingPath, entry.name)` langsung dari nama ZIP entry, lalu membuat direktori/menulis file tanpa canonical-path containment check. Entry seperti `../../...` dapat keluar dari `usr-staging`.
+2. `LinuxRuntimeManager.extractStudioCore()` juga membentuk `File(dest, entry.name)` langsung dari entry arsip `studio-core.zip` tanpa memastikan hasil canonical path tetap di bawah `dest`.
+3. Ekstraksi studio-core menangkap exception secara luas dan hanya menulis warning; setup utama dapat berlanjut walau core archive tidak lengkap.
+4. `BootstrapInstaller` memproses `SYMLINKS.txt` dengan target dan link path yang berasal dari isi arsip. Tidak ada validasi bahwa link path tetap berada di staging atau target symlink memenuhi kebijakan yang aman. Kegagalan membuat symlink hanya dicatat sebagai warning, lalu instalasi dapat berlanjut.
+5. `android/scripts/download-bootstrap.sh` mengambil arsip dari URL rilis/mirror tetapi tidak memverifikasi checksum/signature sebelum arsip menjadi aset APK. Ini memperbesar dampak jika sumber/artefak distribusi terkompromi; catat sebagai hardening supply-chain terkait, bukan bukti kompromi.
+
+Dampak:
+- Arsip yang dibuat khusus atau artefak unduhan yang terkompromi dapat menulis file di luar direktori ekstraksi selama proses setup.
+- Setup berpotensi menampilkan kesiapan meski ekstraksi symlink/core tidak lengkap.
+
+Acceptance/remediasi:
+1. Validasi setiap ZIP entry sebelum membuat file: normalisasi separator, tolak absolute path, drive prefix, NUL, dan traversal; canonical/normalized destination wajib tetap berada di dalam staging/dest.
+2. Validasi `SYMLINKS.txt` secara terpisah: link path harus berada di staging; target dibatasi pada root prefix yang diizinkan dan tidak boleh membuat escape chain.
+3. Gagal-kan instalasi secara eksplisit jika symlink wajib gagal atau core archive wajib tidak berhasil diekstrak; jangan menelan kegagalan menjadi warning lalu menandai runtime siap.
+4. Verifikasi integritas arsip bootstrap dan studio-core dengan checksum yang dipin di source/release manifest; hindari HTTP/insecure package trust sebagai asumsi keamanan.
+5. Tambahkan unit tests malicious ZIP entries (../, absolute, backslash traversal, nested traversal), symlink escape, corrupted archive, and valid archive regression. Pastikan tidak ada file yang tercipta di luar temp root.
+
+Status: **OPEN — source-level security finding**. Belum ada patch atau exploit reproduction.
+
+## 87. Audit konkurensi startup Android Bridge — 2026-12-08
+
+### AUD-126 — P1: proses Bridge dapat dibuat ganda oleh concurrent ensureServerRunning calls
+
+Baseline: `main`, `android/app/src/main/java/com/contentstudio/app/runtime/LinuxRuntimeManager.kt`. Source review only; belum ada deterministic concurrent-start reproduction pada Android.
+
+Bukti:
+1. `ensureServerRunning()` melakukan health check, memanggil `shutdownServerCleanly()`, lalu `startBackgroundNodeServers()` tanpa mutex/serialized state yang mencakup keseluruhan transisi.
+2. `startBackgroundNodeServers()` memeriksa `!isProcessAlive(bridgeProcess)` lalu membuat `ProcessBuilder` dan menetapkan `bridgeProcess` tanpa sinkronisasi. Dua caller dapat sama-sama melewati check sebelum salah satunya menyimpan process handle.
+3. Jalur caller mencakup `MainActivity.onResume()` yang memulai thread `ensureServerRunning()`, watchdog proses yang memanggil `ensureServerRunning()`, dan HTTP recovery (`httpRequest`) yang juga dapat memanggilnya.
+4. Dua proses Node dapat bersaing atas port 18950 dan resource runtime; satu proses mungkin gagal bind, watchdog bisa salah menilai proses, serta `bridgeProcess` hanya menunjuk salah satu handle. `shutdownServerCleanly()` dapat meninggalkan proses lain hidup karena hanya menghentikan handle yang tersimpan.
+
+Dampak:
+- Startup/recovery yang intermiten, proses orphan, konflik bind port, health check flapping, dan status UI yang tidak konsisten.
+- Shutdown tidak menjamin semua instance Bridge berhenti jika race telah terjadi.
+
+Acceptance/remediasi:
+1. Serialisasi lifecycle start/stop/restart dengan Mutex/single-flight; health-check, stop lama, spawn, readiness, dan publish handle harus menjadi satu transisi atomik.
+2. Jangan memanggil blocking `ensureServerRunning()` dari banyak thread tanpa koordinasi; sediakan API suspend/await atau satu lifecycle owner.
+3. Kaitkan watchdog pada identitas Process instance/generation sehingga exit callback proses lama tidak memicu restart/menimpa status proses baru.
+4. Shutdown harus menunggu exit dan menangani semua child process yang dimiliki; jangan menghapus handle sebelum termination diverifikasi.
+5. Tambahkan deterministic tests untuk dua simultaneous starts, start-vs-stop, stale watchdog exit, port already bound, dan shutdown/restart. Acceptance: maksimal satu Bridge owner/process aktif dan health endpoint stabil.
+
+Status: **OPEN — source-level concurrency finding**. Belum ada patch atau race reproduction.
+
+### Catatan batas bukti dan progres
+- AUD-125/AUD-126 berasal dari source review atas `main`; tidak mengubah production code.
+- Fase 0 tetap **84/100**. Tidak menaikkan persentase dari penemuan temuan baru; remediasi, regression tests, Android real-device checks, dan end-to-end acceptance masih menjadi gate.
+- Fase 1 tetap NOT STARTED/unauthorized. APK packaging tetap ditunda.
