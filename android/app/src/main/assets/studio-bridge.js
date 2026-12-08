@@ -2596,8 +2596,19 @@ function runRenderCommand(job, command, args, options = {}) {
       return;
     }
     renderProcesses.set(job.id, child);
-    job.process_pid = child.pid || null;
-    job.process_start_time = child.pid ? readProcessStartTime(child.pid) : null;
+    try {
+      job.process_pid = child.pid || null;
+      job.process_start_time = child.pid ? readProcessStartTime(child.pid) : null;
+    } catch (error) {
+      renderProcesses.delete(job.id);
+      try {
+        if (process.platform === 'win32') child.kill('SIGKILL');
+        else if (child.pid) process.kill(-child.pid, 'SIGKILL');
+        else child.kill('SIGKILL');
+      } catch (_) {}
+      reject(error);
+      return;
+    }
     let stdout = '';
     let stderr = '';
     let settled = false;
@@ -2605,9 +2616,14 @@ function runRenderCommand(job, command, args, options = {}) {
       if (settled) return;
       settled = true;
       if (renderProcesses.get(job.id) === child) renderProcesses.delete(job.id);
-      job.process_pid = null;
-      job.process_start_time = null;
-      if (error) reject(error);
+      let persistError = null;
+      try {
+        job.process_pid = null;
+        job.process_start_time = null;
+      } catch (writeError) {
+        persistError = writeError;
+      }
+      if (error || persistError) reject(error || persistError);
       else resolve(result);
     };
     if (child.stdout) child.stdout.on('data', chunk => {
