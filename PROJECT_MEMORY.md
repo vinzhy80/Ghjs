@@ -254,3 +254,12 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Candidate head d40ed1bbcd4d4422dd8bdb1366f978b227527f7e: run 47967153371 SUCCESS; Python compile + 62 tests, Node syntax/auth + 23 tests, Android Kotlin compile all PASS. No APK packaging.
 - P0-066 Bridge/CLI source and deterministic test gates are closed on candidate branch: FFprobe validates MP3 before atomic publication; CLI fails closed and preserves prior VO rather than defaulting to 10 seconds.
 - Live Edge TTS, Android device/UI and full workflow E2E remain open. PR #3 OPEN/DRAFT/unmerged. Candidate 54 ahead / 10 behind main (main-only commits docs-only). Phase 0 84/100; Phase 1 NOT STARTED.
+
+
+## 2026-12-08 — Fase 0 media integrity checkpoint
+- Candidate PR #3 head: `2e165860eb6fb5fcdef2a0a6775d655369594bba`.
+- AUD-103 candidate change: fail-closed FFprobe media QA with required stream/dimension/duration contracts; six Python regression cases.
+- AUD-104 candidate change: isolated yt-dlp staging, no stale-file/mtime fallback, one non-empty artifact required, QA required before publish, unique final filename, atomic project copy; three Python tests including concurrent downloads.
+- Bridge download handler now rejects malformed/unstructured responses and requires a file path plus QA pass; three Node regression cases.
+- Latest candidate CI has not yet been observed. These changes are committed but not CI-verified. Do not raise Fase 0 above 84% until CI and device/E2E acceptance evidence is recorded.
+- PR #3 remains OPEN/DRAFT/unmerged. Phase 1 NOT STARTED. No APK build.
