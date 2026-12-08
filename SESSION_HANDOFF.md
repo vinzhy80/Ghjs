@@ -202,3 +202,10 @@
 - Prior source parent `a641fe70a83f4508cf5d9c4846f93fa66d703dda` had full Engine Tests SUCCESS in PR run `47959983171`. Fresh PR run `47960242574` on exact merge head: Python/Node job SUCCESS; Kotlin compile still IN_PROGRESS.
 - Phase 0 remains 84/100. Phase 1 NOT STARTED. No APK packaging.
 - Next: verify Kotlin result on exact merge head; keep PR draft; then continue device/full render E2E and live free-provider flow verification. Do not claim Phase 0 complete from CI alone.
+
+
+## 2026-12-08 — Phase 0 regression coverage: FFmpeg partial-output failure
+- Added deterministic Bridge regression test on branch `phase-0/fix-project-json-fail-closed`, commit `31cf8ca9c142c9e0c92c87ca8eb28d096289c8b7`: fake FFmpeg writes a partial temporary MP4 and exits non-zero; the test asserts job error, no final MP4 in `renders/`, and temporary render directory cleanup.
+- CI run `47960765727` on that exact commit: Python compile + 54 Python tests PASS; Node syntax + 16 Node tests PASS, including the new partial-output failure test. Android Kotlin compile was still IN_PROGRESS at this checkpoint; do not claim full CI success until it completes.
+- PR #3 remains DRAFT and unmerged. Latest compare against main: candidate 26 commits ahead / 2 behind; the two main-only commits are documentation updates to `PROJECT_MEMORY.md` and `SESSION_HANDOFF.md`, not product source changes. Reconcile before merge/review.
+- Phase 0 remains 84/100. This additional test strengthens AUD-118 coverage but does not close Android runtime/real FFmpeg, full UI→Bridge→engine→output E2E, or live free-provider acceptance. Phase 1 NOT STARTED. No APK packaging.
