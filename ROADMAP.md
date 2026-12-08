@@ -1123,3 +1123,22 @@ Phase 0 tetap **IN PROGRESS — NOT ACCEPTED**. Persentase tidak dinaikkan hanya
 ### Urutan kerja tersisa
 
 Batch implementasi historis PR #30–#32 selesai. Pekerjaan berikut bukan fase audit baru, melainkan menjalankan acceptance perangkat/provider pada daftar di atas, memperbaiki hanya kegagalan yang ditemukan, dan menyiapkan laporan Phase 0 final. Phase 1 tetap belum diotorisasi. APK release tetap bukan prioritas.
+
+ 
+## 2026-12-08 — PR #33–#36 source and regression consolidation
+- PR #33 merge: `f8cf8a02f99719362589ffbba3b4a56cc4a26912`, manual physical-device acceptance lane, instrumentation checks for bootstrap/runtime, FFmpeg/FFprobe, Gallery and process restart. Instrumentation-source compilation is part of normal CI without APK packaging. Physical device matrix remains NOT RUN.
+- PR #34 merge: `4471bb51ebee72a3a69b663ef35a1059742acdce`, canonical renderer path confinement, IP-pinned/validated Python-owned external HTTP fetches, isolated downloader with size/time limits, FFprobe fail-closed audio/video QA. yt-dlp internal extractor/segment networking remains outside the custom pinned transport guarantee.
+- PR #35 merge: `357b328d594f1261d925ed4d0aee374ea3a7d078`, Gemini key header transport, same-origin HTTPS catalog redirects, provider config save false-success fixed.
+- PR #36 merge: `980e02f47e933d3986ea29ff6d12c021153011ef`, free-tier model eligibility propagated to Android Settings, backend-first provider selection, API key field retained on failed save, Android cleartext external deny / loopback allow, provider/API/OAuth secret payloads moved from process argv to stdin.
+- PR #36 exact-head run `48108379573` SUCCESS: 148 Python, 64 Node, shell check, Kotlin compile, Android JVM and instrumentation-source compile PASS.
+- Post-merge main CI run `48108926315` queued at time of this update; record its result after completion.
+- No release APK build or package occurred. All normal Android CI gates compile only and do not package APKs.
+
+### Phase 0 status and evidence still required
+Phase 0 remains **IN PROGRESS — NOT ACCEPTED**. Historical **84/100** is the weighted audit deliverable score, not product readiness. Source consolidation and automated deterministic tests do not prove physical Android or live provider acceptance.
+
+Blockers still open: configure/use PR #33 physical-device workflow or local USB; verify actual bundled Termux bootstrap and symlink manifest; verify loopback Bridge access under network security allowlist; run physical-device FFmpeg/FFprobe; complete true UI-driven project → live AI/provider → assets/scenes → render → valid output → Gallery flow; verify Gallery/MediaStore and restart persistence; verify a current zero-cost provider live including input/output price and quota/fallback evidence; rerun regression on post-merge main and record the exact SHA.
+
+The Firebase QA lane requires repository secret `FIREBASE_SERVICE_ACCOUNT_JSON` and repository variable `FIREBASE_PROJECT_ID`. No credential is to be shared in chat or committed. The Firebase matrix is not claimed to have run.
+
+No release APK packaging is authorized as a readiness proxy. The debug APK generation inside a manually dispatched physical-device test is QA tooling only. Phase 1–7 remain NOT STARTED; Phase 1 is not authorized.
