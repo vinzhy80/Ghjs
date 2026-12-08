@@ -3593,3 +3593,39 @@ The roadmap's historical 84/100 is the weighted audit-document score, not applic
 9. After device/provider runs, rerun regressions on the final main code SHA and attach all logs/results.
 
 The physical-device workflow is already implemented and compiles in normal CI; it has not been dispatched. APK creation inside that explicitly dispatched test is only QA input, not release packaging. Phase 1 remains NOT STARTED and unauthorized.
+
+
+## 103. Rekonsiliasi cakupan acceptance perangkat — 2026-12-09
+
+### Baseline dan regresi terverifikasi
+- GitHub branch `main` saat pemeriksaan: `18a4e8b375fc4c8ecd9807ec8739ad792e2027e1`.
+- Perbandingan `07f8fc71a784058044f9cd818ef11f1e8db77848...18a4e8b375fc4c8ecd9807ec8739ad792e2027e1`: 13 commit di depan, 0 di belakang; seluruh perubahan hanya `PROJECT_MEMORY.md`, `README.md`, `SESSION_HANDOFF.md`, dan `docs/BRANCH-GUIDE.md`. Baseline kode tetap sama dengan SHA yang telah diuji.
+- Engine Tests run `48111163763` diperiksa ulang: kedua job SUCCESS. Python syntax/unit tests; Node syntax/auth tests; bootstrap shell syntax; Kotlin compile, Android JVM tests, dan instrumentation-source compile semuanya lulus. Ini bukan hasil uji perangkat.
+- Inventaris GitHub saat pemeriksaan: 46 branch refs, 0 PR terbuka, 0 issue terbuka. Branch `phase-0/device-acceptance-metadata-20261209` dibandingkan dengan main berstatus identical (0 ahead/0 behind, tanpa file berbeda); belum ada perubahan kode baru yang perlu diintegrasikan dari branch tersebut.
+
+### Cakupan aktual instrumentation perangkat yang ada
+Sumber yang diperiksa:
+- `android/app/src/androidTest/java/com/contentstudio/app/runtime/DeviceAcceptanceTest.kt`
+- `android/app/src/main/java/com/contentstudio/app/runtime/StudioRepository.kt`
+- `android/app/src/main/java/com/contentstudio/app/runtime/StudioApiClient.kt`
+- `android/app/src/main/java/com/contentstudio/app/ui/screens/gallery/GalleryScreen.kt`
+- `android/app/src/main/assets/studio-bridge.js`
+
+Temuan cakupan (bukan klaim runtime):
+1. `test00_cleartextPolicyAllowsOnlyLocalBridgeLoopback` memeriksa kebijakan cleartext loopback dan penolakan host eksternal.
+2. `test01_bootstrap_ffmpeg_render_and_publish_to_gallery` menunggu bootstrap/Bridge, menjalankan FFmpeg sintetis dan FFprobe, lalu membuat `project.json` dan file output langsung pada workspace. Ia memeriksa bahwa indeks Gallery Bridge mengembalikan file itu.
+3. `test02_gallery_and_rendered_file_survive_app_process_restart` memeriksa PID proses aplikasi berubah dan file/indeks Gallery tetap tersedia. Tes ini tidak merekam atau membandingkan PID Bridge; karena itu belum membuktikan restart Bridge secara independen.
+4. Jalur ini tidak mengirim prompt melalui UI/chat ke provider, tidak membuat scene/assets melalui alur produk, dan tidak memulai render lewat UI atau render-job API. File uji ditulis langsung ke workspace; ini adalah smoke test runtime/media, bukan E2E produksi.
+5. Gallery Android yang diperiksa memuat data melalui `StudioRepository.refreshGallery()` → Bridge `/api/gallery/tree`, dengan indeks file workspace. Pada file Gallery/repository/API yang diperiksa tidak ditemukan pemanggilan Android `MediaStore` atau `ContentResolver`. Jika persyaratan produk juga mencakup tampil di Gallery sistem Android, itu masih harus ditentukan dan diuji terpisah; jangan menyamakan Gallery internal dengan MediaStore.
+6. Tes belum memverifikasi pemutaran/range stream, penghapusan media dari UI, refresh/retry setelah kegagalan, atau pemulihan last-known-good melalui interaksi pengguna.
+
+### Gerbang yang belum memiliki bukti
+- Workflow `.github/workflows/android-device-acceptance.yml` bersifat manual. Ia membutuhkan secret `FIREBASE_SERVICE_ACCOUNT_JSON` dan variable `FIREBASE_PROJECT_ID`, atau perangkat ARM64 melalui USB.
+- Tidak ada run Firebase/USB yang dapat diperiksa pada sesi ini. Koneksi GitHub yang tersedia tidak menyediakan operasi dispatch workflow; tidak ada klaim bahwa tes fisik telah dijalankan.
+- Tidak ada respons provider live, bukti harga input/output nol untuk model yang benar-benar dipanggil, kuota aktual, atau fallback live.
+- Belum ada log E2E UI → provider → project/scenes/assets → render final tervalidasi → Gallery → restart.
+
+### Keputusan status
+- Tidak ada source-code defect baru yang direproduksi dalam pemeriksaan ini; tidak ada source code produk yang diubah dan tidak ada tes baru yang dijalankan.
+- Jangan menaikkan angka historis 84/100. Itu skor deliverable audit, bukan kesiapan produk; Phase 0 tetap IN PROGRESS / NOT ACCEPTED.
+- Tindakan berikutnya adalah menjalankan workflow perangkat pada perangkat ARM64 yang terhubung dan berkonfigurasi, memperluas bukti menjadi UI/provider/render/stream/delete/restart yang sesungguhnya, lalu memperbaiki hanya kegagalan yang teramati. Setelah itu ulangi regresi pada SHA final. Phase 1 belum dimulai.
