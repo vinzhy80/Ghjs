@@ -1387,10 +1387,6 @@ function deleteWorkspace(rawName) {
   if (wsPath !== baseWsDir && !wsPath.startsWith(baseWsDir + path.sep)) {
     throw new Error('Akses direktori di luar workspaces dilarang');
   }
-  if (fs.existsSync(wsPath)) {
-    fs.rmSync(wsPath, { recursive: true, force: true });
-  }
-
   // Bersihkan entri terkait di library/topic_history.json
   const topicPath = path.join(LIBRARY_DIR, 'topic_history.json');
   if (fs.existsSync(topicPath)) {
@@ -1422,6 +1418,11 @@ function deleteWorkspace(rawName) {
         } catch (_) {}
       }
     } catch (_) {}
+  }
+
+  // Stop workspace-linked chat writers before removing their files.
+  if (fs.existsSync(wsPath)) {
+    fs.rmSync(wsPath, { recursive: true, force: true });
   }
 
   const st = readState();
