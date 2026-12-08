@@ -222,3 +222,29 @@ test('invalid render job entries are reported while valid entries remain recover
   assert.equal(bridge.renderJobs.get('good').status, 'done');
   assert.match(bridge.getRenderJobsRecoveryError(), /entri status render tidak valid/);
 });
+
+
+test('render job mutation rolls back when durable persistence fails', () => {
+  const job = bridge.createTrackedRenderJob({
+    id: 'render-persist-fail',
+    workspace: 'persist-fail',
+    status: 'running',
+    progress: 10,
+  });
+  bridge.renderJobs.set('persist-fail', job);
+  assert.equal(bridge.persistRenderJobs(), true);
+  const rename = fs.renameSync;
+  try {
+    fs.renameSync = () => { throw new Error('simulated render state disk failure'); };
+    job.progress = 55;
+  } finally {
+    fs.renameSync = rename;
+  }
+  assert.equal(job.progress, 10);
+  assert.match(bridge.getRenderJobPersistenceError('persist-fail'), /tidak dapat disimpan/);
+  job.progress = 20;
+  assert.equal(job.progress, 20);
+  assert.equal(bridge.getRenderJobPersistenceError('persist-fail'), null);
+  const saved = JSON.parse(fs.readFileSync(path.join(home, '.contentstudio', 'render-jobs.json'), 'utf8'));
+  assert.equal(saved['persist-fail'].progress, 20);
+});
