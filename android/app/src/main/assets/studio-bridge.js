@@ -4708,6 +4708,7 @@ module.exports = {
   killChatProc,
   saveSession,
   appendSessionMessage,
+  handleHubChat,
   assertWorkspaceNotRendering,
   requestRenderCancellation,
   runRenderCommand,
