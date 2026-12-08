@@ -99,3 +99,11 @@
 - Static source review only; no FFmpeg/FFprobe runtime, corrupt media fixture, fault injection, device test, or E2E. No production source changes.
 - Phase 0 remains 84%; Phase 1 remains NOT STARTED and unauthorized. No APK build.
 - Next: verify project metadata mutation coverage and audit/test inventory; then consolidate all Phase 0 acceptance gaps and ensure roadmap/handoff alignment. Do not raise phase progress without measurable completed gates.
+
+
+### 2026-12-08 — Phase 0 test coverage inventory
+- Added Section 59 to inventory the existing CI/test scope and missing tests for Bridge render routes, render polling/recovery, final FFprobe validation, TTS artifact integrity, project metadata recovery, and fault-injection cases AUD-110–AUD-115.
+- Confirmed `engine-tests.yml` runs Python compile/unit tests, Node syntax/auth tests, and Kotlin compile only; this is not Android runtime or render E2E evidence. No tests were executed during this audit turn.
+- Audit report commit: `c759e08b56fc2dcbf4372e2e8feebad423035a50` on `phase-0/audit-progress`. Fetched report contains Section 59; blob SHA `ec58a9a5fd67968b8c271ccdf0d6128c554a7164`.
+- No production source changes. Phase 0 remains 84%; Phase 1 remains NOT STARTED and unauthorized; no APK build.
+- Next: consolidate the complete Phase 0 evidence and acceptance checklist, verify roadmap/handoff consistency, and identify what can be tested safely within the authorized audit phase. Do not change the percentage without completed acceptance evidence.
