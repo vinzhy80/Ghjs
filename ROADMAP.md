@@ -1158,3 +1158,12 @@ Engine Tests run `48108926315` on `main@980e02f47e933d3986ea29ff6d12c021153011ef
 
 ### Post-merge verification addendum — PR #37 (2026-12-08)
 Engine Tests run `48111163763` on `main@07f8fc71a784058044f9cd818ef11f1e8db77848` completed **SUCCESS**: 148 Python, 64 Node, bootstrap shell syntax, Android Kotlin compile, Android JVM unit tests and instrumentation-source compile all passed. No APK packaging was run. This still does not prove the real Termux ARM64 archive/SYMLINKS manifest, physical-device FFmpeg/FFprobe, live provider, Gallery/MediaStore/restart or full UI-to-final-video workflow; Phase 0 remains IN PROGRESS — NOT ACCEPTED.
+
+
+### 2026-12-08 — Rekonsiliasi final PR/branch dan regresi main setelah PR #37
+- PR #30–#37 merged; tidak ada PR terbuka pada inventaris GitHub saat checkpoint ini. PR #11 superseded oleh PR #33. PR #1/#2 ditutup sebagai karantina tanpa merge wholesale.
+- Branch inventory: 45 refs total (main, roadmap docs, dan 43 refs historis lain). Seluruh 43 non-main/non-roadmap refs dibandingkan dengan main; mayoritas divergen, beberapa menyimpan 100–287 commit unik dan tertinggal 57–251 commit. Branch lama tidak aman di-merge wholesale. Remote branch refs belum dihapus karena konektor yang tersedia tidak memiliki operasi delete branch; README dan docs/BRANCH-GUIDE mencatat status ini secara eksplisit.
+- PR #37 post-merge run 48111163763 SUCCESS pada main@07f8fc71a784058044f9cd818ef11f1e8db77848: 148 Python, 64 Node, bootstrap shell syntax, Kotlin compile, Android JVM tests, dan instrumentation-source compile lulus. Tidak ada APK packaging. Commit main setelah SHA tersebut pada checkpoint ini hanya dokumentasi.
+- Persentase Fase 0 tetap 84/100 untuk deliverable audit berbobot; tidak dinaikkan dari merge/CI karena acceptance produk masih terbuka. Angka ini bukan kesiapan aplikasi.
+- Blocker tersisa: dispatch PR #33 Firebase Test Lab/local USB ARM64; validasi Termux archive + SYMLINKS manifest nyata; loopback Bridge; FFmpeg/FFprobe perangkat; full UI-driven project→provider→scene/assets→render→final output→Gallery; MediaStore/restart; live zero-cost provider pricing/quota/fallback. Tidak ada klaim lulus sampai log perangkat/provider tersedia.
+- Fase 1 tetap NOT STARTED dan belum diotorisasi. APK release tidak diprioritaskan.
