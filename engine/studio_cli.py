@@ -123,7 +123,7 @@ def write_json_file(file_path: str, data: Any) -> bool:
 def get_workspace_dir(ws_name: str) -> str:
     name = str(ws_name or "").strip()
     if (
-        not name or name in {".", ".."} or "/" in name or "\\\\" in name
+        not name or name in {".", ".."} or "/" in name or "\\" in name
         or any(ord(char) < 32 or ord(char) == 127 for char in name)
         or os.path.basename(name) != name
     ):
