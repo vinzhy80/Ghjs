@@ -222,3 +222,9 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - PR #3 remains OPEN/DRAFT, unmerged; candidate branch is 46 commits ahead / 0 behind main at review. Candidate source/test SHA `24d5c501352f1415c76a208167dc6df2c1f881b2` has CI run `47963861347` SUCCESS: Python compile + 56 tests, Node syntax + 20 tests, Android Kotlin compile all PASS. No APK packaging.
 - Audit Section 68 commit: `14cc1fa091e1b4bc4e05a3740ffba3a5127e5c49`; roadmap commit: `680f036289dd86d113cd13c4b0035696af35b0f7`; session handoff commit: `0ffef527e249b1b06ec98484b1f119575ad3d831`.
 - Phase 0 remains 84/100 and IN PROGRESS. CI is candidate-branch evidence only; real Android device/UI, real FFmpeg/FFprobe, complete UI→AI→scene→render→Gallery→restart E2E, and live free-provider verification remain open. Phase 1 remains NOT STARTED/unauthorized. No source change, merge, or APK build in this continuation.
+
+
+## 2026-12-08 — Test discovery correction checkpoint
+- Candidate branch commit `ddd6cda274d4100738db1972869cbf5e1aa2da6c` fixes two Android runtime/provider regression methods accidentally nested after `unittest.main()`, making them discoverable by CI's `unittest discover`. Expected +2 Python tests; CI confirmation pending (no run visible for exact commit at checkpoint).
+- PR #3 remains OPEN/DRAFT/unmerged. Candidate 47 ahead / 2 behind main; reverse comparison shows the two main-only changes are docs-only (`PROJECT_MEMORY.md`, `SESSION_HANDOFF.md`). Reconcile docs before any merge.
+- Phase 0 remains 84/100. This does not close real Android device/FFmpeg, full E2E/restart, or live free-provider gates. Phase 1 NOT STARTED; no APK build.
