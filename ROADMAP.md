@@ -1012,3 +1012,9 @@ Run `47957563895` pada main commit `249da70c23a58d6528d88b9940d4d7cb9c164992` se
 - Fixed test placement in candidate commit `ddd6cda274d4100738db1972869cbf5e1aa2da6c`; expected +2 discovered tests, pending CI confirmation. No successful run for this commit was visible at checkpoint.
 - PR #3 remains draft/unmerged. Candidate is 47 ahead / 2 behind main; reverse diff shows main-only changes are limited to `PROJECT_MEMORY.md` and `SESSION_HANDOFF.md`. Reconcile docs ancestry before merge.
 - Phase 0 remains 84/100. Physical Android/device/UI, real FFmpeg/FFprobe, full end-to-end workflow/restart, and live free-provider acceptance remain open. No APK packaging.
+
+
+## 2026-12-08 — CI partial result after test-discovery correction
+- Commit `ddd6cda274d4100738db1972869cbf5e1aa2da6c`: Python syntax/unit job SUCCESS with 58 tests; Node syntax/authentication checks and 20/20 Node tests SUCCESS.
+- Android Kotlin compile remained IN_PROGRESS at checkpoint; overall CI is not yet successful for this commit.
+- Candidate branch 47 ahead / 4 behind main; main-only diffs are docs-only. PR #3 remains draft/unmerged. Phase 0 stays 84/100; real device/runtime, FFmpeg/FFprobe, full workflow/restart E2E and live free-provider checks remain open.
