@@ -80,6 +80,7 @@ function killChatProc(proc) {
   try { proc.once('exit', () => clearTimeout(timer)); } catch (_) {}
 }
 const renderJobs = new Map();
+let renderJobsRecoveryError = null;
 
 function persistRenderJobs() {
   const tempPath = `${RENDER_JOBS_FILE}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
@@ -116,22 +117,29 @@ function createTrackedRenderJob(job) {
 
 function recoverRenderJobs() {
   renderJobs.clear();
+  renderJobsRecoveryError = null;
   if (!fs.existsSync(RENDER_JOBS_FILE)) return 0;
   let saved;
   try {
     saved = JSON.parse(fs.readFileSync(RENDER_JOBS_FILE, 'utf8'));
   } catch (err) {
+    renderJobsRecoveryError = `File status render tidak dapat dibaca: ${err.message}`;
     console.error('[render-jobs] state file unreadable; preserving it:', err.message);
     return 0;
   }
   if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
+    renderJobsRecoveryError = 'Format file status render tidak valid';
     console.error('[render-jobs] state file has invalid format; preserving it');
     return 0;
   }
   let recovered = 0;
   let interrupted = false;
+  let invalidEntries = 0;
   for (const [workspace, value] of Object.entries(saved)) {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      invalidEntries += 1;
+      continue;
+    }
     const job = { ...value, workspace: String(value.workspace || workspace) };
     if (job.status === 'running') {
       job.status = 'interrupted';
@@ -142,8 +150,17 @@ function recoverRenderJobs() {
     renderJobs.set(workspace, createTrackedRenderJob(job));
     recovered += 1;
   }
-  if (interrupted) persistRenderJobs();
+  if (invalidEntries > 0) {
+    renderJobsRecoveryError = `${invalidEntries} entri status render tidak valid; data valid dipulihkan, entri rusak diabaikan`;
+  }
+  if (interrupted && !persistRenderJobs()) {
+    renderJobsRecoveryError = 'Status render terhenti berhasil dibaca, tetapi status interrupted gagal disimpan';
+  }
   return recovered;
+}
+
+function getRenderJobsRecoveryError() {
+  return renderJobsRecoveryError;
 }
 
 recoverRenderJobs();
@@ -3673,6 +3690,13 @@ const server = http.createServer(async (req, res) => {
     const cleanName = path.basename(wsName);
     const job = renderJobs.get(cleanName);
     if (!job) {
+      if (renderJobsRecoveryError) {
+        return sendJson(res, 500, {
+          status: 'error', progress: 0,
+          step: 'Status render sebelumnya tidak dapat dipastikan',
+          output_file: null, size: 0, error: renderJobsRecoveryError,
+        });
+      }
       return sendJson(res, 200, {
         status: 'idle',
         progress: 0,
@@ -4236,6 +4260,7 @@ module.exports = {
   createTrackedRenderJob,
   persistRenderJobs,
   recoverRenderJobs,
+  getRenderJobsRecoveryError,
   listWorkspaces,
   createWorkspace,
   deleteWorkspace,
