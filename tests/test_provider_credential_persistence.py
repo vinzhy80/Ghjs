@@ -119,6 +119,75 @@ class ProviderCredentialPersistenceTests(unittest.TestCase):
             with self.assertRaisesRegex(OSError, "gagal disimpan"):
                 pc.apply_settings({"active_provider": "gemini"})
 
+    def test_cli_save_settings_reads_secret_payload_from_stdin(self):
+        import io
+        import contextlib
+
+        secret = "provider-secret-never-in-argv"
+        payload = {
+            "active_provider": "gemini",
+            "api_key": secret,
+            "custom": {"api_key": "custom-secret"},
+        }
+        captured = {}
+        argv = ["save-settings", "--stdin-json"]
+
+        def fake_apply(settings):
+            captured.update(settings)
+            return {"saved": True}
+
+        stdout = io.StringIO()
+        with (
+            patch("engine.provider_config.apply_settings", side_effect=fake_apply),
+            patch("sys.stdin", io.StringIO(json.dumps(payload))),
+            contextlib.redirect_stdout(stdout),
+        ):
+            result = pc.cli_main(argv)
+
+        self.assertEqual(result, 0)
+        self.assertEqual(captured, payload)
+        self.assertNotIn(secret, argv)
+        self.assertNotIn("custom-secret", argv)
+        self.assertEqual(json.loads(stdout.getvalue())["status"], "ok")
+
+    def test_cli_test_provider_reads_api_key_from_stdin_not_argv(self):
+        import io
+        import contextlib
+
+        secret = "provider-secret-never-in-argv"
+        payload = {
+            "api_key": secret,
+            "base_url": "https://api.example.test/v1",
+            "model_id": "model-x",
+        }
+        captured = {}
+        argv = ["test-provider", "--provider", "gemini", "--stdin-json"]
+
+        def fake_verify(provider, api_key, base_url=None, model_id=None):
+            captured.update({
+                "provider": provider,
+                "api_key": api_key,
+                "base_url": base_url,
+                "model_id": model_id,
+            })
+            return {"ok": True, "count": 1, "models": []}
+
+        stdout = io.StringIO()
+        with (
+            patch("engine.provider_config.verify_and_fetch_models", side_effect=fake_verify),
+            patch("sys.stdin", io.StringIO(json.dumps(payload))),
+            contextlib.redirect_stdout(stdout),
+        ):
+            result = pc.cli_main(argv)
+
+        self.assertEqual(result, 0)
+        self.assertEqual(captured["provider"], "gemini")
+        self.assertEqual(captured["api_key"], secret)
+        self.assertEqual(captured["base_url"], payload["base_url"])
+        self.assertEqual(captured["model_id"], payload["model_id"])
+        self.assertNotIn(secret, argv)
+        self.assertEqual(json.loads(stdout.getvalue())["ok"], True)
+
     def test_model_verification_is_not_reported_successful_when_key_cannot_be_saved(self):
         cfg = pc.default_config()
         payload = {
