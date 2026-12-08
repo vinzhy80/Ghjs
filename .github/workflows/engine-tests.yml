@@ -37,6 +37,9 @@ jobs:
       - name: Run deterministic unit tests
         run: python -m unittest discover -s tests -v
 
+      - name: Check bootstrap downloader shell syntax
+        run: bash -n android/scripts/download-bootstrap.sh
+
       - name: Check bridge JavaScript syntax and authentication contract
         run: |
           node --check android/app/src/main/assets/studio-bridge.js
@@ -44,7 +47,7 @@ jobs:
           node --test tests/*.test.js
 
   android-kotlin-compile:
-    name: Android Kotlin compile (no APK packaging)
+    name: Android Kotlin, JVM and instrumentation-source compile (no APK packaging)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -74,3 +77,4 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon :app:compileDebugKotlin
           ./gradlew --no-daemon :app:testDebugUnitTest
+          ./gradlew --no-daemon :app:compileDebugAndroidTestKotlin

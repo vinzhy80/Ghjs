@@ -13,6 +13,36 @@ import java.util.zip.ZipInputStream
  * membangun symlink dari SYMLINKS.txt, dan menyesuaikan konfigurasi apt/dpkg.
  * Diadaptasi dari implementasi MIT AnyClaw BootstrapInstaller.kt.
  */
+internal fun buildBootstrapAptConfig(prefix: String): String =
+    """
+    Dir "/";
+    Dir::State "$prefix/var/lib/apt/";
+    Dir::State::status "$prefix/var/lib/dpkg/status";
+    Dir::Cache "$prefix/var/cache/apt/";
+    Dir::Log "$prefix/var/log/apt/";
+    Dir::Etc "$prefix/etc/apt/";
+    Dir::Etc::SourceList "$prefix/etc/apt/sources.list";
+    Dir::Etc::SourceParts "";
+    Dir::Bin::dpkg "$prefix/bin/dpkg";
+    Dir::Bin::Methods "$prefix/lib/apt/methods/";
+    Dir::Bin::apt-key "$prefix/bin/apt-key";
+    Dpkg::Options:: "--force-configure-any";
+    Dpkg::Options:: "--force-bad-path";
+    Dpkg::Options:: "--instdir=$prefix";
+    """.trimIndent() + "\n"
+
+internal fun rewriteBootstrapAptSources(content: String): String {
+    val rewritten = content.replace("com.termux", "com.contentstudio.app")
+    val insecureDeb = Regex("(?im)^\\s*deb(?:-src)?\\s+(?:\\[[^\\r\\n]*\\]\\s+)?http://").containsMatchIn(rewritten)
+    val insecureDeb822 = Regex("(?im)^\\s*URIs:\\s*http://").containsMatchIn(rewritten)
+    val trustedOverride = Regex("(?i)\\btrusted\\s*=\\s*yes\\b").containsMatchIn(rewritten) ||
+        Regex("(?im)^\\s*Trusted:\\s*yes\\s*$").containsMatchIn(rewritten)
+    require(!insecureDeb && !insecureDeb822 && !trustedOverride) {
+        "Repositori APT tidak aman ditolak; gunakan HTTPS dan signature verification."
+    }
+    return rewritten
+}
+
 object BootstrapInstaller {
 
     private const val TAG = "BootstrapInstaller"
@@ -200,36 +230,14 @@ object BootstrapInstaller {
 
         val aptConf = File(prefix, "etc/apt/apt.conf")
         ensureParentDir(aptConf.parentFile!!)
-        aptConf.writeText(
-            """
-            Dir "/";
-            Dir::State "$prefix/var/lib/apt/";
-            Dir::State::status "$prefix/var/lib/dpkg/status";
-            Dir::Cache "$prefix/var/cache/apt/";
-            Dir::Log "$prefix/var/log/apt/";
-            Dir::Etc "$prefix/etc/apt/";
-            Dir::Etc::SourceList "$prefix/etc/apt/sources.list";
-            Dir::Etc::SourceParts "";
-            Dir::Bin::dpkg "$prefix/bin/dpkg";
-            Dir::Bin::Methods "$prefix/lib/apt/methods/";
-            Dir::Bin::apt-key "$prefix/bin/apt-key";
-            Dpkg::Options:: "--force-configure-any";
-            Dpkg::Options:: "--force-bad-path";
-            Dpkg::Options:: "--instdir=$prefix";
-            Acquire::AllowInsecureRepositories "true";
-            """.trimIndent() + "\n"
-        )
+        aptConf.writeText(buildBootstrapAptConfig(prefix))
 
         File(prefix, "var/log/apt").mkdirs()
 
         val sourcesList = File(prefix, "etc/apt/sources.list")
         if (sourcesList.exists()) {
             val content = sourcesList.readText()
-            sourcesList.writeText(
-                content
-                    .replace("https://", "http://")
-                    .replace("com.termux", "com.contentstudio.app")
-            )
+            sourcesList.writeText(rewriteBootstrapAptSources(content))
         }
 
         val dpkgStatus = File(prefix, "var/lib/dpkg/status")
