@@ -2258,6 +2258,37 @@ function ensureEdgeTts() {
   });
 }
 
+async function validateAudioArtifact(audioPath) {
+  if (!fs.existsSync(audioPath) || !fs.statSync(audioPath).isFile() || fs.statSync(audioPath).size <= 0) {
+    throw new Error('File audio tidak ditemukan atau kosong');
+  }
+  const ffprobeBin = fs.existsSync(path.join(PREFIX_DIR, 'bin', 'ffprobe'))
+    ? path.join(PREFIX_DIR, 'bin', 'ffprobe') : 'ffprobe';
+  const probeResult = await execFileAsync(ffprobeBin, [
+    '-v', 'error',
+    '-show_entries', 'format=duration:stream=codec_type,codec_name,sample_rate,channels',
+    '-of', 'json',
+    audioPath,
+  ]);
+  let probe;
+  try {
+    probe = JSON.parse(probeResult.stdout || '{}');
+  } catch (_) {
+    throw new Error('FFprobe mengembalikan metadata audio yang tidak valid');
+  }
+  const stream = Array.isArray(probe.streams)
+    ? probe.streams.find((item) => item && item.codec_type === 'audio') : null;
+  const duration = Number(probe.format && probe.format.duration);
+  const sampleRate = Number(stream && stream.sample_rate);
+  const channels = Number(stream && stream.channels);
+  if (!stream) throw new Error('File TTS tidak memiliki audio stream');
+  if (stream.codec_name !== 'mp3') throw new Error('Codec audio TTS bukan MP3');
+  if (!Number.isFinite(duration) || duration <= 0) throw new Error('Durasi audio TTS tidak finite atau tidak positif');
+  if (!Number.isInteger(sampleRate) || sampleRate <= 0) throw new Error('Sample rate audio TTS tidak valid');
+  if (!Number.isInteger(channels) || channels <= 0) throw new Error('Jumlah channel audio TTS tidak valid');
+  return { duration, codec: stream.codec_name, sampleRate, channels };
+}
+
 async function handleTts(req, res) {
   let body;
   try {
@@ -2304,13 +2335,18 @@ async function handleTts(req, res) {
   const rate = String(body.rate || '+0%').trim();
   const pitch = String(body.pitch || '+0Hz').trim();
 
-  await ensureEdgeTts();
+  const edgeTtsReady = await ensureEdgeTts();
+  if (!edgeTtsReady) {
+    return sendJson(res, 503, { status: 'error', error: 'Engine edge-tts tidak tersedia dan instalasi otomatis gagal' });
+  }
 
   const tmpDir = path.join(CONTENT_STUDIO_DIR, 'tmp');
   fs.mkdirSync(tmpDir, { recursive: true });
-  const tmpTxt = path.join(tmpDir, `tmp_tts_${Date.now()}_${crypto.randomBytes(3).toString('hex')}.txt`);
-  const outName = `tts_${Date.now()}.mp3`;
+  const token = `${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
+  const tmpTxt = path.join(tmpDir, `tmp_tts_${token}.txt`);
+  const outName = `tts_${token}.mp3`;
   const outMp3 = path.join(audioDir, outName);
+  const tmpMp3 = path.join(audioDir, `.tts_${token}.tmp.mp3`);
 
   try {
     fs.writeFileSync(tmpTxt, text, 'utf8');
@@ -2327,7 +2363,7 @@ async function handleTts(req, res) {
     `--rate=${rate}`,
     `--pitch=${pitch}`,
     '--file', tmpTxt,
-    '--write-media', outMp3,
+    '--write-media', tmpMp3,
   ];
 
   const proc = spawn(pythonBin, args, {
@@ -2336,12 +2372,29 @@ async function handleTts(req, res) {
   });
 
   let procErr = '';
+  let responded = false;
+  const fail = (statusCode, message) => {
+    if (responded) return;
+    responded = true;
+    try { fs.unlinkSync(tmpTxt); } catch (_) {}
+    try { fs.unlinkSync(tmpMp3); } catch (_) {}
+    return sendJson(res, statusCode, { status: 'error', error: message });
+  };
   proc.stderr.on('data', (d) => { procErr += d.toString('utf8'); });
 
-  proc.on('close', (code) => {
+  proc.on('close', async (code) => {
     try { fs.unlinkSync(tmpTxt); } catch (_) {}
-    if (code === 0 && fs.existsSync(outMp3) && fs.statSync(outMp3).size > 0) {
+    if (responded) return;
+    if (code !== 0) {
+      const errClean = cleanStderr(procErr) || `edge-tts selesai dengan kode ${code}`;
+      return fail(500, `Gagal membuat TTS: ${errClean}`);
+    }
+    try {
+      await validateAudioArtifact(tmpMp3);
+      fs.renameSync(tmpMp3, outMp3);
       const st = fs.statSync(outMp3);
+      if (!st.isFile() || st.size <= 0) throw new Error('Artefak TTS final kosong atau tidak valid');
+      responded = true;
       return sendJson(res, 200, {
         status: 'ok',
         file: {
@@ -2350,15 +2403,13 @@ async function handleTts(req, res) {
           size: st.size,
         },
       });
-    } else {
-      const errClean = cleanStderr(procErr) || `edge-tts selesai dengan kode ${code}`;
-      return sendJson(res, 500, { status: 'error', error: `Gagal membuat TTS: ${errClean}` });
+    } catch (err) {
+      return fail(500, `Validasi audio TTS gagal: ${err && err.message ? err.message : err}`);
     }
   });
 
   proc.on('error', (err) => {
-    try { fs.unlinkSync(tmpTxt); } catch (_) {}
-    return sendJson(res, 500, { status: 'error', error: `Gagal menjalankan edge-tts: ${err.message}` });
+    return fail(500, `Gagal menjalankan edge-tts: ${err.message}`);
   });
 }
 
@@ -4305,6 +4356,7 @@ module.exports = {
   deleteLibraryAsset,
   copyLibraryAssetToWorkspace,
   handleTts,
+  validateAudioArtifact,
   handleAudioMaster,
   readPatterns,
   writePatterns,
