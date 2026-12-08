@@ -1,3 +1,4 @@
+import hashlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,6 +13,13 @@ class YtDlpAtomicUpdateTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.cache_bin = Path(self.temp.name)
         self.binary = self.cache_bin / "yt-dlp"
+
+    def _release(self, payload):
+        return (
+            "https://github.com/yt-dlp/yt-dlp/releases/download/test/yt-dlp",
+            hashlib.sha256(payload).hexdigest(),
+            len(payload),
+        )
 
     def _valid_script(self):
         return (
@@ -28,6 +36,7 @@ class YtDlpAtomicUpdateTests(unittest.TestCase):
 
         with (
             patch.object(media_fetcher, "_ensure_cache_bin", return_value=self.cache_bin),
+            patch.object(media_fetcher, "_get_ytdlp_release_asset", return_value=self._release(self._valid_script())),
             patch.object(media_fetcher, "_download_file", side_effect=fake_download),
             patch.object(media_fetcher.shutil, "which", return_value="/usr/bin/ffmpeg"),
         ):
@@ -41,15 +50,43 @@ class YtDlpAtomicUpdateTests(unittest.TestCase):
     def test_invalid_download_does_not_remove_or_replace_previous_binary(self):
         self.binary.write_text("old-known-good", encoding="utf-8")
 
+        invalid_payload = ("<html>" + ("temporary upstream error " * 6000) + "</html>").encode("utf-8")
+
         def fake_download(_url, destination, **_kwargs):
-            destination.write_text("<html>" + ("temporary upstream error " * 6000) + "</html>", encoding="utf-8")
+            destination.write_bytes(invalid_payload)
 
         with (
             patch.object(media_fetcher, "_ensure_cache_bin", return_value=self.cache_bin),
+            patch.object(media_fetcher, "_get_ytdlp_release_asset", return_value=self._release(invalid_payload)),
             patch.object(media_fetcher, "_download_file", side_effect=fake_download),
             patch.object(media_fetcher.shutil, "which", return_value="/usr/bin/ffmpeg"),
         ):
             with self.assertRaisesRegex(RuntimeError, "not a Python executable"):
+                media_fetcher.update_ytdlp()
+
+        self.assertEqual(self.binary.read_text(encoding="utf-8"), "old-known-good")
+        self.assertFalse(any(path.name.startswith(".yt-dlp-") for path in self.cache_bin.iterdir()))
+
+
+    def test_checksum_mismatch_preserves_previous_binary(self):
+        self.binary.write_text("old-known-good", encoding="utf-8")
+        payload = self._valid_script()
+
+        def fake_download(_url, destination, **_kwargs):
+            destination.write_bytes(payload)
+
+        release = (
+            "https://github.com/yt-dlp/yt-dlp/releases/download/test/yt-dlp",
+            "0" * 64,
+            len(payload),
+        )
+        with (
+            patch.object(media_fetcher, "_ensure_cache_bin", return_value=self.cache_bin),
+            patch.object(media_fetcher, "_get_ytdlp_release_asset", return_value=release),
+            patch.object(media_fetcher, "_download_file", side_effect=fake_download),
+            patch.object(media_fetcher.shutil, "which", return_value="/usr/bin/ffmpeg"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "SHA-256 checksum"):
                 media_fetcher.update_ytdlp()
 
         self.assertEqual(self.binary.read_text(encoding="utf-8"), "old-known-good")
