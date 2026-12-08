@@ -8,7 +8,7 @@ const path = require('node:path');
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'content-studio-project-metadata-'));
 process.env.HOME = home;
-const { readWorkspaceProject, writeWorkspaceProject, createWorkspace } = require('../android/app/src/main/assets/studio-bridge');
+const { readWorkspaceProject, writeWorkspaceProject, createWorkspace, deleteWorkspace } = require('../android/app/src/main/assets/studio-bridge');
 
 const workspaceName = 'metadata-regression';
 const workspaceDir = path.join(home, 'ContentStudio', 'workspaces', workspaceName);
@@ -176,5 +176,24 @@ test('workspace creation persists a new project atomically', () => {
     assert.equal(JSON.parse(fs.readFileSync(path.join(created.path, 'project.json'), 'utf8')).name, created.name);
   } finally {
     fs.rmSync(created.path, { recursive: true, force: true });
+  }
+});
+
+
+test('workspace deletion refuses symlink roots and invalid names before touching external data', async () => {
+  const root = path.dirname(workspaceDir);
+  const outside = path.join(home, 'outside-delete-workspace');
+  const linked = path.join(root, 'linked-delete-workspace');
+  fs.mkdirSync(outside, { recursive: true });
+  fs.writeFileSync(path.join(outside, 'keep.txt'), 'keep');
+  fs.symlinkSync(outside, linked, 'dir');
+  try {
+    await assert.rejects(deleteWorkspace('linked-delete-workspace'), /symlink/);
+    await assert.rejects(deleteWorkspace('../outside-delete-workspace'), /tidak valid/);
+    assert.equal(fs.readFileSync(path.join(outside, 'keep.txt'), 'utf8'), 'keep');
+    assert.equal(fs.lstatSync(linked).isSymbolicLink(), true);
+  } finally {
+    fs.rmSync(linked, { force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
   }
 });
