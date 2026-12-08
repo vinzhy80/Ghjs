@@ -49,6 +49,17 @@ class QuotaFailClosedTests(unittest.TestCase):
 
         self.assertFalse(_quota_ok("gemini", BrokenQuota()))
 
+    def test_unknown_quota_status_fails_closed(self):
+        catalog = {
+            "providers": [_provider()],
+            "fallback_order": ["gemini"],
+        }
+        route = select_best_route(
+            _profile(), catalog,
+            {"providers": {"gemini": {"status": "unavailable"}}},
+        )
+        self.assertEqual(route["provider"], "")
+
     def test_router_does_not_select_provider_when_quota_lookup_fails(self):
         catalog = {
             "providers": [_provider()],
