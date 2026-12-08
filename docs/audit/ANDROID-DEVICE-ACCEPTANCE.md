@@ -19,17 +19,17 @@ References:
 
 ## One-time repository configuration
 
-1. Create a Firebase project. The app is submitted directly as an APK; Firebase SDK integration inside ContentStudio is not required for this test lane.
-2. Keep the Firebase project on the Spark plan for no-cost physical test quota.
+1. Create a **dedicated Firebase QA project**. The app is submitted directly as an APK; Firebase SDK integration inside ContentStudio is not required for this test lane. Do not reuse a production Firebase/Google Cloud project.
+2. Keep the QA project on the Firebase Spark plan for the no-cost Test Lab quota; do not attach a billing account.
 3. Enable the **Testing API** for the linked Google Cloud project.
-4. Create a service account for CI with the least privilege needed to run Test Lab (Firebase Test Lab / Cloud Test Service test execution permissions). Do not use a personal Google account.
+4. Create a service account only for this repository's CI. For the default Firebase-created Test Lab results bucket used by the gcloud CLI, Google's IAM guide requires the principal running tests to have `roles/editor` on the Firebase project. This is broad access, so isolate it to the dedicated QA project, which must contain no production data. Do not grant it Editor on a production project and do not use a personal Google account.
 5. Add the service-account JSON as the GitHub repository secret:
    - `FIREBASE_SERVICE_ACCOUNT_JSON`
 6. Add the Firebase project ID as a GitHub repository variable:
    - `FIREBASE_PROJECT_ID`
 7. Run the GitHub Actions workflow **Android Physical Device Acceptance** manually. Default target is Pixel 5 (`redfin`) on Android 13 (`33`); override the model/version only with a combination listed by `gcloud firebase test android models list`.
 
-The service-account key is only consumed by the manually dispatched workflow. Never put the JSON key in the repository, source code, workflow YAML, logs, or issue comments.
+The service-account key is only consumed by the manually dispatched workflow. Never put the JSON key in the repository, source code, workflow YAML, logs, or issue comments. The gcloud default-results-bucket permission requirement is documented by Google here: https://firebase.google.com/docs/test-lab/android/iam-permissions-reference.
 
 ## What the instrumented suite verifies
 
