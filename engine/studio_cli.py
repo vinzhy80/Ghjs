@@ -137,7 +137,9 @@ def get_workspace_dir(ws_name: str) -> str:
 
 def _project_metadata_exists(path: str) -> bool:
     try:
-        os.stat(path)
+        metadata = os.lstat(path)
+        if stat.S_ISLNK(metadata.st_mode) or not stat.S_ISREG(metadata.st_mode):
+            raise ValueError(f"Project metadata harus berupa file reguler, bukan symlink/direktori: {path}")
         return True
     except FileNotFoundError:
         return False
@@ -149,11 +151,22 @@ def read_project_json(ws_name: str) -> Dict[str, Any]:
     ws_dir = get_workspace_dir(ws_name)
     pj_path = os.path.join(ws_dir, "project.json")
     if _project_metadata_exists(pj_path):
+        fd = None
         try:
-            with open(pj_path, "r", encoding="utf-8") as f:
+            no_follow = getattr(os, "O_NOFOLLOW", None)
+            if no_follow is None:
+                raise OSError("Platform tidak mendukung pembukaan metadata tanpa mengikuti symlink")
+            fd = os.open(pj_path, os.O_RDONLY | no_follow)
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise OSError("Project metadata bukan file reguler")
+            with os.fdopen(fd, "r", encoding="utf-8") as f:
+                fd = None
                 data = json.load(f)
         except (OSError, json.JSONDecodeError) as exc:
             raise ValueError(f"Project metadata rusak/tidak dapat dibaca: {pj_path}") from exc
+        finally:
+            if fd is not None:
+                os.close(fd)
         if not isinstance(data, dict):
             raise ValueError(f"Format project metadata tidak valid (harus object JSON): {pj_path}")
     else:
