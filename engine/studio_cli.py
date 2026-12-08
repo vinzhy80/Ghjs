@@ -122,10 +122,20 @@ def write_json_file(file_path: str, data: Any) -> bool:
 def get_workspace_dir(ws_name: str) -> str:
     return os.path.join(get_workspaces_dir(), os.path.basename(ws_name.strip()))
 
+def _project_metadata_exists(path: str) -> bool:
+    try:
+        os.stat(path)
+        return True
+    except FileNotFoundError:
+        return False
+    except OSError as exc:
+        raise ValueError(f"Project metadata tidak dapat diperiksa: {path}") from exc
+
+
 def read_project_json(ws_name: str) -> Dict[str, Any]:
     ws_dir = get_workspace_dir(ws_name)
     pj_path = os.path.join(ws_dir, "project.json")
-    if os.path.exists(pj_path):
+    if _project_metadata_exists(pj_path):
         try:
             with open(pj_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
@@ -154,7 +164,7 @@ def write_project_json(ws_name: str, data: Dict[str, Any]) -> bool:
         raise TypeError("Project metadata harus berupa object/dict")
 
     # Refuse to overwrite an existing unreadable project: recovery must be explicit.
-    if os.path.exists(pj_path):
+    if _project_metadata_exists(pj_path):
         read_project_json(ws_name)
 
     payload = dict(data)
