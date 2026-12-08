@@ -524,3 +524,72 @@ test('library copy rejects a category root symlink outside library', () => {
     fs.renameSync(backupDir, categoryDir);
   }
 });
+
+
+function runAudioMasterRequest(body) {
+  return new Promise((resolve) => {
+    const req = new EventEmitter();
+    process.nextTick(() => {
+      req.emit('data', Buffer.from(JSON.stringify(body)));
+      req.emit('end');
+    });
+    const res = {
+      statusCode: 0,
+      writeHead(code) { this.statusCode = code; },
+      end(raw) { this.body = JSON.parse(raw); resolve(this); },
+    };
+    bridge.handleAudioMaster(req, res);
+  });
+}
+
+test('audio mastering rejects relative traversal outside the workspace', async () => {
+  const { dir } = makeWorkspace('audio-master-traversal');
+  fs.mkdirSync(path.join(dir, 'audio'), { recursive: true });
+  const result = await runAudioMasterRequest({
+    workspace: 'audio-master-traversal',
+    file: '../../outside.mp3',
+  });
+  assert.equal(result.statusCode, 403);
+  assert.match(result.body.error, /keluar dari workspace/);
+});
+
+test('audio mastering rejects absolute input paths', async () => {
+  makeWorkspace('audio-master-absolute');
+  const result = await runAudioMasterRequest({
+    workspace: 'audio-master-absolute',
+    file: path.join(home, 'outside.mp3'),
+  });
+  assert.equal(result.statusCode, 400);
+  assert.match(result.body.error, /harus relatif/);
+});
+
+test('audio mastering rejects a symlink input that escapes the workspace', async () => {
+  const { dir } = makeWorkspace('audio-master-symlink');
+  const audioDir = path.join(dir, 'audio');
+  const outsideDir = path.join(home, 'outside-audio-master');
+  fs.mkdirSync(audioDir, { recursive: true });
+  fs.mkdirSync(outsideDir, { recursive: true });
+  fs.writeFileSync(path.join(outsideDir, 'secret.mp3'), 'outside-audio');
+  fs.symlinkSync(path.join(outsideDir, 'secret.mp3'), path.join(audioDir, 'escape.mp3'));
+  const result = await runAudioMasterRequest({
+    workspace: 'audio-master-symlink',
+    file: 'audio/escape.mp3',
+  });
+  assert.equal(result.statusCode, 403);
+  assert.match(result.body.error, /berada di luar workspace/);
+});
+
+test('audio mastering accepts a regular audio file and writes output inside workspace', async () => {
+  const { dir } = makeWorkspace('audio-master-valid');
+  const audioDir = path.join(dir, 'audio');
+  fs.mkdirSync(audioDir, { recursive: true });
+  fs.writeFileSync(path.join(audioDir, 'voice.mp3'), 'valid-audio-input');
+  const result = await runAudioMasterRequest({
+    workspace: 'audio-master-valid',
+    file: 'audio/voice.mp3',
+  });
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.status, 'ok');
+  assert.equal(result.body.file.rel_path, 'audio/voice_master.m4a');
+  assert.equal(fs.existsSync(path.join(dir, result.body.file.rel_path)), true);
+});
