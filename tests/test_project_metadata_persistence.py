@@ -1,4 +1,5 @@
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -54,6 +55,66 @@ class ProjectMetadataPersistenceTests(unittest.TestCase):
         self.assertEqual(stored["aspect_ratio"], "16:9")
 
 
+
+
+    def _run_voice_generation(self, probe_payload=None, probe_returncode=0, existing_audio=None):
+        audio_dir = self.workspace / "audio"
+        audio_dir.mkdir(exist_ok=True)
+        output = audio_dir / "vo.mp3"
+        if existing_audio is not None:
+            output.write_bytes(existing_audio)
+
+        valid_probe = probe_payload or {
+            "format": {"duration": "3.25"},
+            "streams": [{
+                "codec_type": "audio",
+                "codec_name": "mp3",
+                "sample_rate": "24000",
+                "channels": 1,
+            }],
+        }
+
+        def fake_run(command, **kwargs):
+            if "-m" in command and "edge_tts" in command:
+                temp_output = Path(command[command.index("--write-media") + 1])
+                temp_output.write_bytes(b"fake-mp3")
+                return subprocess.CompletedProcess(command, 0, "", "")
+            return subprocess.CompletedProcess(
+                command,
+                probe_returncode,
+                json.dumps(valid_probe),
+                "simulated ffprobe failure" if probe_returncode else "",
+            )
+
+        with patch("engine.studio_cli.subprocess.run", side_effect=fake_run):
+            with patch("engine.studio_cli.get_ffprobe_bin", return_value="ffprobe"):
+                with patch("engine.studio_cli.emit_step"):
+                    with patch("engine.studio_cli.emit_ui_sync"):
+                        result = studio_cli.cmd_voice_generate("sample", text="A forest at dawn")
+        return result, output, audio_dir
+
+    def test_voice_generation_validates_mp3_and_uses_actual_duration(self):
+        result, output, audio_dir = self._run_voice_generation()
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["duration"], 3.25)
+        self.assertEqual(output.read_bytes(), b"fake-mp3")
+        self.assertEqual([p.name for p in audio_dir.iterdir()], ["vo.mp3"])
+
+    def test_voice_generation_fails_closed_when_ffprobe_fails(self):
+        result, output, audio_dir = self._run_voice_generation(probe_returncode=19, existing_audio=b"old-valid-vo")
+        self.assertEqual(result["status"], "error")
+        self.assertIn("FFprobe gagal", result["message"])
+        self.assertEqual(output.read_bytes(), b"old-valid-vo")
+        self.assertEqual([p.name for p in audio_dir.iterdir()], ["vo.mp3"])
+
+    def test_voice_generation_rejects_file_without_audio_stream(self):
+        result, output, audio_dir = self._run_voice_generation(
+            probe_payload={"format": {"duration": "3.25"}, "streams": []}
+        )
+        self.assertEqual(result["status"], "error")
+        self.assertIn("audio stream", result["message"])
+        self.assertFalse(output.exists())
+        self.assertEqual(list(audio_dir.iterdir()), [])
 
     def test_atomic_write_failure_preserves_existing_metadata_and_cleans_temp(self):
         original = {"name": "sample", "scenes": [{"title": "Keep"}]}
