@@ -354,3 +354,10 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - PR #9 candidate head `37a17f657f4f4040f77118becaeff5d2c2ca84f0` completed Engine Tests run `48006916881` with SUCCESS: Python compile + 54 tests PASS; Node syntax/authentication PASS; Android `:app:compileDebugKotlin` PASS. No APK packaging.
 - Compare current main `7cf1c8939a37344e0032bdefd912f359ebbd519a` to PR #9 branch: 7 ahead / 2 behind, diverged. The two main-only commits are documentation updates (`PROJECT_MEMORY.md`, `SESSION_HANDOFF.md`); the compared implementation diff is limited to `engine/task_router.py`, `engine/llm_hub.py`, and the new regression test. Reconcile the docs ancestry before merge and rerun required checks on the reconciled head.
 - PR #9 remains OPEN/DRAFT/unmerged. AUD-128 deterministic CI gate is green on the candidate; real provider/quota network behavior remains unverified. Phase 0 remains 84/100; Phase 1 NOT STARTED; no APK.
+
+
+### 2026-12-08 — AUD-132 Chat session mutation lifecycle candidate
+- Audit found `ChatController.deleteSession()` and `renameSession()` ignored the backend response status. A failed DELETE could still cancel/remove local session state and switch the active chat; a failed rename was silently presented as if it completed.
+- Updated deletion to require server `status=ok` before cancelling/removing local session state. Failed deletion preserves local messages/jobs and surfaces an actionable error. On confirmed deletion, active UI flows are cleared before selecting a remaining session or creating a new one.
+- Updated rename to validate server `status=ok` and surface backend/network errors rather than silently refreshing.
+- Source candidate only; CI pending. No claim of device/runtime acceptance. Phase 0 remains 84/100; Phase 1 NOT STARTED/unauthorized; release APK deferred.
