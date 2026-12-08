@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { Writable } = require('node:stream');
 const { openContainedMediaFile, unlinkContainedMediaFile } = require('../android/app/src/main/assets/media-path');
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'content-studio-media-test-'));
@@ -15,6 +16,7 @@ fs.mkdirSync(contentRoot, { recursive: true });
 const {
   resolveSafeMediaPath,
   resolveDeletableMediaPath,
+  handleMediaStream,
 } = require('../android/app/src/main/assets/studio-bridge');
 
 test.after(() => {
@@ -152,4 +154,60 @@ test('descriptor-relative deletion remains anchored if the parent is swapped aft
   assert.equal(fs.existsSync(path.join(moved, 'target.mp4')), false);
   assert.equal(fs.readFileSync(path.join(outside, 'target.mp4'), 'utf8'), 'outside-must-survive');
   fs.rmSync(outside, { recursive: true, force: true });
+});
+
+
+test('media streaming reads the pinned descriptor after pathname replacement and honors byte ranges', async () => {
+  const directory = path.join(contentRoot, 'workspaces', 'stream-race');
+  const file = path.join(directory, 'video.mp4');
+  const moved = path.join(directory, 'pinned-original.mp4');
+  const outside = path.join(home, 'outside-video.mp4');
+  fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(file, 'TRUSTED_MEDIA_BYTES');
+  fs.writeFileSync(outside, 'PRIVATE_OUTSIDE_BYTES');
+
+  const chunks = [];
+  const response = new Writable({
+    write(chunk, encoding, callback) {
+      chunks.push(Buffer.from(chunk));
+      callback();
+    },
+  });
+  response.statusCode = 200;
+  response.headersSent = false;
+  response.headers = {};
+  response.setHeader = (name, value) => { response.headers[name.toLowerCase()] = value; };
+
+  const originalCreateReadStream = fs.createReadStream;
+  let swapped = false;
+  fs.createReadStream = function (streamPath, options) {
+    assert.equal(streamPath, null, 'stream must consume the already-open descriptor');
+    if (!swapped) {
+      fs.renameSync(file, moved);
+      fs.symlinkSync(outside, file);
+      swapped = true;
+    }
+    return originalCreateReadStream.call(fs, streamPath, options);
+  };
+
+  try {
+    handleMediaStream(
+      { headers: { range: 'bytes=1-5' } },
+      response,
+      new URL('http://127.0.0.1/api/media?path=workspaces%2Fstream-race%2Fvideo.mp4'),
+    );
+    await new Promise((resolve, reject) => {
+      response.once('finish', resolve);
+      response.once('error', reject);
+    });
+  } finally {
+    fs.createReadStream = originalCreateReadStream;
+  }
+
+  assert.equal(swapped, true);
+  assert.equal(response.statusCode, 206);
+  assert.equal(response.headers['content-range'], 'bytes 1-5/19');
+  assert.equal(Buffer.concat(chunks).toString('utf8'), 'RUSTE');
+  assert.equal(fs.readFileSync(outside, 'utf8'), 'PRIVATE_OUTSIDE_BYTES');
+  fs.rmSync(path.join(directory, 'video.mp4'), { force: true });
 });
