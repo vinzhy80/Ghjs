@@ -2610,3 +2610,17 @@ Kriteria penerimaan:
 - Temuan berasal dari static review `ProjectBoardScreen.kt` dan kontrak `getRenderStatus()` pada `LinuxRuntimeManager.kt`.
 - Belum dilakukan instrumented UI test, simulasi jaringan, restart Bridge, atau E2E render.
 - Tidak ada kode produksi diubah. Progres Fase 0 tetap **84%**; Fase 1 tetap NOT STARTED.
+
+### 47.4 Baseline CI result verified — 2026-12-08
+
+GitHub Actions workflow `Engine Tests` pada commit code-bearing `main@a3c24864851aad70155d4c580ac560daf840bb52` memiliki run **47639290315** dengan status `completed/success`. Job yang berhasil:
+- `Python syntax and unit tests`: compile engine modules, `python -m unittest discover -s tests -v`, JavaScript syntax check untuk Bridge/auth, dan `node --test tests/test_bridge_auth.test.js`.
+- `Android Kotlin compile (no APK packaging)`: compile Kotlin source melalui `:app:compileDebugKotlin`; job ini tidak membuat APK.
+
+HEAD `main` saat verifikasi adalah `3878a15c1f8590dc5a6ae7cd0aecd6f02f5b9c80`. Perbandingan `a3c2486...3878a15` menunjukkan 9 commit di depan dan hanya 4 file dokumentasi berubah (`AGENTS.md`, `PROJECT_MEMORY.md`, `README.md`, `SESSION_HANDOFF.md`); tidak ada file source/workflow/test berubah. Dengan demikian run CI tersebut mencakup code tree yang sama dengan HEAD `main` saat pemeriksaan ini.
+
+Batas bukti: status job sukses membuktikan command CI selesai tanpa error, tetapi tidak memberikan bukti tes perangkat Android, UI instrumentation, provider live, fault injection, render/TTS E2E, atau validasi output media. Test coverage gaps Section 47.1–47.3 tetap berlaku. Test tidak dijalankan ulang oleh sesi ini; hasil yang dicatat berasal dari run GitHub Actions yang sudah ada.
+
+Rekonsiliasi skor: checklist source mapping layar sudah dinyatakan 12/12 pada roadmap Section 38, sehingga scorecard berbobot harus memakai kredit UI 12 (bukan 11). Dengan bobot tetap, total menjadi **84/100 = 84%**. Kredit test tetap 7/8 karena device/E2E dan cakupan fault-injection masih terbuka. Ini koreksi konsistensi scorecard, bukan kenaikan karena klaim test baru.
+
+Status Fase 0 **84%**. Fase 1 tetap NOT STARTED; tidak ada source produksi diubah, PR di-merge, atau APK dibangun.
