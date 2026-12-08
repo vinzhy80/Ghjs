@@ -187,6 +187,7 @@ fun ProjectBoardScreen(
     var isRendering by remember { mutableStateOf(false) }
     var renderProgress by remember { mutableIntStateOf(0) }
     var renderStep by remember { mutableStateOf("Idle") }
+    var isCancellingRender by remember { mutableStateOf(false) }
     var outputFile by remember { mutableStateOf<String?>(null) }
     var outputFileSize by remember { mutableStateOf(0L) }
     var renderError by remember { mutableStateOf<String?>(null) }
@@ -547,10 +548,15 @@ fun ProjectBoardScreen(
                     renderProgress = 100
                     statusMessage = "Render completed successfully"
                     loadProject()
-                } else if (st == "error") {
+                } else if (st == "error" || st == "interrupted") {
                     isRendering = false
+                    isCancellingRender = false
                     renderError = statusObj.optString("error", "Render failed")
                     errorMessage = renderError
+                } else if (st == "cancelled") {
+                    isRendering = false
+                    isCancellingRender = false
+                    statusMessage = "Render dibatalkan"
                 }
             }
         }
@@ -558,6 +564,31 @@ fun ProjectBoardScreen(
 
     LaunchedEffect(Unit) {
         loadProject()
+        LinuxRuntimeManager.getRenderStatus(workspaceName).onSuccess { statusObj ->
+            val state = statusObj.optString("status", "idle")
+            renderProgress = statusObj.optInt("progress", 0)
+            renderStep = statusObj.optString("step", state)
+            when (state) {
+                "running" -> isRendering = true
+                "done" -> {
+                    isRendering = false
+                    outputFile = statusObj.optString("output_file", "").takeIf { it.isNotBlank() }
+                    outputFileSize = statusObj.optLong("size", 0L)
+                    renderProgress = 100
+                    statusMessage = "Render selesai sebelum layar dibuka"
+                }
+                "interrupted", "error" -> {
+                    isRendering = false
+                    renderError = statusObj.optString("error", "Render terhenti")
+                    errorMessage = renderError
+                }
+                "cancelled" -> {
+                    isRendering = false
+                    isCancellingRender = false
+                    statusMessage = "Render dibatalkan"
+                }
+            }
+        }
     }
 
     val uiSyncVersion by LinuxRuntimeManager.uiSyncVersion.collectAsState()
@@ -1841,6 +1872,28 @@ fun ProjectBoardScreen(
                                         color = StudioAccent
                                     )
                                 }
+                                Spacer(modifier = Modifier.height(10.dp))
+                                StudioSecondaryButton(
+                                    text = if (isCancellingRender) "Menghentikan..." else "Batalkan Render",
+                                    onClick = {
+                                        if (!isCancellingRender) {
+                                            isCancellingRender = true
+                                            scope.launch(Dispatchers.IO) {
+                                                val result = LinuxRuntimeManager.cancelRender(workspaceName)
+                                                withContext(Dispatchers.Main) {
+                                                    result.onFailure { error ->
+                                                        isCancellingRender = false
+                                                        errorMessage = error.message ?: "Gagal membatalkan render"
+                                                    }.onSuccess {
+                                                        renderStep = "Menunggu proses FFmpeg berhenti..."
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    height = 36.dp,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                             }
                         } else {
                             StudioPrimaryButton(
