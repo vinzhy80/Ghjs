@@ -361,3 +361,10 @@
 - Added AUD-123 / Section 83 to `phase-0/audit-progress`, commit `046dd60f0c4e765bf122befd02bbb13895a62f51`. OPEN source-level; no runtime/device render, FFprobe, restart or cancel tests.
 - Phase 0 remains 84/100. AUD-121, AUD-122, AUD-123, AUD-53, AUD-54 remain open. PR #3 still draft/unmerged; no APK.
 - Next: continue inspect Gallery indexing/reconciliation and project output metadata behavior, then audit app/bridge startup and lifecycle on Android-specific code. Prioritize testable remediation plan; do not close runtime gates by source review alone.
+
+
+### 2026-12-08 — Gallery cross-check for render recovery
+- Reviewed `buildGalleryTree()` / `handleMediaIndex()`: Gallery scans media extensions and folder names, not render job state or FFprobe validity. A partial/corrupt `final_*.mp4` left by failed mux can be classified as finished. Gallery rescans persisted files after Bridge restart, but it cannot reconstruct active/interrupted render progress because the render job Map is volatile.
+- Added Section 84 cross-evidence under AUD-123 on `phase-0/audit-progress`, commit `797f59f076c0d3b213de8d8b59121dbb9a10db6c`.
+- Current open blockers: AUD-53/54 chat persistence/deletion races; AUD-121 usage ledger durability/concurrency; AUD-122 silent multimodal attachment omission; AUD-123 render job recovery, cancellation, FFprobe validation and Gallery publication gating. All are source-level findings; no runtime/device proof.
+- Phase 0 stays 84/100. PR #3 remains draft/open/unmerged. No APK.
