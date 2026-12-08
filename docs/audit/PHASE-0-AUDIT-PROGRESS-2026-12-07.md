@@ -3548,3 +3548,18 @@ PR #24 exact head `263a5137245be83c50f6fb11991225116a06d024`; Engine Tests run `
 - Added deterministic tests for EACCES propagation, genuinely missing optional library paths, and HTTP 503 response.
 - PR #25 exact head `908ac6c66da554a344e0a9df79283b90148ba796`; Engine Tests run `48043556688` SUCCESS: Python 76, Node 40, JS syntax/auth contract, Android Kotlin compile and Android JVM unit tests PASS.
 - AUD-130 remains PARTIAL pending UI/Compose behavior, Android Gallery/MediaStore refresh after create/delete/render, offline/reconnect, and restart tests on physical devices. PR #25 DRAFT/unmerged.
+
+
+### AUD-53 / AUD-54 — session history persistence and process lifecycle (PR #27 + #26)
+
+- PR #27 replaces direct session JSON writes with unique exclusive temp files, file fsync and atomic rename; rechecks tombstones before publish; rejects unsafe IDs; and cleans temp files on failure. `appendSessionMessage()` rolls back in-memory state if persistence fails.
+- Chat user messages are persisted before the AI process is spawned. If persistence fails, the endpoint returns HTTP 503 `SESSION_PERSIST_FAILED` and no AI stream is started. Assistant completion is emitted as `done` only after history is saved; a save failure emits an error and preserves generated text as explicitly unsaved. Session creation/health/chat route persistence failures are caught and returned.
+- PR #27 exact head `969ad53545b13e91123c01c1a6bcb7b0b67f4999`; Engine Tests run `48045049383` SUCCESS: Python 76, Node 45, JS syntax/auth contract, Kotlin compile and Android JVM tests PASS. Node tests include rename failure preserving prior history, disk-full rollback and chat handler returning 503 without entering AI streaming.
+- PR #26 exact head `72b3a4a41a5ccdf993b0c9a875238269cfff7889`; Engine Tests run `48044117689` SUCCESS: Python 76, Node 41, JS syntax/auth contract, Kotlin compile and JVM tests PASS. A real spawned descendant process receives SIGTERM through the detached process group on cancellation.
+- AUD-53 and AUD-54 candidate code/test gates are substantially remediated but remain PARTIAL until Android storage failure UX, app process death/restart, and real Termux process-group behavior are verified on device. PRs #26/#27 DRAFT/unmerged.
+
+### AUD-100 / AUD-116 — provider capability evidence and live free catalogue (PR #28)
+
+- PR #28 changes are pending CI at this checkpoint. Gemini `generateContent` is no longer treated as proof of image/tool support; stale capability booleans are stripped for Gemini/Groq/Cerebras and old OpenRouter caches. OpenRouter modality and tools/reasoning flags are derived only from model API `architecture.modality` and `supported_parameters`; synthetic `openrouter/free` router is text-only/unknown-capability.
+- Live OpenRouter catalogue refresh now uses the same predicate as provider verification: model ID must end in `:free` and both prompt and completion prices must be zero. Dynamic capability data is derived from the same evidence.
+- PR #28 exact head `ea685701da46c1ab2c90e9a1cdcac8ef4a481f23`; Engine Tests run pending. This policy is deliberately conservative and may hide some capabilities until verified; no live provider call is claimed.
