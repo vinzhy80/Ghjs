@@ -392,3 +392,5 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - At this checkpoint, PR #15 Python + all Node tests pass on candidate commit `c7028a014a3d2bf7575d2070974ae1f75f63c0e0`; Android Kotlin compile was still running. Subsequent documentation-only branch map commits require their own exact-head workflow result.
 
 - PR #10 has been closed (not merged) as superseded by PR #15 after the canonical media module and stricter symlink policy were consolidated there. The branch itself is retained for now; no branch deletion API was available in this session.
+
+- AUD-129 additional consistency fix: workspace deletion now clears `active_session_id` when it deletes the session referenced by app state, in addition to clearing `active_workspace`. Added a regression test covering tombstone creation, session/workspace removal, and state reset.
