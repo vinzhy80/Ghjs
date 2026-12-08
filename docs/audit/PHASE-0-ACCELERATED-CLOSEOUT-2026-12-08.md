@@ -93,3 +93,5 @@ The phase remains **84/100 IN PROGRESS** until these gates are closed. This chec
 
 - AUD-129 follow-up: upgraded the deletion tombstone from process-local memory to durable marker files in `SESSIONS_DIR/.deleted`. The save path checks durable markers, and the DELETE endpoint refuses to unlink history unless the marker is secured. Workspace deletion aborts on tombstone failure. Regression test reloads the Bridge module to simulate restart and verifies that a late save remains blocked.
 - CI workflow now runs every `tests/*.test.js` Node test, not only the Bridge auth test; this ensures new security/lifecycle regression suites are actually executed.
+
+- Media path policy clarification: the resolver rejects all symlink components, not only external symlink targets. The Gallery index does not enumerate symlink entries; rejecting internal links too keeps the stream/delete boundary consistent with the index and reduces path alias/race surface.
