@@ -90,12 +90,14 @@ object StudioRepository {
         } catch (_: Exception) {
             null
         }
+        val bridgeReady = health?.optString("status") == "ok"
         val status = RuntimeStatus(
-            serverRunning = running,
-            bridgeReady = health?.optString("status") == "ok" || health != null,
+            serverRunning = running && bridgeReady,
+            bridgeReady = bridgeReady,
             port = LinuxRuntimeManager.BRIDGE_PORT,
             activeWorkspace = LinuxRuntimeManager.activeWorkspace.value,
-            lastError = null,
+            lastError = if (bridgeReady) null else health?.optString("error")
+                ?.takeIf { it.isNotBlank() } ?: if (running) "Bridge belum merespons health check yang valid" else "Engine lokal belum berjalan",
         )
         _runtimeStatus.value = status
         status
@@ -223,12 +225,14 @@ object StudioRepository {
                 put("auto_fallback", _modelsState.value.autoFallback)
             }
             val res = StudioApiClient.postBlocking("/api/settings/providers", payload)
-            _modelsState.value = _modelsState.value.copy(
-                activeProvider = cleanProvider,
-                activeModel = cleanModel,
-                effort = effort ?: _modelsState.value.effort,
-            )
-            ChatController.setHubSelection(cleanProvider, cleanModel, effort ?: _modelsState.value.effort)
+            if (res.isOk) {
+                _modelsState.value = _modelsState.value.copy(
+                    activeProvider = cleanProvider,
+                    activeModel = cleanModel,
+                    effort = effort ?: _modelsState.value.effort,
+                )
+                ChatController.setHubSelection(cleanProvider, cleanModel, effort ?: _modelsState.value.effort)
+            }
             scope.launch { refreshModels() }
             res.body
         }
@@ -275,7 +279,7 @@ object StudioRepository {
             if (modelId.isNotBlank()) put("model_id", modelId.trim())
         }
         val test = StudioApiClient.postBlocking("/api/settings/providers/test", payload, 40_000)
-        val ok = test.body.optBoolean("ok", false)
+        val ok = test.isOk && test.body.optBoolean("ok", false)
         if (ok) {
             scope.launch { refreshModels() }
             test.body
