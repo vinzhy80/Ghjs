@@ -1301,12 +1301,12 @@ function listWorkspaces() {
     let project = null;
     let projectError = null;
     const projPath = path.join(wsPath, 'project.json');
-    if (fs.existsSync(projPath)) {
-      try {
-        project = readProjectMetadataFile(projPath);
-      } catch (err) {
-        projectError = err.message;
-      }
+    try {
+      // Missing metadata is a legacy/new-workspace case and may be initialized.
+      // Existing malformed metadata must remain visible as an error, never defaults.
+      project = readWorkspaceProject(wsName);
+    } catch (err) {
+      projectError = err.message;
     }
 
     list.push({
