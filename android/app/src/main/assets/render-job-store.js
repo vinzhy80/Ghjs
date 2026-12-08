@@ -19,6 +19,8 @@ const RENDER_JOB_FIELDS = [
   'output_validation',
   'pending_output_file',
   'previous_output_file',
+  'process_pid',
+  'process_start_time',
 ];
 
 function safeWorkspaceKey(value) {
