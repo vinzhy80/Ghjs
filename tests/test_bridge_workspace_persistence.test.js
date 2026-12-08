@@ -169,3 +169,35 @@ test('workspace listing surfaces metadata errors instead of fabricating an empty
   assert.equal(entry.project, null);
   assert.match(entry.project_error, /metadata rusak/);
 });
+
+
+test('FFmpeg failure after writing a partial output never publishes a final MP4', async () => {
+  const { dir } = makeWorkspace('render-ffmpeg-partial-fail');
+  const rendersDir = path.join(dir, 'renders');
+  fs.mkdirSync(rendersDir, { recursive: true });
+  const originalFfmpeg = fs.readFileSync(ffmpegPath, 'utf8');
+  try {
+    fs.writeFileSync(
+      ffmpegPath,
+      '#!/bin/sh\\nfor arg in "$@"; do output="$arg"; done\\nprintf "partial-mp4" > "$output"\\nexit 17\\n',
+      'utf8'
+    );
+    fs.chmodSync(ffmpegPath, 0o755);
+    const job = { status: 'running', progress: 0 };
+    await bridge.executeRenderPipeline('render-ffmpeg-partial-fail', {
+      aspect_ratio: '9:16',
+      scenes: [{ duration: 1, narration: 'Forest' }],
+      audio: {},
+    }, {}, job);
+    assert.equal(job.status, 'error');
+    assert.match(job.error, /FFmpeg|kode|17/i);
+    assert.equal(
+      fs.readdirSync(rendersDir).filter((name) => /^final_.*\\.mp4$/.test(name)).length,
+      0
+    );
+    assert.equal(fs.existsSync(path.join(dir, '.tmp_render')), false);
+  } finally {
+    fs.writeFileSync(ffmpegPath, originalFfmpeg, 'utf8');
+    fs.chmodSync(ffmpegPath, 0o755);
+  }
+});
