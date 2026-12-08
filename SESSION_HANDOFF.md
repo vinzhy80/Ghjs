@@ -477,3 +477,9 @@
 
 
 - AUD-129 follow-up: fixed disconnect race in `7160bbde712845d7905189d0596228c5b527b12f` by retaining active process map entry until exit and adding a tombstone check immediately before spawn. Exact-head CI run 48033620376: Python/JS PASS; Android Kotlin compile still running at handoff. Previous exact head 2aada60 passed full CI, but this latest patch needs complete CI confirmation. PR #16 remains DRAFT/unmerged; audit Section 94 follow-up, roadmap and memory synchronized.
+
+
+### 2026-12-08 — AUD-131 and AUD-130 continuation
+- PR #16 exact head `22b501669ab57f317e205a8aff061a5c44887511` has full Engine Tests SUCCESS (run 48035093774): 49 Python, 20 Node, Kotlin compile PASS. It includes AUD-129 async termination and AUD-131 descriptor-pinned media reads/FFmpeg fd inheritance/descriptor-relative deletion. AUD-131 remains PARTIAL pending real Android procfs/O_NOFOLLOW/FFmpeg tests. PR #16 remains DRAFT/unmerged.
+- PR #17 DRAFT created at `https://github.com/vinzhy80/Ghjs/pull/17`, base branch PR #16. Latest head `3c384cd09ee9c9c3024b614ca2a7b47a8ba7896e` improves Gallery UI loading/error/retry and avoids showing false empty state when refresh fails or is pending. Source fetch already propagates HTTP/parse errors; repository publishes only on successful fetch, preserving last good snapshot. Exact-head run 48035586203 Python PASS, Kotlin compile IN_PROGRESS. Check completion before claiming CI green.
+- Audit Sections 95–96 and roadmap synchronized. AUD-130 PARTIAL until exact-head Kotlin compile and Compose/device/restart acceptance. Phase 0 stays 84%; no APK.
