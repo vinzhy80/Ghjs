@@ -83,8 +83,12 @@ function recoverRenderJobs(directory, onInterrupted = null) {
   const jobs = new Map();
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
   for (const entry of fs.readdirSync(directory)) {
-    if (!entry.endsWith('.json')) continue;
     const file = path.join(directory, entry);
+    if (entry.endsWith('.tmp')) {
+      try { fs.unlinkSync(file); } catch (_) {}
+      continue;
+    }
+    if (!entry.endsWith('.json')) continue;
     try {
       const job = JSON.parse(fs.readFileSync(file, 'utf8'));
       const workspace = safeWorkspaceKey(job.workspace);
