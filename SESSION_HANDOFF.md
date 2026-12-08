@@ -293,3 +293,10 @@
 - Added six Python QA tests, three Python download isolation/concurrency tests, and three Bridge response-contract tests. Commits are recorded in PR #3 and audit Section 74.
 - CI run lookup for latest candidate head has not returned a run. Do not claim these latest tests pass until CI evidence is available. Real Android FFmpeg/FFprobe, device UI, full project-to-video E2E, Gallery and restart recovery remain unverified.
 - Phase 0 remains 84/100. PR #3 OPEN/DRAFT/unmerged; Phase 1 NOT STARTED; no APK packaging.
+
+
+## 2026-12-08 — AUD-103 follow-up
+- CLI `media_fetcher.py qa` now exits non-zero unless the media result explicitly passes; candidate source commit `bb28ef4f2fda8095af33adf04b671b574b1625cf`.
+- Added two CLI exit-code tests; latest candidate head `51ed5932ab82d6a0160974c2d57870b9fed43050`.
+- No workflow run is visible for the latest candidate SHA. AUD-103/AUD-104 changes remain committed but not CI-verified. Previous CI run #225 predates these changes and must not be used as their verification.
+- Phase 0 remains 84/100; PR #3 draft/unmerged; physical device and full E2E gates remain open; no APK.
