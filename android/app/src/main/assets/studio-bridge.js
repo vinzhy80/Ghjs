@@ -290,8 +290,8 @@ async function terminateChatSession(id) {
   deletedChatSessionIds.add(safeId);
   const proc = activeChatProcs.get(safeId);
   if (proc) {
-    activeChatProcs.delete(safeId);
     try { await killChatProc(proc); } catch (_) { return false; }
+    if (activeChatProcs.get(safeId) === proc) activeChatProcs.delete(safeId);
   }
   return true;
 }
