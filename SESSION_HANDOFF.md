@@ -178,3 +178,13 @@
 - PASS: Python compile, Python unittest discovery, Bridge/auth JS syntax and tests, Android Kotlin `:app:compileDebugKotlin`.
 - APK packaging was NOT RUN. CI does not cover device/UI, actual FFmpeg/FFprobe E2E, persistence/render fault injection, or provider live checks.
 - Phase 0 remains 84/100; no source production change or PR merge. Phase 1 remains NOT STARTED.
+## Latest continuation — 2026-12-08 (Phase 0 persistence/render candidate)
+- Branch: `phase-0/fix-project-json-fail-closed`; Draft PR #3: https://github.com/vinzhy80/Ghjs/pull/3.
+- Candidate head at this checkpoint: `1a127b1c48a9daabf0b60c62fec8fc2c6cdea791`. Latest documentation memory commit on main: `4b56331314121bf2a86880199f48633adadd02b4`.
+- Python CLI project metadata: existing malformed JSON/non-object now raises; write refuses corrupt existing metadata; valid writes avoid mutating caller data.
+- Android Bridge project metadata: strict JSON object validation, atomic write with unique temp file/fsync/rename, cleanup on failure; listing preserves defaults for missing legacy project.json but surfaces corrupt metadata as project_error.
+- Render: temporary output inside .tmp_render; FFprobe validates video stream, positive duration, exact dimensions; rename into renders only after validation; rollback final artifact if metadata persistence fails.
+- Tests: 54 Python tests PASS; 14 Node tests PASS, including fake-FFmpeg/fake-FFprobe success, probe rejection, metadata-write rollback, corrupt metadata preservation, atomic rename failure, and legacy missing metadata initialization. The fake-binary tests are deterministic unit tests, not Android runtime/real FFmpeg E2E.
+- CI run `47959469078`: Python/Node job SUCCESS; Android Kotlin compile still IN_PROGRESS at checkpoint. Verify the latest run for candidate head before claiming complete CI success.
+- Do not merge PR #3 until Kotlin compile succeeds and code review is complete. No APK packaging.
+- Phase 0 remains 84/100; Phase 1 NOT STARTED. Next: complete CI status; inspect PR diff; then tackle durable render job persistence/recovery and Android device/full workflow E2E, followed by free-provider live/end-to-end checks. Update percentage only when acceptance gates are evidenced.
