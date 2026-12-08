@@ -469,7 +469,7 @@ def _http_get_json(url: str, headers: Dict[str, str], timeout: float = 8.0) -> A
 
 def refresh_live_catalog_and_limits() -> Dict[str, Any]:
     """Tarik model gratis terbaru + kuota key dari endpoint resmi (best effort)."""
-    from engine.provider_config import load_config, resolve_key, save_config
+    from engine.provider_config import load_config, resolve_key, save_config, _is_openrouter_free_model
 
     cfg = load_config()
     updates: Dict[str, Any] = {"synced": [], "failed": [], "models_added": {}}
@@ -499,25 +499,39 @@ def refresh_live_catalog_and_limits() -> Dict[str, Any]:
                     models.append({
                         "id": mid,
                         "label": item.get("displayName") or mid,
-                        "multimodal": "generateContent" in methods,
-                        "capabilities": {"multimodal": True, "tools": True, "reasoning": "pro" in mid,
+                        "multimodal": False,
+                        "capabilities": {"multimodal": False, "tools": False, "reasoning": False,
                                          "speed": "fast", "coding": False},
                     })
             elif provider == "openrouter":
                 for item in (data.get("data") or []):
-                    pricing = item.get("pricing") or {}
-                    if str(pricing.get("prompt")) not in ("0", "0.0", "0.00"):
+                    if not _is_openrouter_free_model(item):
                         continue
                     mid = str(item.get("id") or "")
                     if not mid:
                         continue
-                    modality = str((item.get("architecture") or {}).get("modality") or "")
+                    architecture = item.get("architecture") or {}
+                    modality = str(architecture.get("modality") or "")
+                    supported_parameters = sorted({
+                        str(value) for value in (item.get("supported_parameters") or [])
+                        if isinstance(value, str)
+                    })
                     models.append({
                         "id": mid,
                         "label": item.get("name") or mid,
                         "multimodal": "image" in modality,
-                        "capabilities": {"multimodal": "image" in modality, "tools": True,
-                                         "reasoning": False, "speed": "fast", "coding": False},
+                        "capabilities": {
+                            "multimodal": "image" in modality,
+                            "tools": bool({"tools", "tool_choice"} & set(supported_parameters)),
+                            "reasoning": "reasoning" in supported_parameters,
+                            "speed": "fast",
+                            "coding": False,
+                        },
+                        "capability_evidence": {
+                            "source": "openrouter_models_api",
+                            "modality": modality,
+                            "supported_parameters": supported_parameters,
+                        },
                         "context_window": item.get("context_length"),
                     })
             else:
