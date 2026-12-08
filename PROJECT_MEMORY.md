@@ -287,3 +287,9 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Candidate branch now validates audio mastering workspace and file canonical paths; rejects absolute/traversal and symlink escapes; requires supported audio type and regular file.
 - Four Node regression tests added. CI #268 on candidate `9d62689a...`: Python 73 PASS, Node 36 PASS, Kotlin compile in progress.
 - AUD-105 full CI #262 passed Python 73, Node 32, Kotlin compile. No real device/E2E. Phase 0 84%, PR #3 draft/unmerged.
+
+
+## 2026-12-08 — AUD-103–AUD-106 candidate CI verified
+- PR #3 candidate `9d62689abc7e8f1878ea687106d45f26294d1b04`, run #268 `47969999102` SUCCESS: Python 73 tests, Node 36 tests, Android Kotlin compile all PASS; no APK packaging.
+- Includes media QA fail-closed, isolated download, library copy path containment, and audio mastering workspace containment.
+- Device FFmpeg/FFprobe, real network download, complete production E2E, Gallery/restart, and live free provider gates remain open. Phase 0 remains 84%; PR draft/unmerged.
