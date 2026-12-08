@@ -54,11 +54,10 @@ test('rejects nested directory symlink escape', () => {
 
 test('allows a symlink whose canonical target remains inside ContentStudio', () => {
   const target = path.join(contentRoot, 'library', 'video', 'source.mp4');
-  const link = path.join(contentRoot, 'workspaces', 'demo', 'output', 'linked.mp4');
+  const link = path.join(contentRoot, 'workspaces', 'demo', 'output', 'linked-internal.mp4');
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.mkdirSync(path.dirname(link), { recursive: true });
   fs.writeFileSync(target, 'video');
-  if (fs.existsSync(link)) fs.unlinkSync(link);
   fs.symlinkSync(target, link);
   assert.equal(resolveSafeMediaPath('workspaces/demo/output/linked.mp4'), target);
 });
