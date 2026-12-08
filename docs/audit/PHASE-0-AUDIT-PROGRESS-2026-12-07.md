@@ -3410,3 +3410,33 @@ Batas penerimaan: tes memakai EventEmitter/fake child process dan membuktikan ko
 Review setelah CI menemukan satu lifecycle edge: handler request/response `close` sebelumnya menghapus `activeChatProcs` segera setelah mengirim sinyal kill, sehingga DELETE yang datang sebelum event `exit` dapat kehilangan referensi untuk menunggu child. Perbaikan tambahan pada commit `7160bbde712845d7905189d0596228c5b527b12f`: registry dipertahankan sampai event exit/cleanup; guard tombstone dipasang tepat sebelum spawn, dan pendaftaran child tetap sinkron pada event-loop turn yang sama.
 
 Exact-head Engine Tests run `48033620376` sedang berjalan pada saat catatan ini dibuat; job Python/JavaScript SUCCESS, job Android Kotlin compile masih IN_PROGRESS. Full CI belum dinyatakan lulus untuk head ini. Sebelumnya exact-head `2aada60` run `48033305636` telah SUCCESS penuh, termasuk Kotlin compile; perubahan disconnect guard memerlukan CI baru. AUD-129 tetap PARTIAL sampai CI head terbaru dan pengujian Android/OS nyata selesai.
+
+
+## 95. Remediasi AUD-131 — descriptor-pinned media access — 2026-12-08
+
+Branch: `phase-0/fix-session-process-termination-wait`; PR #16 (DRAFT, dependent on PR #15); exact head `22b501669ab57f317e205a8aff061a5c44887511`.
+
+Perubahan:
+1. `openContainedMediaFile()` membuka file menggunakan `O_NOFOLLOW`, memeriksa descriptor melalui `fstat`, lalu memeriksa canonical target aktual melalui `/proc/self/fd/<fd>` terhadap canonical allowed roots. Stream menggunakan descriptor yang sudah dibuka, bukan membuka ulang pathname.
+2. Thumbnail video meneruskan descriptor ke FFmpeg melalui child fd 3 (`/proc/self/fd/3`), sehingga path yang berubah setelah validasi tidak mengalihkan input FFmpeg.
+3. `unlinkContainedMediaFile()` membuka root dan setiap parent directory secara bertingkat dengan `O_DIRECTORY | O_NOFOLLOW`; operasi unlink dilakukan relatif ke descriptor parent yang dipin, bukan pathname parent yang dapat diganti.
+4. Regression tests menguji descriptor tetap membaca inode yang telah dibuka setelah pathname diganti, menolak symlink parent, menghapus file pada parent aman, dan race parent swap setelah descriptor dibuka.
+5. Perbaikan tambahan: retry FFmpeg dilindungi agar event error/close ganda tidak menjalankan retry paralel.
+
+Exact-head Engine Tests run `48035093774` SUCCESS: Python compile + 49 unit tests PASS; Node syntax/authentication + 20 Node tests PASS; Android Kotlin compile PASS (tanpa APK packaging). Ini membuktikan test harness Linux dan compile Kotlin, bukan perilaku procfs/O_NOFOLLOW di Android nyata.
+
+Batas penerimaan: belum diuji pada Android/Termux runtime aktual; kompatibilitas `/proc/self/fd`, descriptor inheritance FFmpeg, dan filesystem behavior perlu device test. Stream masih perlu policy allowlist ekstensi yang disepakati berdasarkan konsumen API; tidak mengklaim audit media keseluruhan selesai. AUD-131 **PARTIAL**, PR #16 belum merge, Fase 0 tetap 84/100.
+
+## 96. Remediasi AUD-130 — Gallery stale state dan retry — 2026-12-08
+
+Branch: `phase-0/fix-gallery-stale-state`; PR #17 DRAFT, base `phase-0/fix-session-process-termination-wait` (bergantung pada PR #16); latest head `3c384cd09ee9c9c3024b614ca2a7b47a8ba7896e`.
+
+Rekonsiliasi source menemukan bahwa pada baseline terkini `fetchGalleryTree()` sudah melempar IOException pada HTTP/non-200/parse failure dan `StudioRepository.refreshGallery()` hanya mempublikasikan tree setelah fetch sukses. Dengan demikian snapshot terakhir sebenarnya tetap dipertahankan; celah tersisa di UI Gallery yang membungkus refresh dengan `runCatching` tanpa menampilkan error/retry, sehingga pengguna mengira Gallery kosong.
+
+Perubahan PR #17:
+1. Mengganti silent `runCatching` dengan state loading/error yang terlihat.
+2. Menambahkan tindakan Coba lagi.
+3. Mempertahankan daftar terakhir saat refresh gagal; error ditampilkan bersama stale data.
+4. Empty state hanya muncul setelah refresh sukses/idle, bukan saat loading atau error tanpa data.
+
+Exact-head PR #17 Engine Tests run `48035586203`: Python job SUCCESS; Android Kotlin compile masih berjalan pada checkpoint ini. Run sebelumnya `48035453232` juga Python SUCCESS dan Kotlin compile IN_PROGRESS. Belum menyatakan CI penuh PASS sampai job Kotlin pada exact head `3c384cd` selesai. Belum ada Compose UI test atau Android device/restart test; AUD-130 **PARTIAL**. Fase 0 tetap 84/100.
