@@ -17,3 +17,23 @@ class AndroidRuntimeSurfaceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_bridge_health_requires_explicit_success_status(self):
+        repository = Path(
+            "android/app/src/main/java/com/contentstudio/app/runtime/StudioRepository.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn('val bridgeReady = health?.optString("status") == "ok"', repository)
+        self.assertIn("serverRunning = running && bridgeReady", repository)
+        self.assertNotIn("bridgeReady = health?.optString(\"status\") == \"ok\" || health != null", repository)
+
+    def test_failed_provider_selection_does_not_update_chat_or_model_state(self):
+        repository = Path(
+            "android/app/src/main/java/com/contentstudio/app/runtime/StudioRepository.kt"
+        ).read_text(encoding="utf-8")
+        start = repository.index("suspend fun setActiveModel")
+        end = repository.index("/** Tes koneksi nyata provider API", start)
+        method = repository[start:end]
+        self.assertIn("if (res.isOk) {", method)
+        self.assertLess(method.index("if (res.isOk) {"), method.index("ChatController.setHubSelection"))
+        self.assertIn("val ok = test.isOk && test.body.optBoolean(\"ok\", false)", repository)
