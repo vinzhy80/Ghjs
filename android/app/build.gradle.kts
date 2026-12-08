@@ -17,6 +17,7 @@ android {
         versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunnerArguments["clearPackageData"] = "false"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
