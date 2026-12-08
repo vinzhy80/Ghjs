@@ -27,6 +27,7 @@ const PREFIX_DIR = process.env.PREFIX || '/usr';
 const CONTENT_STUDIO_DIR = path.join(HOME_DIR, 'ContentStudio');
 const WORKSPACES_DIR = path.join(CONTENT_STUDIO_DIR, 'workspaces');
 const SESSIONS_DIR = path.join(HOME_DIR, '.contentstudio', 'sessions');
+const DELETED_SESSIONS_DIR = path.join(SESSIONS_DIR, '.deleted');
 const STATE_FILE = path.join(HOME_DIR, '.contentstudio', 'state.json');
 const CHANNELS_FILE = path.join(CONTENT_STUDIO_DIR, 'channels.json');
 const PATTERNS_FILE = path.join(CONTENT_STUDIO_DIR, 'patterns.json');
@@ -39,6 +40,7 @@ const PTY_BRIDGE_PATH = path.join(HOME_DIR, 'pty-bridge.py');
 const PTY_BRIDGE_FALLBACK = path.join(__dirname, 'pty-bridge.py');
 
 fs.mkdirSync(SESSIONS_DIR, { recursive: true });
+fs.mkdirSync(DELETED_SESSIONS_DIR, { recursive: true });
 fs.mkdirSync(WORKSPACES_DIR, { recursive: true });
 for (const cat of LIBRARY_CATEGORIES) {
   fs.mkdirSync(path.join(LIBRARY_DIR, cat), { recursive: true });
@@ -252,7 +254,8 @@ function loadSession(id) {
 
 function saveSession(session) {
   const safeId = path.basename(String(session.id));
-  if (!safeId || deletedChatSessionIds.has(safeId)) return false;
+  if (!safeId || deletedChatSessionIds.has(safeId) ||
+      fs.existsSync(path.join(DELETED_SESSIONS_DIR, safeId))) return false;
   const filePath = path.join(SESSIONS_DIR, `${safeId}.json`);
   fs.writeFileSync(filePath, JSON.stringify(session, null, 2));
   return true;
@@ -261,6 +264,14 @@ function saveSession(session) {
 function terminateChatSession(id) {
   const safeId = path.basename(String(id || ''));
   if (!safeId) return false;
+  try {
+    fs.mkdirSync(DELETED_SESSIONS_DIR, { recursive: true });
+    // Durable tombstone prevents an orphaned process from recreating history
+    // even if the Bridge process itself restarts before that child exits.
+    fs.writeFileSync(path.join(DELETED_SESSIONS_DIR, safeId), String(Date.now()), { flag: 'wx' });
+  } catch (err) {
+    if (!fs.existsSync(path.join(DELETED_SESSIONS_DIR, safeId))) return false;
+  }
   deletedChatSessionIds.add(safeId);
   const proc = activeChatProcs.get(safeId);
   if (proc) {
@@ -1404,20 +1415,23 @@ function deleteWorkspace(rawName) {
 
   // Tombstone and stop workspace-linked chats before deleting their history.
   if (fs.existsSync(SESSIONS_DIR)) {
-    try {
-      const sessionFiles = fs.readdirSync(SESSIONS_DIR);
-      for (const sf of sessionFiles) {
-        if (!sf.endsWith('.json')) continue;
-        const sfPath = path.join(SESSIONS_DIR, sf);
-        try {
-          const sess = JSON.parse(fs.readFileSync(sfPath, 'utf8'));
-          if (sess.workspace === cleanName) {
-            terminateChatSession(sess.id || path.basename(sf, '.json'));
-            fs.unlinkSync(sfPath);
-          }
-        } catch (_) {}
+    const sessionFiles = fs.readdirSync(SESSIONS_DIR);
+    for (const sf of sessionFiles) {
+      if (!sf.endsWith('.json')) continue;
+      const sfPath = path.join(SESSIONS_DIR, sf);
+      let sess;
+      try {
+        sess = JSON.parse(fs.readFileSync(sfPath, 'utf8'));
+      } catch (_) {
+        continue;
       }
-    } catch (_) {}
+      if (sess.workspace === cleanName) {
+        if (!terminateChatSession(sess.id || path.basename(sf, '.json'))) {
+          throw new Error('Tidak dapat mengamankan penghapusan sesi workspace');
+        }
+        fs.unlinkSync(sfPath);
+      }
+    }
   }
 
   // Stop workspace-linked chat writers before removing their files.
@@ -3741,7 +3755,9 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'DELETE' && pathname.startsWith('/sessions/')) {
     const id = path.basename(pathname.slice('/sessions/'.length));
-    terminateChatSession(id);
+    if (!terminateChatSession(id)) {
+      return sendJson(res, 500, { status: 'error', error: 'Tidak dapat mengamankan penghapusan sesi' });
+    }
     const filePath = path.join(SESSIONS_DIR, `${id}.json`);
     if (fs.existsSync(filePath)) {
       fs.unlinkSync(filePath);
