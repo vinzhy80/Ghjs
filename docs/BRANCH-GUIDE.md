@@ -36,7 +36,7 @@ Dokumen ini adalah peta kerja branch, bukan bukti bahwa kandidat telah lulus ata
 | `phase-0/remediate-aud-122` (PR #7) | Multimodal attachment handling | Divergen 6 ahead / 24 behind. Port terisolasi dan jalankan ulang tes. |
 | `phase-0/remediate-aud-123-validation` (PR #8) | Render output validation | Divergen 5 ahead / 24 behind. Port terisolasi; jangan merge wholesale. |
 | `phase-0/remediate-aud-128-quota-fail-closed` (PR #9) | Provider quota fail-closed routing | 8 ahead / 0 behind. Candidate terpisah, CI sebelumnya lulus; perlu review dan live provider/quota verification tetap terbuka. |
-| `phase-0/remediate-aud-131-canonical-media-path` (PR #10) | Modul canonical media path dan tes awal | 4 ahead / 0 behind. Tumpang tindih dengan modul yang sudah dipindahkan dan diperketat di PR #15; jangan merge keduanya. Tutup sebagai superseded setelah PR #15 lolos review/CI. |
+| `phase-0/remediate-aud-131-canonical-media-path` (PR #10) | Modul canonical media path dan tes awal | PR #10 ditutup sebagai superseded oleh PR #15; jangan merge branch terpisah. |
 | `phase-0/remediate-aud-131-media-realpath` | Percobaan lama tanpa perubahan unik dibanding baseline (0 ahead / 5 behind pada pemeriksaan terakhir) | Tidak digunakan. Aman dipertimbangkan untuk dihapus setelah memastikan tidak ada automation yang merujuknya. |
 
 ## Branch audit / dokumentasi yang ditahan
