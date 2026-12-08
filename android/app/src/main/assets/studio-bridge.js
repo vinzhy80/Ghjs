@@ -131,6 +131,9 @@ function trackChatProcess(sessionId, proc) {
 function cleanupInterruptedRenderOutput(job) {
   killOrphanRenderProcess(job);
   const workspaceRoot = path.resolve(WORKSPACES_DIR, job.workspace);
+  try {
+    fs.rmSync(path.join(workspaceRoot, '.tmp_render'), { recursive: true, force: true });
+  } catch (_) {}
   const pending = String(job.pending_output_file || '');
   if (!pending || path.isAbsolute(pending)) return;
   const target = path.resolve(workspaceRoot, pending);
