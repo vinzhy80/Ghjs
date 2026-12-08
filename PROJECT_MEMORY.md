@@ -86,3 +86,12 @@ Before ending a work session, update `SESSION_HANDOFF.md` with:
 - Commit SHA(s) for all pushed changes.
 
 Do not overwrite history: append dated entries to the session log section of `SESSION_HANDOFF.md`.
+
+## Current verified checkpoint — 2026-12-08 07:xx WIB
+
+- Current `main` HEAD: `3878a15c1f8590dc5a6ae7cd0aecd6f02f5b9c80`. Its parent chain after the latest code-bearing baseline contains documentation-only commits; compare `a3c24864851aad70155d4c580ac560daf840bb52...3878a15c1f8590dc5a6ae7cd0aecd6f02f5b9c80` reports 9 commits and only `AGENTS.md`, `PROJECT_MEMORY.md`, `README.md`, and `SESSION_HANDOFF.md` changed.
+- Latest code-bearing main baseline used by CI: `a3c24864851aad70155d4c580ac560daf840bb52`. GitHub Actions `Engine Tests` run `47639290315` completed successfully: Python compile + unittest discovery, Bridge/auth JS syntax + node test, and Android Kotlin compile (`:app:compileDebugKotlin`, no APK). This is CI evidence, not device/E2E/provider-live proof.
+- Official roadmap branch `docs/content-studio-roadmap`, latest commit `4ff16ffc46f8d5603c988f22100ef7d207f28c78`; Phase 0 remains IN PROGRESS at **84% weighted audit deliverables**. The scorecard's UI mapping credit is 12/12; test inventory remains 7/8. Phase 1–7 remain NOT STARTED; Phase 1 is not authorized.
+- Phase 0 audit branch `phase-0/audit-progress`, latest commit `fa59f1e6c604c79ba6ab4ed235d4c2bffb04ab7f`. Findings through AUD-115 remain recorded; AUD-116 is the OpenRouter refresh bug where live refresh checks prompt price but not completion price. Evidence for OpenRouter capability claims is cross-referenced to AUD-100; evidence for Extensions AUD-96/AUD-97 remains separate. Avoid duplicate finding IDs.
+- Latest work in this session was documentation/source audit only. No product source was changed, no test was executed from this session, no provider live request or credential was used, no PR was merged, and no APK was built. CI result above is a previously completed GitHub Actions run.
+- Next audit action: continue reconciling project metadata save/load and render artifact validation against the current source baseline, then complete end-to-end route-to-output-to-persistence maps and remaining Phase 0 acceptance criteria. Do not start Phase 1 until the owner approves after Phase 0 review.
