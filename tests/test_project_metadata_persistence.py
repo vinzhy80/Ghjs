@@ -54,6 +54,16 @@ class ProjectMetadataPersistenceTests(unittest.TestCase):
         self.assertEqual(stored["aspect_ratio"], "16:9")
 
 
+
+    def test_atomic_write_failure_preserves_existing_metadata_and_cleans_temp(self):
+        original = {"name": "sample", "scenes": [{"title": "Keep"}]}
+        self.project_file.write_text(json.dumps(original), encoding="utf-8")
+        before = self.project_file.read_text(encoding="utf-8")
+        with patch("engine.studio_cli.os.replace", side_effect=OSError("simulated replace failure")):
+            self.assertFalse(studio_cli.write_json_file(str(self.project_file), {"scenes": []}))
+        self.assertEqual(self.project_file.read_text(encoding="utf-8"), before)
+        self.assertEqual(list(self.workspace.iterdir()), [self.project_file])
+
     def test_mutator_does_not_report_success_when_project_write_fails(self):
         initial = {"scenes": [{"title": "Forest", "prompt": "old"}]}
         studio_cli.write_project_json("sample", initial)
