@@ -888,3 +888,12 @@ Source review pada Bridge Android dan `BootstrapInstaller.kt` menambahkan:
 Bukti, dampak, kriteria penerimaan, dan batas PoC ada di laporan audit Section 53, commit `4fdd71e0e8377e56c13c689c56deb22b4c958ffb` pada branch `phase-0/audit-progress`.
 
 **Progres Fase 0 tetap 84%.** Temuan ini source-level; belum ada payload runtime, fault injection, tes perangkat, atau E2E. Fase 1 tetap NOT STARTED. Tidak ada source produksi yang diubah atau APK dibangun.
+
+
+### Rekonsiliasi coverage test provider dan metadata model — 2026-12-08
+
+Section 47 pada laporan audit memetakan coverage aktual 5 test file provider/routing: test free-policy, pemilihan model, retry-after, explicit routing, dan legacy router. Coverage legacy router tidak boleh dianggap sebagai bukti untuk `engine.task_router` yang dipakai alur Auto saat ini. Test penting yang belum ada mencakup quota fail-open/fallback terakhir, reasoning hard-lock, direct live probe, dynamic catalog versus selector, ledger concurrent writes, dan kegagalan persistence.
+
+Dua temuan tambahan: AUD-96 (kapabilitas multimodal/tools pada katalog model diisi dengan asumsi statis, bukan bukti per-model) dan AUD-97 (live refresh OpenRouter hanya memeriksa harga prompt, tidak memeriksa completion, berbeda dengan validator free yang memeriksa keduanya). Tidak ada test dijalankan dan tidak ada source produksi diubah. Progres Fase 0 tetap **83%**.
+
+Audit report commit terbaru: `fda8c0ddf702d131b05690b71d93e03cf8f3d15a` pada branch `phase-0/audit-progress`.
