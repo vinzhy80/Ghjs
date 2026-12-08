@@ -538,3 +538,12 @@
 - Distinct remaining PRs: #6 (engine/operator chat history), #11 (physical Android test lane), #12 (BootstrapInstaller path hardening), #14 (ChatController mutation lifecycle). #1/#2 remain quarantined legacy drafts pending unique-diff review.
 - Phase 0 remains open. CI does not establish physical Android FFmpeg/FFprobe, MediaStore, Gallery/restart, full production E2E, or live free-provider acceptance. APK packaging not run.
 - Next batch: reconcile PR #6/#12/#14 into one bounded integration review, rerun exact-head CI, then execute the final regression/acceptance matrix. Do not start Phase 1 until Phase 0 acceptance is documented and authorized.
+
+
+### 2026-12-08 — Residual fixes merged; bounded PR inventory closed
+- PR #32 merged to main as 8e18d15964ce7f3e299204f5a1ecd7acc85a190c. Exact candidate head edf10a775ae232b75d6eab6dc6e735b0a1752bad, run 48087459031 SUCCESS: 116 Python tests, 62 Node tests, Kotlin compile and Android JVM unit tests PASS.
+- PR #30 media descriptor fix, PR #31 cumulative reliability stack, and PR #32 residual chat/bootstrap fixes are all merged.
+- Superseded PRs #3–#9, #12–#14, and #15–#29 were closed. Legacy PR #1/#2 were closed as quarantined (not merged); their unique source changes remain archived in their branches. PR #11 remains open as the physical Android acceptance lane.
+- Phase 0 code consolidation is complete for these audited candidate stacks. Phase 0 is still NOT ACCEPTED: no physical Android test, real FFmpeg/FFprobe, bundled Termux manifest compatibility, real Gallery/MediaStore, force-stop/restart full E2E, or live zero-cost provider run has been recorded.
+- Next is not another broad audit. Configure/run PR #11 device acceptance, verify the measured checklist in docs/BRANCH-GUIDE.md, address only concrete failures, then publish a final Phase 0 acceptance report. Do not build APK as a proxy for readiness.
+- Historical branch refs have not been deleted; connector does not expose a branch-delete action. Keep them archived until unique contents/automation references are reviewed.
