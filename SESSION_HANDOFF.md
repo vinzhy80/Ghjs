@@ -155,3 +155,10 @@
 - Evidence: audit report Section 61 commit `ff7704012e9a630750e0d89b50f3b30f0416026e`; supplemental document commit `1682558678fc3de49bf6cd94a569e41d10ad0997` on `phase-0/audit-progress`.
 - Roadmap log updated on `docs/content-studio-roadmap`, commit `7dac80e13707fbdc3febd2d2b443b2540847e65d`.
 - No production source changed; no FFmpeg fault injection or Gallery runtime test executed; no PR merge, provider live call, or APK build. Continue Phase 0 only.
+
+### 2026-12-08 — Workspace persistence dan render artifact reconciliation
+- Revalidasi source pada `main`: `engine/studio_cli.py` blob `5640dd7e0d43e2e7e4459e3b578a558b2fadba7a`; `android/app/src/main/assets/studio-bridge.js` blob `6ff7fd27cef1996a8b4deb08276536047c804fff`.
+- Menambahkan Section 62 pada audit branch: memperdalam AUD-115 (project.json rusak diperlakukan sebagai default dan dapat tertimpa), AUD-117 (kontrak persistensi CLI/Bridge berbeda; Bridge write non-atomic), AUD-118 (output final hanya dicek non-zero, tanpa FFprobe; metadata failure dapat meninggalkan artefak), dan AUD-113 (render job Map proses hilang saat restart). Tidak membuat ID duplikat.
+- Audit report commit: `3dc1196df16ce95a0ace624f3c07335890696ed7` pada `phase-0/audit-progress`. Roadmap commit: `7a6029343518b42dc9b3e178a071c92d94300696` pada `docs/content-studio-roadmap`.
+- Verifikasi statis saja; tidak ada fault injection, test run, device/E2E, provider live request, perubahan production source, PR merge, atau APK build. Fase 0 tetap 84/100; Fase 1 tetap NOT STARTED dan tidak diotorisasi.
+- Berikutnya: konsolidasikan checklist acceptance Fase 0 dan lakukan test deterministik audit-only yang sudah tersedia tanpa mengubah production behavior. Jangan menaikkan persentase sebelum ada bukti gate yang benar-benar lulus.
