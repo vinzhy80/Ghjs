@@ -480,3 +480,9 @@ Outstanding acceptance evidence:
 Firebase Test Lab workflow needs repository secret `FIREBASE_SERVICE_ACCOUNT_JSON` and repository variable `FIREBASE_PROJECT_ID`; credential configuration and a physical matrix result are not established by this code-only work. Do not put credentials in chat or commit them.
 
 No release APK was built. The normal CI Android job compiles Kotlin, JVM tests and instrumentation test sources without APK packaging. The manual Firebase workflow builds debug APKs only as a test input after explicit dispatch; it is not release packaging. Phase 1 remains NOT STARTED and unauthorized.
+
+
+### Addendum — post-merge main CI completed (2026-12-08)
+- Engine Tests run `48108926315` completed **SUCCESS** on main merge commit `980e02f47e933d3986ea29ff6d12c021153011ef`.
+- Python: **148/148 tests PASS**; Node: **64/64 tests PASS**; bootstrap downloader shell syntax PASS; Android Kotlin compile PASS; Android JVM unit tests PASS; Android instrumentation-source compile PASS.
+- Normal CI did not package any APK. The physical-device matrix, live provider validation, full UI-to-final-video E2E and Gallery/MediaStore/restart acceptance remain NOT RUN.
