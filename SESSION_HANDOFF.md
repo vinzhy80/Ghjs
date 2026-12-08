@@ -457,3 +457,11 @@
 - Current main after progress docs: `7cf1c8939a37344e0032bdefd912f359ebbd519a`. Compare main...PR #9: 7 ahead / 2 behind, diverged. The 2 behind commits are documentation-only (`PROJECT_MEMORY.md`, `SESSION_HANDOFF.md`); implementation diff is limited to router/hub plus regression tests. Reconcile docs ancestry and rerun checks on the final candidate before merge.
 - PR #9 remains OPEN/DRAFT/unmerged. Do not merge yet. The automated candidate gate is green; live provider/quota behavior is still unverified. Phase 0 remains 84%; Phase 1 NOT STARTED/unauthorized; APK deferred.
 - Next: reconcile PR #9 docs ancestry, then continue Phase 0 remediation AUD-131 (canonical media resolver), AUD-129 (active chat/session deletion lifecycle), and AUD-130 (Gallery error/stale-data contract). Keep all source-only work separate from device acceptance claims.
+
+
+### 2026-12-08 — AUD-125 bootstrap archive path hardening candidate
+- New candidate branch: `phase-0/fix-bootstrap-archive-paths`, based directly on current `main`.
+- Hardened `BootstrapInstaller`: ZIP entry paths are canonicalized and must remain under the fresh staging root; absolute paths, parent traversal, NUL-containing paths, and symlink-mediated canonical escapes are rejected. Symlink link paths use the same guard. Symlink creation errors now fail installation instead of being logged and silently ignored.
+- Added JVM regression tests for normal entries, parent traversal, absolute paths, and a symlink escape; updated Engine Tests CI to execute `:app:testDebugUnitTest` in addition to Kotlin compilation.
+- This is a candidate patch, not yet validated. Await CI on the PR branch; review the Termux bootstrap's real SYMLINKS.txt compatibility before merge. No claim of device acceptance or successful bootstrap installation.
+- Phase 0 remains 84/100; Phase 1 NOT STARTED/unauthorized; no release APK.
