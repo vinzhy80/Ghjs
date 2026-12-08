@@ -73,3 +73,4 @@ jobs:
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon :app:compileDebugKotlin
+          ./gradlew --no-daemon :app:testDebugUnitTest
