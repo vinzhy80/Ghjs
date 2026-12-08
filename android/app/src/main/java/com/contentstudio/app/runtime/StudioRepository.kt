@@ -58,6 +58,9 @@ object StudioRepository {
     private val _galleryTree = MutableStateFlow(GalleryTreeResult())
     val galleryTree: StateFlow<GalleryTreeResult> = _galleryTree.asStateFlow()
 
+    private val _galleryError = MutableStateFlow<String?>(null)
+    val galleryError: StateFlow<String?> = _galleryError.asStateFlow()
+
     private val _modelsState = MutableStateFlow(ModelsState())
     val modelsState: StateFlow<ModelsState> = _modelsState.asStateFlow()
 
@@ -78,9 +81,18 @@ object StudioRepository {
     }
 
     suspend fun refreshGallery(): GalleryTreeResult = withContext(Dispatchers.IO) {
-        val tree = LinuxRuntimeManager.fetchGalleryTree()
-        _galleryTree.value = tree
-        tree
+        try {
+            val tree = LinuxRuntimeManager.fetchGalleryTree()
+            _galleryTree.value = tree
+            _galleryError.value = null
+            tree
+        } catch (e: Exception) {
+            _galleryError.value = e.message?.takeIf { it.isNotBlank() }
+                ?: "Tidak dapat memperbarui galeri. Periksa runtime lalu coba lagi."
+            // Keep the last known good tree; a transient network/runtime error must
+            // never masquerade as a successful empty gallery.
+            _galleryTree.value
+        }
     }
 
     suspend fun refreshRuntime(): RuntimeStatus = withContext(Dispatchers.IO) {
