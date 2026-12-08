@@ -399,8 +399,15 @@ object ChatController {
                 val res = LinuxRuntimeManager.listSessions()
                 if (res.optString("status") == "ok") {
                     val arr = res.optJSONArray("sessions")
+                    if (arr == null) {
+                        reportSessionMutationError(
+                            _activeSessionId.value,
+                            "Respons server tidak berisi daftar sesi yang valid."
+                        )
+                        return@launch
+                    }
                     val list = mutableListOf<ChatSessionSummary>()
-                    if (arr != null) {
+                    run {
                         for (i in 0 until arr.length()) {
                             val item = arr.optJSONObject(i) ?: continue
                             val count = item.optInt("message_count", 0)
@@ -495,7 +502,7 @@ object ChatController {
                             }
                             activateSession(sid)
                         }
-                    } else {
+                    } else if (synchronized(sendLock) { requestGeneration == sessionLoadGeneration }) {
                         reportSessionMutationError(id, "Server tidak mengirim data sesi yang valid.")
                     }
                 } else if (synchronized(sendLock) { requestGeneration == sessionLoadGeneration }) {
