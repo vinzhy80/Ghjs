@@ -955,3 +955,8 @@ Run `47957563895` pada main commit `249da70c23a58d6528d88b9940d4d7cb9c164992` se
 - Regression test tambahan mencakup persistensi progress dan recovery setelah restart. CI run `47959973952`: Python 54 tests PASS dan Node 15 tests PASS; Kotlin compile masih IN_PROGRESS pada checkpoint.
 - Phase 0 tetap 84/100; PR #3 belum merge. Phase 1 NOT STARTED. APK tidak dibangun.
 - Gate tersisa: Kotlin compile pada head terbaru; real Android FFmpeg/FFprobe; device/UI dan workflow E2E; verifikasi provider gratis live; penutupan acceptance Phase 0.
+
+## 2026-12-08 — PR Fase 0 disinkronkan dengan main
+- Candidate branch `phase-0/fix-project-json-fail-closed` disinkronkan dengan main melalui merge commit; PR #3 head `f414ee8308b4c6d9bb894cc69a5ab127255e8fcd`, perbandingan 25 ahead / 0 behind. PR tetap DRAFT dan belum merge.
+- Parent source `a641fe70a83f4508cf5d9c4846f93fa66d703dda` sudah memiliki PR Engine Tests SUCCESS (run `47959983171`, termasuk Kotlin). Pada merge head terbaru, run `47960242574`: Python/Node SUCCESS, Kotlin masih IN_PROGRESS.
+- Fase 0 tetap 84/100 sampai acceptance runtime terpenuhi. Fase 1 NOT STARTED. Tidak ada APK packaging.
