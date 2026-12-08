@@ -283,7 +283,7 @@ test('published render remains referenced when final job-state persistence fails
   }
 
   const savedProject = JSON.parse(fs.readFileSync(file, 'utf8'));
-  assert.match(savedProject.output_file, /^renders\\/final_.*\\.mp4$/);
+  assert.match(savedProject.output_file, /^renders\/final_.*\.mp4$/);
   assert.equal(fs.existsSync(path.join(dir, savedProject.output_file)), true);
   assert.match(bridge.getRenderJobPersistenceError(job.workspace), /tidak dapat disimpan/);
   assert.equal(job.status, 'error');
