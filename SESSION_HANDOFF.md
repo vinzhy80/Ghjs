@@ -269,3 +269,10 @@
 - The two previously undiscovered Android runtime/provider contract tests now execute and pass.
 - PR #3 remains OPEN/DRAFT/unmerged. Candidate is 47 ahead / 6 behind main; reverse comparison confirms main-only commits are docs-only (`PROJECT_MEMORY.md`, `SESSION_HANDOFF.md`). Reconcile docs ancestry before merge.
 - Phase 0 remains 84/100. Physical Android/device UI, real FFmpeg/FFprobe, full project→AI→scene→render→Gallery→restart E2E, and live free-provider verification remain open. Phase 1 NOT STARTED.
+
+
+## 2026-12-08 — TTS artifact validation hardening
+- Candidate PR #3 head d40ed1bbcd4d4422dd8bdb1366f978b227527f7e hardens Bridge and CLI TTS: FFprobe must confirm MP3 audio stream, codec, sample rate, channels and finite positive duration before atomic publication. CLI no longer substitutes 10 seconds when FFprobe fails.
+- Added Bridge tests for valid audio, no audio stream and FFprobe failure; CLI tests for actual duration, probe failure preserving prior VO, missing audio stream and malformed FFprobe JSON.
+- Bridge TTS run 47966937864 SUCCESS: Python 58, Node 23, Kotlin compile PASS. Latest CLI run 47967153371: Python 62 and Node 23 PASS; Kotlin compile IN_PROGRESS at checkpoint.
+- Candidate 54 ahead / 8 behind main; main-only changes are docs-only. PR #3 remains OPEN/DRAFT. Phase 0 remains 84/100; real Edge TTS, device UI, full E2E and live provider gates remain open. No APK.
