@@ -1,18 +1,18 @@
 # Branch Guide — Content Studio
 
-Diperbarui: 8 Desember 2026
+Diperbarui: 9 Desember 2026
 Baseline produk: main
 Fase aktif: Fase 0 — 84/100 pada scorecard audit, IN PROGRESS / NOT ACCEPTED
 
 ## Snapshot repository
 
-- Branch terdaftar: 45. Pull request terbuka: 0. Issue terbuka: 0.
+- Branch terdaftar: 46. Pull request terbuka: 0. Issue terbuka: 0.
 - PR #30–#37 sudah terintegrasi ke main; PR historis lainnya sudah ditutup sebagai merged, superseded, atau quarantine.
-- main HEAD saat pencatatan: 21aba2439c100b3cfe11792c55f0dec09326c29a.
+- main HEAD saat pencatatan: 18a4e8b375fc4c8ecd9807ec8739ad792e2027e1.
 - CI pasca-merge terbaru: Engine Tests run 48111163763 SUCCESS pada commit kode 07f8fc71a784058044f9cd818ef11f1e8db77848.
-- Compare dari 07f8fc7 ke main membuktikan tujuh commit berikutnya hanya mengubah PROJECT_MEMORY.md, README.md, SESSION_HANDOFF.md, dan dokumen branch guide. Dengan demikian sumber kode main sama dengan sumber kode yang telah lulus CI; jangan menyebut CI dijalankan pada SHA 21aba243.
+- Compare dari 07f8fc7 ke main membuktikan 13 commit berikutnya hanya mengubah PROJECT_MEMORY.md, README.md, SESSION_HANDOFF.md, dan dokumen branch guide. Dengan demikian sumber kode main sama dengan sumber kode yang telah lulus CI; jangan menyebut CI dijalankan pada SHA 21aba243.
 - CI tersebut: 148/148 Python, 64/64 Node, bootstrap shell syntax, Kotlin compile, Android JVM tests, dan instrumentation-source compile PASS. Tidak ada APK release yang dibuat.
-- Angka ahead/behind di bawah adalah hitungan graf commit terhadap main@21aba243. Angka ini bukan ukuran perubahan source; squash merge dapat membuat branch yang kodenya sudah terintegrasi tetap tampak ahead/diverged.
+- Angka ahead/behind di bawah adalah hitungan graf commit terhadap main@18a4e8b. Angka ini bukan ukuran perubahan source; squash merge dapat membuat branch yang kodenya sudah terintegrasi tetap tampak ahead/diverged.
 
 ## Peta seluruh branch
 
@@ -32,6 +32,7 @@ Fase aktif: Fase 0 — 84/100 pada scorecard audit, IN PROGRESS / NOT ACCEPTED
 | phase-0/bootstrap-symlink-target-confinement-20261208 | d40a50fe19 | 3/7 | Hardening target symlink bootstrap PR #37; 3/7; PR merged, branch arsip. |
 | phase-0/consolidated-mainline-20261208 | 882cebadba | 34/25 | Konsolidasi stack reliabilitas PR #31; 34/25; PR merged, branch arsip. |
 | phase-0/device-acceptance-mainline-20261208 | 259df51523 | 15/17 | Workflow dan instrumentation acceptance perangkat PR #33; 15/17; PR merged, uji fisik belum berjalan. |
+| phase-0/device-acceptance-metadata-20261209 | identical to main | 0/0 | Ref baru tanpa commit/file berbeda dari main pada compare 9 Desember; kandidat prune setelah pengecekan referensi automation. |
 | phase-0/engine-media-render-confinement-20261208 | 6fb973bfc9 | 9/16 | Confinement render, fetch dan media QA PR #34; 9/16; PR merged, branch arsip. |
 | phase-0/final-residual-fixes-20261208 | edf10a775a | 5/21 | Residual chat/bootstrap fixes PR #32; 5/21; PR merged, branch arsip. |
 | phase-0/fix-bootstrap-archive-paths | 90886df345 | 14/57 | Hardening ekstraksi arsip awal PR #12; 14/57; ditutup setelah port/konsolidasi PR #32/#37. |
@@ -95,3 +96,10 @@ Workflow: .github/workflows/android-device-acceptance.yml. Workflow bersifat man
 Pada sesi pencatatan ini, runtime kerja tidak memiliki adb, fastboot, emulator, gcloud, atau perangkat USB Android yang terpasang. Karena itu tidak ada klaim tes perangkat, Termux, FFmpeg/FFprobe Android nyata, Gallery/MediaStore, atau restart E2E. Koneksi GitHub yang aktif juga tidak menyediakan aksi dispatch workflow atau delete branch ref.
 
 Fase 1–7 tetap NOT STARTED; Fase 1 belum diotorisasi. APK release bukan prioritas dan tidak boleh digunakan sebagai bukti kesiapan produk.
+
+## Addendum 9 Desember 2026
+
+- main HEAD pada saat pengecekan: `18a4e8b375fc4c8ecd9807ec8739ad792e2027e1`; perbandingan dari baseline kode CI `07f8fc71a784058044f9cd818ef11f1e8db77848` menunjukkan 13 commit dokumentasi saja.
+- Engine Tests run `48111163763` telah diperiksa ulang: kedua job SUCCESS. Tidak ada tes fisik atau provider live yang dibuktikan oleh run ini.
+- Cakupan aktual `DeviceAcceptanceTest.kt` dan gap E2E dicatat di audit Section 103. Fase 0 tetap NOT ACCEPTED.
+- Branch `phase-0/device-acceptance-metadata-20261209` identical dengan main (0 ahead/0 behind; 0 file berbeda). Tidak ada branch ref yang dihapus; koneksi GitHub yang tersedia tidak menyediakan operasi delete ref.
