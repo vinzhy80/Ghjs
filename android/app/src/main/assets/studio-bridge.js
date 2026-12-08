@@ -128,7 +128,25 @@ function trackChatProcess(sessionId, proc) {
   activeChatProcs.set(safeId, proc);
   return true;
 }
-const renderJobs = recoverRenderJobs(RENDER_JOBS_DIR);
+function cleanupInterruptedRenderOutput(job) {
+  const workspaceRoot = path.resolve(WORKSPACES_DIR, job.workspace);
+  const pending = String(job.pending_output_file || '');
+  if (!pending || path.isAbsolute(pending)) return;
+  const target = path.resolve(workspaceRoot, pending);
+  if (!target.startsWith(workspaceRoot + path.sep)) return;
+  try {
+    if (fs.existsSync(target) && fs.statSync(target).isFile()) fs.unlinkSync(target);
+  } catch (_) {}
+  try {
+    const project = readWorkspaceProject(job.workspace);
+    if (project.output_file === pending) {
+      project.output_file = job.previous_output_file || null;
+      writeWorkspaceProject(job.workspace, project);
+    }
+  } catch (_) {}
+}
+
+const renderJobs = recoverRenderJobs(RENDER_JOBS_DIR, cleanupInterruptedRenderOutput);
 const renderProcesses = new Map();
 const deletingWorkspaces = new Set();
 
@@ -2588,6 +2606,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
   const ffmpegBin = fs.existsSync(path.join(PREFIX_DIR, 'bin', 'ffmpeg')) ? path.join(PREFIX_DIR, 'bin', 'ffmpeg') : 'ffmpeg';
   const tmpDir = path.join(wsPath, '.tmp_render');
   let finalOutPath = '';
+  let publishedOutPath = '';
 
   try {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -2840,7 +2859,8 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
 
     const timestamp = Date.now();
     const finalName = `final_${timestamp}.mp4`;
-    finalOutPath = path.join(rendersDir, finalName);
+    finalOutPath = path.join(tmpDir, finalName);
+    publishedOutPath = path.join(rendersDir, finalName);
 
     if (voPath && bgmPath) {
       const filterComplex = autoDuck
@@ -2942,7 +2962,10 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
     const validatedOutput = validateRenderProbe(probeResult.stdout);
     job.output_validation = validatedOutput;
     assertRenderNotCancelled(job);
-    const st = fs.statSync(finalOutPath);
+    job.pending_output_file = `renders/${finalName}`;
+    job.previous_output_file = proj.output_file || null;
+    fs.renameSync(finalOutPath, publishedOutPath);
+    const st = fs.statSync(publishedOutPath);
 
     proj.output_file = `renders/${finalName}`;
     proj.stage = 'render';
@@ -2956,11 +2979,26 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
     job.output_file = `renders/${finalName}`;
     job.size = st.size;
     job.error = null;
+    job.pending_output_file = null;
+    job.previous_output_file = null;
   } catch (err) {
     fs.rmSync(tmpDir, { recursive: true, force: true });
     if (finalOutPath && fs.existsSync(finalOutPath)) {
       try { fs.unlinkSync(finalOutPath); } catch (_) {}
     }
+    if (publishedOutPath && fs.existsSync(publishedOutPath)) {
+      try { fs.unlinkSync(publishedOutPath); } catch (_) {}
+    }
+    if (job.pending_output_file) {
+      try {
+        if (proj.output_file === job.pending_output_file) {
+          proj.output_file = job.previous_output_file || null;
+          writeWorkspaceProject(cleanWs, proj);
+        }
+      } catch (_) {}
+    }
+    job.pending_output_file = null;
+    job.previous_output_file = null;
     if (job.cancel_requested || err.code === 'RENDER_CANCELLED') {
       job.status = 'cancelled';
       job.error = 'Render dibatalkan oleh pengguna';
