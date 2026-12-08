@@ -1308,6 +1308,39 @@ Kembalikan HANYA JSON murni tanpa markdown:
 
 // ── Workspace & Project Management ──────────────────────────────────────────
 
+function readProjectMetadataFile(projPath) {
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(projPath, 'utf8'));
+  } catch (err) {
+    throw new Error(`Project metadata rusak/tidak dapat dibaca: ${projPath} (${err.message})`);
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`Format project metadata tidak valid (harus object JSON): ${projPath}`);
+  }
+  return parsed;
+}
+
+function atomicWriteProjectMetadata(projPath, data) {
+  const tempPath = `${projPath}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  let fd = null;
+  try {
+    const serialized = JSON.stringify(data, null, 2);
+    fd = fs.openSync(tempPath, 'wx', 0o600);
+    fs.writeFileSync(fd, serialized, 'utf8');
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = null;
+    fs.renameSync(tempPath, projPath);
+  } catch (err) {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch (_) {}
+    }
+    try { fs.unlinkSync(tempPath); } catch (_) {}
+    throw new Error(`Gagal menyimpan project metadata secara atomik: ${err.message}`);
+  }
+}
+
 function readWorkspaceProject(wsName) {
   const cleanName = path.basename(String(wsName || ''));
   const wsPath = path.join(WORKSPACES_DIR, cleanName);
@@ -1316,18 +1349,14 @@ function readWorkspaceProject(wsName) {
   }
   const projPath = path.join(wsPath, 'project.json');
   if (fs.existsSync(projPath)) {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(projPath, 'utf8'));
-      if (parsed && typeof parsed === 'object') {
-        if (!parsed.version) parsed.version = 1;
-        if (!parsed.name && parsed.title) parsed.name = parsed.title;
-        if (!parsed.aspect_ratio) parsed.aspect_ratio = '9:16';
-        if (!parsed.stage) parsed.stage = 'script';
-        if (!Array.isArray(parsed.scenes)) parsed.scenes = [];
-        if (!parsed.audio) parsed.audio = { vo_file: null, bgm_file: null, bgm_volume: 0.18 };
-        return parsed;
-      }
-    } catch (_) {}
+    const parsed = readProjectMetadataFile(projPath);
+    if (!parsed.version) parsed.version = 1;
+    if (!parsed.name && parsed.title) parsed.name = parsed.title;
+    if (!parsed.aspect_ratio) parsed.aspect_ratio = '9:16';
+    if (!parsed.stage) parsed.stage = 'script';
+    if (!Array.isArray(parsed.scenes)) parsed.scenes = [];
+    if (!parsed.audio) parsed.audio = { vo_file: null, bgm_file: null, bgm_volume: 0.18 };
+    return parsed;
   }
   const defProj = {
     version: 1,
@@ -1336,17 +1365,11 @@ function readWorkspaceProject(wsName) {
     aspect_ratio: '9:16',
     stage: 'script',
     scenes: [],
-    audio: {
-      vo_file: null,
-      bgm_file: null,
-      bgm_volume: 0.18,
-    },
+    audio: { vo_file: null, bgm_file: null, bgm_volume: 0.18 },
     output_file: null,
     updated_at: new Date().toISOString(),
   };
-  try {
-    fs.writeFileSync(projPath, JSON.stringify(defProj, null, 2));
-  } catch (_) {}
+  atomicWriteProjectMetadata(projPath, defProj);
   return defProj;
 }
 
@@ -1356,12 +1379,11 @@ function writeWorkspaceProject(wsName, projectData) {
   if (!cleanName || !fs.existsSync(wsPath)) {
     throw new Error(`Workspace "${wsName}" tidak ditemukan`);
   }
-  const projPath = path.join(wsPath, 'project.json');
-  let current = {};
-  if (fs.existsSync(projPath)) {
-    try { current = JSON.parse(fs.readFileSync(projPath, 'utf8')); } catch (_) {}
+  if (!projectData || typeof projectData !== 'object' || Array.isArray(projectData)) {
+    throw new TypeError('Project metadata harus berupa object JSON');
   }
-
+  const projPath = path.join(wsPath, 'project.json');
+  const current = fs.existsSync(projPath) ? readProjectMetadataFile(projPath) : {};
   const merged = {
     version: 1,
     name: cleanName,
@@ -1376,7 +1398,7 @@ function writeWorkspaceProject(wsName, projectData) {
     name: cleanName,
     updated_at: new Date().toISOString(),
   };
-  fs.writeFileSync(projPath, JSON.stringify(merged, null, 2));
+  atomicWriteProjectMetadata(projPath, merged);
   return merged;
 }
 
