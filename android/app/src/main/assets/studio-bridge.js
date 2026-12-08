@@ -2691,6 +2691,23 @@ function runRenderCommand(job, command, args, options = {}) {
   });
 }
 
+function signalRenderProcessGroup(child, signal) {
+  if (!child || !child.pid) throw new Error('Render child process has no PID');
+  if (process.platform === 'win32') {
+    if (child.exitCode === null && child.signalCode === null && !child.kill(signal)) {
+      throw new Error(`Failed to signal render process with ${signal}`);
+    }
+    return true;
+  }
+  try {
+    process.kill(-child.pid, signal);
+    return true;
+  } catch (error) {
+    if (error && error.code === 'ESRCH') return false;
+    throw error;
+  }
+}
+
 function requestRenderCancellation(workspaceName, jobs = renderJobs, processes = renderProcesses) {
   const name = path.basename(String(workspaceName || ''));
   const job = jobs.get(name);
@@ -2706,15 +2723,22 @@ function requestRenderCancellation(workspaceName, jobs = renderJobs, processes =
   const child = processes.get(job.id);
   if (child && child.exitCode === null && child.signalCode === null) {
     try {
-      child.kill('SIGTERM');
+      signalRenderProcessGroup(child, 'SIGTERM');
       const timer = setTimeout(() => {
         if (processes.get(job.id) === child && child.exitCode === null && child.signalCode === null) {
-          try { child.kill('SIGKILL'); } catch (_) {}
+          try { signalRenderProcessGroup(child, 'SIGKILL'); } catch (_) {}
         }
       }, 1500);
       if (typeof timer.unref === 'function') timer.unref();
       child.once('close', () => clearTimeout(timer));
-    } catch (_) {}
+    } catch (error) {
+      return {
+        ok: false,
+        code: 'CANCEL_SIGNAL_FAILED',
+        job,
+        error: error.message || 'Tidak dapat mengirim sinyal ke proses render',
+      };
+    }
   }
   return { ok: true, job };
 }
@@ -3976,10 +4000,10 @@ const server = http.createServer(async (req, res) => {
     const cleanName = path.basename(wsName);
     const result = requestRenderCancellation(cleanName);
     if (!result.ok) {
-      return sendJson(res, 409, {
+      return sendJson(res, result.code === 'CANCEL_SIGNAL_FAILED' ? 503 : 409, {
         status: 'error',
         code: result.code,
-        error: 'Tidak ada render aktif yang dapat dibatalkan',
+        error: result.error || 'Tidak ada render aktif yang dapat dibatalkan',
         job: result.job,
       });
     }
