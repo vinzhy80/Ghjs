@@ -2927,3 +2927,11 @@ Skor Fase 0 tetap **84/100 (84%)**: kategori test inventory sudah memiliki kredi
 - Expected discovery delta: +2 tests relative to the previously reported 56 Python tests, subject to CI confirmation. A workflow run for this exact commit was not returned by the GitHub Actions lookup at this checkpoint; do not claim these tests passed until a fresh run is visible and successful.
 - PR #3 remains OPEN/DRAFT. Candidate currently compares 47 ahead / 2 behind main. Reverse comparison confirms the two main-only changes are `PROJECT_MEMORY.md` and `SESSION_HANDOFF.md` only; no main-only product source/test files. Reconcile documentation ancestry before any merge. Candidate implementation remains unmerged.
 - Phase 0 remains **84/100**. This closes a test-discovery defect in the candidate test suite, not any physical-device or full-workflow acceptance gate. Real Android FFmpeg/FFprobe, device/UI, complete project→AI→scene→render→Gallery→restart E2E, and live free-provider checks remain open. Phase 1 NOT STARTED; no APK packaging.
+
+
+## 70. CI partial result for test-discovery fix — 2026-12-08
+- CI run `47966396467` (push, commit `ddd6cda274d4100738db1972869cbf5e1aa2da6c`) and PR run `47966405098` were created. Python syntax/unit-test job completed SUCCESS: **58 Python tests passed**; log confirms `Ran 58 tests`, `OK`. Node syntax/authentication checks and Node suite completed SUCCESS: **20/20 passed**.
+- Android `:app:compileDebugKotlin` job was still IN_PROGRESS at this checkpoint in both runs. Therefore the overall workflow is NOT YET SUCCESS; do not claim Android compile passed for this commit until job completion.
+- The two previously undiscovered tests are now included in the 58-test discovery run. No app runtime/device test, real FFmpeg/FFprobe integration, or complete workflow E2E was run.
+- Candidate compare at this checkpoint: 47 ahead / 4 behind main. Reverse diff continues to show main-only changes are documentation-only (`PROJECT_MEMORY.md`, `SESSION_HANDOFF.md`); source/test diff is the 7-file candidate change set. Reconcile docs ancestry before merge.
+- Phase 0 remains **84/100**; PR #3 stays OPEN/DRAFT/unmerged. Phase 1 NOT STARTED; no APK packaging.
