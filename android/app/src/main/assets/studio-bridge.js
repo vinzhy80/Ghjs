@@ -1653,6 +1653,17 @@ function isPathInside(parent, candidate) {
     !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
 }
 
+function hasSymlinkPathComponent(base, candidate) {
+  const relative = path.relative(base, candidate);
+  let current = base;
+  for (const part of relative.split(path.sep)) {
+    if (!part) continue;
+    current = path.join(current, part);
+    if (fs.lstatSync(current).isSymbolicLink()) return true;
+  }
+  return false;
+}
+
 function resolveSafeMediaPath(relPath) {
   if (relPath == null || String(relPath).trim() === '') return null;
   let decoded;
@@ -1670,6 +1681,9 @@ function resolveSafeMediaPath(relPath) {
       const baseReal = fs.realpathSync(base);
       const candidate = path.resolve(base, decoded);
       if (!isPathInside(path.resolve(base), candidate)) continue;
+      // The Gallery index does not enumerate symlinks; reject them consistently
+      // at the serving boundary, including links that point back inside the root.
+      if (hasSymlinkPathComponent(path.resolve(base), candidate)) continue;
       const targetReal = fs.realpathSync(candidate);
       // Lexical containment is insufficient: stat/open follows symlinks.
       if (!isPathInside(baseReal, targetReal)) continue;
@@ -2108,6 +2122,7 @@ function resolveDeletableMediaPath(relPath) {
 
   try {
     const baseReal = fs.realpathSync(baseResolved);
+    if (hasSymlinkPathComponent(baseResolved, full)) return null;
     const targetReal = fs.realpathSync(full);
     if (!isPathInside(baseReal, targetReal)) return null;
     const stat = fs.lstatSync(full);
