@@ -2486,10 +2486,85 @@ function resolveRenderDimensions(aspectRatio, resolution) {
   return { width: dims[0], height: dims[1], ratio: table[ratio] ? ratio : '9:16' };
 }
 
+function renderCancelledError() {
+  const error = new Error('Render dibatalkan oleh pengguna');
+  error.code = 'RENDER_CANCELLED';
+  return error;
+}
+
+function assertRenderNotCancelled(job) {
+  if (job && job.cancel_requested) throw renderCancelledError();
+}
+
+function runRenderCommand(job, command, args, options = {}) {
+  assertRenderNotCancelled(job);
+  return new Promise((resolve, reject) => {
+    let child;
+    try {
+      child = spawn(command, args, {
+        cwd: options.cwd,
+        env: options.env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (error) {
+      reject(error);
+      return;
+    }
+    renderProcesses.set(job.id, child);
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+    const finish = (error, result) => {
+      if (settled) return;
+      settled = true;
+      if (renderProcesses.get(job.id) === child) renderProcesses.delete(job.id);
+      if (error) reject(error);
+      else resolve(result);
+    };
+    if (child.stdout) child.stdout.on('data', chunk => {
+      stdout = (stdout + chunk.toString()).slice(-1024 * 1024);
+    });
+    if (child.stderr) child.stderr.on('data', chunk => {
+      stderr = (stderr + chunk.toString()).slice(-64 * 1024);
+    });
+    child.once('error', error => finish(error));
+    child.once('close', (code, signal) => {
+      if (job.cancel_requested) return finish(renderCancelledError());
+      if (code === 0) return finish(null, { stdout, stderr });
+      finish(new Error(`Render command gagal (exit=${code}, signal=${signal || 'none'}): ${stderr.slice(-1200)}`));
+    });
+  });
+}
+
+function requestRenderCancellation(workspaceName, jobs = renderJobs, processes = renderProcesses) {
+  const name = path.basename(String(workspaceName || ''));
+  const job = jobs.get(name);
+  if (!job || job.status !== 'running') {
+    return { ok: false, code: 'NO_ACTIVE_RENDER', job: job || null };
+  }
+  job.cancel_requested = true;
+  job.step = 'Menghentikan proses render...';
+  const child = processes.get(job.id);
+  if (child && child.exitCode === null && child.signalCode === null) {
+    try {
+      child.kill('SIGTERM');
+      const timer = setTimeout(() => {
+        if (processes.get(job.id) === child && child.exitCode === null && child.signalCode === null) {
+          try { child.kill('SIGKILL'); } catch (_) {}
+        }
+      }, 1500);
+      if (typeof timer.unref === 'function') timer.unref();
+      child.once('close', () => clearTimeout(timer));
+    } catch (_) {}
+  }
+  return { ok: true, job };
+}
+
 async function executeRenderPipeline(cleanWs, proj, options, job) {
   const wsPath = path.join(WORKSPACES_DIR, cleanWs);
   const ffmpegBin = fs.existsSync(path.join(PREFIX_DIR, 'bin', 'ffmpeg')) ? path.join(PREFIX_DIR, 'bin', 'ffmpeg') : 'ffmpeg';
   const tmpDir = path.join(wsPath, '.tmp_render');
+  let finalOutPath = '';
 
   try {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -2544,7 +2619,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
             const numFrames = Math.max(1, Math.round(duration * 30));
             const vf = `zoompan=z='min(zoom+0.0015,1.15)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${numFrames}:s=${targetW}x${targetH}:fps=30,setsar=1`;
             try {
-              await execFileAsync(ffmpegBin, [
+              await runRenderCommand(job, ffmpegBin, [
                 '-y',
                 '-loop', '1',
                 '-i', visualPath,
@@ -2560,7 +2635,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
             } catch (_) {
               // Fallback to static scale/crop if zoompan fails
               const fallbackVf = `scale=${targetW}:${targetH}:force_original_aspect_ratio=increase,crop=${targetW}:${targetH},setsar=1`;
-              await execFileAsync(ffmpegBin, [
+              await runRenderCommand(job, ffmpegBin, [
                 '-y',
                 '-loop', '1',
                 '-i', visualPath,
@@ -2577,7 +2652,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
             }
           } else {
             const vf = `scale=${targetW}:${targetH}:force_original_aspect_ratio=increase,crop=${targetW}:${targetH},setsar=1`;
-            await execFileAsync(ffmpegBin, [
+            await runRenderCommand(job, ffmpegBin, [
               '-y',
               '-loop', '1',
               '-i', visualPath,
@@ -2595,7 +2670,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         } else {
           // Video input
           const vf = `scale=${targetW}:${targetH}:force_original_aspect_ratio=increase,crop=${targetW}:${targetH},setsar=1`;
-          await execFileAsync(ffmpegBin, [
+          await runRenderCommand(job, ffmpegBin, [
             '-y',
             '-stream_loop', '-1',
             '-i', visualPath,
@@ -2612,7 +2687,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         }
       } else {
         // Dark canvas for empty visual
-        await execFileAsync(ffmpegBin, [
+        await runRenderCommand(job, ffmpegBin, [
           '-y',
           '-f', 'lavfi',
           '-i', `color=c=0x101014:s=${targetW}x${targetH}:d=${duration}:r=30`,
@@ -2636,7 +2711,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
 
     const mergedVideoPath = path.join(tmpDir, 'merged.mp4');
     try {
-      await execFileAsync(ffmpegBin, [
+      await runRenderCommand(job, ffmpegBin, [
         '-y',
         '-f', 'concat',
         '-safe', '0',
@@ -2645,7 +2720,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         mergedVideoPath,
       ], { cwd: wsPath });
     } catch (_) {
-      await execFileAsync(ffmpegBin, [
+      await runRenderCommand(job, ffmpegBin, [
         '-y',
         '-f', 'concat',
         '-safe', '0',
@@ -2697,7 +2772,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
       }
       const subVf = `subtitles='${escapedSrt}':force_style='${subStyle}'`;
       try {
-        await execFileAsync(ffmpegBin, [
+        await runRenderCommand(job, ffmpegBin, [
           '-y',
           '-i', currentVideoPath,
           '-vf', subVf,
@@ -2742,7 +2817,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
 
     const timestamp = Date.now();
     const finalName = `final_${timestamp}.mp4`;
-    const finalOutPath = path.join(rendersDir, finalName);
+    finalOutPath = path.join(rendersDir, finalName);
 
     if (voPath && bgmPath) {
       const filterComplex = autoDuck
@@ -2750,7 +2825,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         : `[2:a]volume=${bgmVol}[bgm];[1:a][bgm]amix=inputs=2:duration=first:dropout_transition=2[aout]`;
 
       try {
-        await execFileAsync(ffmpegBin, [
+        await runRenderCommand(job, ffmpegBin, [
           '-y',
           '-i', currentVideoPath,
           '-i', voPath,
@@ -2767,7 +2842,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         ], { cwd: wsPath });
       } catch (_) {
         const fallbackFilter = `[2:a]volume=${bgmVol}[bgm];[1:a][bgm]amix=inputs=2:duration=first:dropout_transition=2[aout]`;
-        await execFileAsync(ffmpegBin, [
+        await runRenderCommand(job, ffmpegBin, [
           '-y',
           '-i', currentVideoPath,
           '-i', voPath,
@@ -2784,7 +2859,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         ], { cwd: wsPath });
       }
     } else if (voPath) {
-      await execFileAsync(ffmpegBin, [
+      await runRenderCommand(job, ffmpegBin, [
         '-y',
         '-i', currentVideoPath,
         '-i', voPath,
@@ -2797,7 +2872,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         finalOutPath,
       ], { cwd: wsPath });
     } else if (bgmPath) {
-      await execFileAsync(ffmpegBin, [
+      await runRenderCommand(job, ffmpegBin, [
         '-y',
         '-i', currentVideoPath,
         '-stream_loop', '-1',
@@ -2812,7 +2887,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         finalOutPath,
       ], { cwd: wsPath });
     } else {
-      await execFileAsync(ffmpegBin, [
+      await runRenderCommand(job, ffmpegBin, [
         '-y',
         '-i', currentVideoPath,
         '-f', 'lavfi',
@@ -2827,10 +2902,34 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
       ], { cwd: wsPath });
     }
 
+    assertRenderNotCancelled(job);
     if (!fs.existsSync(finalOutPath) || fs.statSync(finalOutPath).size === 0) {
       throw new Error('File output video akhir tidak terbuat');
     }
 
+    const ffprobeBin = fs.existsSync(path.join(PREFIX_DIR, 'bin', 'ffprobe'))
+      ? path.join(PREFIX_DIR, 'bin', 'ffprobe')
+      : 'ffprobe';
+    const probeResult = await runRenderCommand(job, ffprobeBin, [
+      '-v', 'error',
+      '-show_entries', 'format=duration:stream=codec_type,codec_name,width,height,duration',
+      '-of', 'json',
+      finalOutPath,
+    ], { cwd: wsPath });
+    let probe;
+    try { probe = JSON.parse(probeResult.stdout || '{}'); } catch (_) {
+      throw new Error('FFprobe mengembalikan metadata video yang tidak valid');
+    }
+    const streams = Array.isArray(probe.streams) ? probe.streams : [];
+    const videoStream = streams.find(stream => stream.codec_type === 'video');
+    const audioStream = streams.find(stream => stream.codec_type === 'audio');
+    const duration = Number(probe.format && probe.format.duration);
+    if (!videoStream || !audioStream ||
+        !(Number(videoStream.width) > 0) || !(Number(videoStream.height) > 0) ||
+        !Number.isFinite(duration) || duration <= 0) {
+      throw new Error('Output render tidak valid: stream video/audio, resolusi, atau durasi tidak memenuhi syarat');
+    }
+    assertRenderNotCancelled(job);
     const st = fs.statSync(finalOutPath);
 
     proj.output_file = `renders/${finalName}`;
@@ -2847,9 +2946,18 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
     job.error = null;
   } catch (err) {
     fs.rmSync(tmpDir, { recursive: true, force: true });
-    job.status = 'error';
-    job.error = err.message || 'Render gagal';
-    job.step = 'Gagal: ' + (err.message || 'Render error');
+    if (finalOutPath && fs.existsSync(finalOutPath)) {
+      try { fs.unlinkSync(finalOutPath); } catch (_) {}
+    }
+    if (job.cancel_requested || err.code === 'RENDER_CANCELLED') {
+      job.status = 'cancelled';
+      job.error = 'Render dibatalkan oleh pengguna';
+      job.step = 'Render dibatalkan';
+    } else {
+      job.status = 'error';
+      job.error = err.message || 'Render gagal';
+      job.step = 'Gagal: ' + (err.message || 'Render error');
+    }
   }
 }
 
