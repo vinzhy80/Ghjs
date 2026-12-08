@@ -371,3 +371,61 @@ test('published render remains referenced when final job-state persistence fails
   assert.match(bridge.getRenderJobPersistenceError(job.workspace), /tidak dapat disimpan/);
   assert.equal(job.status, 'error');
 });
+
+
+test('downloadMedia rejects non-JSON CLI output instead of reporting success', async () => {
+  const engineDir = path.join(home, 'ContentStudio', 'engine');
+  fs.mkdirSync(engineDir, { recursive: true });
+  fs.writeFileSync(path.join(engineDir, 'media_fetcher.py'), '# test fixture\\n', 'utf8');
+  const pythonPath = path.join(binDir, 'python3');
+  fs.writeFileSync(pythonPath, '#!/bin/sh\\nprintf \'%s\' "$FAKE_DOWNLOAD_STDOUT"\\n', 'utf8');
+  fs.chmodSync(pythonPath, 0o755);
+  const previous = process.env.FAKE_DOWNLOAD_STDOUT;
+  process.env.FAKE_DOWNLOAD_STDOUT = 'unexpected output';
+  try {
+    await assert.rejects(bridge.downloadMedia({ url: 'https://example.test/video' }), /bukan JSON yang valid/);
+  } finally {
+    if (previous === undefined) delete process.env.FAKE_DOWNLOAD_STDOUT;
+    else process.env.FAKE_DOWNLOAD_STDOUT = previous;
+  }
+});
+
+test('downloadMedia accepts only a structured result with a verified artifact and passing QA', async () => {
+  const engineDir = path.join(home, 'ContentStudio', 'engine');
+  fs.mkdirSync(engineDir, { recursive: true });
+  fs.writeFileSync(path.join(engineDir, 'media_fetcher.py'), '# test fixture\\n', 'utf8');
+  const pythonPath = path.join(binDir, 'python3');
+  fs.writeFileSync(pythonPath, '#!/bin/sh\\nprintf \'%s\' "$FAKE_DOWNLOAD_STDOUT"\\n', 'utf8');
+  fs.chmodSync(pythonPath, 0o755);
+  const previous = process.env.FAKE_DOWNLOAD_STDOUT;
+  process.env.FAKE_DOWNLOAD_STDOUT = JSON.stringify({
+    status: 'ok', file: 'library/media/download-test.mp4', qa: { passed: true }
+  });
+  try {
+    const result = await bridge.downloadMedia({ url: 'https://example.test/video' });
+    assert.equal(result.status, 'ok');
+    assert.equal(result.qa.passed, true);
+  } finally {
+    if (previous === undefined) delete process.env.FAKE_DOWNLOAD_STDOUT;
+    else process.env.FAKE_DOWNLOAD_STDOUT = previous;
+  }
+});
+
+test('downloadMedia rejects success-shaped JSON without a passing QA result', async () => {
+  const engineDir = path.join(home, 'ContentStudio', 'engine');
+  fs.mkdirSync(engineDir, { recursive: true });
+  fs.writeFileSync(path.join(engineDir, 'media_fetcher.py'), '# test fixture\\n', 'utf8');
+  const pythonPath = path.join(binDir, 'python3');
+  fs.writeFileSync(pythonPath, '#!/bin/sh\\nprintf \'%s\' "$FAKE_DOWNLOAD_STDOUT"\\n', 'utf8');
+  fs.chmodSync(pythonPath, 0o755);
+  const previous = process.env.FAKE_DOWNLOAD_STDOUT;
+  process.env.FAKE_DOWNLOAD_STDOUT = JSON.stringify({
+    status: 'ok', file: 'library/media/download-test.mp4', qa: { passed: false, issues: ['invalid'] }
+  });
+  try {
+    await assert.rejects(bridge.downloadMedia({ url: 'https://example.test/video' }), /QA tidak lulus/);
+  } finally {
+    if (previous === undefined) delete process.env.FAKE_DOWNLOAD_STDOUT;
+    else process.env.FAKE_DOWNLOAD_STDOUT = previous;
+  }
+});
