@@ -3801,6 +3801,26 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, job);
   }
 
+  const wsRenderCancelMatch = pathname.match(/^\\/workspaces\\/([^\\/]+)\\/render\\/cancel$/);
+  if (req.method === 'POST' && wsRenderCancelMatch) {
+    const wsName = decodeURIComponent(wsRenderCancelMatch[1]);
+    const cleanName = path.basename(wsName);
+    const result = requestRenderCancellation(cleanName);
+    if (!result.ok) {
+      return sendJson(res, 409, {
+        status: 'error',
+        code: result.code,
+        error: 'Tidak ada render aktif yang dapat dibatalkan',
+        job: result.job,
+      });
+    }
+    return sendJson(res, 202, {
+      status: 'ok',
+      message: 'Permintaan pembatalan render diterima',
+      job: result.job,
+    });
+  }
+
   const wsSavePatMatch = pathname.match(/^\/workspaces\/([^\/]+)\/save-as-pattern$/);
   if (req.method === 'POST' && wsSavePatMatch) {
     const wsName = decodeURIComponent(wsSavePatMatch[1]);
@@ -4388,6 +4408,8 @@ module.exports = {
   killChatProc,
   saveSession,
   assertWorkspaceNotRendering,
+  requestRenderCancellation,
+  runRenderCommand,
   searchMedia,
   downloadMedia,
   updateYtdlp,
