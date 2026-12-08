@@ -4,10 +4,8 @@ import android.content.Context
 import android.os.Build
 import android.system.Os
 import android.util.Log
-import java.io.BufferedReader
 import java.io.File
 import java.io.FileOutputStream
-import java.io.InputStreamReader
 import java.util.zip.ZipInputStream
 
 /**
@@ -50,7 +48,15 @@ object BootstrapInstaller {
         require(!entryName.startsWith("/") && !entryName.startsWith("\\")) {
             "Path absolut ditolak dalam arsip bootstrap: $entryName"
         }
-        require(!entryName.any { it.code == 0 }) { "Path entry bootstrap mengandung NUL" }
+        require(!entryName.matches(Regex("^[A-Za-z]:.*"))) {
+            "Path berawalan drive ditolak dalam arsip bootstrap: $entryName"
+        }
+        require(!entryName.any { it.code == 0 } && !entryName.contains("\\")) {
+            "Path entry bootstrap mengandung karakter tidak valid"
+        }
+        require(entryName.split('/').none { it == ".." || it == "." }) {
+            "Segmen traversal ditolak dalam arsip bootstrap: $entryName"
+        }
 
         val root = stagingRoot.canonicalFile
         val candidate = File(root, entryName).canonicalFile
@@ -101,26 +107,30 @@ object BootstrapInstaller {
                 var entry = zip.nextEntry
                 while (entry != null) {
                     if (entry.name == "SYMLINKS.txt") {
-                        val reader = BufferedReader(InputStreamReader(zip))
-                        var line = reader.readLine()
-                        while (line != null) {
-                            val parts = line.split("\u2190")
-                            if (parts.size == 2) {
-                                var target = parts[0].trim()
-                                val relativeLinkPath = parts[1].trim()
-                                require(target.isNotEmpty() && !target.any { it.code == 0 }) {
-                                    "Target symlink bootstrap tidak valid"
-                                }
-                                val linkFile = resolveSymlinkPath(stagingFile, relativeLinkPath)
-                                if (target.startsWith(termuxPrefix)) {
-                                    target = paths.prefixDir + target.removePrefix(termuxPrefix)
-                                }
-                                symlinks.add(target to linkFile.absolutePath)
-                                linkFile.parentFile?.let(::ensureParentDir)
-                            } else {
-                                throw IllegalArgumentException("Baris SYMLINKS.txt tidak valid: $line")
+                        // Read only the current ZIP entry. A BufferedReader directly over
+                        // ZipInputStream may prefetch bytes belonging to the next entry.
+                        val manifest = String(zip.readBytes(), Charsets.UTF_8).trimEnd('\r', '\n')
+                        val seenLinkPaths = mutableSetOf<String>()
+                        manifest.lineSequence().forEach { rawLine ->
+                            val separator = rawLine.indexOf('\u2190')
+                            require(separator > 0 && separator == rawLine.lastIndexOf('\u2190') &&
+                                separator < rawLine.lastIndex) {
+                                "Baris SYMLINKS.txt tidak valid: $rawLine"
                             }
-                            line = reader.readLine()
+                            var target = rawLine.substring(0, separator).trim()
+                            val relativeLinkPath = rawLine.substring(separator + 1).trim()
+                            require(target.isNotEmpty() && !target.any { it.code == 0 }) {
+                                "Target symlink bootstrap tidak valid"
+                            }
+                            val linkFile = resolveSymlinkPath(stagingFile, relativeLinkPath)
+                            require(seenLinkPaths.add(linkFile.path)) {
+                                "Path symlink duplikat dalam SYMLINKS.txt: $relativeLinkPath"
+                            }
+                            if (target.startsWith(termuxPrefix)) {
+                                target = paths.prefixDir + target.removePrefix(termuxPrefix)
+                            }
+                            symlinks.add(target to linkFile.absolutePath)
+                            linkFile.parentFile?.let(::ensureParentDir)
                         }
                     } else {
                         val targetFile = resolveArchiveEntryPath(stagingFile, entry.name)
