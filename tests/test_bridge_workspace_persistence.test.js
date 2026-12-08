@@ -56,6 +56,7 @@ test('FFprobe rejection leaves no published final MP4', async () => {
     aspect_ratio: '9:16', scenes: [{ duration: 1 }], audio: {},
   }, {}, job);
   assert.equal(job.status, 'error');
+  assert.ok(job.error);
   assert.equal(fs.readdirSync(path.join(dir, 'renders')).filter((name) => /^final_.*\\.mp4$/.test(name)).length, 0);
   writeProbe(true);
 });
