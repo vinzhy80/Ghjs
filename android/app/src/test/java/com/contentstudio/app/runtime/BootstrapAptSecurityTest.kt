@@ -1,0 +1,50 @@
+package com.contentstudio.app.runtime
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class BootstrapAptSecurityTest {
+    @Test
+    fun generatedAptConfigIsScopedToAppPrefixAndDoesNotEnableInsecureRepositories() {
+        val prefix = "/data/user/0/com.contentstudio.app/files/usr"
+        val config = buildBootstrapAptConfig(prefix)
+
+        assertTrue(config.contains("Dir::State \"$prefix/var/lib/apt/\";"))
+        assertTrue(config.contains("Dir::State::status \"$prefix/var/lib/dpkg/status\";"))
+        assertFalse(config.contains("AllowInsecureRepositories"))
+        assertFalse(config.contains("AllowDowngradeToInsecureRepositories"))
+    }
+
+    @Test
+    fun preservesHttpsWhileRewritingOnlyTheLegacyPackageNamespace() {
+        val source = "deb https://packages.example/com.termux/apt stable main\n"
+        val result = rewriteBootstrapAptSources(source)
+
+        assertEquals("deb https://packages.example/com.contentstudio.app/apt stable main\n", result)
+        assertFalse(result.contains("http://"))
+    }
+
+    @Test
+    fun rejectsPlainHttpDebSources() {
+        assertThrows(IllegalArgumentException::class.java) {
+            rewriteBootstrapAptSources("deb http://mirror.example/termux stable main\n")
+        }
+    }
+
+    @Test
+    fun rejectsPlainHttpDeb822Sources() {
+        assertThrows(IllegalArgumentException::class.java) {
+            rewriteBootstrapAptSources("Types: deb\nURIs: http://mirror.example/termux\nSuites: stable\n")
+        }
+    }
+
+    @Test
+    fun rejectsTrustedYesSignatureBypass() {
+        assertThrows(IllegalArgumentException::class.java) {
+            rewriteBootstrapAptSources("deb [trusted=yes] https://mirror.example/termux stable main\n")
+        }
+    }
+}
