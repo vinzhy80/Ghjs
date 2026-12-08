@@ -69,3 +69,8 @@ Legacy PR #1 and #2 are also OPEN/DRAFT and target an old base/branch. They must
 - APK packaging: NOT RUN / NOT PRIORITIZED.
 
 The phase remains **84/100 IN PROGRESS** until these gates are closed. This checkpoint improves execution control and avoids duplicate work; it does not itself increase the completion percentage.
+
+
+## Immediate source recheck — AUD-131 remains open
+- Re-fetched `android/app/src/main/assets/studio-bridge.js` from both current `main` and the branch named `phase-0/remediate-aud-131-media-realpath`. Both resolve to the same blob SHA `6ff7fd27cef1996a8b4deb08276536047c804fff`; the resolver still uses lexical `path.resolve` containment and `fs.statSync` without canonical `realpath` containment. The branch name is not evidence of a fix; no code delta exists there for this file.
+- Therefore AUD-131 remains OPEN. Do not close it or cite the branch as remediation. Next step is a focused implementation branch from current main with canonical root/target validation, symlink policy, and regression tests, followed by CI.
