@@ -474,3 +474,13 @@
 - Exact-head PR #9 run `48029553395`: Python syntax/unit tests **66/66 PASS**; Bridge syntax/auth checks **4/4 PASS**. Android Kotlin compile was still IN_PROGRESS at handoff update; poll before claiming full CI green. No APK packaging.
 - No live provider API/quota check, Android physical-device test, or full production E2E was performed. PR #9 remains draft/open/unmerged. Phase 0 remains 84%; Phase 1 remains NOT STARTED/unauthorized; APK remains deferred.
 - Next: confirm Kotlin compile on exact head `5f4e631501d606626de740986e9c13b8a5b94294`; then continue Phase 0 lifecycle/restart audit and physical-device acceptance planning.
+
+
+### 2026-12-08 — AUD-121 durability hardening ported into AUD-128 candidate
+- Reconciled the separate draft PR #4 (`phase-0/remediate-aud-121`) and found its atomic-write improvements were not present in PR #9. Ported the relevant persistence guarantees into the current quota candidate rather than leaving two overlapping changes: unique same-directory temporary file, flush + file `fsync`, atomic `os.replace`, best-effort parent-directory sync, temporary-file cleanup, and validation of existing ledger before replacement.
+- `record_usage`, `update_from_headers`, and `mark_retry_after` now surface persistence failure instead of reporting a successful quota update. Live catalog refresh reports a ledger persistence failure in its result instead of publishing `last_sync` success.
+- Added `tests/test_usage_tracker_persistence.py` covering atomic write, corrupt-ledger preservation, failed-write propagation, and temporary-file cleanup. Existing truncated-record fail-closed validation remains in place.
+- Latest source/test head `bb3916372161e2ee763364f542eb6875e6641be6`, run `48030001669`: Python **71/71 PASS**, Bridge syntax/auth **4/4 PASS**; Android Kotlin compile still IN_PROGRESS at this update. No APK packaging.
+- PR #4 remains open/draft and divergent (3 ahead / 24 behind main) and must not be merged as-is; its quota durability behavior is now ported to PR #9. PR #9 itself is 23 ahead / 0 behind main before these latest commits; recheck after docs.
+- No live provider quota/API test, physical Android test, or end-to-end production workflow was performed. Phase 0 remains 84%; Phase 1 unauthorized; APK deferred.
+- Next: confirm Kotlin compile on latest exact head after docs; review remaining concurrency semantics of quota ledger read-modify-write; continue device acceptance and lifecycle work.
