@@ -2978,3 +2978,12 @@ Skor Fase 0 tetap **84/100 (84%)**: kategori test inventory sudah memiliki kredi
 - Commit source/test terkait: `16e94677` (QA), `be987eda` (QA tests), `e646b3c6` + `3b3a65ee` (isolated download), `d545faa1` (download tests), `42c4a1ad` (Bridge validation), `2e165860` (Node tests and fixture correction).
 - **Verification boundary:** lookup workflow run untuk candidate head `2e165860` belum mengembalikan run. Source/tests sudah committed ke branch, tetapi perubahan AUD-103/AUD-104 ini BELUM dinyatakan CI PASS. Tidak ada real network download, real FFprobe binary, Android device, atau E2E yang dijalankan.
 - Fase 0 tetap **84/100**; tidak ada kredit progres sebelum CI dan acceptance evidence tersedia. Fase 1 NOT STARTED. PR #3 tetap draft; tidak merge dan tidak build APK.
+
+
+## 75. Penutupan false-success pada CLI QA — 2026-12-08
+
+- Review lanjutan AUD-103 menemukan celah kedua: subcommand `media_fetcher.py qa` mencetak `passed: false` tetapi tidak mengembalikan exit code gagal. Pemanggil CLI yang hanya memeriksa exit code dapat menganggap QA berhasil.
+- Perbaikan kandidat `bb28ef4f2fda8095af33adf04b671b574b1625cf`: QA CLI sekarang keluar 0 hanya jika `passed is True`; hasil invalid/unknown keluar 1.
+- Dua tes tambahan pada `tests/test_media_fetcher_qa_fail_closed.py` memverifikasi exit code 1 untuk media ditolak dan 0 hanya untuk media lolos. Test inventory tambahan ini belum dijalankan pada CI.
+- Candidate source/test head terbaru: `51ed5932ab82d6a0160974c2d57870b9fed43050`. Workflow lookup untuk SHA ini mengembalikan daftar kosong. Run #225 pada SHA sebelumnya `d40ed1bb...` memang SUCCESS, tetapi tidak mencakup perubahan AUD-103/AUD-104 ini.
+- Semua perubahan media pada Section 74–75 masih **committed but not CI-verified**. Tidak ada klaim test PASS atau runtime/device validation. Fase 0 tetap 84/100; PR #3 OPEN/DRAFT; Fase 1 NOT STARTED; APK tidak dibangun.
