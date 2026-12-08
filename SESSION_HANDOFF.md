@@ -457,3 +457,14 @@
 - Current main after progress docs: `7cf1c8939a37344e0032bdefd912f359ebbd519a`. Compare main...PR #9: 7 ahead / 2 behind, diverged. The 2 behind commits are documentation-only (`PROJECT_MEMORY.md`, `SESSION_HANDOFF.md`); implementation diff is limited to router/hub plus regression tests. Reconcile docs ancestry and rerun checks on the final candidate before merge.
 - PR #9 remains OPEN/DRAFT/unmerged. Do not merge yet. The automated candidate gate is green; live provider/quota behavior is still unverified. Phase 0 remains 84%; Phase 1 NOT STARTED/unauthorized; APK deferred.
 - Next: reconcile PR #9 docs ancestry, then continue Phase 0 remediation AUD-131 (canonical media resolver), AUD-129 (active chat/session deletion lifecycle), and AUD-130 (Gallery error/stale-data contract). Keep all source-only work separate from device acceptance claims.
+
+
+## 2026-12-08 — Remote physical Android device QA lane (PR #11)
+- Draft PR #11: https://github.com/vinzhy80/Ghjs/pull/11; branch `phase-0/android-device-test-lab`.
+- Added `.github/workflows/android-device-acceptance.yml`: manual GitHub Actions workflow to build debug-only app/test APKs and run Android instrumentation on a physical Firebase Test Lab device. This is QA-only; no release APK signing or distribution.
+- Added Android Test Orchestrator instrumentation checks: wait for actual app Linux runtime/Bridge readiness; run FFmpeg to encode a small MP4; run FFprobe and assert the 320x240 stream; require Bridge Gallery to list the finished file; then require the output and Gallery entry to survive a process restart with app data retained.
+- Added Gradle AndroidX Test runner/rules/core/JUnit/Orchestrator dependencies and extended Engine Tests CI to compile the debug instrumentation APK. Added `docs/audit/ANDROID-DEVICE-ACCEPTANCE.md` with Firebase and local USB-device instructions.
+- Firebase Spark currently documents 5 physical-device and 10 virtual-device runs/day at no cost. Firebase Test Lab is scheduled to shut down 2027-09-30; Developer Device Platform is its successor but currently Preview and requires Cloud Billing. Do not silently enable billing; migrate before the sunset.
+- Remote physical matrix cannot be executed until repository secret `FIREBASE_SERVICE_ACCOUNT_JSON` and repository variable `FIREBASE_PROJECT_ID` are configured. These credentials must be entered through GitHub repository settings, never pasted into chat or committed.
+- Current validation: Python/Bridge job PASS on latest run `48012992069`; Android Kotlin + debug instrumentation APK compile still IN_PROGRESS at handoff. Physical device matrix NOT RUN. Do not claim FFmpeg/FFprobe/Gallery/restart device acceptance until Test Lab returns a fully passing physical-device matrix with retained logs/video.
+- Phase 0 remains 84/100. Phase 1 NOT STARTED/unauthorized. Release APK remains deferred.
