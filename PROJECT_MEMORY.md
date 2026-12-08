@@ -369,3 +369,11 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Tightened `resolveDeletableMediaPath()`: canonical target must remain under ContentStudio and the requested final entry must be a regular non-symlink file before deletion/cache work is authorized.
 - Added `tests/test_bridge_media_paths.test.js` covering regular media, traversal, malformed encoding, direct and nested symlink escapes, internal symlink targets, and deletion symlink rejection.
 - Candidate branch: `phase-0/accelerated-closeout-2026-12-08`; source-only candidate pending exact-head CI and review. This does not fully eliminate filesystem TOCTOU races and does not establish physical-device validation. AUD-131 remains OPEN until tests and race analysis pass.
+
+
+## 2026-12-08 — AUD-129 active chat deletion race remediation candidate
+- Added a session tombstone before process termination/deletion. `saveSession()` refuses writes for tombstoned IDs, preventing a late child-process exit handler from recreating deleted session JSON.
+- Session DELETE now terminates the matching active chat process before unlinking history. Workspace deletion now tombstones/terminates all associated chat processes and removes their session files before removing workspace files.
+- The child-process exit handler suppresses late completion/error persistence and SSE output after session deletion.
+- Added Node regression tests for late save after delete and isolation between deleted/active session IDs.
+- Candidate remains unverified until exact-head CI and race review. AUD-129 remains OPEN; process termination and filesystem races require further scrutiny.
