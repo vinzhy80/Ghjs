@@ -2887,3 +2887,25 @@ Skor Fase 0 tetap **84/100 (84%)**: kategori test inventory sudah memiliki kredi
 - Head PR terbaru setelah sinkronisasi dokumen dengan main: `a8a6bc0063ae4b358c3d909265fd74be3a02ce66`. Perubahan relatif terhadap source/test head teruji hanya `PROJECT_MEMORY.md` dan `SESSION_HANDOFF.md`; kode produksi dan tes sama.
 - Semua perbaikan di atas masih berada pada PR draft, belum masuk `main`; jangan menganggap AUD-117 atau AUD-113 telah diperbaiki pada baseline produk sebelum review/merge.
 - Real Android FFmpeg/FFprobe, Android device/UI, full UI→Bridge→engine→output E2E, dan provider gratis live masih belum diverifikasi. Fase 0 tetap **84/100**; Fase 1 NOT STARTED; APK tidak dibangun.
+
+
+## 67. Kontrak status runtime Android dan persistensi render job — 2026-12-08
+
+### AUD-119 — false-positive Bridge health dan provider selection
+- `StudioRepository.refreshRuntime()` sebelumnya menganggap Bridge siap jika respons health non-null, sekalipun payload menyatakan error. Kini readiness hanya true untuk `status == "ok"`; `serverRunning` juga harus sejalan dengan health yang valid dan UI memperoleh pesan error saat gagal.
+- `setActiveModel()` sebelumnya memperbarui StateFlow dan ChatController tanpa memeriksa hasil HTTP. Kini perubahan state hanya diterapkan setelah `StudioApiResponse.isOk`; refresh tetap dijalankan untuk menyelaraskan katalog aktual.
+- `testAndSaveProvider()` kini mensyaratkan HTTP success selain flag `ok` di body, sehingga body yang keliru tidak dapat mengalahkan status HTTP gagal.
+- Regression tests source-contract ditambahkan untuk health check dan pemilihan model yang gagal.
+
+### AUD-120 — kegagalan persistensi progres render
+- Proxy job render sebelumnya mengabaikan nilai balik `persistRenderJobs()`; progres/status dalam memori dapat bergerak tanpa snapshot durable yang berhasil.
+- Kini kegagalan snapshot dicatat per workspace dan status endpoint mengembalikan error eksplisit. Mutasi job tetap tercermin di memori; setiap snapshot atomik yang berhasil menulis seluruh job membersihkan error persistensi. Pipeline memeriksa error pada tahap akhir.
+- Jika status akhir gagal dipersist setelah metadata proyek berhasil menyimpan referensi output, output final dipertahankan agar metadata tidak menunjuk ke file yang dihapus. Jika metadata belum committed, output tetap di-rollback seperti sebelumnya.
+- Regression tests mencakup kegagalan rename pada state store, pemulihan persistensi pada retry, dan kegagalan persistensi status akhir setelah metadata output committed.
+
+### Bukti CI kandidat
+- Candidate source/test head saat penulisan: `24d5c501352f1415c76a208167dc6df2c1f881b2` (branch `phase-0/fix-project-json-fail-closed`, Draft PR #3).
+- CI run `47963852895`: Python compile + 56 tests PASS; Node syntax + 20 tests PASS; Android Kotlin compile masih IN_PROGRESS pada checkpoint ini. Jangan menyatakan seluruh CI lulus sebelum job Kotlin selesai.
+- CI sebelumnya `47963748859` menemukan syntax error pada regex assertion baru; regex diperbaiki pada commit `ed2bb2b1dd306e657c383b8fca1b3e421b5ebe9c` sebelum run terbaru.
+- Perubahan masih di PR draft, belum digabung ke `main`. Perbaikan ini tidak menggantikan real Android FFmpeg/FFprobe, device UI, alur UI→Bridge→engine→output, dan provider AI gratis live.
+- Fase 0 tetap **84/100**; Fase 1 NOT STARTED; APK tidak dibangun.
