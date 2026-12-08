@@ -3425,11 +3425,22 @@ async function downloadMedia(body) {
   // Timeout aman 10 menit (600.000 ms) untuk video panjang
   const { stdout } = await execFileAsync(pythonBin, args, { env, cwd: CONTENT_STUDIO_DIR, timeout: 600000 });
   const cleanOut = stripAnsi(stdout).trim();
+  let result;
   try {
-    return JSON.parse(cleanOut);
+    result = JSON.parse(cleanOut);
   } catch (e) {
-    return { status: 'ok', raw: cleanOut };
+    throw new Error('Respons download media bukan JSON yang valid');
   }
+  if (!result || typeof result !== 'object' || Array.isArray(result)) {
+    throw new Error('Respons download media memiliki format yang tidak valid');
+  }
+  if (result.status !== 'ok' || typeof result.file !== 'string' || !result.file.trim()) {
+    throw new Error(String(result.message || 'Download media tidak menghasilkan file yang tervalidasi'));
+  }
+  if (!result.qa || result.qa.passed !== true) {
+    throw new Error('Download media ditolak karena hasil QA tidak lulus');
+  }
+  return result;
 }
 
 async function updateYtdlp() {
