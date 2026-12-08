@@ -8,7 +8,7 @@ const path = require('node:path');
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'content-studio-render-lifecycle-'));
 process.env.HOME = home;
-const { requestRenderCancellation, runRenderCommand, validateRenderProbe } = require('../android/app/src/main/assets/studio-bridge');
+const { requestRenderCancellation, runRenderCommand, validateRenderProbe, readProcessStartTime } = require('../android/app/src/main/assets/studio-bridge');
 
 test.after(() => {
   fs.rmSync(home, { recursive: true, force: true });
@@ -67,4 +67,14 @@ test('render output probe requires video, audio, positive dimensions and duratio
   ]) {
     assert.throws(() => validateRenderProbe(JSON.stringify(invalid)), /Output render tidak valid/);
   }
+});
+
+
+test('process start time parser handles command names containing spaces', () => {
+  const procRoot = path.join(home, 'fake-proc');
+  const statDir = path.join(procRoot, '4321');
+  fs.mkdirSync(statDir, { recursive: true });
+  const rest = ['S', ...Array.from({ length: 18 }, (_, index) => String(index + 1)), '987654'];
+  fs.writeFileSync(path.join(statDir, 'stat'), `4321 (node process with spaces) ${rest.join(' ')}`);
+  assert.equal(readProcessStartTime(4321, procRoot), '987654');
 });
