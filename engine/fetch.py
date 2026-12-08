@@ -28,6 +28,9 @@ import subprocess
 import urllib.request
 import urllib.parse
 import urllib.error
+import ipaddress
+import socket
+import http.client
 from datetime import datetime
 from typing import Dict, Any, List, Optional, Tuple, Callable
 
@@ -44,44 +47,169 @@ try:
 except ImportError:
     HAS_YT_DLP = False
 
+def _resolve_public_http_target(url: str):
+    """Validate an HTTP(S) destination and return one pinned public IP.
+
+    DNS is resolved immediately before connection; the connection handler uses
+    that exact IP while retaining the original Host header and TLS hostname.
+    Redirects are validated and resolved independently.
+    """
+    parsed = urllib.parse.urlsplit(str(url or "").strip())
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError("URL harus berupa HTTP(S) dengan hostname yang valid")
+    if parsed.username or parsed.password:
+        raise ValueError("URL dengan kredensial tertanam tidak diizinkan")
+    try:
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    except ValueError as exc:
+        raise ValueError("Port URL tidak valid") from exc
+    if not 1 <= port <= 65535:
+        raise ValueError("Port URL tidak valid")
+
+    host = parsed.hostname.rstrip(".").lower()
+    if "%" in host or host == "localhost" or host.endswith((
+        ".localhost", ".local", ".internal", ".test", ".invalid", ".home.arpa"
+    )):
+        raise ValueError("Host lokal/internal tidak diizinkan")
+
+    try:
+        addresses = [ipaddress.ip_address(host)]
+    except ValueError:
+        try:
+            infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        except OSError as exc:
+            raise ValueError(f"Host URL tidak dapat di-resolve: {host}") from exc
+        addresses = []
+        for info in infos:
+            try:
+                addresses.append(ipaddress.ip_address(info[4][0].split("%", 1)[0]))
+            except (ValueError, IndexError, TypeError):
+                continue
+
+    if not addresses or any(not address.is_global for address in addresses):
+        raise ValueError("URL menuju alamat IP non-publik tidak diizinkan")
+    return parsed, str(addresses[0])
+
+
+def _validate_public_http_url(url: str):
+    """Reject local/private destinations and malformed/non-HTTP URLs."""
+    return _resolve_public_http_target(url)[0]
+
+
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, host, *, pinned_ip: str, **kwargs):
+        self._pinned_ip = pinned_ip
+        super().__init__(host, **kwargs)
+
+    def connect(self):
+        self.sock = socket.create_connection(
+            (self._pinned_ip, self.port),
+            self.timeout,
+            self.source_address,
+        )
+        if self._tunnel_host:
+            self._tunnel()
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, host, *, pinned_ip: str, **kwargs):
+        self._pinned_ip = pinned_ip
+        super().__init__(host, **kwargs)
+
+    def connect(self):
+        sock = socket.create_connection(
+            (self._pinned_ip, self.port),
+            self.timeout,
+            self.source_address,
+        )
+        if self._tunnel_host:
+            self.sock = sock
+            self._tunnel()
+            sock = self.sock
+        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+
+
+class _PinnedHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        _parsed, pinned_ip = _resolve_public_http_target(req.full_url)
+        return self.do_open(
+            lambda host, **kwargs: _PinnedHTTPConnection(host, pinned_ip=pinned_ip, **kwargs),
+            req,
+        )
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        _parsed, pinned_ip = _resolve_public_http_target(req.full_url)
+        return self.do_open(
+            lambda host, **kwargs: _PinnedHTTPSConnection(host, pinned_ip=pinned_ip, **kwargs),
+            req,
+            context=self._context,
+            check_hostname=self._check_hostname,
+        )
+
+
+class _PublicRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _resolve_public_http_target(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _safe_urlopen(request, timeout: float):
+    """Open only public HTTP(S) targets; disable proxies and pin each resolved IP."""
+    request_url = request.full_url if isinstance(request, urllib.request.Request) else str(request)
+    parsed = urllib.parse.urlsplit(request_url)
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError("URL harus berupa HTTP(S) yang valid")
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
+        _PublicRedirectHandler(),
+        _PinnedHTTPHandler(),
+        _PinnedHTTPSHandler(),
+    )
+    return opener.open(request, timeout=timeout)
+
+
 def resolve_url(url: str, timeout: float = 8.0) -> str:
-    """
-    Mengurai (resolve) URL redirect (seperti fb.watch, facebook.com/share/..., vt.tiktok.com, vm.tiktok.com, bit.ly, youtu.be)
-    menjadi URL target final sebelum diproses oleh yt-dlp.
-    """
+    """Resolve known public short links without following unvalidated redirects."""
     if not url or not isinstance(url, str):
         return url
     url = url.strip()
-    if not url.startswith(("http://", "https://")):
-        return url
-
-    redirect_domains = ("fb.watch", "facebook.com/share", "vt.tiktok.com", "vm.tiktok.com", "bit.ly", "t.co", "youtu.be")
-    if not any(d in url for d in redirect_domains):
+    parsed = _validate_public_http_url(url)
+    host = (parsed.hostname or "").rstrip(".").lower()
+    redirect_hosts = (
+        "fb.watch", "facebook.com", "vt.tiktok.com", "vm.tiktok.com",
+        "bit.ly", "t.co", "youtu.be",
+    )
+    if not any(host == domain or host.endswith("." + domain) for domain in redirect_hosts):
         return url
 
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     }
-
     try:
         req = urllib.request.Request(url, headers=headers, method="HEAD")
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            final_url = resp.geturl()
+        with _safe_urlopen(req, timeout=timeout) as response:
+            final_url = response.geturl()
             if final_url and final_url != url:
-                print(f"[*] Redirect resolved: {url} -> {final_url}")
+                _validate_public_http_url(final_url)
                 return final_url
+    except ValueError:
+        raise
     except Exception:
         try:
             req = urllib.request.Request(url, headers={**headers, "Range": "bytes=0-1024"})
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                final_url = resp.geturl()
+            with _safe_urlopen(req, timeout=timeout) as response:
+                final_url = response.geturl()
                 if final_url and final_url != url:
-                    print(f"[*] Redirect resolved (GET): {url} -> {final_url}")
+                    _validate_public_http_url(final_url)
                     return final_url
+        except ValueError:
+            raise
         except Exception:
             pass
-
     return url
+
 
 def load_env() -> Dict[str, str]:
     """Baca environment variables dengan fallback ke file .env di ContentStudio."""
@@ -252,7 +380,7 @@ def fetch_web_article(url: str, timeout: float = 20.0, max_chars: int = 12000) -
     }
     try:
         req = urllib.request.Request(clean_url, headers=headers)
-        with urllib.request.urlopen(req, timeout=max(5.0, min(20.0, timeout))) as resp:
+        with _safe_urlopen(req, timeout=max(5.0, min(20.0, timeout))) as resp:
             raw = resp.read(500_000).decode("utf-8", errors="replace")
             final_url = resp.geturl()
     except Exception as exc:
@@ -421,132 +549,227 @@ def download_media(
     on_progress: Optional[Callable[[Dict[str, Any]], None]] = None
 ) -> Dict[str, Any]:
     """
-    Mengunduh media video/audio in-process atau via fallback yt-dlp binary.
-    Mendukung pemotongan rentang waktu (--section) dan batas resolusi.
+    Unduh satu aset ke direktori kerja terisolasi, validasi file baru, lalu
+    pindahkan hasil final secara atomik. Tidak pernah mengembalikan file lama.
     """
+    import uuid
+
     url = resolve_url(url)
+    parsed_url = urllib.parse.urlsplit(url or "")
+    if (
+        parsed_url.scheme not in ("http", "https")
+        or not parsed_url.hostname
+        or parsed_url.username
+        or parsed_url.password
+    ):
+        raise ValueError("URL media harus berupa HTTP(S) yang valid")
+
     out_dir = resolve_path(out_dir)
     os.makedirs(out_dir, exist_ok=True)
-
     if not check_storage(out_dir, required_gb=1.0):
         raise RuntimeError(f"Storage di {out_dir} tidak cukup (butuh >= 1.0 GB)")
 
-    out_tmpl = f"{name_prefix}.%(ext)s" if name_prefix else "%(title)s.%(ext)s"
-    out_pattern = os.path.join(out_dir, out_tmpl)
+    try:
+        max_height = max(144, min(int(max_height or 480), 2160))
+    except (TypeError, ValueError):
+        max_height = 480
+
+    safe_prefix = re.sub(r"[^A-Za-z0-9._-]+", "_", str(name_prefix or "")).strip("._-")
+    safe_prefix = safe_prefix[:80]
+    out_tmpl = f"{safe_prefix}.%(ext)s" if safe_prefix else "%(title)s.%(ext)s"
+
+    job_id = uuid.uuid4().hex
+    job_dir = os.path.join(out_dir, f".cs-download-{job_id}")
+    os.makedirs(job_dir, exist_ok=False)
+    out_pattern = os.path.join(job_dir, out_tmpl)
+
+    ffmpeg_loc = get_ffmpeg_bin()
+    if os.path.isfile(ffmpeg_loc):
+        ffmpeg_loc = os.path.dirname(ffmpeg_loc)
 
     s_raw, e_raw, s_sec, e_sec = (None, None, None, None)
     if section:
         s_raw, e_raw, s_sec, e_sec = parse_section_arg(section)
         print(f"  - Memotong section spesifik: {s_raw} s/d {e_raw} ({e_sec - s_sec:.1f} detik)")
 
-    download_success = False
-    err_message = ""
+    max_download_bytes = 512 * 1024 * 1024
 
-    if HAS_YT_DLP:
-        print("[*] Menggunakan pustaka in-process yt_dlp...")
-        ffmpeg_loc = get_ffmpeg_bin()
-        if os.path.isfile(ffmpeg_loc):
-            ffmpeg_loc = os.path.dirname(ffmpeg_loc)
-
-        ydl_opts: Dict[str, Any] = {
-            "outtmpl": out_pattern,
-            "no_warnings": True,
-            "ffmpeg_location": ffmpeg_loc,
-        }
-
-        if section and s_sec is not None and e_sec is not None:
+    def _downloaded_files() -> List[str]:
+        found: List[str] = []
+        for entry in os.scandir(job_dir):
+            if not entry.is_file(follow_symlinks=False):
+                continue
+            name = entry.name.lower()
+            if name.startswith(".") or name.endswith((".part", ".ytdl", ".tmp")):
+                continue
             try:
-                from yt_dlp.utils import download_range_func
-                ydl_opts["download_ranges"] = download_range_func(None, [(s_sec, e_sec)])
-                ydl_opts["force_keyframes_at_cuts"] = True
-            except Exception as e:
-                print(f"[!] Warning: Tidak dapat mengatur download_ranges: {e}")
+                if entry.stat(follow_symlinks=False).st_size > 0:
+                    found.append(entry.path)
+            except OSError:
+                continue
+        return found
+
+    def _clear_job_files() -> None:
+        for entry in os.scandir(job_dir):
+            try:
+                if entry.is_dir(follow_symlinks=False):
+                    shutil.rmtree(entry.path, ignore_errors=True)
+                else:
+                    os.unlink(entry.path)
+            except OSError:
+                pass
+
+    try:
+        download_success = False
+        err_message = ""
+
+        if HAS_YT_DLP:
+            print("[*] Menggunakan pustaka in-process yt_dlp...")
+            ydl_opts: Dict[str, Any] = {
+                "outtmpl": out_pattern,
+                "no_warnings": True,
+                "noplaylist": True,
+                "ffmpeg_location": ffmpeg_loc,
+                "socket_timeout": 20,
+                "retries": 3,
+                "fragment_retries": 3,
+                "file_access_retries": 2,
+                "max_filesize": max_download_bytes,
+            }
+
+            if section and s_sec is not None and e_sec is not None:
+                try:
+                    from yt_dlp.utils import download_range_func
+                    ydl_opts["download_ranges"] = download_range_func(None, [(s_sec, e_sec)])
+                    ydl_opts["force_keyframes_at_cuts"] = True
+                except Exception as exc:
+                    raise RuntimeError(f"Gagal menyiapkan pemotongan media: {exc}") from exc
+
+            if audio_only:
+                ydl_opts["format"] = "bestaudio/best"
+                ydl_opts["postprocessors"] = [{
+                    "key": "FFmpegExtractAudio",
+                    "preferredcodec": "mp3",
+                    "preferredquality": "192",
+                }]
+            else:
+                ydl_opts["format"] = (
+                    f"bestvideo[height<={max_height}]+bestaudio/"
+                    f"best[height<={max_height}]/best"
+                )
+                ydl_opts["merge_output_format"] = "mp4"
+
+            if on_progress:
+                def _progress_hook(data):
+                    if data.get("status") == "downloading":
+                        total = data.get("total_bytes") or data.get("total_bytes_estimate") or 0
+                        downloaded = data.get("downloaded_bytes") or 0
+                        pct = int((downloaded / total) * 100) if total > 0 else 50
+                        on_progress({
+                            "stage": "downloading",
+                            "pct": pct,
+                            "msg": f"Downloading: {pct}%",
+                        })
+                    elif data.get("status") == "finished":
+                        on_progress({
+                            "stage": "processing",
+                            "pct": 95,
+                            "msg": "Pemrosesan media...",
+                        })
+                ydl_opts["progress_hooks"] = [_progress_hook]
+
+            try:
+                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                    ydl.download([url])
+                if not _downloaded_files():
+                    raise RuntimeError("yt-dlp selesai tanpa menghasilkan file media")
+                download_success = True
+            except Exception as exc:
+                err_message = str(exc)
+                print(f"[!] in-process yt_dlp gagal ({exc}), mencoba fallback CLI...")
+                _clear_job_files()
+
+        if not download_success:
+            print("[*] Menggunakan binary CLI yt-dlp fallback...")
+            cmd = [
+                "yt-dlp", "--no-warnings", "--no-playlist",
+                "--socket-timeout", "20",
+                "--retries", "3",
+                "--fragment-retries", "3",
+                "--max-filesize", "512M",
+                "-o", out_pattern,
+                "--ffmpeg-location", ffmpeg_loc,
+            ]
+
+            if section and s_raw and e_raw:
+                cmd.extend([
+                    "--download-sections", f"*{s_raw}-{e_raw}",
+                    "--force-keyframes-at-cuts",
+                ])
+
+            if audio_only:
+                cmd.extend(["-x", "--audio-format", "mp3", "--audio-quality", "192K"])
+            else:
+                format_spec = (
+                    f"bestvideo[height<={max_height}]+bestaudio/"
+                    f"best[height<={max_height}]/best"
+                )
+                cmd.extend(["-f", format_spec, "--merge-output-format", "mp4"])
+
+            cmd.append(url)
+            try:
+                subprocess.run(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    check=True,
+                    timeout=1800,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise RuntimeError("Unduhan melewati batas waktu 30 menit") from exc
+            except subprocess.CalledProcessError as exc:
+                detail = (exc.stderr or err_message or "yt-dlp gagal").strip()
+                raise RuntimeError(f"Gagal mengunduh media via CLI: {detail[-500:]}") from exc
+            except OSError as exc:
+                raise RuntimeError(f"Binary yt-dlp tidak dapat dijalankan: {exc}") from exc
+
+        candidates = _downloaded_files()
+        if not candidates:
+            raise FileNotFoundError("Unduhan selesai tetapi tidak menghasilkan file baru yang valid")
 
         if audio_only:
-            print(f"[*] Mengunduh audio murni dari: {url}")
-            ydl_opts["format"] = "bestaudio/best"
-            ydl_opts["postprocessors"] = [{
-                "key": "FFmpegExtractAudio",
-                "preferredcodec": "mp3",
-                "preferredquality": "192",
-            }]
+            preferred = [p for p in candidates if os.path.splitext(p)[1].lower() == ".mp3"]
         else:
-            print(f"[*] Mengunduh video referensi hemat storage (max-height: {max_height}p) dari: {url}")
-            ydl_opts["format"] = f"bestvideo[height<={max_height}]+bestaudio/best[height<={max_height}]/best"
-            ydl_opts["merge_output_format"] = "mp4"
+            preferred = [p for p in candidates if os.path.splitext(p)[1].lower() == ".mp4"]
+        downloaded_file = max(preferred or candidates, key=os.path.getmtime)
+
+        stem, ext = os.path.splitext(os.path.basename(downloaded_file))
+        final_name = f"{stem}_{job_id[:8]}{ext}"
+        final_path = os.path.join(out_dir, final_name)
+        os.replace(downloaded_file, final_path)
+        size_bytes = os.path.getsize(final_path)
+        if size_bytes > max_download_bytes:
+            try:
+                os.unlink(final_path)
+            except OSError:
+                pass
+            raise RuntimeError("File unduhan melampaui batas maksimum 512 MiB setelah pemrosesan")
 
         if on_progress:
-            def _progress_hook(d):
-                if d.get("status") == "downloading":
-                    total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
-                    downloaded = d.get("downloaded_bytes") or 0
-                    pct = int((downloaded / total) * 100) if total > 0 else 50
-                    on_progress({"stage": "downloading", "pct": pct, "msg": f"Downloading: {pct}%"})
-                elif d.get("status") == "finished":
-                    on_progress({"stage": "processing", "pct": 95, "msg": "Pemrosesan media..."})
-            ydl_opts["progress_hooks"] = [_progress_hook]
+            on_progress({
+                "stage": "completed",
+                "pct": 100,
+                "msg": f"Unduhan sukses: {final_path}",
+            })
 
-        try:
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                ydl.download([url])
-            download_success = True
-        except Exception as e:
-            err_message = str(e)
-            print(f"[!] in-process yt_dlp gagal ({e}), mencoba fallback CLI...")
-
-    if not download_success:
-        print("[*] Menggunakan binary CLI yt-dlp fallback...")
-        cmd = ["yt-dlp", "--no-warnings", "-o", out_pattern, "--ffmpeg-location", ffmpeg_loc]
-
-        if section and s_raw and e_raw:
-            cmd.extend([
-                "--download-sections", f"*{s_raw}-{e_raw}",
-                "--force-keyframes-at-cuts"
-            ])
-
-        if audio_only:
-            print(f"[*] Mengunduh audio murni dari: {url}")
-            cmd.extend([
-                "-x",
-                "--audio-format", "mp3",
-                "--audio-quality", "192K"
-            ])
-        else:
-            print(f"[*] Mengunduh video referensi hemat storage (max-height: {max_height}p) dari: {url}")
-            format_spec = f"bestvideo[height<={max_height}]+bestaudio/best[height<={max_height}]/best"
-            cmd.extend([
-                "-f", format_spec,
-                "--merge-output-format", "mp4"
-            ])
-
-        cmd.append(url)
-
-        try:
-            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True)
-            download_success = True
-        except subprocess.CalledProcessError as e:
-            raise RuntimeError(f"Gagal mengunduh media via CLI: {e.stderr or err_message}")
-
-    # Cari file yang baru diunduh di out_dir
-    files_in_dir = [
-        os.path.join(out_dir, f) for f in os.listdir(out_dir)
-        if os.path.isfile(os.path.join(out_dir, f)) and not f.startswith(".")
-    ]
-    if not files_in_dir:
-        raise FileNotFoundError("File hasil unduhan tidak ditemukan di out_dir")
-
-    files_in_dir.sort(key=lambda x: os.path.getmtime(x), reverse=True)
-    downloaded_file = files_in_dir[0]
-    sz_bytes = os.path.getsize(downloaded_file)
-
-    if on_progress:
-        on_progress({"stage": "completed", "pct": 100, "msg": f"Unduhan sukses: {downloaded_file}"})
-
-    return {
-        "status": "ok",
-        "file_path": downloaded_file,
-        "size_bytes": sz_bytes
-    }
+        return {
+            "status": "ok",
+            "file_path": final_path,
+            "size_bytes": size_bytes,
+        }
+    finally:
+        shutil.rmtree(job_dir, ignore_errors=True)
 
 def cmd_media(args):
     """Subcommand media CLI handler."""
@@ -585,7 +808,7 @@ def fetch_pexels_stock(query: str, orientation: str, limit: int, max_height: int
         "User-Agent": "ContentStudio/2.0"
     }
     req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=15) as resp:
+    with _safe_urlopen(req, timeout=15) as resp:
         data = json.loads(resp.read().decode("utf-8"))
 
     results = []
@@ -735,7 +958,7 @@ def cmd_stock(args):
         print(f"  -> Mengunduh [{idx}/{len(items)}]: {item['credit']} ({item['width']}x{item['height']}, {item['duration']:.1f}s)...")
         try:
             req = urllib.request.Request(item["download_url"], headers={"User-Agent": "ContentStudio/2.0"})
-            with urllib.request.urlopen(req, timeout=30) as resp, open(target_path, "wb") as f:
+            with _safe_urlopen(req, timeout=30) as resp, open(target_path, "wb") as f:
                 f.write(resp.read())
             sz_mb = os.path.getsize(target_path) / (1024 * 1024)
             print(f"     ✓ Tersimpan: {target_name} ({sz_mb:.2f} MB)")
