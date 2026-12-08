@@ -543,6 +543,7 @@ fun ProjectBoardScreen(
 
                 if (st == "done") {
                     isRendering = false
+                    isCancellingRender = false
                     outputFile = statusObj.optString("output_file", "")
                     outputFileSize = statusObj.optLong("size", 0L)
                     renderProgress = 100
