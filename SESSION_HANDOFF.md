@@ -482,3 +482,5 @@
 - Added per-session deletion tombstones; late `saveSession()` calls cannot recreate a deleted JSON file. Session DELETE terminates the active child process first; workspace deletion terminates linked chats and removes their histories before removing workspace files.
 - Late child-process exit callbacks now suppress session persistence and terminal output after deletion.
 - Added Node regression tests for late-save resurrection and tombstone isolation. CI pending exact candidate head; AUD-129 remains open pending code review and runtime validation.
+
+- AUD-129 follow-up: tombstones persist under `SESSIONS_DIR/.deleted` so late/orphaned child processes cannot recreate a deleted session after Bridge restart. Session deletion fails closed if marker creation fails; workspace deletion aborts on the same failure. Restart behavior is covered in the regression test.
