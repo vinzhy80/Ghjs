@@ -263,3 +263,9 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Bridge download handler now rejects malformed/unstructured responses and requires a file path plus QA pass; three Node regression cases.
 - Latest candidate CI has not yet been observed. These changes are committed but not CI-verified. Do not raise Fase 0 above 84% until CI and device/E2E acceptance evidence is recorded.
 - PR #3 remains OPEN/DRAFT/unmerged. Phase 1 NOT STARTED. No APK build.
+
+
+## 2026-12-08 — AUD-103 CLI fail-closed follow-up
+- Candidate commit `bb28ef4f2fda8095af33adf04b671b574b1625cf` makes CLI QA exit 1 unless `passed=true`; two tests cover failed and successful exit codes.
+- Latest candidate head `51ed5932ab82d6a0160974c2d57870b9fed43050`; workflow lookup returned no run. All recent AUD-103/AUD-104 changes remain not CI-verified.
+- Do not count the prior TTS CI as evidence for these commits. Phase 0 84%; PR #3 OPEN/DRAFT; no merge/APK.
