@@ -1396,6 +1396,7 @@ function deleteWorkspace(rawName) {
   }
   const wsPath = path.resolve(WORKSPACES_DIR, cleanName);
   const baseWsDir = path.resolve(WORKSPACES_DIR);
+  const removedSessionIds = new Set();
   if (wsPath !== baseWsDir && !wsPath.startsWith(baseWsDir + path.sep)) {
     throw new Error('Akses direktori di luar workspaces dilarang');
   }
@@ -1427,9 +1428,11 @@ function deleteWorkspace(rawName) {
         continue;
       }
       if (sess.workspace === cleanName) {
-        if (!terminateChatSession(sess.id || path.basename(sf, '.json'))) {
+        const sessionId = sess.id || path.basename(sf, '.json');
+        if (!terminateChatSession(sessionId)) {
           throw new Error('Tidak dapat mengamankan penghapusan sesi workspace');
         }
+        removedSessionIds.add(sessionId);
         fs.unlinkSync(sfPath);
       }
     }
@@ -1441,10 +1444,16 @@ function deleteWorkspace(rawName) {
   }
 
   const st = readState();
+  let stateChanged = false;
   if (st.active_workspace === cleanName) {
     st.active_workspace = '';
-    writeState(st);
+    stateChanged = true;
   }
+  if (removedSessionIds.has(st.active_session_id)) {
+    st.active_session_id = '';
+    stateChanged = true;
+  }
+  if (stateChanged) writeState(st);
   return { deleted: cleanName, workspaces: listWorkspaces() };
 }
 
