@@ -3629,3 +3629,46 @@ Temuan cakupan (bukan klaim runtime):
 - Tidak ada source-code defect baru yang direproduksi dalam pemeriksaan ini; tidak ada source code produk yang diubah dan tidak ada tes baru yang dijalankan.
 - Jangan menaikkan angka historis 84/100. Itu skor deliverable audit, bukan kesiapan produk; Phase 0 tetap IN PROGRESS / NOT ACCEPTED.
 - Tindakan berikutnya adalah menjalankan workflow perangkat pada perangkat ARM64 yang terhubung dan berkonfigurasi, memperluas bukti menjadi UI/provider/render/stream/delete/restart yang sesungguhnya, lalu memperbaiki hanya kegagalan yang teramati. Setelah itu ulangi regresi pada SHA final. Phase 1 belum dimulai.
+
+
+## 104. Re-baseline skor kesiapan produk — 2026-12-09
+
+### Koreksi definisi metrik
+Skor **84/100** pada Section 22 dan pembaruan sesudahnya adalah kelengkapan deliverable audit Fase 0. Skor tersebut bukan bukti bahwa 84% fitur produk berfungsi dan tidak boleh dipakai sebagai readiness score.
+
+Mulai checkpoint ini, dua ukuran dipisahkan:
+- **Audit deliverable completion: 84/100.** Mengukur kelengkapan pekerjaan audit/dokumentasi yang telah diberi bobot. Tetap IN PROGRESS; bukan readiness produk.
+- **Product readiness: 37/100 — NOT READY.** Mengukur bukti kesiapan produk untuk dipakai, dengan bobot yang memberi prioritas tertinggi pada alur pengguna penuh, runtime Android nyata, media, dan AI gratis live.
+
+### Rubrik kesiapan produk (bobot tetap 100)
+
+| Area kesiapan produk | Bobot | Kredit | Dasar kredit saat ini |
+|---|---:|---:|---|
+| Alur inti pengguna UI → provider → project/scenes/assets → render → output tervalidasi | 25 | 3 | Layar, endpoint, dan source path inti tersedia serta dipetakan. Tidak ada bukti E2E pengguna; tes perangkat yang ada menulis file langsung dan tidak menjalankan alur UI/provider. |
+| Instalasi, bootstrap ARM64, Linux runtime, dan Bridge pada Android | 15 | 3 | Implementasi installer, loopback policy, Bridge startup, dan instrumentation source tersedia/terkompilasi. Tidak ada eksekusi pada perangkat ARM64 nyata atau validasi manifest aktual. |
+| Pipeline media, FFmpeg/FFprobe, dan integritas output | 15 | 6 | Validasi output, pembersihan partial render, isolasi path, dan regression tests telah terintegrasi. FFmpeg/FFprobe Android nyata dan video hasil alur produk belum dijalankan. |
+| AI gratis, kapabilitas model, harga, kuota, dan fallback | 15 | 4 | Routing fail-closed, filter harga/katalog, capability evidence, dan tes deterministik tersedia. Tidak ada request provider live atau bukti harga input/output nol, kuota, dan fallback aktual. |
+| Persistensi, Gallery, lifecycle, dan pemulihan | 10 | 4 | Atomic history/render-job store, fail-closed Gallery scan, last-known-good state, dan tes sumber tersedia. Belum ada uji perangkat untuk stream/playback/delete, restart Bridge, atau sinkronisasi MediaStore sistem Android. |
+| Keamanan, privasi, dan integritas data | 10 | 8 | Perbaikan path/symlink, secret transport, local-only cleartext, dan pengamanan persistence telah terintegrasi dengan tes. Kredit ditahan untuk validasi perangkat dan security acceptance menyeluruh. |
+| Regresi otomatis dan keterulangan hasil | 10 | 9 | Engine Tests run `48111163763` SUCCESS: 148 Python, 64 Node, shell syntax, Kotlin compile, Android JVM tests, dan instrumentation-source compile. Satu poin ditahan karena run ada pada code-bearing SHA `07f8fc7`, bukan HEAD dokumentasi terbaru; compare membuktikan source tree sama. |
+| **Total kesiapan produk** | **100** | **37** | **37/100 — NOT READY** |
+
+### Aturan penilaian
+1. Kredit diberikan untuk bukti implementasi dan tes yang memang tersedia; keberadaan tombol atau class saja tidak membuktikan alur berfungsi.
+2. Source review/tes unit tidak boleh menerima kredit yang diperuntukkan bagi runtime Android nyata, provider live, atau E2E.
+3. Kredit penuh pada alur inti mensyaratkan skenario pengguna lengkap berhasil serta skenario gagal ditangani dengan benar.
+4. Kredit penuh pada runtime mensyaratkan instalasi ARM64, bootstrap/SYMLINKS aktual, Bridge/loopback, FFmpeg/FFprobe, dan restart pada perangkat nyata.
+5. Kredit penuh provider mensyaratkan respons live yang dapat diulang, harga input dan output nol untuk model yang digunakan, data kuota/rate limit, serta fallback aman yang tidak menimbulkan biaya.
+6. Nilai diperbarui hanya ketika bukti baru berhasil dijalankan, dicatat, dan dikaitkan dengan source SHA yang diuji. Rencana, workflow yang baru tersedia, atau kompilasi instrumentation tidak memperoleh kredit run perangkat.
+
+### Interpretasi status
+- 0–39: **NOT READY** — implementasi/otomasi belum membuktikan penggunaan nyata.
+- 40–59: **INTERNAL ALPHA** — sebagian kemampuan terbukti, belum layak untuk penggunaan umum.
+- 60–79: **LIMITED BETA** — alur inti berjalan, tetapi masih ada penerimaan atau ketahanan penting yang terbuka.
+- 80–94: **ACCEPTANCE CANDIDATE** — seluruh alur inti dan runtime utama sudah diuji; hanya gap non-blocker terbatas tersisa.
+- 95–100: **PRODUCTION READY**, hanya jika tidak ada blocker P0/P1 dan semua gerbang wajib lulus.
+
+Berlaku hard gate: skor berapa pun tidak dapat dinyatakan siap digunakan selama alur inti E2E, runtime Android nyata, dan sekurangnya satu provider zero-cost live belum lulus. Nilai 80+ pun tidak mengesampingkan hard gate tersebut.
+
+### Kesimpulan checkpoint
+Product readiness saat ini **37/100 — NOT READY**. Hambatan dominan bukan kurangnya source code atau CI, melainkan belum adanya bukti runtime Android nyata, alur pengguna penuh, dan provider gratis live. Audit deliverable 84/100 tetap dipertahankan sebagai metrik audit terpisah agar riwayat tidak ditulis ulang. Phase 0 tetap IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi.
