@@ -463,3 +463,5 @@
 - Fixed `usage_tracker.is_available()` permissive behavior (only explicit ok/warning is available; unknown/missing/errors fail closed).
 - Router dict input with missing/blank status now fails closed. Agent execution handles malformed quota result and skips candidate rather than calling provider or raising AttributeError.
 - Added regression coverage: missing/unavailable status, ledger exception, malformed quota return, warning state, and last-candidate no-call behavior. Check exact-head CI; live provider quota behavior remains unverified.
+
+- Additional AUD-128 root cause: `load_ledger()` silently replaced unreadable/invalid existing quota JSON with an empty ledger. That reset recorded usage to zero and could make an exhausted free provider look available. Existing but corrupt ledger files now raise a controlled error; missing ledger files still initialize a fresh default. Invalid root/provider-map/provider-record structures fail closed. Added dedicated regression tests for malformed JSON, invalid schema, malformed provider records, and the valid first-run no-file case.
