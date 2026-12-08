@@ -13,7 +13,7 @@ class VerifiedFreeModelSelectionTest {
             VerifiedModel("gemini", "gemini-4-flash", "Gemini Flash", free = true),
         )
 
-        val selected = StudioRepository.findVerifiedFreeModel(" GEMINI ", models)
+        val selected = StudioRepository.StudioRepository.findVerifiedFreeModel(" GEMINI ", models)
 
         assertEquals("gemini-4-flash", selected?.id)
         assertEquals(true, selected?.free)
@@ -26,10 +26,10 @@ class VerifiedFreeModelSelectionTest {
             VerifiedModel("cerebras", "trial-model", "Trial model", free = false),
         )
 
-        assertNull(findVerifiedFreeModel("groq", models))
-        assertNull(findVerifiedFreeModel("cerebras", models))
-        assertNull(findVerifiedFreeModel("missing-provider", models))
-        assertNull(findVerifiedFreeModel("", models))
+        assertNull(StudioRepository.findVerifiedFreeModel("groq", models))
+        assertNull(StudioRepository.findVerifiedFreeModel("cerebras", models))
+        assertNull(StudioRepository.findVerifiedFreeModel("missing-provider", models))
+        assertNull(StudioRepository.findVerifiedFreeModel("", models))
     }
 
     @Test
@@ -38,7 +38,7 @@ class VerifiedFreeModelSelectionTest {
             VerifiedModel("openrouter", "vendor/model:free", "Free", free = true),
         )
 
-        assertNull(findVerifiedFreeModel("gemini", models))
-        assertEquals("vendor/model:free", findVerifiedFreeModel("openrouter", models)?.id)
+        assertNull(StudioRepository.findVerifiedFreeModel("gemini", models))
+        assertEquals("vendor/model:free", StudioRepository.findVerifiedFreeModel("openrouter", models)?.id)
     }
 }
