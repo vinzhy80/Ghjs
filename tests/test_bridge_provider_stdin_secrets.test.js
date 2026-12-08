@@ -34,6 +34,8 @@ test('provider credential routes do not append keys or JSON settings to Python a
 
   assert.doesNotMatch(source, /args\.push\(['"]--key['"],\s*key\)/);
   assert.doesNotMatch(source, /'save-settings',\s*'--json',\s*JSON\.stringify\(body\)/);
+  assert.doesNotMatch(source, /'cli-login-code',[^\n]*'--code',\s*code/);
   assert.match(source, /runStudioPythonWithStdin\(\s*args,/);
   assert.match(source, /'save-settings',\s*'--stdin-json'/);
+  assert.match(source, /'cli-login-code',\s*'--provider',\s*provider,\s*'--stdin-json'/);
 });
