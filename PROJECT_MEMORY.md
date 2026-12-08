@@ -399,3 +399,7 @@ Do not overwrite history: append dated entries to the session log section of `SE
 
 
 - PR #21 AUD-124 exact head `8860f725bab5c367dab760912382c16c585403c4` Engine Tests run 48038083517 SUCCESS: Python 56, Node 24, Kotlin compile and Android JVM unit tests PASS. Added test that holds fake chat process during delete, verifies render/create blocked while deletion lock is held, then verifies lock clears after exit. Device FFmpeg/process race/recreate acceptance still open. PR #21 DRAFT/unmerged; AUD-123 remains open.
+
+
+## 2026-12-08 — Phase 0 remediation stack snapshot
+All PRs #16–#21 are OPEN/DRAFT, stacked in dependency order, and not merged to main. PR #16 base accelerated-closeout (#15); #17 base #16; #18 base #17; #19 base #18; #20 base #19; #21 base #20. Exact heads and scopes are in `docs/BRANCH-GUIDE.md`. CI checkpoints: #16 22b5016 pass (49 Python, 20 Node, Kotlin compile); #17 3c384cd pass; #18 9ef62ec pass incl Android JVM tests; #19 3efc938 pass incl Android JVM tests; #20 b5b0598 pass (Python 56, Node 20, Kotlin compile); #21 8860f72 pass (Python 56, Node 24, Kotlin compile and JVM tests). Device-level acceptance remains for all relevant findings. Merge only in stack order after explicit review; do not delete open stack branches.
