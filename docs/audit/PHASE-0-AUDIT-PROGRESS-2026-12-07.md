@@ -2480,3 +2480,24 @@ Kriteria penerimaan:
 3. Tambahkan tes permission denied, disk full/simulated write failure, atomic replace failure, dan pemulihan pada restart.
 4. Verifikasi bahwa pesan, keputusan, working memory, dan visual memory benar-benar dapat dibaca kembali setelah proses dimulai ulang.
 
+
+
+### AUD-112 — P1: asset router dapat melaporkan sukses walau write-back visual ke project.json gagal
+
+Bukti:
+- `engine/assets/router.py::resolve_assets()` menjalankan `_write_back_visuals()` ketika sumber scene adalah `project.json` dan `write_back=True` (baris 413–415).
+- Fungsi `_write_back_visuals()` mengembalikan `None` dan diam-diam berhenti jika `project.json` tidak dapat dibaca/di-parse atau field `scenes` bukan list (baris 436–446).
+- Jika penulisan kembali gagal, exception ditangkap dan diabaikan (baris 459–464); pemanggil tidak menerima indikator kegagalan.
+- Setelah itu `resolve_assets()` tetap membuat report dan menentukan status hanya dari jumlah hasil berstatus `failed` (baris 416–433). Jika worker berhasil menghasilkan file tetapi write-back gagal, respons tetap dapat berstatus `ok`.
+- Dokumentasi fungsi menyatakan write-back diperlukan agar render langsung memakai aset hasil router; aset yang dihasilkan tetap berada di folder assets tetapi referensi `scene.visual` di project tidak berubah.
+
+Dampak:
+- UI/CLI dapat menampilkan resolusi aset berhasil sementara proyek tidak mereferensikan aset hasilnya. Tahap render berikutnya dapat memakai visual lama/kosong dan pengguna harus mengulang atau memperbaiki alokasi secara manual.
+- Belum dilakukan fault injection permission denied, file rusak, atau disk penuh.
+
+Kriteria penerimaan:
+1. Ubah `_write_back_visuals()` agar mengembalikan hasil terstruktur (updated/no-op/error) dan alasan.
+2. Jika write-back diwajibkan tetapi gagal, hasil resolusi harus `partial`/error, bukan `ok`.
+3. Gunakan penulisan atomik dan verifikasi file project dapat dibaca kembali dengan seluruh referensi visual yang diharapkan.
+4. Tambahkan tes project.json valid, scenes tidak valid, JSON rusak, permission denied, atomic replace gagal, serta sumber plan.json yang memang tidak memerlukan write-back.
+
