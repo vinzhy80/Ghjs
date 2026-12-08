@@ -293,3 +293,10 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - PR #3 candidate `9d62689abc7e8f1878ea687106d45f26294d1b04`, run #268 `47969999102` SUCCESS: Python 73 tests, Node 36 tests, Android Kotlin compile all PASS; no APK packaging.
 - Includes media QA fail-closed, isolated download, library copy path containment, and audio mastering workspace containment.
 - Device FFmpeg/FFprobe, real network download, complete production E2E, Gallery/restart, and live free provider gates remain open. Phase 0 remains 84%; PR draft/unmerged.
+
+## 2026-12-08 — AUD-124 workspace deletion/render race
+- Phase 0 audit finding AUD-124 recorded in `docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md` on branch `phase-0/audit-progress`, commit `2b38f9635a6a08c9038727f434b9e64dcc23bd8e`.
+- Both workspace/project DELETE endpoints remove the workspace recursively without checking active render jobs. The asynchronous render pipeline continues using workspace paths and the in-memory job entry remains; same-name recreation before process exit can create a path identity race. Source-level only; no production patch or race test.
+- Main handoff checkpoint commit: `645901a53224239e02f3b7f41ff2e83153b659ec`.
+- AUD-123 candidate CI run #299 (`47974375225`) is SUCCESS on exact PR #8 head `0f0a5ceb1ecd8ec6b7be3313721cd35d064c1b6d`; this does not establish Android runtime/E2E acceptance.
+- Phase 0 remains 84/100; Phase 1 NOT STARTED/unauthorized; PR candidates remain draft/unmerged; no APK.
