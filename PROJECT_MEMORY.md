@@ -173,3 +173,8 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Added regression coverage for progress persistence and restart recovery. Latest CI run `47959973952`: Python job SUCCESS (compile + 54 tests; Node syntax/auth + 15 Node tests), Android Kotlin compile still IN_PROGRESS at checkpoint.
 - PR #3 remains DRAFT and unmerged; current branch is a candidate only. Phase 0 stays 84/100 until complete acceptance evidence. Phase 1 NOT STARTED. No APK packaging.
 - Remaining: confirm Kotlin compile on latest head; review and update PR #3; real Android FFmpeg/FFprobe integration; Android device/UI and complete workflow E2E; live free-provider verification; full Phase 0 acceptance closure.
+
+## 2026-12-08 — Phase 0 PR synchronized with main
+- Merged latest main into candidate branch using a two-parent merge commit (candidate remains unmerged into main): PR #3 head `f414ee8308b4c6d9bb894cc69a5ab127255e8fcd`; compare main...head is ahead 25 / behind 0.
+- PR #3 remains DRAFT. Prior source parent `a641fe70a83f4508cf5d9c4846f93fa66d703dda` had PR CI run `47959983171` SUCCESS, including Kotlin compile. The new merge head `f414ee8308b4c6d9bb894cc69a5ab127255e8fcd` has a fresh PR CI run `47960242574`: Python/Node job SUCCESS; Kotlin compile IN_PROGRESS at checkpoint.
+- Durable render-job persistence/recovery and tests are included in this candidate. No merge to main, no APK packaging. Phase 0 remains 84/100; Phase 1 NOT STARTED.
