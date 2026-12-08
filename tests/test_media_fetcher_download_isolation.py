@@ -1,0 +1,88 @@
+import contextlib
+import os
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from unittest.mock import patch
+
+from engine import media_fetcher
+
+
+class MediaDownloadIsolationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.bin = self.root / "bin"
+        self.bin.mkdir()
+        self.ytdlp = self.bin / "yt-dlp"
+        self.ytdlp.write_text(
+            "#!/usr/bin/env python3\n"
+            "import pathlib, sys\n"
+            "args=sys.argv[1:]\n"
+            "url=args[0]\n"
+            "if url == 'no-file': sys.exit(0)\n"
+            "out=pathlib.Path(args[args.index('-o')+1])\n"
+            "name=url.replace(':','_')\n"
+            "out=pathlib.Path(str(out).replace('%(title)s',name).replace('%(ext)s','mp4'))\n"
+            "out.parent.mkdir(parents=True,exist_ok=True)\n"
+            "out.write_bytes(('artifact:'+url).encode())\n"
+        )
+        self.ytdlp.chmod(0o755)
+        self.work = self.root / "work"
+        self.work.mkdir()
+        (self.work / "library" / "media").mkdir(parents=True)
+
+    def invoke(self, url):
+        with patch.object(media_fetcher, "_ensure_cache_bin", return_value=self.bin), \
+             patch.object(media_fetcher, "run_qa", return_value={"ok": True, "passed": True, "issues": []}):
+            media_fetcher.download(["--url", url])
+
+    def test_success_creates_a_new_unique_artifact(self):
+        old = self.work / "library" / "media" / "old.mp4"
+        old.write_bytes(b"old artifact")
+        with patch.object(media_fetcher.os, "chdir", wraps=os.chdir):
+            previous = os.getcwd()
+            os.chdir(self.work)
+            try:
+                with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink):
+                    self.invoke("video-one")
+            finally:
+                os.chdir(previous)
+        files = list((self.work / "library" / "media").glob("download-*.mp4"))
+        self.assertEqual(len(files), 1)
+        self.assertEqual(files[0].read_bytes(), b"artifact:video-one")
+        self.assertEqual(old.read_bytes(), b"old artifact")
+
+    def test_zero_exit_without_new_file_does_not_select_stale_media(self):
+        old = self.work / "library" / "media" / "old.mp4"
+        old.write_bytes(b"old artifact")
+        previous = os.getcwd()
+        os.chdir(self.work)
+        try:
+            with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink):
+                with self.assertRaisesRegex(RuntimeError, "tepat satu file media"):
+                    self.invoke("no-file")
+        finally:
+            os.chdir(previous)
+        self.assertEqual(old.read_bytes(), b"old artifact")
+        self.assertEqual(list((self.work / "library" / "media").glob("download-*")), [])
+
+    def test_parallel_downloads_publish_their_own_artifacts(self):
+        previous = os.getcwd()
+        os.chdir(self.work)
+        try:
+            with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink):
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    list(pool.map(self.invoke, ["parallel-a", "parallel-b"]))
+        finally:
+            os.chdir(previous)
+        files = list((self.work / "library" / "media").glob("download-*.mp4"))
+        self.assertEqual(len(files), 2)
+        contents = {item.read_bytes() for item in files}
+        self.assertEqual(contents, {b"artifact:parallel-a", b"artifact:parallel-b"})
+
+
+if __name__ == "__main__":
+    unittest.main()
