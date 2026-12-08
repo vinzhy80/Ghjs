@@ -1403,6 +1403,7 @@ function createWorkspace(rawName, channelId = null) {
   if (!cleanName) {
     throw new Error('Nama workspace tidak valid');
   }
+  assertWorkspaceNotRendering(cleanName);
 
   const wsPath = path.join(WORKSPACES_DIR, cleanName);
   const subdirs = ['scripts', 'assets', 'audio', 'output'];
