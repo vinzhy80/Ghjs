@@ -10,6 +10,16 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), 'content-studio-bridge-test-'
 process.env.HOME = home;
 process.env.PORT = '0';
 const bridge = require('../android/app/src/main/assets/studio-bridge.js');
+const prefix = path.join(home, 'prefix');
+const binDir = path.join(prefix, 'bin');
+fs.mkdirSync(binDir, { recursive: true });
+const ffmpegPath = path.join(binDir, 'ffmpeg');
+const ffprobePath = path.join(binDir, 'ffprobe');
+fs.writeFileSync(ffmpegPath, '#!/bin/sh\nfor arg in "$@"; do output="$arg"; done\nprintf "fake-mp4" > "$output"\n', 'utf8');
+fs.writeFileSync(ffprobePath, '#!/bin/sh\nprintf \'{"format":{"duration":"1.0"},"streams":[{"codec_type":"video","width":720,"height":1280}]}\\n\'\n', 'utf8');
+fs.chmodSync(ffmpegPath, 0o755);
+fs.chmodSync(ffprobePath, 0o755);
+process.env.PREFIX = prefix;
 const workspaces = path.join(home, 'ContentStudio', 'workspaces');
 
 function makeWorkspace(name = 'sample') {
@@ -17,6 +27,47 @@ function makeWorkspace(name = 'sample') {
   fs.mkdirSync(dir, { recursive: true });
   return { dir, file: path.join(dir, 'project.json') };
 }
+
+test('render publishes only after FFprobe validates the temporary artifact', async () => {
+  const { dir } = makeWorkspace('render-valid');
+  fs.mkdirSync(path.join(dir, 'renders'), { recursive: true });
+  const job = { status: 'running', progress: 0 };
+  await bridge.executeRenderPipeline('render-valid', {
+    aspect_ratio: '9:16',
+    scenes: [{ duration: 1, narration: 'Forest' }],
+    audio: {},
+  }, {}, job);
+  assert.equal(job.status, 'done');
+  assert.match(job.output_file, /^renders\\/final_.*\\.mp4$/);
+  assert.ok(fs.statSync(path.join(dir, job.output_file)).size > 0);
+});
+
+test('FFprobe rejection leaves no published final MP4', async () => {
+  const { dir } = makeWorkspace('render-probe-fail');
+  fs.mkdirSync(path.join(dir, 'renders'), { recursive: true });
+  fs.writeFileSync(ffprobePath, '#!/bin/sh\\nprintf \'{"format":{"duration":"0"},"streams":[]}\\n\'\\n', 'utf8');
+  fs.chmodSync(ffprobePath, 0o755);
+  const job = { status: 'running', progress: 0 };
+  await bridge.executeRenderPipeline('render-probe-fail', {
+    aspect_ratio: '9:16', scenes: [{ duration: 1 }], audio: {},
+  }, {}, job);
+  assert.equal(job.status, 'error');
+  assert.equal(fs.readdirSync(path.join(dir, 'renders')).filter((name) => /^final_.*\\.mp4$/.test(name)).length, 0);
+  fs.writeFileSync(ffprobePath, '#!/bin/sh\\nprintf \'{"format":{"duration":"1.0"},"streams":[{"codec_type":"video","width":720,"height":1280}]}\\n\'\\n', 'utf8');
+  fs.chmodSync(ffprobePath, 0o755);
+});
+
+test('metadata persistence failure rolls back published render artifact', async () => {
+  const { dir, file } = makeWorkspace('render-metadata-fail');
+  fs.mkdirSync(path.join(dir, 'renders'), { recursive: true });
+  fs.writeFileSync(file, '{broken', 'utf8');
+  const job = { status: 'running', progress: 0 };
+  await bridge.executeRenderPipeline('render-metadata-fail', {
+    aspect_ratio: '9:16', scenes: [{ duration: 1 }], audio: {},
+  }, {}, job);
+  assert.equal(job.status, 'error');
+  assert.equal(fs.readdirSync(path.join(dir, 'renders')).filter((name) => /^final_.*\\.mp4$/.test(name)).length, 0);
+});
 
 test.after(() => {
   fs.rmSync(home, { recursive: true, force: true });
