@@ -27,7 +27,7 @@ class SafeZipEntryTargetTest {
             "engine/../../outside.txt",
             "/tmp/outside.txt",
             "C:/outside.txt",
-            "engine\\\\outside.txt",
+            "engine\\outside.txt",
             "engine//worker.py",
             "engine/./worker.py",
         ).forEach { entry ->
