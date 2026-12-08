@@ -500,3 +500,7 @@
 - AUD-129: workspace deletion now also clears `active_session_id` when it removes that session. Regression test covers durable tombstone, session/workspace removal, and state reset.
 
 - Latest validation checkpoint: workflow run 48023907595 on commit `e74e9ce0b04cfbb7bf73b187ed79fa41449ce079` completed Python compile/unit tests (49 Python tests) and all Node bridge regressions (13/13 PASS). Android Kotlin compile job remains IN_PROGRESS; do not mark the full CI gate green until it completes. Code changes under test include the AUD-129 workspace active-session reset regression.
+
+- Follow-up batch: PR #9 AUD-128 was extended to 19 commits ahead / 0 behind main. Quota checks now require explicit healthy status; malformed quota results and corrupted existing ledger files fail closed instead of silently resetting usage. Exact-head workflow 48025897596: Python compile + 64 unit tests PASS; Node bridge checks PASS; Android Kotlin compile still IN_PROGRESS at last poll. Do not call the full gate green until Kotlin finishes.
+- PR #15 exact-head workflow 48024146701 completed SUCCESS on its then-current head, including Python/Node tests and Android Kotlin compile (no APK packaging). Branch guide refreshed with current comparison/status; later docs-only updates require another exact-head workflow before claiming its latest commit is green.
+- PR #14 remains a separate 10-commit-ahead candidate with CI success on head `8b18153be7a22c3c93400342b8e8936365c3142c`; it includes explicit error reporting and stale-session-load protection. No draft PR has been merged.
