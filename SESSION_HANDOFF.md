@@ -300,3 +300,11 @@
 - Added two CLI exit-code tests; latest candidate head `51ed5932ab82d6a0160974c2d57870b9fed43050`.
 - No workflow run is visible for the latest candidate SHA. AUD-103/AUD-104 changes remain committed but not CI-verified. Previous CI run #225 predates these changes and must not be used as their verification.
 - Phase 0 remains 84/100; PR #3 draft/unmerged; physical device and full E2E gates remain open; no APK.
+
+
+## 2026-12-08 — Media QA regression CI checkpoint
+- Candidate `a757e53c1375ee78295e7a82352ecb511546b098` corrects the subprocess stub in the new QA regression tests.
+- Engine Tests run #250 (`47969193109`): Python compile + **73 tests PASS**; Node syntax/auth + **26/26 PASS**. Android Kotlin compile remains IN_PROGRESS at last check.
+- Runs #246/#247 on previous candidate `51ed5932...` had Python test failures (4 failures, 2 errors); the test harness was corrected and the new Python/Node run is green.
+- Do not mark full CI green until Kotlin completes. AUD-103/AUD-104 code and test coverage are candidate-only, not merged to main. Device FFmpeg/FFprobe, full project-to-video E2E, Gallery/restart and live free-provider gates remain open.
+- Phase 0 84%; PR #3 OPEN/DRAFT/unmerged; Phase 1 NOT STARTED; no APK.
