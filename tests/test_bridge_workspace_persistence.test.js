@@ -483,3 +483,44 @@ test('library copy atomically copies a valid asset into its workspace folder', (
   assert.equal(fs.readFileSync(path.join(dir, 'assets', 'valid.mp4'), 'utf8'), 'valid-media');
   assert.equal(fs.readdirSync(path.join(dir, 'assets')).some((name) => name.endsWith('.part')), false);
 });
+
+
+test('library copy rejects a workspace root symlink outside workspaces', () => {
+  const outsideDir = path.join(home, 'outside-workspace-root');
+  const linkedWorkspace = path.join(workspaces, 'copy-workspace-root-link');
+  const categoryDir = path.join(home, 'ContentStudio', 'library', 'video');
+  fs.mkdirSync(outsideDir, { recursive: true });
+  fs.mkdirSync(categoryDir, { recursive: true });
+  fs.writeFileSync(path.join(categoryDir, 'safe.mp4'), 'safe-media');
+  fs.symlinkSync(outsideDir, linkedWorkspace, 'dir');
+  try {
+    assert.throws(
+      () => bridge.copyLibraryAssetToWorkspace('video', 'safe.mp4', 'copy-workspace-root-link'),
+      /Workspace berada di luar root workspaces/
+    );
+    assert.equal(fs.existsSync(path.join(outsideDir, 'assets', 'safe.mp4')), false);
+  } finally {
+    fs.unlinkSync(linkedWorkspace);
+  }
+});
+
+test('library copy rejects a category root symlink outside library', () => {
+  const libraryRoot = path.join(home, 'ContentStudio', 'library');
+  const categoryDir = path.join(libraryRoot, 'other');
+  const backupDir = path.join(libraryRoot, 'other-test-backup');
+  const outsideDir = path.join(home, 'outside-library-category');
+  makeWorkspace('copy-category-symlink');
+  fs.mkdirSync(outsideDir, { recursive: true });
+  fs.writeFileSync(path.join(outsideDir, 'linked.bin'), 'outside-category');
+  fs.renameSync(categoryDir, backupDir);
+  fs.symlinkSync(outsideDir, categoryDir, 'dir');
+  try {
+    assert.throws(
+      () => bridge.copyLibraryAssetToWorkspace('other', 'linked.bin', 'copy-category-symlink'),
+      /Kategori sumber library berada di luar root library/
+    );
+  } finally {
+    fs.unlinkSync(categoryDir);
+    fs.renameSync(backupDir, categoryDir);
+  }
+});
