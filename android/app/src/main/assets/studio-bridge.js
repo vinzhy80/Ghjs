@@ -4853,6 +4853,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  runStudioPythonWithStdin,
   isBridgeRequestAuthorized,
   stripAnsi,
   cleanStderr,
