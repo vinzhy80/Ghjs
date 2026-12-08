@@ -39,3 +39,12 @@
 - Verified all three files are present on `main`. Main HEAD after the AGENTS update: `4a7bdc59b0216b321a91459ebe57e69e59d2c258`.
 - No product source code, roadmap percentage, audit finding status, or phase authorization was changed.
 - Next: continue the authorized Phase 0 audit using the latest GitHub state.
+
+
+### 2026-12-08 — Phase 0 chat/attachment trace
+- Revalidated current main HEAD: `281298d7b2541ff87f80e385a45c1653b3b37534`; PR #2 remains open and draft at the time checked.
+- Traced ChatScreen attachment selection → upload/cache fallback → ChatController → Bridge /chat → operator/llm_hub attachment encoder.
+- Added AUD-110 (P1) to the Phase 0 audit report: if upload and local cache copy both fail, ChatScreen still adds a filename/URI label as an attachment; the encoder silently drops nonexistent paths and the model receives text-only input. Source-level only; no device fault injection.
+- Audit report commit: `f538110e937f9731d1ff46984a9b1a1a7a9c1a1a` on `phase-0/audit-progress`.
+- No production source code changed; no tests/device E2E run; no roadmap percentage update. Phase 0 remains at the last defensible checkpoint of 84%; Phase 1 remains unauthorized.
+- Next: continue tracing session/history persistence, chat error propagation, generation and render state transitions; test execution remains a separate open deliverable.
