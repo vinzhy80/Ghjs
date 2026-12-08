@@ -50,7 +50,7 @@ object BootstrapInstaller {
         require(!entryName.startsWith("/") && !entryName.startsWith("\\")) {
             "Path absolut ditolak dalam arsip bootstrap: $entryName"
         }
-        require(!entryName.contains('\u0000')) { "Path entry bootstrap mengandung NUL" }
+        require(!entryName.any { it.code == 0 }) { "Path entry bootstrap mengandung NUL" }
 
         val root = stagingRoot.canonicalFile
         val candidate = File(root, entryName).canonicalFile
@@ -108,7 +108,7 @@ object BootstrapInstaller {
                             if (parts.size == 2) {
                                 var target = parts[0].trim()
                                 val relativeLinkPath = parts[1].trim()
-                                require(target.isNotEmpty() && !target.contains('\u0000')) {
+                                require(target.isNotEmpty() && !target.any { it.code == 0 }) {
                                     "Target symlink bootstrap tidak valid"
                                 }
                                 val linkFile = resolveSymlinkPath(stagingFile, relativeLinkPath)
