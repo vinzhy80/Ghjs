@@ -21,6 +21,7 @@ const PORT = parseInt(process.env.PORT || '18950', 10);
 const HOST = '127.0.0.1';
 const { BRIDGE_AUTH_TOKEN, isBridgeRequestAuthorized } = require('./bridge-auth');
 const { resolveSafeMediaPath: resolveCanonicalMediaPath, hasSymlinkComponent, openContainedMediaFile, unlinkContainedMediaFile } = require('./media-path');
+const { createTrackedRenderJob, recoverRenderJobs } = require('./render-job-store');
 
 const HOME_DIR = process.env.HOME || '/tmp';
 const PREFIX_DIR = process.env.PREFIX || '/usr';
@@ -28,7 +29,9 @@ const PREFIX_DIR = process.env.PREFIX || '/usr';
 const CONTENT_STUDIO_DIR = path.join(HOME_DIR, 'ContentStudio');
 const WORKSPACES_DIR = path.join(CONTENT_STUDIO_DIR, 'workspaces');
 const SESSIONS_DIR = path.join(HOME_DIR, '.contentstudio', 'sessions');
+const DELETED_SESSIONS_DIR = path.join(SESSIONS_DIR, '.deleted');
 const STATE_FILE = path.join(HOME_DIR, '.contentstudio', 'state.json');
+const RENDER_JOBS_DIR = path.join(HOME_DIR, '.contentstudio', 'render-jobs');
 const CHANNELS_FILE = path.join(CONTENT_STUDIO_DIR, 'channels.json');
 const PATTERNS_FILE = path.join(CONTENT_STUDIO_DIR, 'patterns.json');
 const LIBRARY_DIR = path.join(CONTENT_STUDIO_DIR, 'library');
@@ -40,6 +43,7 @@ const PTY_BRIDGE_PATH = path.join(HOME_DIR, 'pty-bridge.py');
 const PTY_BRIDGE_FALLBACK = path.join(__dirname, 'pty-bridge.py');
 
 fs.mkdirSync(SESSIONS_DIR, { recursive: true });
+fs.mkdirSync(DELETED_SESSIONS_DIR, { recursive: true });
 fs.mkdirSync(WORKSPACES_DIR, { recursive: true });
 for (const cat of LIBRARY_CATEGORIES) {
   fs.mkdirSync(path.join(LIBRARY_DIR, cat), { recursive: true });
@@ -58,28 +62,151 @@ try {
 // Proses chat AKTIF per sesi (sessionId -> ChildProcess). Satu sesi tidak
 // pernah mematikan proses sesi lain; /chat/stop wajib menyertakan session_id.
 const activeChatProcs = new Map();
+const deletedChatSessionIds = new Set();
 
-/** Matikan satu proses chat beserta child process group miliknya saja. */
-function killChatProc(proc) {
+/** Stop a chat process and await its exit before deleting session/workspace data. */
+async function killChatProc(proc) {
   if (!proc) return;
-  try {
-    if (proc.pid) process.kill(-proc.pid, 'SIGTERM');
-    else proc.kill('SIGTERM');
-  } catch (_) {
-    try { proc.kill('SIGTERM'); } catch (_) {}
+  const waitForChildExit = (ms) => new Promise((resolve) => {
+    if (proc.exitCode !== null && proc.exitCode !== undefined || proc.signalCode) return resolve(true);
+    let timer;
+    const onExit = () => { clearTimeout(timer); resolve(true); };
+    proc.once('exit', onExit);
+    timer = setTimeout(() => { proc.removeListener('exit', onExit); resolve(false); }, ms);
+    if (timer.unref) timer.unref();
+  });
+
+  if (proc.pid) {
+    // The chat process is detached: its descendants share a process group.
+    // Waiting only for the direct ChildProcess 'exit' event is insufficient;
+    // a descendant could keep writing workspace files after its parent exits.
+    const signalGroup = (name) => {
+      try { process.kill(-proc.pid, name); }
+      catch (err) {
+        if (err && err.code === 'ESRCH') return false;
+        throw err;
+      }
+      return true;
+    };
+    const waitForGroupExit = async (ms) => {
+      const deadline = Date.now() + ms;
+      while (Date.now() < deadline) {
+        try { process.kill(-proc.pid, 0); }
+        catch (err) {
+          if (err && err.code === 'ESRCH') return true;
+          if (!err || err.code !== 'EPERM') throw err;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      try { process.kill(-proc.pid, 0); return false; }
+      catch (err) {
+        if (err && err.code === 'ESRCH') return true;
+        if (err && err.code === 'EPERM') return false;
+        throw err;
+      }
+    };
+    signalGroup('SIGTERM');
+    if (await waitForGroupExit(1500)) return;
+    signalGroup('SIGKILL');
+    if (await waitForGroupExit(1500)) return;
+    throw new Error('Chat process group did not exit after SIGKILL');
   }
-  const timer = setTimeout(() => {
-    try {
-      if (proc.pid) process.kill(-proc.pid, 'SIGKILL');
-      else proc.kill('SIGKILL');
-    } catch (_) {
-      try { proc.kill('SIGKILL'); } catch (_) {}
-    }
-  }, 1500);
-  if (typeof timer.unref === 'function') timer.unref();
-  try { proc.once('exit', () => clearTimeout(timer)); } catch (_) {}
+
+  if (proc.exitCode !== null && proc.exitCode !== undefined || proc.signalCode) return;
+  try { proc.kill('SIGTERM'); } catch (err) { if (!err || err.code !== 'ESRCH') throw err; }
+  if (await waitForChildExit(1500)) return;
+  try { proc.kill('SIGKILL'); } catch (err) { if (!err || err.code !== 'ESRCH') throw err; }
+  if (!(await waitForChildExit(1500))) throw new Error('Child process did not exit after SIGKILL');
 }
-const renderJobs = new Map();
+
+function trackChatProcess(sessionId, proc) {
+  const safeId = path.basename(String(sessionId || ''));
+  if (!safeId || deletedChatSessionIds.has(safeId) || fs.existsSync(path.join(DELETED_SESSIONS_DIR, safeId))) {
+    killChatProc(proc).catch(() => {});
+    return false;
+  }
+  activeChatProcs.set(safeId, proc);
+  return true;
+}
+function cleanupInterruptedRenderOutput(job) {
+  killOrphanRenderProcess(job);
+  const workspaceRoot = path.resolve(WORKSPACES_DIR, job.workspace);
+  try {
+    fs.rmSync(path.join(workspaceRoot, '.tmp_render'), { recursive: true, force: true });
+  } catch (_) {}
+  const pending = String(job.pending_output_file || '');
+  if (!pending || path.isAbsolute(pending)) return;
+  const target = path.resolve(workspaceRoot, pending);
+  if (!target.startsWith(workspaceRoot + path.sep)) return;
+  try {
+    if (fs.existsSync(target) && fs.statSync(target).isFile()) fs.unlinkSync(target);
+  } catch (_) {}
+  try {
+    const project = readWorkspaceProject(job.workspace);
+    if (project.output_file === pending) {
+      project.output_file = job.previous_output_file || null;
+      writeWorkspaceProject(job.workspace, project);
+    }
+  } catch (_) {}
+}
+
+const renderJobs = recoverRenderJobs(RENDER_JOBS_DIR, cleanupInterruptedRenderOutput);
+const renderProcesses = new Map();
+
+function readProcessStartTime(pid, procRoot = '/proc') {
+  const numericPid = Number(pid);
+  if (!Number.isInteger(numericPid) || numericPid <= 1) return null;
+  try {
+    const stat = fs.readFileSync(path.join(procRoot, String(numericPid), 'stat'), 'utf8');
+    const closeParen = stat.lastIndexOf(')');
+    if (closeParen < 0) return null;
+    const fields = stat.slice(closeParen + 1).trim().split(/\s+/);
+    return fields[19] || null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function killOrphanRenderProcess(job, procRoot = '/proc', killFn = process.kill) {
+  const pid = Number(job && job.process_pid);
+  const expectedStart = String(job && job.process_start_time || '');
+  if (!pid || !expectedStart || readProcessStartTime(pid, procRoot) !== expectedStart) return false;
+  try {
+    if (process.platform === 'win32') killFn(pid, 'SIGKILL');
+    else killFn(-pid, 'SIGKILL');
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+const deletingWorkspaces = new Set();
+
+process.on('exit', () => {
+  for (const child of renderProcesses.values()) {
+    if (!child || !child.pid) continue;
+    try {
+      if (process.platform === 'win32') child.kill('SIGKILL');
+      else process.kill(-child.pid, 'SIGKILL');
+    } catch (_) {}
+  }
+});
+
+function assertWorkspaceNotRendering(workspaceName, jobs = renderJobs, deleting = deletingWorkspaces) {
+  const name = String(workspaceName || '');
+  if (deleting.has(name)) {
+    const error = new Error('Workspace sedang dihapus. Coba lagi setelah operasi selesai.');
+    error.code = 'WORKSPACE_DELETING';
+    throw error;
+  }
+  const job = jobs.get(name);
+  if (job && job.status === 'running') {
+    const error = new Error('Workspace sedang dirender. Tunggu render selesai sebelum menghapus proyek.');
+    error.code = 'RENDER_IN_PROGRESS';
+    throw error;
+  }
+  return true;
+}
 
 function getAntigravityEnv(isAuthMode = false) {
   const env = {
@@ -251,9 +378,85 @@ function loadSession(id) {
 }
 
 function saveSession(session) {
-  const safeId = path.basename(String(session.id));
+  const rawId = String(session && session.id || '');
+  const safeId = path.basename(rawId);
+  if (!safeId || safeId !== rawId || safeId === '.' || safeId === '..' ||
+      deletedChatSessionIds.has(safeId) ||
+      fs.existsSync(path.join(DELETED_SESSIONS_DIR, safeId))) return false;
+
+  fs.mkdirSync(SESSIONS_DIR, { recursive: true, mode: 0o700 });
   const filePath = path.join(SESSIONS_DIR, `${safeId}.json`);
-  fs.writeFileSync(filePath, JSON.stringify(session, null, 2));
+  const tempPath = `${filePath}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  let fd;
+  try {
+    fd = fs.openSync(tempPath, 'wx', 0o600);
+    fs.writeFileSync(fd, JSON.stringify(session, null, 2), 'utf8');
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = undefined;
+    // Recheck the durable tombstone immediately before publishing the new history.
+    if (deletedChatSessionIds.has(safeId) ||
+        fs.existsSync(path.join(DELETED_SESSIONS_DIR, safeId))) return false;
+    fs.renameSync(tempPath, filePath);
+    return true;
+  } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch (_) {}
+    }
+    try { fs.unlinkSync(tempPath); } catch (_) {}
+  }
+}
+
+function sessionPersistenceError(cause) {
+  const error = new Error('Riwayat sesi gagal disimpan; pesan tidak boleh dianggap tersimpan');
+  error.code = 'SESSION_PERSIST_FAILED';
+  if (cause) error.cause = cause;
+  return error;
+}
+
+function appendSessionMessage(session, role, content, meta) {
+  const previous = {
+    messages: Array.isArray(session.messages) ? session.messages.slice() : [],
+    title: session.title,
+    updated_at: session.updated_at,
+  };
+  const message = { role, content, timestamp: Date.now() };
+  if (meta !== undefined) message.meta = meta;
+  if (!Array.isArray(session.messages)) session.messages = [];
+  session.messages.push(message);
+  if (role === 'user' && session.title === 'Sesi Baru' && session.messages.length === 1) {
+    session.title = String(content || '').slice(0, 45).trim() || 'Sesi Baru';
+  }
+  session.updated_at = Date.now();
+  try {
+    if (!saveSession(session)) throw new Error('Sesi telah dihapus atau tidak lagi dapat ditulis');
+    return message;
+  } catch (error) {
+    session.messages = previous.messages;
+    session.title = previous.title;
+    session.updated_at = previous.updated_at;
+    throw sessionPersistenceError(error);
+  }
+}
+
+async function terminateChatSession(id) {
+  const safeId = path.basename(String(id || ''));
+  if (!safeId) return false;
+  try {
+    fs.mkdirSync(DELETED_SESSIONS_DIR, { recursive: true });
+    // Durable tombstone prevents an orphaned process from recreating history
+    // even if the Bridge process itself restarts before that child exits.
+    fs.writeFileSync(path.join(DELETED_SESSIONS_DIR, safeId), String(Date.now()), { flag: 'wx' });
+  } catch (err) {
+    if (!fs.existsSync(path.join(DELETED_SESSIONS_DIR, safeId))) return false;
+  }
+  deletedChatSessionIds.add(safeId);
+  const proc = activeChatProcs.get(safeId);
+  if (proc) {
+    try { await killChatProc(proc); } catch (_) { return false; }
+    if (activeChatProcs.get(safeId) === proc) activeChatProcs.delete(safeId);
+  }
+  return true;
 }
 
 function createSession(title, workspace = '') {
@@ -267,7 +470,11 @@ function createSession(title, workspace = '') {
     updated_at: now,
     messages: [],
   };
-  saveSession(session);
+  try {
+    if (!saveSession(session)) throw new Error('Sesi baru tidak dapat disimpan');
+  } catch (error) {
+    throw sessionPersistenceError(error);
+  }
   const st = readState();
   st.active_session_id = id;
   if (workspace) {
@@ -284,7 +491,11 @@ function ensureActiveSession(workspace = '') {
     if (existing) {
       if (workspace && !existing.workspace) {
         existing.workspace = workspace;
-        saveSession(existing);
+        try {
+          if (!saveSession(existing)) throw new Error('Sesi aktif tidak dapat disimpan');
+        } catch (error) {
+          throw sessionPersistenceError(error);
+        }
       }
       return existing;
     }
@@ -1097,26 +1308,102 @@ Kembalikan HANYA JSON murni tanpa markdown:
 
 // ── Workspace & Project Management ──────────────────────────────────────────
 
-function readWorkspaceProject(wsName) {
-  const cleanName = path.basename(String(wsName || ''));
-  const wsPath = path.join(WORKSPACES_DIR, cleanName);
-  if (!cleanName || !fs.existsSync(wsPath)) {
-    throw new Error(`Workspace "${wsName}" tidak ditemukan`);
+function projectMetadataExists(projPath) {
+  try {
+    const stat = fs.lstatSync(projPath);
+    if (stat.isSymbolicLink() || !stat.isFile()) {
+      throw new Error('Project metadata harus berupa file reguler, bukan symlink atau direktori');
+    }
+    return true;
+  } catch (error) {
+    if (error && error.code === 'ENOENT') return false;
+    throw new Error(`Project metadata tidak dapat diperiksa: ${projPath} (${error.message || error})`);
   }
+}
+
+function validateWorkspaceName(wsName) {
+  const name = String(wsName || '').trim();
+  if (!name || name === '.' || name === '..' || name.includes('/') || name.includes('\\') ||
+      /[\u0000-\u001f\u007f]/.test(name) || path.basename(name) !== name) {
+    throw new Error(`Workspace "${wsName}" tidak valid`);
+  }
+  return name;
+}
+
+function requireWorkspaceDirectory(wsPath, wsName) {
+  let stat;
+  try {
+    stat = fs.lstatSync(wsPath);
+  } catch (error) {
+    if (error && error.code === 'ENOENT') throw new Error(`Workspace "${wsName}" tidak ditemukan`);
+    throw new Error(`Workspace "${wsName}" tidak dapat diakses: ${error.message || error}`);
+  }
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    throw new Error(`Workspace "${wsName}" harus berupa direktori lokal, bukan symlink`);
+  }
+  const root = fs.realpathSync(WORKSPACES_DIR);
+  const actual = fs.realpathSync(wsPath);
+  if (path.dirname(actual) !== root) throw new Error(`Workspace "${wsName}" berada di luar direktori workspace`);
+}
+
+function readProjectMetadataFile(projPath) {
+  let parsed;
+  let fd = null;
+  try {
+    if (typeof fs.constants.O_NOFOLLOW !== 'number') {
+      throw new Error('Platform tidak mendukung pembukaan metadata tanpa mengikuti symlink');
+    }
+    fd = fs.openSync(projPath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) throw new Error('Project metadata bukan file reguler');
+    parsed = JSON.parse(fs.readFileSync(fd, 'utf8'));
+  } catch (err) {
+    throw new Error(`Project metadata rusak/tidak dapat dibaca: ${projPath} (${err.message})`);
+  } finally {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch (_) {}
+    }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`Format project metadata tidak valid (harus object JSON): ${projPath}`);
+  }
+  return parsed;
+}
+
+function atomicWriteProjectMetadata(projPath, data) {
+  const tempPath = `${projPath}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  let fd = null;
+  try {
+    const serialized = JSON.stringify(data, null, 2);
+    fd = fs.openSync(tempPath, 'wx', 0o600);
+    fs.writeFileSync(fd, serialized, 'utf8');
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = null;
+    fs.renameSync(tempPath, projPath);
+  } catch (err) {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch (_) {}
+    }
+    try { fs.unlinkSync(tempPath); } catch (_) {}
+    throw new Error(`Gagal menyimpan project metadata secara atomik: ${err.message}`);
+  }
+}
+
+function readWorkspaceProject(wsName) {
+  const cleanName = validateWorkspaceName(wsName);
+  const wsPath = path.join(WORKSPACES_DIR, cleanName);
+  requireWorkspaceDirectory(wsPath, wsName);
   const projPath = path.join(wsPath, 'project.json');
-  if (fs.existsSync(projPath)) {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(projPath, 'utf8'));
-      if (parsed && typeof parsed === 'object') {
-        if (!parsed.version) parsed.version = 1;
-        if (!parsed.name && parsed.title) parsed.name = parsed.title;
-        if (!parsed.aspect_ratio) parsed.aspect_ratio = '9:16';
-        if (!parsed.stage) parsed.stage = 'script';
-        if (!Array.isArray(parsed.scenes)) parsed.scenes = [];
-        if (!parsed.audio) parsed.audio = { vo_file: null, bgm_file: null, bgm_volume: 0.18 };
-        return parsed;
-      }
-    } catch (_) {}
+  if (projectMetadataExists(projPath)) {
+    const parsed = readProjectMetadataFile(projPath);
+    if (!parsed.version) parsed.version = 1;
+    if (!parsed.name && parsed.title) parsed.name = parsed.title;
+    if (!parsed.aspect_ratio) parsed.aspect_ratio = '9:16';
+    if (!parsed.stage) parsed.stage = 'script';
+    if (!Array.isArray(parsed.scenes)) parsed.scenes = [];
+    if (!parsed.audio) parsed.audio = { vo_file: null, bgm_file: null, bgm_volume: 0.18 };
+    return parsed;
   }
   const defProj = {
     version: 1,
@@ -1125,32 +1412,23 @@ function readWorkspaceProject(wsName) {
     aspect_ratio: '9:16',
     stage: 'script',
     scenes: [],
-    audio: {
-      vo_file: null,
-      bgm_file: null,
-      bgm_volume: 0.18,
-    },
+    audio: { vo_file: null, bgm_file: null, bgm_volume: 0.18 },
     output_file: null,
     updated_at: new Date().toISOString(),
   };
-  try {
-    fs.writeFileSync(projPath, JSON.stringify(defProj, null, 2));
-  } catch (_) {}
+  atomicWriteProjectMetadata(projPath, defProj);
   return defProj;
 }
 
 function writeWorkspaceProject(wsName, projectData) {
-  const cleanName = path.basename(String(wsName || ''));
+  const cleanName = validateWorkspaceName(wsName);
   const wsPath = path.join(WORKSPACES_DIR, cleanName);
-  if (!cleanName || !fs.existsSync(wsPath)) {
-    throw new Error(`Workspace "${wsName}" tidak ditemukan`);
+  requireWorkspaceDirectory(wsPath, wsName);
+  if (!projectData || typeof projectData !== 'object' || Array.isArray(projectData)) {
+    throw new TypeError('Project metadata harus berupa object JSON');
   }
   const projPath = path.join(wsPath, 'project.json');
-  let current = {};
-  if (fs.existsSync(projPath)) {
-    try { current = JSON.parse(fs.readFileSync(projPath, 'utf8')); } catch (_) {}
-  }
-
+  const current = projectMetadataExists(projPath) ? readProjectMetadataFile(projPath) : {};
   const merged = {
     version: 1,
     name: cleanName,
@@ -1165,7 +1443,7 @@ function writeWorkspaceProject(wsName, projectData) {
     name: cleanName,
     updated_at: new Date().toISOString(),
   };
-  fs.writeFileSync(projPath, JSON.stringify(merged, null, 2));
+  atomicWriteProjectMetadata(projPath, merged);
   return merged;
 }
 
@@ -1313,108 +1591,170 @@ function createWorkspace(rawName, channelId = null) {
     .trim()
     .replace(/[^a-zA-Z0-9_-]/g, '_');
 
-  if (!cleanName) {
+  if (!cleanName || cleanName.length > 80) {
     throw new Error('Nama workspace tidak valid');
+  }
+  assertWorkspaceNotRendering(cleanName);
+
+  fs.mkdirSync(CONTENT_STUDIO_DIR, { recursive: true });
+  const contentRootStat = fs.lstatSync(CONTENT_STUDIO_DIR);
+  if (contentRootStat.isSymbolicLink() || !contentRootStat.isDirectory()) {
+    throw new Error('Root ContentStudio harus berupa direktori lokal');
+  }
+  fs.mkdirSync(WORKSPACES_DIR, { recursive: true });
+  const rootStat = fs.lstatSync(WORKSPACES_DIR);
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    throw new Error('Root workspace harus berupa direktori lokal');
   }
 
   const wsPath = path.join(WORKSPACES_DIR, cleanName);
-  const subdirs = ['scripts', 'assets', 'audio', 'output'];
-
-  fs.mkdirSync(wsPath, { recursive: true });
-  for (const sub of subdirs) {
-    fs.mkdirSync(path.join(wsPath, sub), { recursive: true });
-  }
-
-  let aspectRatio = '9:16';
-  let matchedChannelId = null;
-  if (channelId) {
-    const channels = readChannels();
-    const chan = channels.find((c) => c.id === channelId);
-    if (chan) {
-      matchedChannelId = chan.id;
-      aspectRatio = chan.aspect_ratio || '9:16';
-    }
-  }
-
-  const proj = {
-    version: 1,
-    name: cleanName,
-    channel_id: matchedChannelId,
-    aspect_ratio: aspectRatio,
-    stage: 'script',
-    scenes: [],
-    audio: {
-      vo_file: null,
-      bgm_file: null,
-      bgm_volume: 0.18,
-    },
-    output_file: null,
-    updated_at: new Date().toISOString(),
-  };
   try {
-    fs.writeFileSync(path.join(wsPath, 'project.json'), JSON.stringify(proj, null, 2));
-  } catch (_) {}
+    fs.lstatSync(wsPath);
+    const conflict = new Error(`Workspace "${cleanName}" sudah ada; pembukaan workspace tidak boleh mereset project`);
+    conflict.code = 'WORKSPACE_EXISTS';
+    throw conflict;
+  } catch (error) {
+    if (error && error.code !== 'ENOENT') throw error;
+  }
 
-  return {
-    name: cleanName,
-    path: wsPath,
-    subdirs,
-    project: proj,
-  };
+  const subdirs = ['scripts', 'assets', 'audio', 'output'];
+  let created = false;
+  try {
+    fs.mkdirSync(wsPath);
+    created = true;
+    for (const sub of subdirs) {
+      const subPath = path.join(wsPath, sub);
+      try {
+        fs.mkdirSync(subPath);
+      } catch (error) {
+        if (!error || error.code !== 'EEXIST') throw error;
+        const stat = fs.lstatSync(subPath);
+        if (stat.isSymbolicLink() || !stat.isDirectory()) {
+          throw new Error(`Workspace subfolder "${sub}" harus berupa direktori lokal`);
+        }
+      }
+    }
+
+    let aspectRatio = '9:16';
+    let matchedChannelId = null;
+    if (channelId) {
+      const channels = readChannels();
+      const chan = channels.find((c) => c.id === channelId);
+      if (chan) {
+        matchedChannelId = chan.id;
+        aspectRatio = chan.aspect_ratio || '9:16';
+      }
+    }
+
+    const proj = {
+      version: 1,
+      name: cleanName,
+      channel_id: matchedChannelId,
+      aspect_ratio: aspectRatio,
+      stage: 'script',
+      scenes: [],
+      audio: {
+        vo_file: null,
+        bgm_file: null,
+        bgm_volume: 0.18,
+      },
+      output_file: null,
+      updated_at: new Date().toISOString(),
+    };
+    atomicWriteProjectMetadata(path.join(wsPath, 'project.json'), proj);
+
+    return {
+      name: cleanName,
+      path: wsPath,
+      subdirs,
+      project: proj,
+    };
+  } catch (error) {
+    if (created) {
+      try { fs.rmSync(wsPath, { recursive: true, force: true }); } catch (_) {}
+    }
+    throw error;
+  }
 }
 
-function deleteWorkspace(rawName) {
-  const cleanName = path.basename(String(rawName || '')).trim();
-  if (!cleanName || cleanName === '.' || cleanName === '..') {
-    throw new Error('Nama workspace tidak valid');
+async function deleteWorkspace(rawName) {
+  const cleanName = validateWorkspaceName(rawName).trim();
+  assertWorkspaceNotRendering(cleanName);
+
+  const rootStat = fs.lstatSync(WORKSPACES_DIR);
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    throw new Error('Root workspace harus berupa direktori lokal');
   }
-  const wsPath = path.resolve(WORKSPACES_DIR, cleanName);
-  const baseWsDir = path.resolve(WORKSPACES_DIR);
-  if (wsPath !== baseWsDir && !wsPath.startsWith(baseWsDir + path.sep)) {
-    throw new Error('Akses direktori di luar workspaces dilarang');
-  }
-  if (fs.existsSync(wsPath)) {
-    fs.rmSync(wsPath, { recursive: true, force: true });
+  const wsPath = path.join(WORKSPACES_DIR, cleanName);
+  let workspaceExists = false;
+  try {
+    requireWorkspaceDirectory(wsPath, cleanName);
+    workspaceExists = true;
+  } catch (error) {
+    if (!error || !/tidak ditemukan/.test(error.message || '')) throw error;
   }
 
-  // Bersihkan entri terkait di library/topic_history.json
-  const topicPath = path.join(LIBRARY_DIR, 'topic_history.json');
-  if (fs.existsSync(topicPath)) {
-    try {
-      const rawTopics = JSON.parse(fs.readFileSync(topicPath, 'utf8'));
-      if (Array.isArray(rawTopics)) {
-        const filtered = rawTopics.filter(t => (t.project || t.workspace) !== cleanName);
-        fs.writeFileSync(topicPath, JSON.stringify(filtered, null, 2), 'utf8');
-      } else if (rawTopics && Array.isArray(rawTopics.history)) {
-        rawTopics.history = rawTopics.history.filter(t => (t.project || t.workspace) !== cleanName);
-        fs.writeFileSync(topicPath, JSON.stringify(rawTopics, null, 2), 'utf8');
-      }
-    } catch (_) {}
-  }
-
-  // Bersihkan sessions yang merujuk workspace ini di library/sessions/
-  if (fs.existsSync(SESSIONS_DIR)) {
-    try {
+  deletingWorkspaces.add(cleanName);
+  try {
+    const removedSessionIds = new Set();
+    // Bersihkan entri terkait di library/topic_history.json
+    const topicPath = path.join(LIBRARY_DIR, 'topic_history.json');
+    if (fs.existsSync(topicPath)) {
+      try {
+        const rawTopics = JSON.parse(fs.readFileSync(topicPath, 'utf8'));
+        if (Array.isArray(rawTopics)) {
+          const filtered = rawTopics.filter(t => (t.project || t.workspace) !== cleanName);
+          fs.writeFileSync(topicPath, JSON.stringify(filtered, null, 2), 'utf8');
+        } else if (rawTopics && Array.isArray(rawTopics.history)) {
+          rawTopics.history = rawTopics.history.filter(t => (t.project || t.workspace) !== cleanName);
+          fs.writeFileSync(topicPath, JSON.stringify(rawTopics, null, 2), 'utf8');
+        }
+      } catch (_) {}
+    }
+  
+    // Tombstone and stop workspace-linked chats before deleting their history.
+    if (fs.existsSync(SESSIONS_DIR)) {
       const sessionFiles = fs.readdirSync(SESSIONS_DIR);
       for (const sf of sessionFiles) {
         if (!sf.endsWith('.json')) continue;
         const sfPath = path.join(SESSIONS_DIR, sf);
+        let sess;
         try {
-          const sess = JSON.parse(fs.readFileSync(sfPath, 'utf8'));
-          if (sess.workspace === cleanName) {
-            fs.unlinkSync(sfPath);
+          sess = JSON.parse(fs.readFileSync(sfPath, 'utf8'));
+        } catch (_) {
+          continue;
+        }
+        if (sess.workspace === cleanName) {
+          const sessionId = sess.id || path.basename(sf, '.json');
+          if (!(await terminateChatSession(sessionId))) {
+            throw new Error('Tidak dapat mengamankan penghapusan sesi workspace');
           }
-        } catch (_) {}
+          removedSessionIds.add(sessionId);
+          fs.unlinkSync(sfPath);
+        }
       }
-    } catch (_) {}
+    }
+  
+    // Stop workspace-linked chat writers before removing their files.
+    if (workspaceExists) {
+      fs.rmSync(wsPath, { recursive: true, force: true });
+    }
+  
+    const st = readState();
+    let stateChanged = false;
+    if (st.active_workspace === cleanName) {
+      st.active_workspace = '';
+      stateChanged = true;
+    }
+    if (removedSessionIds.has(st.active_session_id)) {
+      st.active_session_id = '';
+      stateChanged = true;
+    }
+    if (stateChanged) writeState(st);
+    return { deleted: cleanName, workspaces: listWorkspaces() };
+  } finally {
+    deletingWorkspaces.delete(cleanName);
   }
-
-  const st = readState();
-  if (st.active_workspace === cleanName) {
-    st.active_workspace = '';
-    writeState(st);
-  }
-  return { deleted: cleanName, workspaces: listWorkspaces() };
 }
 
 function scanWorkspaceFiles(wsName) {
@@ -1647,11 +1987,28 @@ function buildGalleryTree() {
     return false;
   }
 
+  function readGalleryDir(dir) {
+    try {
+      return fs.readdirSync(dir, { withFileTypes: true });
+    } catch (error) {
+      if (error && error.code === 'ENOENT') return [];
+      throw new Error(`Gallery scan failed for ${dir}: ${error.message || error}`);
+    }
+  }
+
+  function statGalleryFile(file) {
+    try {
+      return fs.statSync(file);
+    } catch (error) {
+      if (error && error.code === 'ENOENT') return null;
+      throw new Error(`Gallery metadata failed for ${file}: ${error.message || error}`);
+    }
+  }
+
   const projects = [];
 
-  if (fs.existsSync(WORKSPACES_DIR)) {
-    let wsEntries = [];
-    try { wsEntries = fs.readdirSync(WORKSPACES_DIR, { withFileTypes: true }); } catch (_) {}
+  {
+    const wsEntries = readGalleryDir(WORKSPACES_DIR);
     for (const we of wsEntries) {
       if (!we.isDirectory()) continue;
       if (we.name.startsWith('.') || we.name === '_attachments') continue;
@@ -1661,24 +2018,32 @@ function buildGalleryTree() {
       let projTitle = projFolder;
       const projJsonPath = path.join(projDir, 'project.json');
       let updatedAt = 0;
-      if (fs.existsSync(projJsonPath)) {
+      let projectJson;
+      try {
+        projectJson = fs.readFileSync(projJsonPath, 'utf8');
+      } catch (error) {
+        if (!error || error.code !== 'ENOENT') {
+          throw new Error(`Gallery project metadata read failed for ${projJsonPath}: ${error.message || error}`);
+        }
+      }
+      if (projectJson !== undefined) {
         try {
-          const pj = JSON.parse(fs.readFileSync(projJsonPath, 'utf8'));
+          const pj = JSON.parse(projectJson);
           projTitle = pj.title || pj.name || projFolder;
           updatedAt = pj.updated_at || pj.updatedAt || 0;
-        } catch (_) {}
+        } catch (_) {
+          // A malformed project title falls back to the directory name; media scanning continues.
+        }
       }
-      try {
-        const stat = fs.statSync(projDir);
-        if (!updatedAt) updatedAt = stat.mtimeMs;
-      } catch (_) {}
+      const projectStat = statGalleryFile(projDir);
+      if (!projectStat) continue;
+      if (!updatedAt) updatedAt = projectStat.mtimeMs;
 
       const finished = [];
       const raw = [];
 
       function scanDir(dir, relPath) {
-        let entries = [];
-        try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+        const entries = readGalleryDir(dir);
         for (const ent of entries) {
           if (ent.name.startsWith('.')) continue;
           const full = path.join(dir, ent.name);
@@ -1692,8 +2057,8 @@ function buildGalleryTree() {
             const ext = path.extname(ent.name).toLowerCase();
             const type = getMediaType(ext);
             if (!type) continue;
-            let stat;
-            try { stat = fs.statSync(full); } catch (_) { continue; }
+            const stat = statGalleryFile(full);
+            if (!stat) continue;
             const relToStudio = path.relative(CONTENT_STUDIO_DIR, full).replace(/\\/g, '/');
             const streamUrl = `/api/media/stream?path=${encodeURIComponent(relToStudio)}`;
             const thumbUrl = type === 'video'
@@ -1752,11 +2117,17 @@ function buildGalleryTree() {
 
   const general = [];
   const libMediaDir = path.join(LIBRARY_DIR, 'media');
-  const targetLib = fs.existsSync(libMediaDir) ? libMediaDir : LIBRARY_DIR;
-  if (fs.existsSync(targetLib)) {
+  let targetLib = LIBRARY_DIR;
+  try {
+    if (fs.statSync(libMediaDir).isDirectory()) targetLib = libMediaDir;
+  } catch (error) {
+    if (!error || error.code !== 'ENOENT') {
+      throw new Error(`Gallery library metadata failed for ${libMediaDir}: ${error.message || error}`);
+    }
+  }
+  {
     function scanLib(dir) {
-      let entries = [];
-      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+      const entries = readGalleryDir(dir);
       for (const ent of entries) {
         if (ent.name.startsWith('.')) continue;
         const full = path.join(dir, ent.name);
@@ -1768,8 +2139,8 @@ function buildGalleryTree() {
           const ext = path.extname(ent.name).toLowerCase();
           const type = getMediaType(ext);
           if (!type) continue;
-          let stat;
-          try { stat = fs.statSync(full); } catch (_) { continue; }
+          const stat = statGalleryFile(full);
+          if (!stat) continue;
           const relToStudio = path.relative(CONTENT_STUDIO_DIR, full).replace(/\\/g, '/');
           const streamUrl = `/api/media/stream?path=${encodeURIComponent(relToStudio)}`;
           const thumbUrl = type === 'video'
@@ -1849,6 +2220,18 @@ function handleMediaIndex(req, res, urlObj) {
     general: tree.general,
     items: flat,
   });
+}
+
+function handleMediaIndexSafely(req, res, urlObj) {
+  try {
+    return handleMediaIndex(req, res, urlObj);
+  } catch (error) {
+    return sendJson(res, 503, {
+      status: 'error',
+      code: 'GALLERY_SCAN_FAILED',
+      error: error && error.message ? error.message : 'Gallery tidak dapat dipindai',
+    });
+  }
 }
 
 function createPinnedMediaReadStream(fd, options = {}) {
@@ -2379,10 +2762,162 @@ function resolveRenderDimensions(aspectRatio, resolution) {
   return { width: dims[0], height: dims[1], ratio: table[ratio] ? ratio : '9:16' };
 }
 
+function renderCancelledError() {
+  const error = new Error('Render dibatalkan oleh pengguna');
+  error.code = 'RENDER_CANCELLED';
+  return error;
+}
+
+function assertRenderNotCancelled(job) {
+  if (job && job.cancel_requested) throw renderCancelledError();
+}
+
+function validateRenderProbe(stdout) {
+  let probe;
+  try { probe = JSON.parse(String(stdout || '{}')); } catch (_) {
+    throw new Error('FFprobe mengembalikan metadata video yang tidak valid');
+  }
+  const streams = Array.isArray(probe.streams) ? probe.streams : [];
+  const videoStream = streams.find(stream => stream.codec_type === 'video');
+  const audioStream = streams.find(stream => stream.codec_type === 'audio');
+  const duration = Number(probe.format && probe.format.duration);
+  if (!videoStream || !audioStream ||
+      !(Number(videoStream.width) > 0) || !(Number(videoStream.height) > 0) ||
+      !Number.isFinite(duration) || duration <= 0) {
+    throw new Error('Output render tidak valid: stream video/audio, resolusi, atau durasi tidak memenuhi syarat');
+  }
+  return {
+    video_codec: String(videoStream.codec_name || ''),
+    audio_codec: String(audioStream.codec_name || ''),
+    width: Number(videoStream.width),
+    height: Number(videoStream.height),
+    duration,
+  };
+}
+
+function runRenderCommand(job, command, args, options = {}) {
+  try {
+    assertRenderNotCancelled(job);
+  } catch (error) {
+    return Promise.reject(error);
+  }
+  return new Promise((resolve, reject) => {
+    let child;
+    try {
+      child = spawn(command, args, {
+        cwd: options.cwd,
+        env: options.env,
+        detached: process.platform !== 'win32',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (error) {
+      reject(error);
+      return;
+    }
+    renderProcesses.set(job.id, child);
+    try {
+      job.process_pid = child.pid || null;
+      job.process_start_time = child.pid ? readProcessStartTime(child.pid) : null;
+    } catch (error) {
+      renderProcesses.delete(job.id);
+      try {
+        if (process.platform === 'win32') child.kill('SIGKILL');
+        else if (child.pid) process.kill(-child.pid, 'SIGKILL');
+        else child.kill('SIGKILL');
+      } catch (_) {}
+      reject(error);
+      return;
+    }
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+    const finish = (error, result) => {
+      if (settled) return;
+      settled = true;
+      if (renderProcesses.get(job.id) === child) renderProcesses.delete(job.id);
+      let persistError = null;
+      try {
+        job.process_pid = null;
+        job.process_start_time = null;
+      } catch (writeError) {
+        persistError = writeError;
+      }
+      if (error || persistError) reject(error || persistError);
+      else resolve(result);
+    };
+    if (child.stdout) child.stdout.on('data', chunk => {
+      stdout = (stdout + chunk.toString()).slice(-1024 * 1024);
+    });
+    if (child.stderr) child.stderr.on('data', chunk => {
+      stderr = (stderr + chunk.toString()).slice(-64 * 1024);
+    });
+    child.once('error', error => finish(error));
+    child.once('close', (code, signal) => {
+      if (job.cancel_requested) return finish(renderCancelledError());
+      if (code === 0) return finish(null, { stdout, stderr });
+      finish(new Error(`Render command gagal (exit=${code}, signal=${signal || 'none'}): ${stderr.slice(-1200)}`));
+    });
+  });
+}
+
+function signalRenderProcessGroup(child, signal) {
+  if (!child || !child.pid) throw new Error('Render child process has no PID');
+  if (process.platform === 'win32') {
+    if (child.exitCode === null && child.signalCode === null && !child.kill(signal)) {
+      throw new Error(`Failed to signal render process with ${signal}`);
+    }
+    return true;
+  }
+  try {
+    process.kill(-child.pid, signal);
+    return true;
+  } catch (error) {
+    if (error && error.code === 'ESRCH') return false;
+    throw error;
+  }
+}
+
+function requestRenderCancellation(workspaceName, jobs = renderJobs, processes = renderProcesses) {
+  const name = path.basename(String(workspaceName || ''));
+  const job = jobs.get(name);
+  if (!job || job.status !== 'running') {
+    return { ok: false, code: 'NO_ACTIVE_RENDER', job: job || null };
+  }
+  try {
+    job.cancel_requested = true;
+    job.step = 'Menghentikan proses render...';
+  } catch (_) {
+    // The proxy updates in-memory state before persistence; still stop the live writer.
+  }
+  const child = processes.get(job.id);
+  if (child && child.exitCode === null && child.signalCode === null) {
+    try {
+      signalRenderProcessGroup(child, 'SIGTERM');
+      const timer = setTimeout(() => {
+        if (processes.get(job.id) === child && child.exitCode === null && child.signalCode === null) {
+          try { signalRenderProcessGroup(child, 'SIGKILL'); } catch (_) {}
+        }
+      }, 1500);
+      if (typeof timer.unref === 'function') timer.unref();
+      child.once('close', () => clearTimeout(timer));
+    } catch (error) {
+      return {
+        ok: false,
+        code: 'CANCEL_SIGNAL_FAILED',
+        job,
+        error: error.message || 'Tidak dapat mengirim sinyal ke proses render',
+      };
+    }
+  }
+  return { ok: true, job };
+}
+
 async function executeRenderPipeline(cleanWs, proj, options, job) {
   const wsPath = path.join(WORKSPACES_DIR, cleanWs);
   const ffmpegBin = fs.existsSync(path.join(PREFIX_DIR, 'bin', 'ffmpeg')) ? path.join(PREFIX_DIR, 'bin', 'ffmpeg') : 'ffmpeg';
   const tmpDir = path.join(wsPath, '.tmp_render');
+  let finalOutPath = '';
+  let publishedOutPath = '';
 
   try {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -2437,7 +2972,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
             const numFrames = Math.max(1, Math.round(duration * 30));
             const vf = `zoompan=z='min(zoom+0.0015,1.15)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${numFrames}:s=${targetW}x${targetH}:fps=30,setsar=1`;
             try {
-              await execFileAsync(ffmpegBin, [
+              await runRenderCommand(job, ffmpegBin, [
                 '-y',
                 '-loop', '1',
                 '-i', visualPath,
@@ -2453,7 +2988,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
             } catch (_) {
               // Fallback to static scale/crop if zoompan fails
               const fallbackVf = `scale=${targetW}:${targetH}:force_original_aspect_ratio=increase,crop=${targetW}:${targetH},setsar=1`;
-              await execFileAsync(ffmpegBin, [
+              await runRenderCommand(job, ffmpegBin, [
                 '-y',
                 '-loop', '1',
                 '-i', visualPath,
@@ -2470,7 +3005,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
             }
           } else {
             const vf = `scale=${targetW}:${targetH}:force_original_aspect_ratio=increase,crop=${targetW}:${targetH},setsar=1`;
-            await execFileAsync(ffmpegBin, [
+            await runRenderCommand(job, ffmpegBin, [
               '-y',
               '-loop', '1',
               '-i', visualPath,
@@ -2488,7 +3023,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         } else {
           // Video input
           const vf = `scale=${targetW}:${targetH}:force_original_aspect_ratio=increase,crop=${targetW}:${targetH},setsar=1`;
-          await execFileAsync(ffmpegBin, [
+          await runRenderCommand(job, ffmpegBin, [
             '-y',
             '-stream_loop', '-1',
             '-i', visualPath,
@@ -2505,7 +3040,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         }
       } else {
         // Dark canvas for empty visual
-        await execFileAsync(ffmpegBin, [
+        await runRenderCommand(job, ffmpegBin, [
           '-y',
           '-f', 'lavfi',
           '-i', `color=c=0x101014:s=${targetW}x${targetH}:d=${duration}:r=30`,
@@ -2529,7 +3064,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
 
     const mergedVideoPath = path.join(tmpDir, 'merged.mp4');
     try {
-      await execFileAsync(ffmpegBin, [
+      await runRenderCommand(job, ffmpegBin, [
         '-y',
         '-f', 'concat',
         '-safe', '0',
@@ -2538,7 +3073,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         mergedVideoPath,
       ], { cwd: wsPath });
     } catch (_) {
-      await execFileAsync(ffmpegBin, [
+      await runRenderCommand(job, ffmpegBin, [
         '-y',
         '-f', 'concat',
         '-safe', '0',
@@ -2590,7 +3125,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
       }
       const subVf = `subtitles='${escapedSrt}':force_style='${subStyle}'`;
       try {
-        await execFileAsync(ffmpegBin, [
+        await runRenderCommand(job, ffmpegBin, [
           '-y',
           '-i', currentVideoPath,
           '-vf', subVf,
@@ -2635,7 +3170,8 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
 
     const timestamp = Date.now();
     const finalName = `final_${timestamp}.mp4`;
-    const finalOutPath = path.join(rendersDir, finalName);
+    finalOutPath = path.join(tmpDir, finalName);
+    publishedOutPath = path.join(rendersDir, finalName);
 
     if (voPath && bgmPath) {
       const filterComplex = autoDuck
@@ -2643,7 +3179,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         : `[2:a]volume=${bgmVol}[bgm];[1:a][bgm]amix=inputs=2:duration=first:dropout_transition=2[aout]`;
 
       try {
-        await execFileAsync(ffmpegBin, [
+        await runRenderCommand(job, ffmpegBin, [
           '-y',
           '-i', currentVideoPath,
           '-i', voPath,
@@ -2660,7 +3196,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         ], { cwd: wsPath });
       } catch (_) {
         const fallbackFilter = `[2:a]volume=${bgmVol}[bgm];[1:a][bgm]amix=inputs=2:duration=first:dropout_transition=2[aout]`;
-        await execFileAsync(ffmpegBin, [
+        await runRenderCommand(job, ffmpegBin, [
           '-y',
           '-i', currentVideoPath,
           '-i', voPath,
@@ -2677,7 +3213,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         ], { cwd: wsPath });
       }
     } else if (voPath) {
-      await execFileAsync(ffmpegBin, [
+      await runRenderCommand(job, ffmpegBin, [
         '-y',
         '-i', currentVideoPath,
         '-i', voPath,
@@ -2690,7 +3226,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         finalOutPath,
       ], { cwd: wsPath });
     } else if (bgmPath) {
-      await execFileAsync(ffmpegBin, [
+      await runRenderCommand(job, ffmpegBin, [
         '-y',
         '-i', currentVideoPath,
         '-stream_loop', '-1',
@@ -2705,7 +3241,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         finalOutPath,
       ], { cwd: wsPath });
     } else {
-      await execFileAsync(ffmpegBin, [
+      await runRenderCommand(job, ffmpegBin, [
         '-y',
         '-i', currentVideoPath,
         '-f', 'lavfi',
@@ -2720,11 +3256,27 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
       ], { cwd: wsPath });
     }
 
+    assertRenderNotCancelled(job);
     if (!fs.existsSync(finalOutPath) || fs.statSync(finalOutPath).size === 0) {
       throw new Error('File output video akhir tidak terbuat');
     }
 
-    const st = fs.statSync(finalOutPath);
+    const ffprobeBin = fs.existsSync(path.join(PREFIX_DIR, 'bin', 'ffprobe'))
+      ? path.join(PREFIX_DIR, 'bin', 'ffprobe')
+      : 'ffprobe';
+    const probeResult = await runRenderCommand(job, ffprobeBin, [
+      '-v', 'error',
+      '-show_entries', 'format=duration:stream=codec_type,codec_name,width,height,duration',
+      '-of', 'json',
+      finalOutPath,
+    ], { cwd: wsPath });
+    const validatedOutput = validateRenderProbe(probeResult.stdout);
+    job.output_validation = validatedOutput;
+    assertRenderNotCancelled(job);
+    job.pending_output_file = `renders/${finalName}`;
+    job.previous_output_file = proj.output_file || null;
+    fs.renameSync(finalOutPath, publishedOutPath);
+    const st = fs.statSync(publishedOutPath);
 
     proj.output_file = `renders/${finalName}`;
     proj.stage = 'render';
@@ -2732,17 +3284,42 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
 
     fs.rmSync(tmpDir, { recursive: true, force: true });
 
-    job.status = 'done';
     job.progress = 100;
     job.step = 'Render selesai';
     job.output_file = `renders/${finalName}`;
     job.size = st.size;
     job.error = null;
+    // Publish terminal status only after the validated file and project are durable.
+    job.status = 'done';
+    job.pending_output_file = null;
+    job.previous_output_file = null;
   } catch (err) {
     fs.rmSync(tmpDir, { recursive: true, force: true });
-    job.status = 'error';
-    job.error = err.message || 'Render gagal';
-    job.step = 'Gagal: ' + (err.message || 'Render error');
+    if (finalOutPath && fs.existsSync(finalOutPath)) {
+      try { fs.unlinkSync(finalOutPath); } catch (_) {}
+    }
+    if (publishedOutPath && fs.existsSync(publishedOutPath)) {
+      try { fs.unlinkSync(publishedOutPath); } catch (_) {}
+    }
+    if (job.pending_output_file) {
+      try {
+        if (proj.output_file === job.pending_output_file) {
+          proj.output_file = job.previous_output_file || null;
+          writeWorkspaceProject(cleanWs, proj);
+        }
+      } catch (_) {}
+    }
+    job.pending_output_file = null;
+    job.previous_output_file = null;
+    if (job.cancel_requested || err.code === 'RENDER_CANCELLED') {
+      job.error = 'Render dibatalkan oleh pengguna';
+      job.step = 'Render dibatalkan';
+      job.status = 'cancelled';
+    } else {
+      job.error = err.message || 'Render gagal';
+      job.step = 'Gagal: ' + (err.message || 'Render error');
+      job.status = 'error';
+    }
   }
 }
 
@@ -2835,12 +3412,15 @@ async function handleHubChat(req, res, body, userMsg) {
   if (reqWs) st.active_workspace = reqWs;
   writeState(st);
 
-  session.messages.push({ role: 'user', content: userMsg, timestamp: Date.now() });
-  if (session.title === 'Sesi Baru' && session.messages.length === 1) {
-    session.title = userMsg.slice(0, 45).trim() || 'Sesi Baru';
+  try {
+    appendSessionMessage(session, 'user', userMsg);
+  } catch (error) {
+    return sendJson(res, 503, {
+      status: 'error',
+      code: 'SESSION_PERSIST_FAILED',
+      error: 'Pesan tidak dikirim karena riwayat sesi gagal disimpan',
+    });
   }
-  session.updated_at = Date.now();
-  saveSession(session);
 
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -2869,6 +3449,13 @@ async function handleHubChat(req, res, body, userMsg) {
   if (typeof heartbeatTimer.unref === 'function') heartbeatTimer.unref();
 
   const activeWorkspace = session.workspace || st.active_workspace || '';
+  // Deletion and spawn are serialized on the Bridge event loop. Check the
+  // durable tombstone immediately before spawn; trackChatProcess registers the
+  // child synchronously in the same turn so DELETE cannot miss a live writer.
+  if (deletedChatSessionIds.has(session.id) ||
+      fs.existsSync(path.join(DELETED_SESSIONS_DIR, path.basename(session.id)))) {
+    return sendJson(res, 409, { status: 'error', error: 'Sesi sedang dihapus' });
+  }
   // Python WAJIB unbuffered (-u) agar log thinking langsung sampai ke app.
   const args = ['-u', 'engine/operator.py', '--hub-chat', userMsg, '--mode', chatMode,
     '--provider', provider || 'auto', '--session-id', session.id];
@@ -2885,7 +3472,7 @@ async function handleHubChat(req, res, body, userMsg) {
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
   });
-  activeChatProcs.set(session.id, proc);
+  if (!trackChatProcess(session.id, proc)) return sendJson(res, 409, { status: 'error', error: 'Sesi sedang dihapus' });
 
   // Watchdog berlapis:
   // - MACET STARTUP: belum ada satu pun sinyal ([STEP]/[THINK]/delta) selama 30 dtk
@@ -2924,7 +3511,7 @@ async function handleHubChat(req, res, body, userMsg) {
       type: 'error',
       text: `Proses AI dihentikan otomatis untuk mencegah hang. ${detail}`.slice(0, 600),
     });
-    killChatProc(proc);
+    killChatProc(proc).catch(() => {});
   }, 2000);
   if (typeof watchdog.unref === 'function') watchdog.unref();
 
@@ -2933,7 +3520,7 @@ async function handleHubChat(req, res, body, userMsg) {
     stallErrorEmitted = true;
     emitStatus('Batas waktu proses tercapai (15 menit)', 'menghentikan proses', 'error');
     emit({ type: 'error', text: 'Batas waktu proses 15 menit tercapai. Proses dihentikan.' });
-    killChatProc(proc);
+    killChatProc(proc).catch(() => {});
   }, CHAT_PROCESS_TIMEOUT_MS);
   if (typeof hardWatchdog.unref === 'function') hardWatchdog.unref();
 
@@ -3045,8 +3632,9 @@ async function handleHubChat(req, res, body, userMsg) {
   const onClose = () => {
     stopTimers();
     if (activeChatProcs.get(session.id) === proc) {
-      killChatProc(proc);
-      activeChatProcs.delete(session.id);
+      // Keep the process registered until its exit event. Session/workspace
+      // deletion must still be able to await this writer after client disconnect.
+      killChatProc(proc).catch(() => {});
     }
   };
   req.once('close', onClose);
@@ -3055,6 +3643,10 @@ async function handleHubChat(req, res, body, userMsg) {
   proc.on('exit', (code) => {
     finished = true;
     cleanup();
+    if (deletedChatSessionIds.has(session.id)) {
+      if (!res.writableEnded) res.end();
+      return;
+    }
     if (stallErrorEmitted) {
       // Error hang sudah dikirim; jangan tampilkan jawaban sukses palsu.
       if (!res.writableEnded) res.end();
@@ -3068,26 +3660,33 @@ async function handleHubChat(req, res, body, userMsg) {
     const finalReply = stripAnsi(stdoutText).trim();
     const errTail = cleanStderr(stderrAll).split('\n').slice(-4).join(' ').slice(0, 500);
 
+    const persistReplyAndEmit = (content, type, meta) => {
+      try {
+        appendSessionMessage(session, 'assistant', content, meta);
+        emit({ type, text: content, session_id: session.id, ...(meta ? { meta } : {}) });
+      } catch (_) {
+        emit({
+          type: 'error',
+          code: 'SESSION_PERSIST_FAILED',
+          text: 'Jawaban dibuat tetapi gagal disimpan ke riwayat. Jangan anggap percakapan ini tersimpan.',
+          generated_text: content,
+          session_id: session.id,
+          persistence_error: true,
+        });
+      }
+    };
+
     if (code === 0 && finalReply && /^\[ERR\]/i.test(finalReply)) {
       // Kegagalan provider tidak boleh tampil sebagai jawaban sukses.
       const cleanError = finalReply.replace(/^\[ERR\]\s*/i, '').trim();
-      session.messages.push({ role: 'assistant', content: cleanError, timestamp: Date.now() });
-      session.updated_at = Date.now();
-      saveSession(session);
-      emit({ type: 'error', text: cleanError, session_id: session.id, meta: metaSent });
+      persistReplyAndEmit(cleanError, 'error', metaSent);
     } else if (code === 0 && finalReply) {
-      session.messages.push({ role: 'assistant', content: finalReply, timestamp: Date.now(), meta: metaSent });
-      session.updated_at = Date.now();
-      saveSession(session);
-      emit({ type: 'done', text: finalReply, session_id: session.id, meta: metaSent });
+      persistReplyAndEmit(finalReply, 'done', metaSent);
     } else {
       const fallback = String(finalReply || errTail || `Agent Hub keluar dengan kode ${code}`)
         .replace(/^\[ERR\]\s*/i, '')
         .trim();
-      session.messages.push({ role: 'assistant', content: fallback, timestamp: Date.now() });
-      session.updated_at = Date.now();
-      saveSession(session);
-      emit({ type: 'error', text: fallback, session_id: session.id });
+      persistReplyAndEmit(fallback, 'error');
     }
     if (!res.writableEnded) res.end();
   });
@@ -3362,7 +3961,16 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'GET' && pathname === '/health') {
     const st = readState();
-    const active = ensureActiveSession();
+    let active;
+    try {
+      active = ensureActiveSession();
+    } catch (_) {
+      return sendJson(res, 503, {
+        status: 'error',
+        code: 'SESSION_PERSIST_FAILED',
+        error: 'Health check gagal karena riwayat sesi tidak dapat disimpan',
+      });
+    }
     const authenticated = fs.existsSync(AUTH_MARKER_FILE);
     return sendJson(res, 200, {
       status: 'ok',
@@ -3450,7 +4058,8 @@ const server = http.createServer(async (req, res) => {
       writeState(st);
       return sendJson(res, 200, { status: 'ok', workspace: created });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal membuat workspace' });
+      const statusCode = ['RENDER_IN_PROGRESS', 'WORKSPACE_DELETING', 'WORKSPACE_EXISTS'].includes(e.code) ? 409 : 400;
+      return sendJson(res, statusCode, { status: 'error', error: e.message || 'Gagal membuat workspace' });
     }
   }
 
@@ -3491,10 +4100,11 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'DELETE' && wsDeleteMatch) {
     const wsName = decodeURIComponent(wsDeleteMatch[1]);
     try {
-      const result = deleteWorkspace(wsName);
+      const result = await deleteWorkspace(wsName);
       return sendJson(res, 200, { status: 'ok', ...result });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal menghapus workspace' });
+      const statusCode = ['RENDER_IN_PROGRESS', 'WORKSPACE_DELETING'].includes(e.code) ? 409 : 400;
+      return sendJson(res, statusCode, { status: 'error', error: e.message || 'Gagal menghapus workspace' });
     }
   }
 
@@ -3505,6 +4115,11 @@ const server = http.createServer(async (req, res) => {
     const wsPath = path.join(WORKSPACES_DIR, cleanName);
     if (!fs.existsSync(wsPath)) {
       return sendJson(res, 404, { status: 'error', error: `Workspace "${cleanName}" tidak ditemukan` });
+    }
+    try {
+      assertWorkspaceNotRendering(cleanName);
+    } catch (error) {
+      return sendJson(res, 409, { status: 'error', error: error.message });
     }
 
     let proj;
@@ -3526,7 +4141,7 @@ const server = http.createServer(async (req, res) => {
     let body = {};
     try { body = await readJsonBody(req); } catch (_) {}
 
-    const job = {
+    const job = createTrackedRenderJob({
       id: `render_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       workspace: cleanName,
       status: 'running',
@@ -3535,8 +4150,9 @@ const server = http.createServer(async (req, res) => {
       output_file: null,
       size: 0,
       error: null,
+      cancel_requested: false,
       created_at: new Date().toISOString(),
-    };
+    }, RENDER_JOBS_DIR);
     renderJobs.set(cleanName, job);
 
     executeRenderPipeline(cleanName, proj, body, job).catch((err) => {
@@ -3564,6 +4180,26 @@ const server = http.createServer(async (req, res) => {
       });
     }
     return sendJson(res, 200, job);
+  }
+
+  const wsRenderCancelMatch = pathname.match(/^\/workspaces\/([^\/]+)\/render\/cancel$/);
+  if (req.method === 'POST' && wsRenderCancelMatch) {
+    const wsName = decodeURIComponent(wsRenderCancelMatch[1]);
+    const cleanName = path.basename(wsName);
+    const result = requestRenderCancellation(cleanName);
+    if (!result.ok) {
+      return sendJson(res, result.code === 'CANCEL_SIGNAL_FAILED' ? 503 : 409, {
+        status: 'error',
+        code: result.code,
+        error: result.error || 'Tidak ada render aktif yang dapat dibatalkan',
+        job: result.job,
+      });
+    }
+    return sendJson(res, 202, {
+      status: 'ok',
+      message: 'Permintaan pembatalan render diterima',
+      job: result.job,
+    });
   }
 
   const wsSavePatMatch = pathname.match(/^\/workspaces\/([^\/]+)\/save-as-pattern$/);
@@ -3724,12 +4360,23 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { status: 'ok', session: existing });
       }
     }
-    const created = createSession(body.title || 'Sesi Baru', body.workspace || '');
-    return sendJson(res, 200, { status: 'ok', session: created });
+    try {
+      const created = createSession(body.title || 'Sesi Baru', body.workspace || '');
+      return sendJson(res, 200, { status: 'ok', session: created });
+    } catch (_) {
+      return sendJson(res, 503, {
+        status: 'error',
+        code: 'SESSION_PERSIST_FAILED',
+        error: 'Sesi baru tidak dapat disimpan',
+      });
+    }
   }
 
   if (req.method === 'DELETE' && pathname.startsWith('/sessions/')) {
     const id = path.basename(pathname.slice('/sessions/'.length));
+    if (!(await terminateChatSession(id))) {
+      return sendJson(res, 500, { status: 'error', error: 'Tidak dapat mengamankan penghapusan sesi' });
+    }
     const filePath = path.join(SESSIONS_DIR, `${id}.json`);
     if (fs.existsSync(filePath)) {
       fs.unlinkSync(filePath);
@@ -3930,7 +4577,22 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && pathname === '/chat') {
-    return handleChat(req, res);
+    try {
+      return await handleChat(req, res);
+    } catch (error) {
+      if (res.headersSent || res.writableEnded) {
+        if (!res.writableEnded) res.end();
+        return;
+      }
+      const persistenceFailure = error && error.code === 'SESSION_PERSIST_FAILED';
+      return sendJson(res, persistenceFailure ? 503 : 500, {
+        status: 'error',
+        code: persistenceFailure ? 'SESSION_PERSIST_FAILED' : 'CHAT_REQUEST_FAILED',
+        error: persistenceFailure
+          ? 'Pesan tidak dikirim karena riwayat sesi gagal disimpan'
+          : 'Permintaan chat gagal diproses',
+      });
+    }
   }
 
   // ── Media Engine & Stock Endpoints ─────────────────────────────────────────
@@ -4039,7 +4701,7 @@ const server = http.createServer(async (req, res) => {
 
   // ── Media Indexer & Streamer Endpoints (V3.8) ──────────────────────────────
   if (req.method === 'GET' && (pathname === '/api/gallery/tree' || pathname === '/api/media' || pathname === '/api/media/index')) {
-    return handleMediaIndex(req, res, urlObj);
+    return handleMediaIndexSafely(req, res, urlObj);
   }
 
   if (req.method === 'GET' && pathname === '/api/media/stream') {
@@ -4074,10 +4736,11 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'DELETE' && projApiDeleteMatch) {
     const wsName = decodeURIComponent(projApiDeleteMatch[1]);
     try {
-      const result = deleteWorkspace(wsName);
+      const result = await deleteWorkspace(wsName);
       return sendJson(res, 200, { status: 'ok', ...result });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal menghapus proyek' });
+      const statusCode = e.code === 'RENDER_IN_PROGRESS' ? 409 : 400;
+      return sendJson(res, statusCode, { status: 'error', error: e.message || 'Gagal menghapus proyek' });
     }
   }
 
@@ -4142,6 +4805,24 @@ module.exports = {
   listMcpServers,
   getMediaConfig,
   saveMediaConfig,
+  resolveSafeMediaPath,
+  resolveDeletableMediaPath,
+  buildGalleryTree,
+  handleMediaIndexSafely,
+  createPinnedMediaReadStream,
+  handleMediaStream,
+  terminateChatSession,
+  trackChatProcess,
+  killChatProc,
+  saveSession,
+  appendSessionMessage,
+  handleHubChat,
+  assertWorkspaceNotRendering,
+  requestRenderCancellation,
+  runRenderCommand,
+  validateRenderProbe,
+  readProcessStartTime,
+  killOrphanRenderProcess,
   searchMedia,
   downloadMedia,
   updateYtdlp,
