@@ -47,7 +47,7 @@ object BootstrapInstaller {
      */
     internal fun resolveArchiveEntryPath(stagingRoot: File, entryName: String): File {
         require(entryName.isNotBlank()) { "Nama entry bootstrap kosong" }
-        require(!entryName.startsWith("/") && !entryName.startsWith("\\\\")) {
+        require(!entryName.startsWith("/") && !entryName.startsWith("\\")) {
             "Path absolut ditolak dalam arsip bootstrap: $entryName"
         }
         require(!entryName.contains('\\u0000')) { "Path entry bootstrap mengandung NUL" }
