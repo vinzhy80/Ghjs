@@ -486,3 +486,5 @@
 - AUD-129 follow-up: tombstones persist under `SESSIONS_DIR/.deleted` so late/orphaned child processes cannot recreate a deleted session after Bridge restart. Session deletion fails closed if marker creation fails; workspace deletion aborts on the same failure. Restart behavior is covered in the regression test.
 
 - Media resolver policy: reject every symlink component (including internal-root symlinks) for stream/thumb and deletion paths. Gallery indexing already excludes symlink entries, so this aligns the serving boundary with the indexer.
+
+- Media path checks are now isolated in reusable `android/app/src/main/assets/media-path.js`; Bridge stream/thumb and deletion code share canonical containment and symlink-component guard logic. Internal and external symlinks are both rejected.
