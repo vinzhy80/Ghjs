@@ -95,3 +95,5 @@ The phase remains **84/100 IN PROGRESS** until these gates are closed. This chec
 - CI workflow now runs every `tests/*.test.js` Node test, not only the Bridge auth test; this ensures new security/lifecycle regression suites are actually executed.
 
 - Media path policy clarification: the resolver rejects all symlink components, not only external symlink targets. The Gallery index does not enumerate symlink entries; rejecting internal links too keeps the stream/delete boundary consistent with the index and reduces path alias/race surface.
+
+- Refactor: canonical media path validation now lives in reusable `android/app/src/main/assets/media-path.js`; Bridge stream/thumb resolution delegates to it, and deletion shares its canonical containment/symlink-component guards. All symlink path components are denied, including internal-root symlinks.
