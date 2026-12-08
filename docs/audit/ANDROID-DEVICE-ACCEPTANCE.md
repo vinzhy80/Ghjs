@@ -27,7 +27,7 @@ References:
    - `FIREBASE_SERVICE_ACCOUNT_JSON`
 6. Add the Firebase project ID as a GitHub repository variable:
    - `FIREBASE_PROJECT_ID`
-7. Run the GitHub Actions workflow **Android Physical Device Acceptance** manually. Default target is Pixel 5 (`redfin`) on Android 13 (`33`); override the model/version only with a combination listed by `gcloud firebase test android models list`.
+7. Run the GitHub Actions workflow **Android Physical Device Acceptance** manually. Default target is Pixel 8a (`akita`) on Android 15 (API `35`). This device/version pair is listed in the current Firebase Test Lab device catalog; before dispatch, still confirm current capacity and availability using `gcloud firebase test android models describe akita` and `gcloud firebase test android models list`.
 
 The service-account key is only consumed by the manually dispatched workflow. Never put the JSON key in the repository, source code, workflow YAML, logs, or issue comments. The gcloud default-results-bucket permission requirement is documented by Google here: https://firebase.google.com/docs/test-lab/android/iam-permissions-reference.
 
