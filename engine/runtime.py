@@ -20,41 +20,41 @@ def get_root_dir() -> str:
     return os.path.abspath(os.path.dirname(current_dir))
 
 def get_ffmpeg_bin() -> str:
-    """Membaca binary ffmpeg dari FFMPEG_BIN, shutil.which('ffmpeg'), atau fallback Android."""
+    """Resolve FFmpeg from explicit config, the active Termux PREFIX, then PATH."""
     env_bin = os.environ.get("FFMPEG_BIN")
-    if env_bin and os.path.exists(env_bin):
+    if env_bin and os.path.isfile(env_bin) and os.access(env_bin, os.X_OK):
         return env_bin
+    prefix = os.environ.get("PREFIX", "").strip()
+    if prefix:
+        prefix_bin = os.path.join(prefix, "bin", "ffmpeg")
+        if os.path.isfile(prefix_bin) and os.access(prefix_bin, os.X_OK):
+            return prefix_bin
     import shutil
     which_bin = shutil.which("ffmpeg")
     if which_bin:
         return which_bin
-    known_paths = [
-        "/data/user/0/com.agy/files/usr/bin/ffmpeg",
-        "/data/data/com.agy/files/usr/bin/ffmpeg",
-        "/system/bin/ffmpeg"
-    ]
-    for p in known_paths:
-        if os.path.exists(p):
-            return p
+    system_bin = "/system/bin/ffmpeg"
+    if os.path.isfile(system_bin) and os.access(system_bin, os.X_OK):
+        return system_bin
     return "ffmpeg"
 
 def get_ffprobe_bin() -> str:
-    """Membaca binary ffprobe dari FFPROBE_BIN, shutil.which('ffprobe'), atau fallback Android."""
+    """Resolve FFprobe from explicit config, the active Termux PREFIX, then PATH."""
     env_bin = os.environ.get("FFPROBE_BIN")
-    if env_bin and os.path.exists(env_bin):
+    if env_bin and os.path.isfile(env_bin) and os.access(env_bin, os.X_OK):
         return env_bin
+    prefix = os.environ.get("PREFIX", "").strip()
+    if prefix:
+        prefix_bin = os.path.join(prefix, "bin", "ffprobe")
+        if os.path.isfile(prefix_bin) and os.access(prefix_bin, os.X_OK):
+            return prefix_bin
     import shutil
     which_bin = shutil.which("ffprobe")
     if which_bin:
         return which_bin
-    known_paths = [
-        "/data/user/0/com.agy/files/usr/bin/ffprobe",
-        "/data/data/com.agy/files/usr/bin/ffprobe",
-        "/system/bin/ffprobe"
-    ]
-    for p in known_paths:
-        if os.path.exists(p):
-            return p
+    system_bin = "/system/bin/ffprobe"
+    if os.path.isfile(system_bin) and os.access(system_bin, os.X_OK):
+        return system_bin
     return "ffprobe"
 
 def get_output_base_dir() -> str:
