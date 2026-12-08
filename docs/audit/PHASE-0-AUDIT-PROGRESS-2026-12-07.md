@@ -2965,3 +2965,16 @@ Skor Fase 0 tetap **84/100 (84%)**: kategori test inventory sudah memiliki kredi
 - This still does not prove live Edge TTS network/service availability, physical Android device playback, UI integration, or full project→AI→TTS→render→Gallery→restart E2E.
 - Candidate is 54 ahead / 10 behind main. Reverse comparison confirms all 10 main-only commits touch only PROJECT_MEMORY.md and SESSION_HANDOFF.md; no main-only source/test changes. PR #3 remains OPEN/DRAFT/unmerged.
 - Phase 0 remains **84/100**; Phase 1 NOT STARTED. APK packaging not run.
+
+
+## 74. Remediasi AUD-103/AUD-104 pada kandidat PR #3 — 2026-12-08
+
+- Candidate head: `2e165860eb6fb5fcdef2a0a6775d655369594bba`; branch `phase-0/fix-project-json-fail-closed`; PR #3 tetap OPEN/DRAFT/unmerged.
+- AUD-103: `engine/media_fetcher.py::run_qa()` diubah menjadi satu pemanggilan FFprobe untuk membaca stream dan format. Non-zero exit, JSON malformed, struktur stream hilang, stream wajib hilang, dimensi tidak valid, dan durasi tidak valid tidak lagi dapat lolos sebagai PASS. Video membutuhkan video stream/dimensi/durasi; audio-only membutuhkan audio stream/durasi; image membutuhkan stream gambar/dimensi. Video tanpa audio tetap diizinkan.
+- AUD-103 regression suite baru: enam tes deterministik pada `tests/test_media_fetcher_qa_fail_closed.py` untuk ffprobe non-zero, stream list hilang, duration-only tanpa video stream, audio-only valid, video valid tanpa audio, dan JSON malformed.
+- AUD-104: unduhan yt-dlp kini memakai direktori staging unik per job, `--no-playlist`, dan tidak lagi mengambil file berdasarkan snapshot folder bersama atau mtime file lama. Job harus menghasilkan tepat satu file media non-empty dan lulus QA sebelum dipublikasikan. File dipublikasikan dengan nama unik; salinan workspace menggunakan temporary file dan atomic replace.
+- AUD-104 regression suite baru: tiga tes deterministik pada `tests/test_media_fetcher_download_isolation.py` untuk output baru, exit sukses tanpa file dengan stale file tersedia, serta dua unduhan paralel yang harus menghasilkan artefak masing-masing.
+- Bridge `downloadMedia()` kini menolak stdout non-JSON, response bukan object, status/file tidak valid, serta QA yang tidak lulus. Tiga Node tests ditambahkan pada `tests/test_bridge_workspace_persistence.test.js`.
+- Commit source/test terkait: `16e94677` (QA), `be987eda` (QA tests), `e646b3c6` + `3b3a65ee` (isolated download), `d545faa1` (download tests), `42c4a1ad` (Bridge validation), `2e165860` (Node tests and fixture correction).
+- **Verification boundary:** lookup workflow run untuk candidate head `2e165860` belum mengembalikan run. Source/tests sudah committed ke branch, tetapi perubahan AUD-103/AUD-104 ini BELUM dinyatakan CI PASS. Tidak ada real network download, real FFprobe binary, Android device, atau E2E yang dijalankan.
+- Fase 0 tetap **84/100**; tidak ada kredit progres sebelum CI dan acceptance evidence tersedia. Fase 1 NOT STARTED. PR #3 tetap draft; tidak merge dan tidak build APK.
