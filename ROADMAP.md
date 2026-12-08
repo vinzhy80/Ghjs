@@ -1018,3 +1018,10 @@ Run `47957563895` pada main commit `249da70c23a58d6528d88b9940d4d7cb9c164992` se
 - Commit `ddd6cda274d4100738db1972869cbf5e1aa2da6c`: Python syntax/unit job SUCCESS with 58 tests; Node syntax/authentication checks and 20/20 Node tests SUCCESS.
 - Android Kotlin compile remained IN_PROGRESS at checkpoint; overall CI is not yet successful for this commit.
 - Candidate branch 47 ahead / 4 behind main; main-only diffs are docs-only. PR #3 remains draft/unmerged. Phase 0 stays 84/100; real device/runtime, FFmpeg/FFprobe, full workflow/restart E2E and live free-provider checks remain open.
+
+
+## 2026-12-08 — Full CI success for Android test-discovery correction
+- Candidate commit `ddd6cda274d4100738db1972869cbf5e1aa2da6c` passed push run `47966396467` and PR run `47966405098`: Python compile + 58 tests PASS; Node syntax/authentication + 20 tests PASS; Android Kotlin compile PASS. No APK packaging.
+- The two Android runtime/provider contract tests are now discovered and passing.
+- Candidate is 47 ahead / 6 behind main; reverse diff confirms main-only commits touch only PROJECT_MEMORY.md and SESSION_HANDOFF.md. Reconcile docs ancestry before merge.
+- PR #3 remains draft/unmerged. Phase 0 remains 84/100 because physical Android/device UI, real FFmpeg/FFprobe, complete end-to-end workflow/restart, and live free-provider acceptance remain open.
