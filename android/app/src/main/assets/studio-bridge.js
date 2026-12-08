@@ -1389,7 +1389,7 @@ function copyLibraryAssetToWorkspace(category, fileName, wsName, targetDir = nul
     destFile = path.join(realDestDir, finalName);
   }
 
-  const tempFile = path.join(realDestDir, '.' + finalName + '.' + process.pid + '.' + Date.now() + '.part');
+  const tempFile = path.join(realDestDir, '.' + finalName + '.' + crypto.randomBytes(8).toString('hex') + '.part');
   try {
     fs.copyFileSync(realSource, tempFile, fs.constants.COPYFILE_EXCL);
     fs.renameSync(tempFile, destFile);
