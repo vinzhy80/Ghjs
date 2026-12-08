@@ -90,3 +90,12 @@
 - Static source review only; no filesystem fault injection, recovery test, instrumented test, or E2E. No production source changes.
 - Phase 0 remains 84%; Phase 1 remains NOT STARTED and unauthorized. No APK build.
 - Next: inspect render final artifact validation and project persistence contracts; reconcile P0-065/P0-066, then consolidate audit/test coverage gaps. Do not update phase percentage until acceptance evidence is complete.
+
+
+### 2026-12-08 — Phase 0 final media artifact validation reconciliation
+- Reconciled P0-065: Android Bridge render marks the job done after checking only that the final output exists and is nonzero; no final FFprobe validation is performed before project/output status is committed. The Python build pipeline also lacks a final post-publish probe.
+- Reconciled P0-066: Bridge TTS reports success on exit code 0 plus nonempty MP3 only. The CLI path attempts FFprobe but silently falls back to a hardcoded 10-second duration when probing fails, then continues project/scene updates.
+- Added the source evidence and acceptance tests to Section 58 of the Phase 0 audit report; no duplicate finding IDs created. Audit branch commit: `e45176c0140cab1ffca87a98f680fd7a20c57267`.
+- Static source review only; no FFmpeg/FFprobe runtime, corrupt media fixture, fault injection, device test, or E2E. No production source changes.
+- Phase 0 remains 84%; Phase 1 remains NOT STARTED and unauthorized. No APK build.
+- Next: verify project metadata mutation coverage and audit/test inventory; then consolidate all Phase 0 acceptance gaps and ensure roadmap/handoff alignment. Do not raise phase progress without measurable completed gates.
