@@ -2053,6 +2053,18 @@ function handleMediaIndex(req, res, urlObj) {
   });
 }
 
+function handleMediaIndexSafely(req, res, urlObj) {
+  try {
+    return handleMediaIndex(req, res, urlObj);
+  } catch (error) {
+    return sendJson(res, 503, {
+      status: 'error',
+      code: 'GALLERY_SCAN_FAILED',
+      error: error && error.message ? error.message : 'Gallery tidak dapat dipindai',
+    });
+  }
+}
+
 function createPinnedMediaReadStream(fd, options = {}) {
   if (!Number.isInteger(fd) || fd < 0) throw new Error('Invalid pinned media descriptor');
   return fs.createReadStream(null, { ...options, fd, autoClose: true });
@@ -4454,7 +4466,7 @@ const server = http.createServer(async (req, res) => {
 
   // ── Media Indexer & Streamer Endpoints (V3.8) ──────────────────────────────
   if (req.method === 'GET' && (pathname === '/api/gallery/tree' || pathname === '/api/media' || pathname === '/api/media/index')) {
-    return handleMediaIndex(req, res, urlObj);
+    return handleMediaIndexSafely(req, res, urlObj);
   }
 
   if (req.method === 'GET' && pathname === '/api/media/stream') {
@@ -4561,6 +4573,7 @@ module.exports = {
   resolveSafeMediaPath,
   resolveDeletableMediaPath,
   buildGalleryTree,
+  handleMediaIndexSafely,
   createPinnedMediaReadStream,
   handleMediaStream,
   terminateChatSession,
