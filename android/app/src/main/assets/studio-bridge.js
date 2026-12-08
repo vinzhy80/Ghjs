@@ -57,6 +57,8 @@ try {
 // Proses chat AKTIF per sesi (sessionId -> ChildProcess). Satu sesi tidak
 // pernah mematikan proses sesi lain; /chat/stop wajib menyertakan session_id.
 const activeChatProcs = new Map();
+// Session IDs invalidated by DELETE must never be recreated by late process events.
+const deletedSessionIds = new Set();
 
 /** Matikan satu proses chat beserta child process group miliknya saja. */
 function killChatProc(proc) {
@@ -3047,6 +3049,10 @@ async function handleHubChat(req, res, body, userMsg) {
   proc.on('exit', (code) => {
     finished = true;
     cleanup();
+    if (deletedSessionIds.delete(session.id)) {
+      if (!res.writableEnded) res.end();
+      return;
+    }
     if (stallErrorEmitted) {
       // Error hang sudah dikirim; jangan tampilkan jawaban sukses palsu.
       if (!res.writableEnded) res.end();
@@ -3087,6 +3093,10 @@ async function handleHubChat(req, res, body, userMsg) {
   proc.on('error', (err) => {
     finished = true;
     cleanup();
+    if (deletedSessionIds.delete(session.id)) {
+      if (!res.writableEnded) res.end();
+      return;
+    }
     if (!stallErrorEmitted) {
       emit({ type: 'error', text: `Gagal menjalankan Agent Hub: ${stripAnsi(err.message)}` });
     }
@@ -3722,6 +3732,19 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'DELETE' && pathname.startsWith('/sessions/')) {
     const id = path.basename(pathname.slice('/sessions/'.length));
+    if (!id || id === '.' || id === '..') {
+      return sendJson(res, 400, { status: 'error', error: 'ID sesi tidak valid' });
+    }
+
+    // Invalidate before stopping the process: its asynchronous exit/error event
+    // must not persist the in-memory transcript after the file is deleted.
+    deletedSessionIds.add(id);
+    const activeProc = activeChatProcs.get(id);
+    if (activeProc) {
+      activeChatProcs.delete(id);
+      killChatProc(activeProc);
+    }
+
     const filePath = path.join(SESSIONS_DIR, `${id}.json`);
     if (fs.existsSync(filePath)) {
       fs.unlinkSync(filePath);
@@ -3731,7 +3754,7 @@ const server = http.createServer(async (req, res) => {
       st.active_session_id = '';
       writeState(st);
     }
-    return sendJson(res, 200, { status: 'ok', deleted: id });
+    return sendJson(res, 200, { status: 'ok', deleted: id, stopped_active_chat: Boolean(activeProc) });
   }
 
 
