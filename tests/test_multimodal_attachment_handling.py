@@ -39,7 +39,7 @@ class MultimodalAttachmentHandlingTests(unittest.TestCase):
     @patch("builtins.open")
     @patch("engine.llm_hub.base64.b64encode", return_value=b"YWJj")
     def test_large_image_is_resized_before_provider_size_limit(
-        self, _exists, _b64, mock_open, _getsize, mock_resize
+        self, _b64, mock_open, _getsize, mock_resize, _exists
     ):
         mock_open.return_value.__enter__.return_value.read.return_value = b"abc"
         with patch("engine.llm_hub.mimetypes.guess_type", return_value=("image/jpeg", None)):
