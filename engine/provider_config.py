@@ -1174,6 +1174,17 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
             err_msg = "Koneksi time out saat memverifikasi API"
         return {"ok": False, "error": err_msg}
 
+def _read_stdin_json_object() -> Dict[str, Any]:
+    """Read a secret-bearing JSON request from stdin, never from process argv."""
+    raw = sys.stdin.read()
+    if not raw.strip():
+        raise ValueError("Payload stdin kosong")
+    payload = json.loads(raw)
+    if not isinstance(payload, dict):
+        raise ValueError("Payload stdin harus berupa object JSON")
+    return payload
+
+
 def cli_main(argv: Optional[List[str]] = None) -> int:
     import argparse
     import sys
@@ -1190,12 +1201,14 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
     p_show = sub.add_parser("show", help="Tampilkan config (key dimasking)")
     p_settings = sub.add_parser("settings", help="Tampilkan settings hub (key dimasking)")
     p_save = sub.add_parser("save-settings", help="Simpan settings hub dari JSON")
-    p_save.add_argument("--json", required=True)
+    p_save.add_argument("--json", default=None, help="Legacy JSON input; prefer --stdin-json for secrets")
+    p_save.add_argument("--stdin-json", action="store_true", help="Read JSON payload from stdin")
     p_test = sub.add_parser("test-provider", help="Verifikasi koneksi & fetch model live")
     p_test.add_argument("--provider", required=True)
-    p_test.add_argument("--key", default="")
+    p_test.add_argument("--key", default="", help="Legacy key input; prefer --stdin-json")
     p_test.add_argument("--base-url", default=None)
     p_test.add_argument("--model-id", default=None)
+    p_test.add_argument("--stdin-json", action="store_true", help="Read API key and provider options from stdin JSON")
     p_cli_status = sub.add_parser("cli-status", help="Status autentikasi nyata CLI (JSON)")
     p_cli_status.add_argument("--provider", required=True)
     p_cli_status.add_argument("--force", action="store_true")
@@ -1206,7 +1219,8 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
     p_cli_login_status.add_argument("--provider", required=True)
     p_cli_login_code = sub.add_parser("cli-login-code", help="Kirim kode otorisasi ke sesi login CLI")
     p_cli_login_code.add_argument("--provider", required=True)
-    p_cli_login_code.add_argument("--code", required=True)
+    p_cli_login_code.add_argument("--code", default=None, help="Legacy code input; prefer --stdin-json")
+    p_cli_login_code.add_argument("--stdin-json", action="store_true", help="Read authorization code from stdin JSON")
     p_cli_login_code.add_argument("--wait", type=int, default=25)
 
     args = parser.parse_args(argv if argv is not None else sys.argv[1:])
@@ -1223,14 +1237,26 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
         return 0
     if args.cmd == "save-settings":
         try:
-            payload = json.loads(args.json)
+            payload = _read_stdin_json_object() if args.stdin_json else json.loads(args.json or "")
         except Exception:
             print(json.dumps({"status": "error", "error": "JSON tidak valid"}))
             return 1
         print(json.dumps({"status": "ok", **apply_settings(payload)}, ensure_ascii=False))
         return 0
     if args.cmd == "test-provider":
-        res = verify_and_fetch_models(args.provider, args.key, args.base_url, args.model_id)
+        try:
+            request = _read_stdin_json_object() if args.stdin_json else {}
+        except Exception:
+            print(json.dumps({"ok": False, "error": "Payload verifikasi provider tidak valid"}))
+            return 1
+        requested_provider = str(request.get("provider") or args.provider).strip().lower()
+        if requested_provider != args.provider.strip().lower():
+            print(json.dumps({"ok": False, "error": "Provider payload tidak cocok"}))
+            return 1
+        key = str(request.get("api_key") or request.get("key") or args.key or "").strip()
+        base_url = str(request.get("base_url") or args.base_url or "").strip() or None
+        model_id = str(request.get("model_id") or request.get("model") or args.model_id or "").strip() or None
+        res = verify_and_fetch_models(args.provider, key, base_url, model_id)
         print(json.dumps(res, ensure_ascii=False))
         return 0 if res.get("ok") else 1
     if args.cmd == "cli-status":
@@ -1246,7 +1272,16 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
         print(json.dumps(res, ensure_ascii=False))
         return 0
     if args.cmd == "cli-login-code":
-        res = submit_cli_login_code(args.provider, args.code, wait_seconds=args.wait)
+        try:
+            request = _read_stdin_json_object() if args.stdin_json else {}
+        except Exception:
+            print(json.dumps({"ok": False, "error": "Payload kode otorisasi tidak valid"}))
+            return 1
+        code = str(request.get("code") or args.code or "").strip()
+        if not code:
+            print(json.dumps({"ok": False, "error": "Kode otorisasi kosong"}))
+            return 1
+        res = submit_cli_login_code(args.provider, code, wait_seconds=args.wait)
         print(json.dumps(res, ensure_ascii=False))
         return 0 if res.get("ok") else 1
 

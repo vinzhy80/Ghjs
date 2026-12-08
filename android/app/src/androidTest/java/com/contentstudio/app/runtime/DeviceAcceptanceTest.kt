@@ -8,6 +8,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -52,6 +53,23 @@ class DeviceAcceptanceTest {
         assertTrue("Termux bootstrap was not installed", BootstrapInstaller.isBootstrapInstalled(context))
         assertTrue("Bridge health check failed", LinuxRuntimeManager.refreshHealth() != null)
         paths
+    }
+
+    @Test
+    fun test00_cleartextPolicyAllowsOnlyLocalBridgeLoopback() {
+        val policy = android.security.NetworkSecurityPolicy.getInstance()
+        assertTrue(
+            "Local Bridge HTTP must remain permitted",
+            policy.isCleartextTrafficPermitted("127.0.0.1")
+        )
+        assertTrue(
+            "localhost Bridge alias must remain permitted",
+            policy.isCleartextTrafficPermitted("localhost")
+        )
+        assertFalse(
+            "External cleartext HTTP must be denied",
+            policy.isCleartextTrafficPermitted("example.com")
+        )
     }
 
     @Test

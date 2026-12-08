@@ -206,6 +206,7 @@ data class HubMeta(
 data class HubModelOption(
     val id: String,
     val label: String,
+    val free: Boolean = false,
     val multimodal: Boolean = false,
     val tools: Boolean = false,
     val reasoning: Boolean = false,
@@ -2154,6 +2155,7 @@ object LinuxRuntimeManager {
         return HubModelOption(
             id = obj.optString("id", ""),
             label = obj.optString("label", obj.optString("id", "")),
+            free = obj.optBoolean("free", false),
             multimodal = caps.optBoolean("multimodal", false),
             tools = caps.optBoolean("tools", false),
             reasoning = caps.optBoolean("reasoning", false),

@@ -27,8 +27,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.contentstudio.app.data.StudioSettings
-import com.contentstudio.app.runtime.ChatController
 import com.contentstudio.app.runtime.StudioRepository
+import com.contentstudio.app.runtime.findVerifiedFreeModel
 import com.contentstudio.app.ui.components.StudioProviderLoginDialog
 import com.contentstudio.app.ui.theme.StudioPalette
 import com.contentstudio.app.ui.theme.StudioPrimaryButton
@@ -49,6 +49,7 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var testingProvider by remember { mutableStateOf("") }
+    var switchingProvider by remember { mutableStateOf("") }
     var providerStatusText by remember { mutableStateOf(mapOf<String, String>()) }
     var loginDialogProvider by remember { mutableStateOf("") }
 
@@ -56,21 +57,83 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
         runCatching { StudioRepository.refreshModels() }
     }
 
-    val isAuto = autoMode == "Auto"
+    LaunchedEffect(models.activeProvider) {
+        if (models.activeProvider == "auto") {
+            StudioSettings.setAutoMode("Auto")
+        } else {
+            provider = models.activeProvider
+            StudioSettings.setAutoMode(models.activeProvider.replaceFirstChar { it.uppercase() })
+        }
+    }
+
+    // Backend snapshot is the source of truth for the active provider.
+    val isAuto = models.activeProvider == "auto"
     val providers = remember { StudioRepository.ALLOWED_PROVIDERS.filter { it != "auto" }.sorted() }
 
+    fun selectAuto() {
+        if (switchingProvider.isNotBlank()) return
+        switchingProvider = "auto"
+        scope.launch {
+            val result = runCatching {
+                StudioRepository.setActiveModel("auto", "smart-auto", models.effort)
+            }.getOrNull()
+            switchingProvider = ""
+            if (result?.optString("status") == "ok") {
+                StudioSettings.setAutoMode("Auto")
+                providerStatusText = providerStatusText + ("auto" to "Auto Router aktif; hanya model gratis terverifikasi yang dapat dipilih.")
+            } else {
+                val detail = result?.optString("error").orEmpty()
+                providerStatusText = providerStatusText + (
+                    "auto" to detail.ifBlank { "Gagal mengaktifkan Auto Router. Provider aktif sebelumnya dipertahankan." }
+                )
+                runCatching { StudioRepository.refreshModels() }
+            }
+        }
+    }
+
     fun selectProvider(id: String) {
+        // Local provider selection controls which key form is shown. It is not
+        // the active provider until the backend confirms a free model selection.
         provider = id
-        StudioSettings.setAutoMode(id.replaceFirstChar { it.uppercase() })
-        ChatController.setHubSelection(id, "smart-auto", models.effort)
-        if (models.configuredProviders.contains(id)) {
-            scope.launch {
-                runCatching {
-                    StudioRepository.setActiveModel(
-                        provider = id,
-                        model = models.verified.firstOrNull { it.provider == id }?.id.orEmpty(),
-                    )
-                }
+        if (switchingProvider.isNotBlank()) return
+
+        val info = models.providers.firstOrNull { it.id == id }
+        if (info?.isReady != true) {
+            providerStatusText = providerStatusText + (
+                id to "Provider belum siap. Tambahkan API key/login lalu tes koneksi sebelum mengaktifkannya."
+            )
+            return
+        }
+
+        val freeModel = findVerifiedFreeModel(id, models.verified)
+        if (freeModel == null) {
+            providerStatusText = providerStatusText + (
+                id to "Tidak ada model free-tier yang terverifikasi. Provider berbayar/tidak diketahui tidak akan diaktifkan."
+            )
+            return
+        }
+
+        switchingProvider = id
+        scope.launch {
+            val result = runCatching {
+                StudioRepository.setActiveModel(
+                    provider = id,
+                    model = freeModel.id,
+                    effort = models.effort,
+                )
+            }.getOrNull()
+            switchingProvider = ""
+            if (result?.optString("status") == "ok") {
+                StudioSettings.setAutoMode(id.replaceFirstChar { it.uppercase() })
+                providerStatusText = providerStatusText + (
+                    id to "Model gratis aktif: ${freeModel.label}"
+                )
+            } else {
+                val detail = result?.optString("error").orEmpty()
+                providerStatusText = providerStatusText + (
+                    id to detail.ifBlank { "Gagal mengaktifkan model gratis. Provider aktif sebelumnya dipertahankan." }
+                )
+                runCatching { StudioRepository.refreshModels() }
             }
         }
     }
@@ -114,13 +177,16 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
         scope.launch {
             val result = runCatching { StudioRepository.testAndSaveProvider(provider, key) }.getOrNull()
             busy = false
-            apiKey = ""
-            status = when {
-                result == null -> "Gagal menguji. Pastikan mesin lokal aktif."
-                result.optBoolean("ok") -> "Tersimpan & terverifikasi"
-                else -> result.optString("error").ifBlank { "API Key tidak valid" }
+            if (result?.optBoolean("ok") == true) {
+                apiKey = ""
+                status = "Tersimpan & terverifikasi"
+                runCatching { StudioRepository.refreshModels() }
+            } else {
+                // Preserve the entered key on failure so the user can correct/retry it.
+                status = result?.optString("error")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "Gagal menguji atau menyimpan API Key. Periksa koneksi dan coba lagi."
             }
-            runCatching { StudioRepository.refreshModels() }
         }
     }
 
@@ -136,8 +202,7 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ModeChip("Auto", isAuto, Modifier.weight(1f)) {
-                StudioSettings.setAutoMode("Auto")
-                ChatController.setHubSelection("auto", "smart-auto", models.effort)
+                selectAuto()
             }
             ModeChip("Manual", !isAuto, Modifier.weight(1f)) {
                 selectProvider(provider)
@@ -147,7 +212,7 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
         providers.forEach { id ->
             val info = models.providers.firstOrNull { it.id == id }
             val configured = info?.isReady ?: models.configuredProviders.contains(id)
-            val selected = provider == id || (!isAuto && autoMode.equals(id, ignoreCase = true))
+            val selected = !isAuto && models.activeProvider == id
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -167,12 +232,20 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
                         color = colors.textPrimary
                     )
                     Text(
-                        text = info?.statusLabel ?: if (configured) "Terhubung" else "Belum Ada Key",
+                        text = if (switchingProvider == id) "MENGAKTIFKAN..." else info?.statusLabel ?: if (configured) "Terhubung" else "Belum Ada Key",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,
                         color = if (configured) colors.successText else colors.textMuted
                     )
                 }
+
+                val freeModelCount = models.verified.count { it.provider == id && it.free }
+                Text(
+                    text = if (freeModelCount > 0) "$freeModelCount model gratis terverifikasi" else "Tidak ada model gratis terverifikasi",
+                    fontSize = 10.sp,
+                    color = if (freeModelCount > 0) colors.successText else colors.textMuted,
+                    modifier = Modifier.padding(top = 3.dp)
+                )
 
                 val billingNote = when (id) {
                     "gemini" -> "Auto hanya memakai model Gemini Free Tier; pastikan project API tetap di Free Tier agar tidak ditagih."

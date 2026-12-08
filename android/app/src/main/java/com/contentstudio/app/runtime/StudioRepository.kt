@@ -15,7 +15,14 @@ data class VerifiedModel(
     val provider: String,
     val id: String,
     val label: String,
+    val free: Boolean = false,
 )
+
+internal fun findVerifiedFreeModel(providerId: String, models: List<VerifiedModel>): VerifiedModel? {
+    val requestedProvider = providerId.trim().lowercase()
+    if (requestedProvider.isBlank()) return null
+    return models.firstOrNull { it.provider == requestedProvider && it.free }
+}
 
 data class ModelsState(
     val activeProvider: String = "auto",
@@ -149,6 +156,7 @@ object StudioRepository {
                             provider = provider.id,
                             id = m.id,
                             label = m.label.ifBlank { m.id },
+                            free = m.free,
                         ),
                     )
                 }
