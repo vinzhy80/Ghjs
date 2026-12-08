@@ -3237,3 +3237,31 @@ Acceptance/remediasi:
 5. Jangan hitung APK build success sebagai Android runtime test pass.
 
 Status: **OPEN — test coverage/acceptance gap**. Belum ada Android test harness atau tests ditambahkan pada checkpoint ini.
+
+## 89. Audit fallback kuota provider AI — 2026-12-08
+
+### AUD-128 — P1: jalur fallback terakhir mengabaikan status kuota exhausted
+
+Baseline: `main`, `engine/task_router.py`, source review. Belum ada test reproduksi atau perubahan produksi.
+
+Bukti:
+1. `select_best_route()` membangun `candidates` melalui prioritas dan fallback order dengan memanggil `_quota_ok(pid, usage_tracker)`.
+2. Jika seluruh kandidat kosong, blok terakhir mengiterasi semua provider dan menambahkan route pertama yang valid hanya berdasarkan `if route:`; pemeriksaan `_quota_ok()` tidak dilakukan pada blok ini.
+3. Dengan katalog provider yang terkonfigurasi dan memiliki model gratis valid, tetapi usage tracker menandai semua provider `exhausted`, jalur terakhir tetap dapat mengembalikan salah satu provider tersebut. Ini melewati keputusan kuota yang sudah diterapkan pada dua tahap sebelumnya.
+4. `engine/llm_hub.py` kemudian menggunakan route yang dikembalikan untuk membangun daftar kandidat eksekusi. Pemeriksaan kuota di tahap eksekusi tidak konsisten untuk kandidat pertama karena status dapat diperiksa ulang hanya pada kondisi tertentu dan ketika masih ada kandidat berikutnya.
+
+Dampak:
+- Auto Router dapat mencoba provider yang sudah dinyatakan kehabisan kuota, menyebabkan request gagal/terbuang dan UX menyatakan fallback padahal tidak mematuhi status kuota.
+- Status kuota exhausted tidak menjadi hard gate ketika semua provider telah exhausted.
+
+Acceptance/remediasi:
+1. Hapus fallback terakhir yang mengabaikan kuota atau wajib menerapkan `_quota_ok()` di sana; bila semua provider exhausted, kembalikan `no_provider_reason` yang eksplisit.
+2. Pastikan pengecualian fail-open pada `_quota_ok()` saat usage tracker error ditinjau sebagai kebijakan terpisah; jangan campur kegagalan pembacaan kuota dengan status exhausted yang eksplisit.
+3. Tambahkan regression test: semua provider exhausted menghasilkan provider kosong; satu provider available memilih provider itu; quota tracker exception mengikuti kebijakan fail-open/fail-closed yang diputuskan eksplisit.
+4. Tambahkan integration test `run_agent_turn` untuk memastikan provider exhausted tidak dipanggil dan pesan kuota/fallback konsisten.
+
+Status: **OPEN — source-level routing defect**. Belum dipatch atau direproduksi melalui test.
+
+### Catatan batas bukti dan progres
+- AUD-128 adalah temuan source-level di `main`; belum ada perubahan kode produksi atau regression test.
+- Fase 0 tetap **84/100**. Fase 1 tetap NOT STARTED/unauthorized. Tidak ada APK build.
