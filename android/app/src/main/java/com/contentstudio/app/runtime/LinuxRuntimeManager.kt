@@ -1012,6 +1012,14 @@ object LinuxRuntimeManager {
         }
     }
 
+    private fun waitForProcessExit(proc: Process, timeoutMs: Long): Boolean {
+        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        while (isProcessAlive(proc) && System.nanoTime() < deadline) {
+            Thread.sleep(25)
+        }
+        return !isProcessAlive(proc)
+    }
+
     private fun startBackgroundNodeServers(context: Context, paths: BootstrapInstaller.Paths) {
         val env = buildEnvironment(paths, context, includeBridgeToken = true)
         val nodeBin = "${paths.prefixDir}/bin/node"
@@ -1148,11 +1156,12 @@ object LinuxRuntimeManager {
         if (proc != null && isProcessAlive(proc)) {
             try {
                 proc.destroy()
-                if (!proc.waitFor(250, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                if (!waitForProcessExit(proc, 250)) {
                     proc.destroyForcibly()
-                    proc.waitFor(1500, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    stopped = waitForProcessExit(proc, 1500)
+                } else {
+                    stopped = true
                 }
-                stopped = !isProcessAlive(proc)
             } catch (e: Exception) {
                 stopped = !isProcessAlive(proc)
                 appendLog("[runtime] Gagal memastikan Bridge berhenti: ${e.message}")
