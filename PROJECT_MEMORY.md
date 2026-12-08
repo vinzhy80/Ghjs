@@ -348,3 +348,9 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - First CI run `48006812478` failed because the new test used invalid line-continuation syntax. Corrected the test with `contextlib.ExitStack` in commit `37a17f657f4f4040f77118becaeff5d2c2ca84f0`; do not hide or count the first run as passing.
 - Latest CI run `48006916881` on exact head `37a17f657f4f4040f77118becaeff5d2c2ca84f0`: Python compile + 54 tests PASS; Node syntax/authentication step PASS; Android Kotlin compile still IN_PROGRESS at this checkpoint. No APK packaging, live provider request, or Android runtime validation.
 - PR #9 remains OPEN/DRAFT/unmerged. Phase 0 remains 84/100. AUD-128 source remediation is a candidate only until full CI completion and review; live quota/provider behavior remains unverified.
+
+
+## 2026-12-08 — AUD-128 candidate CI completion and reconciliation checkpoint
+- PR #9 candidate head `37a17f657f4f4040f77118becaeff5d2c2ca84f0` completed Engine Tests run `48006916881` with SUCCESS: Python compile + 54 tests PASS; Node syntax/authentication PASS; Android `:app:compileDebugKotlin` PASS. No APK packaging.
+- Compare current main `7cf1c8939a37344e0032bdefd912f359ebbd519a` to PR #9 branch: 7 ahead / 2 behind, diverged. The two main-only commits are documentation updates (`PROJECT_MEMORY.md`, `SESSION_HANDOFF.md`); the compared implementation diff is limited to `engine/task_router.py`, `engine/llm_hub.py`, and the new regression test. Reconcile the docs ancestry before merge and rerun required checks on the reconciled head.
+- PR #9 remains OPEN/DRAFT/unmerged. AUD-128 deterministic CI gate is green on the candidate; real provider/quota network behavior remains unverified. Phase 0 remains 84/100; Phase 1 NOT STARTED; no APK.
