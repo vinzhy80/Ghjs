@@ -188,3 +188,11 @@
 - CI run `47959469078`: Python/Node job SUCCESS; Android Kotlin compile still IN_PROGRESS at checkpoint. Verify the latest run for candidate head before claiming complete CI success.
 - Do not merge PR #3 until Kotlin compile succeeds and code review is complete. No APK packaging.
 - Phase 0 remains 84/100; Phase 1 NOT STARTED. Next: complete CI status; inspect PR diff; then tackle durable render job persistence/recovery and Android device/full workflow E2E, followed by free-provider live/end-to-end checks. Update percentage only when acceptance gates are evidenced.
+
+## 2026-12-08 — latest candidate checkpoint (durable render jobs)
+- Draft PR #3: https://github.com/vinzhy80/Ghjs/pull/3; branch `phase-0/fix-project-json-fail-closed`; candidate head `a641fe70a83f4508cf5d9c4846f93fa66d703dda`.
+- Bridge persists render job snapshots to `.contentstudio/render-jobs.json` atomically. Progress/status mutations are persisted. On process restart, previously running jobs are recovered as `interrupted`, not silently reset to `idle`. Added regression coverage for progress persistence and restart recovery.
+- Latest CI `47959973952`: Python compile + 54 Python tests PASS; Node syntax/auth + 15 Node tests PASS; Kotlin compile still IN_PROGRESS at checkpoint.
+- Prior candidate `1a127b1c48a9daabf0b60c62fec8fc2c6cdea791` had full Engine Tests SUCCESS, including Kotlin compile, but it predates durable job persistence. Do not use that as proof for the newer head.
+- Phase 0 remains 84/100. PR #3 not merged. Phase 1 NOT STARTED. No APK packaging.
+- Next: verify Kotlin compile on `a641fe7`; update PR body; continue real Android render/device E2E and free-provider end-to-end verification.
