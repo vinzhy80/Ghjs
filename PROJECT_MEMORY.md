@@ -322,3 +322,9 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - AUD-129: `studio-bridge.js::deleteWorkspace()` deletes workspace-linked session JSON files but does not terminate child processes tracked in `activeChatProcs`. A late chat process handler can call `saveSession()` and recreate the deleted session file. This is a source-level persistence/lifecycle race; audit Section 90, branch commit `b6239b5f684c2688c9315d9ae32ce1bbdb4599ee`.
 - AUD-128 extended: `task_router.py` final fallback ignores quota, and `llm_hub.py::run_agent_turn()` skips an exhausted provider only when another candidate follows. An exhausted last candidate can still be called. Evidence addendum commit `71b38d549363d5e8f734d7f2de2c6e893728c0b0`.
 - No production changes or regression tests. Phase 0 remains 84/100; Phase 1 NOT STARTED/unauthorized; no APK.
+
+
+## 2026-12-08 — AUD-130 Gallery refresh error-state defect
+- `LinuxRuntimeManager.fetchGalleryTree()` converts HTTP/network/JSON errors into an empty GalleryTreeResult; `StudioRepository.refreshGallery()` writes that over the previous StateFlow value. GalleryScreen silently catches refresh errors and lacks a distinct error/retry state. Transient Bridge failure can make Gallery appear empty and erase the last in-memory list (not the media files themselves).
+- Recorded AUD-130 / audit Section 91, branch commit `82c47fce648634866cf3f70ede386c0312cafb5e`. Source-level only; no production patch/device test.
+- Phase 0 remains 84/100 and IN PROGRESS. Phase 1 NOT STARTED/unauthorized. APK deferred.
