@@ -843,6 +843,28 @@ object LinuxRuntimeManager {
         }
     }
 
+    internal fun safeZipEntryTarget(root: File, entryName: String): File {
+        require(entryName.isNotBlank()) { "ZIP entry path kosong" }
+        require(!entryName.startsWith("/") && !entryName.startsWith("\\\\") &&
+            !Regex("^[A-Za-z]:").containsMatchIn(entryName)
+        ) { "ZIP entry path absolut ditolak" }
+        require(!entryName.contains('\\\\') && !entryName.contains('\\u0000')) {
+            "ZIP entry path mengandung separator atau karakter tidak valid"
+        }
+
+        val relative = entryName.removeSuffix("/")
+        val segments = relative.split('/')
+        require(relative.isNotBlank() && segments.all { it.isNotBlank() && it != "." && it != ".." }) {
+            "ZIP entry path traversal ditolak"
+        }
+
+        val canonicalRoot = root.canonicalFile
+        val target = File(canonicalRoot, relative).canonicalFile
+        val rootPrefix = canonicalRoot.path.trimEnd(File.separatorChar) + File.separator
+        require(target.path.startsWith(rootPrefix)) { "ZIP entry keluar dari direktori tujuan" }
+        return target
+    }
+
     private fun extractStudioCore(context: Context, targetDir: String) {
         val dest = File(targetDir)
         dest.mkdirs()
@@ -860,16 +882,22 @@ object LinuxRuntimeManager {
                                 entry = zis.nextEntry
                                 continue
                             }
-                            val outFile = File(dest, entry.name)
+                            val outFile = safeZipEntryTarget(dest, entry.name)
                             if (entry.isDirectory) {
-                                outFile.mkdirs()
+                                if (!outFile.mkdirs() && !outFile.isDirectory) {
+                                    throw java.io.IOException("Tidak dapat membuat direktori ZIP: ${entry.name}")
+                                }
+                                // Re-resolve after directory creation to reject an existing
+                                // symlink component that redirects extraction outside root.
+                                safeZipEntryTarget(dest, entry.name)
                             } else {
                                 outFile.parentFile?.mkdirs()
-                                FileOutputStream(outFile).use { output ->
+                                val verifiedOutFile = safeZipEntryTarget(dest, entry.name)
+                                FileOutputStream(verifiedOutFile).use { output ->
                                     zis.copyTo(output)
                                 }
                                 if (entry.name.endsWith(".py") || entry.name.endsWith(".sh")) {
-                                    outFile.setExecutable(true)
+                                    verifiedOutFile.setExecutable(true)
                                 }
                             }
                             zis.closeEntry()
