@@ -80,6 +80,7 @@ function killChatProc(proc) {
   try { proc.once('exit', () => clearTimeout(timer)); } catch (_) {}
 }
 const renderJobs = new Map();
+const renderJobsPersistenceErrors = new Map();
 let renderJobsRecoveryError = null;
 
 function persistRenderJobs() {
@@ -108,11 +109,29 @@ function persistRenderJobs() {
 function createTrackedRenderJob(job) {
   return new Proxy(job, {
     set(target, property, value) {
+      const hadProperty = Object.prototype.hasOwnProperty.call(target, property);
+      const previousValue = target[property];
       target[property] = value;
-      persistRenderJobs();
+      const workspace = String(target.workspace || '');
+      if (persistRenderJobs()) {
+        renderJobsPersistenceErrors.delete(workspace);
+      } else {
+        if (hadProperty) target[property] = previousValue;
+        else delete target[property];
+        renderJobsPersistenceErrors.set(workspace, 'Status render tidak dapat disimpan secara persisten');
+      }
       return true;
     },
   });
+}
+
+function getRenderJobPersistenceError(workspace) {
+  return renderJobsPersistenceErrors.get(String(workspace || '')) || null;
+}
+
+function assertRenderJobPersistence(job) {
+  const error = getRenderJobPersistenceError(job && job.workspace);
+  if (error) throw new Error(error);
 }
 
 function recoverRenderJobs() {
@@ -2863,6 +2882,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
     job.output_file = `renders/${finalName}`;
     job.size = st.size;
     job.error = null;
+    assertRenderJobPersistence(job);
   } catch (err) {
     fs.rmSync(tmpDir, { recursive: true, force: true });
     if (publishedOutputPath) {
@@ -3689,6 +3709,14 @@ const server = http.createServer(async (req, res) => {
     const wsName = decodeURIComponent(wsRenderStatusMatch[1]);
     const cleanName = path.basename(wsName);
     const job = renderJobs.get(cleanName);
+    const jobPersistenceError = getRenderJobPersistenceError(cleanName);
+    if (jobPersistenceError) {
+      return sendJson(res, 500, {
+        status: 'error', progress: job ? Number(job.progress) || 0 : 0,
+        step: 'Status render gagal disimpan',
+        output_file: null, size: 0, error: jobPersistenceError,
+      });
+    }
     if (!job) {
       if (renderJobsRecoveryError) {
         return sendJson(res, 500, {
@@ -4259,6 +4287,7 @@ module.exports = {
   renderJobs,
   createTrackedRenderJob,
   persistRenderJobs,
+  getRenderJobPersistenceError,
   recoverRenderJobs,
   getRenderJobsRecoveryError,
   listWorkspaces,
