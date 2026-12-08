@@ -1354,24 +1354,48 @@ function copyLibraryAssetToWorkspace(category, fileName, wsName, targetDir = nul
   const srcFile = path.join(LIBRARY_DIR, safeCat, safeName);
   if (!fs.existsSync(srcFile) || !fs.statSync(srcFile).isFile()) throw new Error(`File library "${safeName}" tidak ditemukan`);
 
-  const sub = targetDir || (safeCat === 'audio' ? 'audio' : 'assets');
-  const destDir = path.join(wsPath, sub);
+  const sub = String(targetDir || (safeCat === 'audio' ? 'audio' : 'assets')).trim();
+  if (!sub || sub.includes('\\0') || path.isAbsolute(sub)) {
+    throw new Error('Direktori tujuan library tidak valid');
+  }
+  const workspaceRoot = fs.realpathSync(wsPath);
+  const destDir = path.resolve(wsPath, sub);
+  const relativeTarget = path.relative(workspaceRoot, destDir);
+  if (!relativeTarget || relativeTarget === '..' || relativeTarget.startsWith('..' + path.sep) || path.isAbsolute(relativeTarget)) {
+    throw new Error('Direktori tujuan harus berada di dalam workspace');
+  }
   fs.mkdirSync(destDir, { recursive: true });
+  const realDestDir = fs.realpathSync(destDir);
+  const realRelative = path.relative(workspaceRoot, realDestDir);
+  if (!realRelative || realRelative === '..' || realRelative.startsWith('..' + path.sep) || path.isAbsolute(realRelative)) {
+    throw new Error('Symlink direktori tujuan keluar dari workspace');
+  }
+
+  const realLibraryRoot = fs.realpathSync(path.join(LIBRARY_DIR, safeCat));
+  const realSource = fs.realpathSync(srcFile);
+  const sourceRelative = path.relative(realLibraryRoot, realSource);
+  if (!sourceRelative || sourceRelative === '..' || sourceRelative.startsWith('..' + path.sep) || path.isAbsolute(sourceRelative)) {
+    throw new Error('Sumber library berada di luar kategori yang diizinkan');
+  }
 
   let finalName = safeName;
-  let destFile = path.join(destDir, finalName);
+  let destFile = path.join(realDestDir, finalName);
   if (fs.existsSync(destFile)) {
     const ext = path.extname(safeName);
     const base = path.basename(safeName, ext);
     let counter = 1;
-    while (fs.existsSync(path.join(destDir, `${base}_${counter}${ext}`))) {
-      counter++;
-    }
-    finalName = `${base}_${counter}${ext}`;
-    destFile = path.join(destDir, finalName);
+    while (fs.existsSync(path.join(realDestDir, base + '_' + counter + ext))) counter++;
+    finalName = base + '_' + counter + ext;
+    destFile = path.join(realDestDir, finalName);
   }
 
-  fs.copyFileSync(srcFile, destFile);
+  const tempFile = path.join(realDestDir, '.' + finalName + '.' + process.pid + '.' + Date.now() + '.part');
+  try {
+    fs.copyFileSync(realSource, tempFile, fs.constants.COPYFILE_EXCL);
+    fs.renameSync(tempFile, destFile);
+  } finally {
+    try { if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile); } catch (_) {}
+  }
   return {
     copied: finalName,
     filename: finalName,
