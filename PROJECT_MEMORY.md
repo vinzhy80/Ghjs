@@ -154,3 +154,7 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Audit Section 64 commit 51273ece312588d922a26ea2ebf1b77bc140984f on `phase-0/audit-progress`; roadmap commit 1bdb2fbf50ade46b54a35b446d2f98ff9ad9901b; handoff commit e86d6555f5faaf4a6398f6b1c4c2e3c4496216ab.
 - Main CI trigger commit `249da70c23a58d6528d88b9940d4d7cb9c164992`, run `47957563895`. Python compile/unit tests and Bridge/auth Node checks PASS. Android Kotlin compile remains IN_PROGRESS at checkpoint.
 - No APK packaging; Phase 0 remains 84/100; Phase 1 remains NOT STARTED.
+## 2026-12-08 — Main CI baseline complete
+- Audit Section 65 commit 9f861d10320aefa728229d3775245e2796d4eba7 on `phase-0/audit-progress`; roadmap commit 9113ba161371b0a853ce0393a5de77bc48d8e266; handoff commit 367982dfc3db838c2927916245d11a80941c3270.
+- Run `47957563895` SUCCESS on main SHA `249da70c23a58d6528d88b9940d4d7cb9c164992`: Python compile/unit tests, Node Bridge syntax/auth tests, Android Kotlin compile all PASS. No APK packaging.
+- Phase 0 remains 84/100; outstanding: Android device/UI and full E2E, FFmpeg/FFprobe and persistence fault injection, provider live verification, full acceptance closure. Phase 1 NOT STARTED.
