@@ -62,25 +62,39 @@ try {
 const activeChatProcs = new Map();
 const deletedChatSessionIds = new Set();
 
-/** Matikan satu proses chat beserta child process group miliknya saja. */
-function killChatProc(proc) {
-  if (!proc) return;
-  try {
-    if (proc.pid) process.kill(-proc.pid, 'SIGTERM');
-    else proc.kill('SIGTERM');
-  } catch (_) {
-    try { proc.kill('SIGTERM'); } catch (_) {}
-  }
-  const timer = setTimeout(() => {
-    try {
-      if (proc.pid) process.kill(-proc.pid, 'SIGKILL');
-      else proc.kill('SIGKILL');
-    } catch (_) {
-      try { proc.kill('SIGKILL'); } catch (_) {}
+/** Stop a chat process and await its exit before deleting session/workspace data. */
+async function killChatProc(proc) {
+  if (!proc || proc.exitCode !== null && proc.exitCode !== undefined || proc.signalCode) return;
+  const signal = (name) => {
+    try { if (proc.pid) process.kill(-proc.pid, name); else proc.kill(name); }
+    catch (err) {
+      if (err && err.code === 'ESRCH') return;
+      try { proc.kill(name); } catch (fallbackErr) {
+        if (!fallbackErr || fallbackErr.code !== 'ESRCH') throw fallbackErr;
+      }
     }
-  }, 1500);
-  if (typeof timer.unref === 'function') timer.unref();
-  try { proc.once('exit', () => clearTimeout(timer)); } catch (_) {}
+  };
+  const waitForExit = (ms) => new Promise((resolve) => {
+    if (proc.exitCode !== null && proc.exitCode !== undefined || proc.signalCode) return resolve(true);
+    let timer;
+    const onExit = () => { clearTimeout(timer); resolve(true); };
+    proc.once('exit', onExit);
+    timer = setTimeout(() => { proc.removeListener('exit', onExit); resolve(false); }, ms);
+    if (timer.unref) timer.unref();
+  });
+  signal('SIGTERM');
+  if (await waitForExit(1500)) return;
+  signal('SIGKILL');
+  if (!(await waitForExit(1500))) throw new Error('Child process did not exit after SIGKILL');
+}
+function trackChatProcess(sessionId, proc) {
+  const safeId = path.basename(String(sessionId || ''));
+  if (!safeId || deletedChatSessionIds.has(safeId) || fs.existsSync(path.join(DELETED_SESSIONS_DIR, safeId))) {
+    killChatProc(proc).catch(() => {});
+    return false;
+  }
+  activeChatProcs.set(safeId, proc);
+  return true;
 }
 const renderJobs = new Map();
 
@@ -262,7 +276,7 @@ function saveSession(session) {
   return true;
 }
 
-function terminateChatSession(id) {
+async function terminateChatSession(id) {
   const safeId = path.basename(String(id || ''));
   if (!safeId) return false;
   try {
@@ -277,7 +291,7 @@ function terminateChatSession(id) {
   const proc = activeChatProcs.get(safeId);
   if (proc) {
     activeChatProcs.delete(safeId);
-    killChatProc(proc);
+    try { await killChatProc(proc); } catch (_) { return false; }
   }
   return true;
 }
@@ -1389,7 +1403,7 @@ function createWorkspace(rawName, channelId = null) {
   };
 }
 
-function deleteWorkspace(rawName) {
+async function deleteWorkspace(rawName) {
   const cleanName = path.basename(String(rawName || '')).trim();
   if (!cleanName || cleanName === '.' || cleanName === '..') {
     throw new Error('Nama workspace tidak valid');
@@ -1429,7 +1443,7 @@ function deleteWorkspace(rawName) {
       }
       if (sess.workspace === cleanName) {
         const sessionId = sess.id || path.basename(sf, '.json');
-        if (!terminateChatSession(sessionId)) {
+        if (!(await terminateChatSession(sessionId))) {
           throw new Error('Tidak dapat mengamankan penghapusan sesi workspace');
         }
         removedSessionIds.add(sessionId);
@@ -2907,7 +2921,7 @@ async function handleHubChat(req, res, body, userMsg) {
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
   });
-  activeChatProcs.set(session.id, proc);
+  if (!trackChatProcess(session.id, proc)) return sendJson(res, 409, { status: 'error', error: 'Sesi sedang dihapus' });
 
   // Watchdog berlapis:
   // - MACET STARTUP: belum ada satu pun sinyal ([STEP]/[THINK]/delta) selama 30 dtk
@@ -2946,7 +2960,7 @@ async function handleHubChat(req, res, body, userMsg) {
       type: 'error',
       text: `Proses AI dihentikan otomatis untuk mencegah hang. ${detail}`.slice(0, 600),
     });
-    killChatProc(proc);
+    killChatProc(proc).catch(() => {});
   }, 2000);
   if (typeof watchdog.unref === 'function') watchdog.unref();
 
@@ -2955,7 +2969,7 @@ async function handleHubChat(req, res, body, userMsg) {
     stallErrorEmitted = true;
     emitStatus('Batas waktu proses tercapai (15 menit)', 'menghentikan proses', 'error');
     emit({ type: 'error', text: 'Batas waktu proses 15 menit tercapai. Proses dihentikan.' });
-    killChatProc(proc);
+    killChatProc(proc).catch(() => {});
   }, CHAT_PROCESS_TIMEOUT_MS);
   if (typeof hardWatchdog.unref === 'function') hardWatchdog.unref();
 
@@ -3067,7 +3081,7 @@ async function handleHubChat(req, res, body, userMsg) {
   const onClose = () => {
     stopTimers();
     if (activeChatProcs.get(session.id) === proc) {
-      killChatProc(proc);
+      killChatProc(proc).catch(() => {});
       activeChatProcs.delete(session.id);
     }
   };
@@ -3517,7 +3531,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'DELETE' && wsDeleteMatch) {
     const wsName = decodeURIComponent(wsDeleteMatch[1]);
     try {
-      const result = deleteWorkspace(wsName);
+      const result = await deleteWorkspace(wsName);
       return sendJson(res, 200, { status: 'ok', ...result });
     } catch (e) {
       return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal menghapus workspace' });
@@ -3756,7 +3770,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'DELETE' && pathname.startsWith('/sessions/')) {
     const id = path.basename(pathname.slice('/sessions/'.length));
-    if (!terminateChatSession(id)) {
+    if (!(await terminateChatSession(id))) {
       return sendJson(res, 500, { status: 'error', error: 'Tidak dapat mengamankan penghapusan sesi' });
     }
     const filePath = path.join(SESSIONS_DIR, `${id}.json`);
@@ -4103,7 +4117,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'DELETE' && projApiDeleteMatch) {
     const wsName = decodeURIComponent(projApiDeleteMatch[1]);
     try {
-      const result = deleteWorkspace(wsName);
+      const result = await deleteWorkspace(wsName);
       return sendJson(res, 200, { status: 'ok', ...result });
     } catch (e) {
       return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal menghapus proyek' });
@@ -4174,6 +4188,7 @@ module.exports = {
   resolveSafeMediaPath,
   resolveDeletableMediaPath,
   terminateChatSession,
+  trackChatProcess,
   saveSession,
   searchMedia,
   downloadMedia,
