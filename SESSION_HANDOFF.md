@@ -230,3 +230,12 @@
 ## 2026-12-08 — CI completion for persistence/recovery hardening
 - CI run `47961624632` completed SUCCESS on exact source/test head `888e321ed9a910e4d99e07f753a871a3a6eca52f`; duplicate run `47961628308` also SUCCESS. Both jobs passed: Python compile + 56 Python tests; Node syntax + 18 Node tests; Android `:app:compileDebugKotlin`. APK packaging was NOT RUN.
 - The candidate remains a draft; CI does not substitute for real Android device/UI, real FFmpeg/FFprobe, complete UI→Bridge→engine→output E2E, or live free-provider verification. Phase 0 remains 84/100 and Phase 1 NOT STARTED.
+
+
+## 2026-12-08 — Android runtime/provider contract and render-job persistence hardening
+- Draft PR #3 candidate source/test head: `24d5c501352f1415c76a208167dc6df2c1f881b2` on `phase-0/fix-project-json-fail-closed`.
+- Android `StudioRepository`: Bridge readiness now requires explicit `/health` status `ok`; `serverRunning` is consistent with the valid health response. Provider/model selection updates ChatController and StateFlow only after `StudioApiResponse.isOk`. Provider test-and-save requires both HTTP success and `ok=true` in response body.
+- Render job persistence: tracked job mutations now record a persistence error when atomic snapshot fails; the status endpoint surfaces it instead of silently presenting stale state. A later successful full snapshot clears transient errors. Render completion asserts durable status; if persistence fails after project metadata committed an output path, the valid published artifact is preserved rather than leaving metadata pointing to a deleted file.
+- Regression coverage added for Android runtime/provider contracts, render state persistence failure/retry, and published-output consistency when final job-state persistence fails.
+- CI run `47963852895` SUCCESS on exact candidate head: Python compile + 56 tests PASS; Node syntax + 20 tests PASS; Android `:app:compileDebugKotlin` PASS. No APK packaging.
+- PR #3 remains DRAFT/unmerged. Main comparison: 45 ahead / 0 behind at this checkpoint. Phase 0 remains 84/100 because real Android FFmpeg/FFprobe, physical device/UI, complete UI→Bridge→engine→output E2E, and live free-provider verification remain open. Phase 1 NOT STARTED.
