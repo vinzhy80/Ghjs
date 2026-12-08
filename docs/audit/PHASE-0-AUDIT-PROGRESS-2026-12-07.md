@@ -3403,3 +3403,10 @@ Perubahan source:
 Validasi exact head `2aada60a76d08a62a9e588be75732d7a34f9dd0a`: Python compileall PASS; 49 Python unit tests PASS; `node --check` Bridge PASS; 15/15 Node tests PASS (termasuk 2 test lifecycle baru). Run Engine Tests `48033305636`: job Python/JavaScript SUCCESS; job Android Kotlin compile masih berjalan pada checkpoint dokumentasi ini. CI penuh belum boleh dinyatakan PASS sebelum job Kotlin selesai.
 
 Batas penerimaan: tes memakai EventEmitter/fake child process dan membuktikan kontrak menunggu event exit; belum membuktikan proses OS Android nyata atau process-group descendant berhenti. Perlu uji perangkat/OS nyata. AUD-129 masih PARTIAL, bukan CLOSED. PR #16 belum merge. Fase 0 tetap 84/100 sampai acceptance lengkap.
+
+
+### AUD-129 follow-up — disconnect shutdown registry race
+
+Review setelah CI menemukan satu lifecycle edge: handler request/response `close` sebelumnya menghapus `activeChatProcs` segera setelah mengirim sinyal kill, sehingga DELETE yang datang sebelum event `exit` dapat kehilangan referensi untuk menunggu child. Perbaikan tambahan pada commit `7160bbde712845d7905189d0596228c5b527b12f`: registry dipertahankan sampai event exit/cleanup; guard tombstone dipasang tepat sebelum spawn, dan pendaftaran child tetap sinkron pada event-loop turn yang sama.
+
+Exact-head Engine Tests run `48033620376` sedang berjalan pada saat catatan ini dibuat; job Python/JavaScript SUCCESS, job Android Kotlin compile masih IN_PROGRESS. Full CI belum dinyatakan lulus untuk head ini. Sebelumnya exact-head `2aada60` run `48033305636` telah SUCCESS penuh, termasuk Kotlin compile; perubahan disconnect guard memerlukan CI baru. AUD-129 tetap PARTIAL sampai CI head terbaru dan pengujian Android/OS nyata selesai.
