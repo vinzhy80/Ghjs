@@ -4563,8 +4563,11 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 400, { ok: false, provider, error: 'Kode otorisasi kosong' });
     }
     try {
-      const result = await runStudioPython(
-        ['engine/provider_config.py', 'cli-login-code', '--provider', provider, '--code', code], 40000);
+      const result = await runStudioPythonWithStdin(
+        ['engine/provider_config.py', 'cli-login-code', '--provider', provider, '--stdin-json'],
+        JSON.stringify({ code }),
+        40000,
+      );
       return sendJson(res, 200, result);
     } catch (e) {
       return sendJson(res, 200, { ok: false, provider, state: 'failed', error: e.message || 'Kode login gagal dikirim' });
