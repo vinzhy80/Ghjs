@@ -200,11 +200,7 @@ class ProjectMetadataPersistenceTests(unittest.TestCase):
         self.assertEqual(self.project_file.read_text(encoding="utf-8"), before)
 
 
-if __name__ == "__main__":
-    unittest.main()
 
-
-    def test_project_metadata_symlink_is_rejected(self):
         outside = Path(self.temp_dir.name) / "outside-project.json"
         outside.write_text(json.dumps({"secret": "outside"}), encoding="utf-8")
         self.project_file.symlink_to(outside)
@@ -213,3 +209,7 @@ if __name__ == "__main__":
         with self.assertRaisesRegex(ValueError, "symlink"):
             studio_cli.write_project_json("sample", {"scenes": []})
         self.assertEqual(json.loads(outside.read_text(encoding="utf-8")), {"secret": "outside"})
+
+
+if __name__ == "__main__":
+    unittest.main()
