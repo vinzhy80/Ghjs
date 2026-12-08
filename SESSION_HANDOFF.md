@@ -283,3 +283,13 @@
 - Bridge and CLI TTS now validate MP3 via FFprobe before atomic publication. CLI no longer uses 10-second fallback and preserves existing VO when validation fails. P0-066 source/test gates are closed on candidate branch.
 - Remaining: live Edge TTS/provider availability, physical Android device/UI, full UI→AI→TTS→render→Gallery→restart E2E. PR #3 remains OPEN/DRAFT/unmerged.
 - Candidate 54 ahead / 10 behind main; all main-only commits are documentation-only. Phase 0 remains 84/100; Phase 1 NOT STARTED.
+
+
+## 2026-12-08 — AUD-103/AUD-104 media integrity candidate work
+- Continued Fase 0 on candidate PR #3, latest candidate head `2e165860eb6fb5fcdef2a0a6775d655369594bba`.
+- FFprobe QA now fails closed for probe errors, malformed metadata, missing required streams, invalid dimensions, and invalid duration; separate media contracts cover video, audio-only, and images.
+- yt-dlp downloads now use per-job staging directories, reject stale-file fallback, require exactly one non-empty artifact and passing QA, and publish unique final paths. Project copies use temporary files and atomic replacement.
+- Bridge rejects non-JSON or success-shaped download responses without a real file and QA pass.
+- Added six Python QA tests, three Python download isolation/concurrency tests, and three Bridge response-contract tests. Commits are recorded in PR #3 and audit Section 74.
+- CI run lookup for latest candidate head has not returned a run. Do not claim these latest tests pass until CI evidence is available. Real Android FFmpeg/FFprobe, device UI, full project-to-video E2E, Gallery and restart recovery remain unverified.
+- Phase 0 remains 84/100. PR #3 OPEN/DRAFT/unmerged; Phase 1 NOT STARTED; no APK packaging.
