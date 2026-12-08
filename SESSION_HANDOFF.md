@@ -400,3 +400,10 @@
 - Revalidated AUD-123 candidate PR #8 exact head `0f0a5ceb1ecd8ec6b7be3313721cd35d064c1b6d`: Engine Tests run `47974375225` completed SUCCESS (run #299); candidate CI evidence only. PR #8 remains draft/open/unmerged. PR #4–#8 remain separate draft candidates and must not be assumed present on main.
 - Fase 0 remains **84/100**. Open evidence gates include physical Android FFmpeg/FFprobe, full UI→Bridge→engine→output workflow, Gallery/restart, live free-provider behavior, and deterministic concurrency/fault-injection tests for persistence and lifecycle findings. Fase 1 NOT STARTED/unauthorized. No APK packaging.
 - Next: continue Phase 0 audit of Android startup/Bridge lifecycle and workspace/session cleanup interactions; prepare a single prioritized acceptance matrix. Do not modify production code or begin Phase 1 until explicitly authorized.
+
+### 2026-12-08 — AUD-125/AUD-126 Android runtime audit checkpoint
+- Continued Phase 0 source audit on `main` at baseline `fa4faf9211162ad65a4bb843615347c53776873d`.
+- AUD-125: Android `BootstrapInstaller.install()` and `LinuxRuntimeManager.extractStudioCore()` write ZIP entries directly under destination without canonical-path containment checks; bootstrap SYMLINKS entries also lack safe link-path/target validation. Bootstrap download script has no pinned checksum verification. Source-level security finding; no malicious archive reproduction or patch.
+- AUD-126: `ensureServerRunning()` and `startBackgroundNodeServers()` have no lifecycle-wide synchronization around health-check/stop/spawn/handle publication. Concurrent callers from Activity resume, watchdog, and HTTP recovery can race and spawn duplicate Node Bridge processes; source-level finding only.
+- Findings committed to `phase-0/audit-progress`, commit `484b720756272ce0e38562a444979a5a6fa0ba9d` (Sections 86–87).
+- No production code changed. Phase 0 remains 84/100; Phase 1 NOT STARTED/unauthorized. Continue source audit and acceptance matrix; no APK packaging.
