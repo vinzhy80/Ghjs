@@ -511,7 +511,7 @@ def download(args):
             raise ValueError("Nama project tidak valid")
         ws_dir = Path("workspaces") / project_name
         if ws_dir.is_dir():
-            target_dir = ws_dir / ("audio" if opts.audio_only or final_file.suffix.lower() in audio_exts else "assets")
+            target_dir = ws_dir / ("audio" if opts.audio_only or final_file.suffix.lower() in {".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg", ".opus"} else "assets")
             target_dir.mkdir(parents=True, exist_ok=True)
             dest = target_dir / final_file.name
             tmp_dest = dest.with_name(dest.name + "." + uuid.uuid4().hex + ".part")
