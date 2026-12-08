@@ -960,3 +960,12 @@ Run `47957563895` pada main commit `249da70c23a58d6528d88b9940d4d7cb9c164992` se
 - Candidate branch `phase-0/fix-project-json-fail-closed` disinkronkan dengan main melalui merge commit; PR #3 head `f414ee8308b4c6d9bb894cc69a5ab127255e8fcd`, perbandingan 25 ahead / 0 behind. PR tetap DRAFT dan belum merge.
 - Parent source `a641fe70a83f4508cf5d9c4846f93fa66d703dda` sudah memiliki PR Engine Tests SUCCESS (run `47959983171`, termasuk Kotlin). Pada merge head terbaru, run `47960242574`: Python/Node SUCCESS, Kotlin masih IN_PROGRESS.
 - Fase 0 tetap 84/100 sampai acceptance runtime terpenuhi. Fase 1 NOT STARTED. Tidak ada APK packaging.
+
+
+## 2026-12-08 — Regression test: FFmpeg partial output
+
+- Candidate branch `phase-0/fix-project-json-fail-closed`, commit `31cf8ca9c142c9e0c92c87ca8eb28d096289c8b7`, adds a deterministic failure-injection test: fake FFmpeg writes partial bytes then exits non-zero; assertions verify error status, no published final MP4, and temporary directory cleanup.
+- CI run `47960765727` on the exact commit: Python compile + 54 Python tests PASS; Node syntax + 16 Node tests PASS. Android Kotlin compile was IN_PROGRESS at the time of this entry.
+- This improves automated coverage for AUD-118 but does not prove real Android FFmpeg/FFprobe, device UI, full end-to-end workflow, or live free-provider availability. These acceptance gates remain open.
+- Phase 0 remains **84/100 (84%)**; no score increase from a single new unit test. PR #3 remains DRAFT/unmerged; Fase 1 NOT STARTED; APK packaging NOT RUN.
+- Candidate compare currently reports 26 commits ahead / 2 behind main. The two main-only commits modify project memory and handoff documentation; reconcile before final PR review.
