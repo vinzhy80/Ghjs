@@ -396,3 +396,6 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - AUD-122 PR #20 exact head `b5b0598cf426c43e377eef3c3ba327406eae39b2` passed exact-head Engine Tests runs 48037211867 (push) and 48037249394 (PR): Python 56, Node 20, Android Kotlin compile PASS. Live provider multimodal and Android upload E2E still unverified. PR #20 DRAFT/unmerged.
 - AUD-124 PR #21 branch `phase-0/fix-render-delete-race` latest head `13f38915ed2ebecd5188cc1765a3fedfd6467854`: reject workspace delete while render active (409), lock workspace name during async delete to block render/create/second-delete race, reject duplicate render. CI exact head in progress at update; no FFmpeg/device runtime race proof. AUD-123 persistence/recovery remains separate.
 - Audit Section 102 and roadmap synchronized; phase 0 remains 84%.
+
+
+- PR #21 AUD-124 exact head `8860f725bab5c367dab760912382c16c585403c4` Engine Tests run 48038083517 SUCCESS: Python 56, Node 24, Kotlin compile and Android JVM unit tests PASS. Added test that holds fake chat process during delete, verifies render/create blocked while deletion lock is held, then verifies lock clears after exit. Device FFmpeg/process race/recreate acceptance still open. PR #21 DRAFT/unmerged; AUD-123 remains open.
