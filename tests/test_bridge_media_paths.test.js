@@ -52,7 +52,7 @@ test('rejects nested directory symlink escape', () => {
   fs.rmSync(outsideDir, { recursive: true, force: true });
 });
 
-test('allows a symlink whose canonical target remains inside ContentStudio', () => {
+test('rejects symlinks even when their canonical target is inside ContentStudio', () => {
   const target = path.join(contentRoot, 'library', 'video', 'source.mp4');
   const link = path.join(contentRoot, 'workspaces', 'demo', 'output', 'linked-internal.mp4');
   fs.mkdirSync(path.dirname(target), { recursive: true });
