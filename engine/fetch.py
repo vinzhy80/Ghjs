@@ -295,6 +295,9 @@ def analyze_youtube_url(url: str, limit: int = 8, sort_mode: str = "latest",
 
     try:
         clean_url = resolve_url(clean_url, timeout=min(8.0, timeout / 2))
+    except ValueError as exc:
+        result["error"] = str(exc)
+        return result
     except Exception:
         pass
     result["url"] = clean_url
@@ -861,7 +864,7 @@ def fetch_pixabay_stock(query: str, orientation: str, limit: int, max_height: in
     })
     url = f"https://pixabay.com/api/videos/?{params}"
     req = urllib.request.Request(url, headers={"User-Agent": "ContentStudio/2.0"})
-    with urllib.request.urlopen(req, timeout=15) as resp:
+    with _safe_urlopen(req, timeout=15) as resp:
         data = json.loads(resp.read().decode("utf-8"))
 
     results = []
