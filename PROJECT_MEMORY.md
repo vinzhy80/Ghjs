@@ -340,3 +340,17 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - PR #3 remains OPEN/DRAFT at head `9d62689abc7e8f1878ea687106d45f26294d1b04`; CI run `47969999102` SUCCESS (73 Python, 36 Node, Kotlin compile per PR notes). Compare against main baseline `68a8a381dbbcf2f6947b580477e1018c3ee78bda`: 76 ahead / 29 behind, diverged. Requires careful rebase/port and fresh CI; do not merge as-is.
 - PR #8 remains OPEN/DRAFT at `0f0a5ceb1ecd8ec6b7be3313721cd35d064c1b6d`, based on main `68a8a381dbbcf2f6947b580477e1018c3ee78bda`; run `47974375225` SUCCESS. Scope: render FFprobe validation and partial-output cleanup; no device E2E.
 - Neither candidate closes Phase 0 acceptance. Phase 0 remains 84/100; Phase 1 NOT STARTED/unauthorized; APK deferred.
+
+
+## 2026-12-08 — AUD-128 quota fail-closed remediation candidate
+- Opened draft PR #9: https://github.com/vinzhy80/Ghjs/pull/9, branch `phase-0/remediate-aud-128-quota-fail-closed`, based on main `adaf6339b887620f39d3a350b1587542e84dcadd`.
+- Candidate changes: task-router quota lookup errors and unknown tracker states fail closed; the final fallback loop now enforces quota checks; `llm_hub.run_agent_turn()` skips exhausted/unavailable quota candidates even when the candidate is last. Added five deterministic regression tests covering exhausted final fallback, unavailable/unknown quota state, tracker exception, and last-candidate execution.
+- First CI run `48006812478` failed because the new test used invalid line-continuation syntax. Corrected the test with `contextlib.ExitStack` in commit `37a17f657f4f4040f77118becaeff5d2c2ca84f0`; do not hide or count the first run as passing.
+- Latest CI run `48006916881` on exact head `37a17f657f4f4040f77118becaeff5d2c2ca84f0`: Python compile + 54 tests PASS; Node syntax/authentication step PASS; Android Kotlin compile still IN_PROGRESS at this checkpoint. No APK packaging, live provider request, or Android runtime validation.
+- PR #9 remains OPEN/DRAFT/unmerged. Phase 0 remains 84/100. AUD-128 source remediation is a candidate only until full CI completion and review; live quota/provider behavior remains unverified.
+
+
+## 2026-12-08 — AUD-128 candidate CI completion and reconciliation checkpoint
+- PR #9 candidate head `37a17f657f4f4040f77118becaeff5d2c2ca84f0` completed Engine Tests run `48006916881` with SUCCESS: Python compile + 54 tests PASS; Node syntax/authentication PASS; Android `:app:compileDebugKotlin` PASS. No APK packaging.
+- Compare current main `7cf1c8939a37344e0032bdefd912f359ebbd519a` to PR #9 branch: 7 ahead / 2 behind, diverged. The two main-only commits are documentation updates (`PROJECT_MEMORY.md`, `SESSION_HANDOFF.md`); the compared implementation diff is limited to `engine/task_router.py`, `engine/llm_hub.py`, and the new regression test. Reconcile the docs ancestry before merge and rerun required checks on the reconciled head.
+- PR #9 remains OPEN/DRAFT/unmerged. AUD-128 deterministic CI gate is green on the candidate; real provider/quota network behavior remains unverified. Phase 0 remains 84/100; Phase 1 NOT STARTED; no APK.

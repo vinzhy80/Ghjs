@@ -9,6 +9,7 @@ Content Studio adalah aplikasi/studio pembuatan konten. Repository ini menggunak
 | `main` | Baseline utama repository | Satu-satunya baseline produk. Perubahan produksi hanya masuk setelah review dan verifikasi. |
 | `docs/content-studio-roadmap` | Roadmap resmi 8 fase | Branch dokumentasi terpisah; lihat `ROADMAP.md`. Persentase hanya berubah setelah deliverable terbukti selesai. |
 | `phase-0/audit-progress` | Laporan audit Fase 0 dan bukti source review | Aktif untuk dokumentasi audit. Tidak berisi persetujuan memulai Fase 1. |
+| `phase-0/remediate-aud-128-quota-fail-closed` | Candidate remediasi AUD-128, PR #9 | Draft; CI run 48006916881 SUCCESS (54 Python tests, Node syntax/auth, Kotlin compile). Belum merge; perlu rekonsiliasi docs-only commits dan review. |
 | `phase-1/security-data-integrity` | Kumpulan perubahan keamanan/integritas yang pernah dipersiapkan | Karantina/review saja. Nama branch bukan otorisasi memulai Fase 1; jangan merge langsung. |
 | `audit/security-workspace-provider-fixes` | Draft perbaikan workspace/provider, terkait PR #2 | Tetap draft sampai audit, konflik, dan tes diverifikasi. |
 | `codex/security-hardening` | Draft hardening keamanan, terkait PR #1 | Tetap draft sampai audit, konflik, dan tes diverifikasi. |

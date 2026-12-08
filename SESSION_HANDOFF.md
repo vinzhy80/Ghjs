@@ -441,3 +441,19 @@
 - PR #3 `phase-0/fix-project-json-fail-closed` is OPEN/DRAFT, head `9d62689abc7e8f1878ea687106d45f26294d1b04`, and its latest referenced CI run `47969999102` is SUCCESS (Python 73 tests, Node 36 tests, Kotlin compile per PR verification notes). Current compare against main baseline `68a8a381dbbcf2f6947b580477e1018c3ee78bda` reports **76 ahead / 29 behind** and diverged. Do not merge; rebase/port and rerun CI against current main before considering integration.
 - PR #8 `phase-0/remediate-aud-123-validation` is OPEN/DRAFT, head `0f0a5ceb1ecd8ec6b7be3313721cd35d064c1b6d`, based on main `68a8a381dbbcf2f6947b580477e1018c3ee78bda`; CI run `47974375225` completed SUCCESS. Its declared scope is render FFprobe validation and partial output cleanup only; device/E2E remains unverified.
 - Neither PR is merged. CI green on candidate branches is not a Phase 0 acceptance pass. Phase 0 remains 84/100; Phase 1 unauthorized; no APK.
+
+
+### 2026-12-08 — AUD-128 quota fail-closed remediation in progress
+- Current production baseline at start: main `adaf6339b887620f39d3a350b1587542e84dcadd`.
+- Draft PR #9: https://github.com/vinzhy80/Ghjs/pull/9; branch `phase-0/remediate-aud-128-quota-fail-closed`; latest head `37a17f657f4f4040f77118becaeff5d2c2ca84f0`.
+- Fixed three source paths on candidate: `task_router._quota_ok()` now rejects quota-store errors/unknown states; the last-resort router fallback now checks quota; `llm_hub.run_agent_turn()` no longer invokes an exhausted final candidate. Added five regression cases.
+- CI run `48006812478` failed on the initial test syntax; the failure was corrected. Latest run `48006916881`: Python compile + 54 tests PASS and Node syntax/authentication PASS. Android Kotlin compile is still running as of this handoff; no final green status yet. Do not mark PR #9 complete until the Kotlin job finishes successfully.
+- No APK packaging, live provider test, or Android device test. Phase 0 remains 84%; Phase 1 NOT STARTED/unauthorized.
+- Next: verify the Kotlin job on run `48006916881`; then review PR #9 against the updated main docs ancestry and reconcile the candidate. Continue Phase 0 with AUD-131 canonical media-path hardening and AUD-129/AUD-130 lifecycle/Gallery fixes. Do not increase Phase 0 percentage based on source-only fixes.
+
+
+### 2026-12-08 — AUD-128 candidate CI green; docs ancestry pending
+- PR #9 candidate `37a17f657f4f4040f77118becaeff5d2c2ca84f0`: Engine Tests run `48006916881` SUCCESS (Python compile + 54 tests; Node syntax/authentication; Android Kotlin compile). No APK packaging.
+- Current main after progress docs: `7cf1c8939a37344e0032bdefd912f359ebbd519a`. Compare main...PR #9: 7 ahead / 2 behind, diverged. The 2 behind commits are documentation-only (`PROJECT_MEMORY.md`, `SESSION_HANDOFF.md`); implementation diff is limited to router/hub plus regression tests. Reconcile docs ancestry and rerun checks on the final candidate before merge.
+- PR #9 remains OPEN/DRAFT/unmerged. Do not merge yet. The automated candidate gate is green; live provider/quota behavior is still unverified. Phase 0 remains 84%; Phase 1 NOT STARTED/unauthorized; APK deferred.
+- Next: reconcile PR #9 docs ancestry, then continue Phase 0 remediation AUD-131 (canonical media resolver), AUD-129 (active chat/session deletion lifecycle), and AUD-130 (Gallery error/stale-data contract). Keep all source-only work separate from device acceptance claims.
