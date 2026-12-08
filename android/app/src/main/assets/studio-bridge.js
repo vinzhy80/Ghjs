@@ -20,7 +20,7 @@ const execFileAsync = util.promisify(execFile);
 const PORT = parseInt(process.env.PORT || '18950', 10);
 const HOST = '127.0.0.1';
 const { BRIDGE_AUTH_TOKEN, isBridgeRequestAuthorized } = require('./bridge-auth');
-const { resolveSafeMediaPath: resolveCanonicalMediaPath, isPathInside, hasSymlinkComponent } = require('./media-path');
+const { resolveSafeMediaPath: resolveCanonicalMediaPath, hasSymlinkComponent } = require('./media-path');
 
 const HOME_DIR = process.env.HOME || '/tmp';
 const PREFIX_DIR = process.env.PREFIX || '/usr';
@@ -2056,6 +2056,12 @@ async function handleMediaThumb(req, res, urlObj) {
   return sendJpegFile(res, cachePath);
 }
 
+function isMediaPathInside(parent, candidate) {
+  const relative = path.relative(parent, candidate);
+  return relative !== '' && relative !== '..' &&
+    !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+}
+
 function resolveDeletableMediaPath(relPath) {
   if (relPath == null || String(relPath).trim() === '') return null;
   let decoded;
@@ -2070,7 +2076,7 @@ function resolveDeletableMediaPath(relPath) {
 
   const baseResolved = path.resolve(CONTENT_STUDIO_DIR);
   const full = path.resolve(baseResolved, decoded);
-  if (!isPathInside(baseResolved, full, path)) return null;
+  if (!isMediaPathInside(baseResolved, full)) return null;
 
   const topDir = decoded.split('/')[0];
   if (!MEDIA_DELETE_ROOTS.includes(topDir)) return null;
@@ -2079,7 +2085,7 @@ function resolveDeletableMediaPath(relPath) {
     const baseReal = fs.realpathSync(baseResolved);
     if (hasSymlinkComponent(baseResolved, full, fs, path)) return null;
     const targetReal = fs.realpathSync(full);
-    if (!isPathInside(baseReal, targetReal, path)) return null;
+    if (!isMediaPathInside(baseReal, targetReal)) return null;
     const stat = fs.lstatSync(full);
     if (stat.isSymbolicLink() || !stat.isFile()) return null;
   } catch (_) {
