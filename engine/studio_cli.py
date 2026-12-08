@@ -139,7 +139,9 @@ def write_project_json(ws_name: str, data: Dict[str, Any]) -> bool:
     payload = dict(data)
     payload["name"] = os.path.basename(ws_name)
     payload["updated_at"] = datetime.now().isoformat()
-    return write_json_file(pj_path, payload)
+    if not write_json_file(pj_path, payload):
+        raise OSError(f"Gagal menyimpan project metadata: {pj_path}")
+    return True
 
 # ─── PROJECTS MANAGEMENT ──────────────────────────────────────────────────────
 
