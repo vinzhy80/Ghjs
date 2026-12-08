@@ -3563,3 +3563,33 @@ PR #24 exact head `263a5137245be83c50f6fb11991225116a06d024`; Engine Tests run `
 - PR #28 changes are pending CI at this checkpoint. Gemini `generateContent` is no longer treated as proof of image/tool support; stale capability booleans are stripped for Gemini/Groq/Cerebras and old OpenRouter caches. OpenRouter modality and tools/reasoning flags are derived only from model API `architecture.modality` and `supported_parameters`; synthetic `openrouter/free` router is text-only/unknown-capability.
 - Live OpenRouter catalogue refresh now uses the same predicate as provider verification: model ID must end in `:free` and both prompt and completion prices must be zero. Dynamic capability data is derived from the same evidence.
 - PR #28 exact head `ea685701da46c1ab2c90e9a1cdcac8ef4a481f23`; Engine Tests run pending. This policy is deliberately conservative and may hide some capabilities until verified; no live provider call is claimed.
+
+
+# Phase 0 integration addendum — 2026-12-08 (post PR #37)
+
+## Integrated baseline
+PR #30–#37 are merged to main. The cumulative source changes cover descriptor-pinned media access, lifecycle/session persistence, Gallery error/recovery, ZIP/path validation, render durability/cancellation/FFprobe QA, quota/provider evidence, project metadata fail-closed behavior, chat history atomic writes, bootstrap ZIP/SYMLINKS validation, renderer/media path confinement and download hardening, provider credential transport/config persistence, free-tier model selection and Android cleartext policy, and bootstrap symlink target confinement. Do not reopen their old remediation branches or reapply the same patches.
+
+## Regression evidence
+The post-merge Engine Tests run 48111163763 on main merge commit 07f8fc71a784058044f9cd818ef11f1e8db77848 completed SUCCESS: Python 148/148, Node 64/64, bootstrap downloader shell syntax, Android Kotlin compile, Android JVM unit tests, and Android instrumentation-source compile passed. No APK packaging occurred. Later main commits in this checkpoint only update repository documentation.
+
+## PR and branch consolidation
+- PR #30–#37 merged. No open PRs remain.
+- PR #11 closed as superseded by the clean-mainline QA lane in PR #33.
+- PR #1/#2 closed as quarantined; their diverged unique changes were not merged wholesale. Other historical PRs were closed as superseded after selected tested changes were integrated.
+- Repository currently has 45 branch refs (main + docs roadmap + 43 other historical refs). Compared the 43 non-main/non-roadmap refs against main: most remediation/audit branches are diverged, some with 100–287 unique commits and 57–251 commits behind; a few are behind-only. None is a safe wholesale merge candidate.
+- Remote refs have not been deleted. The available GitHub connector cannot delete branch refs; do not claim cleanup complete or invent deletion. README.md and docs/BRANCH-GUIDE.md identify main as the only product baseline and describe the retained refs as archived/quarantined.
+
+## Phase 0 status — NOT ACCEPTED
+The roadmap's historical 84/100 is the weighted audit-document score, not application readiness. Automated CI and source fixes do not establish real-device acceptance. Still open:
+1. Run PR #33's manual Firebase Test Lab physical ARM64 device lane, or documented local USB acceptance. Required repo secret FIREBASE_SERVICE_ACCOUNT_JSON and variable FIREBASE_PROJECT_ID must be configured by the owner; never send credentials in chat.
+2. Install the actual bundled Termux ARM64 archive and validate its real SYMLINKS.txt manifest, path/link targets, package manager configuration, and runtime startup on device.
+3. Verify loopback Bridge connectivity under Android's network security policy on device.
+4. Run real FFmpeg encode and FFprobe stream inspection on device, preserving exit status, output size, codec, dimensions and duration.
+5. Execute full UI-driven project → live AI/provider → scenes/assets → render → validated output → Gallery workflow, including failure cases and persistence.
+6. Verify Gallery/MediaStore refresh, retry, delete, playback, and last-known-good behavior.
+7. Force-stop/restart app and Bridge; verify sessions, metadata, render output and Gallery recovery.
+8. Verify at least one genuinely zero-cost provider live, including actual response, prompt/completion pricing, quota and fallback behavior.
+9. After device/provider runs, rerun regressions on the final main code SHA and attach all logs/results.
+
+The physical-device workflow is already implemented and compiles in normal CI; it has not been dispatched. APK creation inside that explicitly dispatched test is only QA input, not release packaging. Phase 1 remains NOT STARTED and unauthorized.
