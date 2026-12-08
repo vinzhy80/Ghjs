@@ -1,0 +1,70 @@
+# Branch Guide — Content Studio
+
+Diperbarui: 8 Desember 2026  
+Baseline: `main`  
+Fase aktif: **Fase 0 — 84/100, belum diterima**
+
+Dokumen ini adalah peta kerja branch, bukan bukti bahwa kandidat telah lulus atau di-merge. Periksa head SHA dan CI terbaru sebelum melakukan tindakan.
+
+## Aturan dasar
+
+- `main` adalah satu-satunya baseline produk.
+- Branch `phase-0/*` adalah kandidat atau bukti audit. Jangan menganggapnya sudah menjadi bagian dari produk sebelum PR di-review dan di-merge.
+- Jangan merge PR draft hanya karena CI hijau. Verifikasi diff, dampak, test scope, dan bukti runtime.
+- Jangan membuat branch kerja dari branch yang divergen. Mulai dari `main` atau branch closeout yang secara eksplisit menjadi dasar PR.
+- Branch `phase-1/*` dikarantina. Fase 1 belum diotorisasi.
+- Jangan build/package APK untuk mengejar progres selama alur produk dan acceptance Fase 0 belum selesai.
+
+## Kandidat Fase 0 — PR terbuka
+
+| PR | Branch | Tujuan | Status |
+|---|---|---|---|
+| #11 | `phase-0/android-device-test-lab` | Menyiapkan lane uji Android fisik melalui Firebase Test Lab/USB | Draft; CI compile lulus. Workflow fisik belum dijalankan, jadi FFmpeg/FFprobe, Gallery, dan restart belum terbukti. |
+| #12 | `phase-0/fix-bootstrap-archive-paths` | Hardening ekstraksi arsip bootstrap dan symlink manifest | Draft; CI lulus. Kompatibilitas arsip Termux dan instalasi pada perangkat nyata belum diverifikasi. |
+| #13 | `phase-0/fix-gallery-refresh-error-state` | Menjaga data Gallery terakhir dan menampilkan error/retry saat refresh gagal | Draft; CI lulus. Belum ada bukti MediaStore/perangkat fisik. |
+| #14 | `phase-0/fix-chat-session-mutation-lifecycle` | Mutasi sesi chat fail-safe, rename/delete, dan stale-load guard | Draft; CI lulus pada head yang tercatat. Pemulihan setelah restart perangkat belum diterima. |
+| #15 | `phase-0/accelerated-closeout-2026-12-08` | Batch AUD-129 (session tombstones) + AUD-131 (canonical media path) dan peta branch | Draft; Node regression suite lulus pada commit `c7028a0`; Kotlin compile masih berjalan saat catatan ini dibuat. Tunggu CI exact-head terbaru. |
+
+## Kandidat lama yang harus direkonsiliasi
+
+| Branch | Isi / relasi | Keputusan |
+|---|---|---|
+| `phase-0/fix-project-json-fail-closed` (PR #3) | Workspace/project persistence, render artifact isolation, runtime contracts | Divergen 76 ahead / 53 behind. Jangan merge; port perubahan unik satu per satu ke baseline terbaru. |
+| `phase-0/remediate-aud-121` (PR #4) | Usage ledger persistence | Divergen 3 ahead / 24 behind. Port terisolasi dan jalankan ulang tes. |
+| `phase-0/remediate-aud-054` (PR #5) | Session deletion contract | Divergen 2 ahead / 24 behind. Bandingkan dengan kandidat AUD-129 terbaru; hindari duplikasi. |
+| `phase-0/remediate-aud-053` (PR #6) | Chat history persistence | Divergen 2 ahead / 24 behind. Port terisolasi; jangan merge wholesale. |
+| `phase-0/remediate-aud-122` (PR #7) | Multimodal attachment handling | Divergen 6 ahead / 24 behind. Port terisolasi dan jalankan ulang tes. |
+| `phase-0/remediate-aud-123-validation` (PR #8) | Render output validation | Divergen 5 ahead / 24 behind. Port terisolasi; jangan merge wholesale. |
+| `phase-0/remediate-aud-128-quota-fail-closed` (PR #9) | Provider quota fail-closed routing | 8 ahead / 0 behind. Candidate terpisah, CI sebelumnya lulus; perlu review dan live provider/quota verification tetap terbuka. |
+| `phase-0/remediate-aud-131-canonical-media-path` (PR #10) | Modul canonical media path dan tes awal | 4 ahead / 0 behind. Tumpang tindih dengan modul yang sudah dipindahkan dan diperketat di PR #15; jangan merge keduanya. Tutup sebagai superseded setelah PR #15 lolos review/CI. |
+| `phase-0/remediate-aud-131-media-realpath` | Percobaan lama tanpa perubahan unik dibanding baseline (0 ahead / 5 behind pada pemeriksaan terakhir) | Tidak digunakan. Aman dipertimbangkan untuk dihapus setelah memastikan tidak ada automation yang merujuknya. |
+
+## Branch audit / dokumentasi yang ditahan
+
+| Branch | Isi / kondisi | Keputusan |
+|---|---|---|
+| `phase-0/audit-progress` | Laporan audit dan bukti yang belum seluruhnya dipindahkan; 114 ahead / 103 behind | Arsip bukti saja; jangan dijadikan basis implementasi. Migrasikan bukti unik sebelum dihapus. |
+| `docs/content-studio-roadmap` | Roadmap dan laporan audit; 89 ahead / 118 behind | Dokumentasi historis divergen. Sinkronkan dokumen yang masih berlaku ke `main`, lalu arsipkan. |
+| `audit/core-reliability-2026-12` | Snapshot audit dan perubahan reliabilitas besar; 256 ahead / 194 behind | Ditahan; audit perubahan unik sebelum keputusan penghapusan. |
+| `audit/quality-validation` | Snapshot quality gate dan tes; 30 ahead / 194 behind | Ditahan; deduplikasi tes dan periksa dependensi sebelum penghapusan. |
+| `audit/security-workspace-provider-fixes` (PR #2) | Kandidat keamanan/workspace/provider; 120 ahead / 194 behind | Draft lama, divergen; jangan merge wholesale. |
+| `codex/security-hardening` (PR #1) | Kandidat security hardening; 274 ahead / 194 behind | Draft lama, divergen; jangan merge wholesale. |
+| `codex/stabilization-audit` | Snapshot stabilisasi/audit; 287 ahead / 194 behind | Referensi historis saja; jangan dijadikan baseline. |
+| `phase-1/security-data-integrity` | Kandidat pekerjaan fase berikutnya; 62 ahead / 103 behind | Karantina. Jangan lanjutkan atau merge sebelum Fase 0 diterima dan pengguna mengotorisasi Fase 1. |
+
+## Pembersihan branch
+
+Tidak ada branch aktif PR yang dihapus. Branch divergen yang masih menyimpan perubahan unik dipertahankan sampai perubahan tersebut diinventarisasi dan dipindahkan atau dinyatakan tidak diperlukan. Branch tanpa commit unik dan tanpa referensi PR/automation dapat dihapus setelah pemeriksaan akhir.
+
+## Gerbang penerimaan Fase 0
+
+- [ ] Audit UI → API/Bridge → engine/provider → artifact → persistence lengkap.
+- [ ] Perbaikan P0/P1 terintegrasi ke `main`, bukan hanya berada di branch draft.
+- [ ] Tes regresi deterministik berjalan pada exact head.
+- [ ] Provider gratis, quota/fallback, kegagalan jaringan, dan penyimpanan key diverifikasi.
+- [ ] Alur produksi lengkap dari input sampai video final diuji.
+- [ ] FFmpeg dan FFprobe diuji pada Android fisik.
+- [ ] Gallery/MediaStore dan pemulihan setelah restart diuji pada Android fisik.
+- [ ] Tidak ada blocker kritis terbuka; backlog dan keputusan fase berikutnya disetujui.
+
+**Status saat ini:** Fase 0 tetap 84/100. Fase 1 belum dimulai. Build APK bukan acceptance gate dan tetap ditunda.
