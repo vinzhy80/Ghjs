@@ -65,9 +65,21 @@ fun GalleryScreen(modifier: Modifier = Modifier) {
     var albumProject by remember { mutableStateOf<String?>(null) }
     var showFilterSheet by remember { mutableStateOf(false) }
     var activeAsset by remember { mutableStateOf<GalleryFileItem?>(null) }
+    var galleryRefreshAttempt by remember { mutableIntStateOf(0) }
+    var galleryLoading by remember { mutableStateOf(false) }
+    var galleryError by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
-        runCatching { StudioRepository.refreshGallery() }
+    LaunchedEffect(galleryRefreshAttempt) {
+        galleryLoading = true
+        galleryError = null
+        try {
+            StudioRepository.refreshGallery()
+        } catch (error: Exception) {
+            galleryError = error.message?.takeIf { it.isNotBlank() }
+                ?: "Gallery tidak dapat diperbarui. Periksa koneksi Bridge."
+        } finally {
+            galleryLoading = false
+        }
     }
 
     val finished = remember(tree) { tree.projects.flatMap { it.finished } }
@@ -210,6 +222,63 @@ fun GalleryScreen(modifier: Modifier = Modifier) {
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (galleryLoading && tree.projects.isEmpty() && tree.general.items.isEmpty()) {
+                item {
+                    Text(
+                        text = "Memuat galeri...",
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        fontSize = 12.sp,
+                        color = colors.textSecondary
+                    )
+                }
+            }
+            galleryError?.let { message ->
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.surface)
+                            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Galeri belum berhasil diperbarui",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary
+                        )
+                        Text(
+                            text = message,
+                            fontSize = 11.sp,
+                            color = colors.textSecondary
+                        )
+                        Text(
+                            text = "Coba lagi",
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    galleryRefreshAttempt += 1
+                                }
+                                .padding(vertical = 6.dp, horizontal = 8.dp),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary
+                        )
+                    }
+                }
+            }
+            if (galleryLoading && (tree.projects.isNotEmpty() || tree.general.items.isNotEmpty())) {
+                item {
+                    Text(
+                        text = "Memperbarui galeri...",
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        fontSize = 11.sp,
+                        color = colors.textMuted
+                    )
+                }
+            }
             item {
                 StudioSectionTitle("ALBUM", modifier = Modifier.padding(bottom = 4.dp))
             }
