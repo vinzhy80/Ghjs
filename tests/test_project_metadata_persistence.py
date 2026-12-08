@@ -36,6 +36,26 @@ class ProjectMetadataPersistenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "di luar"):
                 studio_cli.get_workspace_dir("linked")
 
+    def test_project_create_does_not_continue_after_bridge_conflict(self):
+        original = {"name": "sample", "scenes": [{"title": "preserve"}]}
+        self.project_file.write_text(json.dumps(original), encoding="utf-8")
+        with patch("engine.studio_cli.call_bridge", return_value={
+            "status": "error", "error": "Workspace already exists"
+        }):
+            with self.assertRaisesRegex(RuntimeError, "already exists"):
+                studio_cli.cmd_project_create("sample")
+        self.assertEqual(json.loads(self.project_file.read_text(encoding="utf-8")), original)
+
+    def test_project_delete_does_not_remove_workspace_after_bridge_refusal(self):
+        self.project_file.write_text(json.dumps({"name": "sample"}), encoding="utf-8")
+        with patch("engine.studio_cli.call_bridge", return_value={
+            "status": "error", "error": "Render in progress"
+        }):
+            with self.assertRaisesRegex(RuntimeError, "Render in progress"):
+                studio_cli.cmd_project_delete("sample")
+        self.assertTrue(self.workspace.exists())
+        self.assertTrue(self.project_file.exists())
+
     def test_missing_metadata_uses_new_project_defaults(self):
         project = studio_cli.read_project_json("sample")
         self.assertEqual(project["name"], "sample")
