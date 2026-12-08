@@ -80,6 +80,42 @@ function killChatProc(proc) {
 }
 const renderJobs = new Map();
 
+// Simpan snapshot render secara atomik agar status tidak hilang saat Bridge restart.
+function persistRenderJob(job) {
+  if (!job || !job.workspace) return;
+  const rendersDir = path.join(WORKSPACES_DIR, path.basename(job.workspace), 'renders');
+  const manifestPath = path.join(rendersDir, '.render-job.json');
+  const tempPath = `${manifestPath}.${process.pid}.tmp`;
+  try {
+    fs.mkdirSync(rendersDir, { recursive: true });
+    fs.writeFileSync(tempPath, JSON.stringify(job), 'utf8');
+    fs.renameSync(tempPath, manifestPath);
+  } catch (err) {
+    try { fs.rmSync(tempPath, { force: true }); } catch (_) {}
+    console.error('[RENDER_JOB_PERSIST]', err.message || err);
+  }
+}
+
+function readPersistedRenderJob(workspace) {
+  const manifestPath = path.join(WORKSPACES_DIR, path.basename(workspace), 'renders', '.render-job.json');
+  try {
+    if (!fs.existsSync(manifestPath)) return null;
+    const job = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    if (!job || job.workspace !== path.basename(workspace)) return null;
+    if (job.status === 'running') {
+      job.status = 'interrupted';
+      job.step = 'Render terhenti karena Bridge dimulai ulang';
+      job.error = 'Proses render sebelumnya tidak dapat dilanjutkan otomatis setelah restart';
+      job.updated_at = new Date().toISOString();
+      persistRenderJob(job);
+    }
+    return job;
+  } catch (err) {
+    console.error('[RENDER_JOB_READ]', err.message || err);
+    return null;
+  }
+}
+
 function getAntigravityEnv(isAuthMode = false) {
   const env = {
     ...process.env,
@@ -2758,6 +2794,8 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
     fs.rmSync(tmpDir, { recursive: true, force: true });
 
     job.status = 'done';
+    job.updated_at = new Date().toISOString();
+    persistRenderJob(job);
     job.progress = 100;
     job.step = 'Render selesai';
     job.output_file = `renders/${finalName}`;
@@ -2771,6 +2809,8 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
       try { fs.rmSync(finalOutPath, { force: true }); } catch (_) {}
     }
     job.status = 'error';
+    job.updated_at = new Date().toISOString();
+    persistRenderJob(job);
     job.error = err.message || 'Render gagal';
     job.step = 'Gagal: ' + (err.message || 'Render error');
   }
@@ -3568,11 +3608,14 @@ const server = http.createServer(async (req, res) => {
       created_at: new Date().toISOString(),
     };
     renderJobs.set(cleanName, job);
+    persistRenderJob(job);
 
     executeRenderPipeline(cleanName, proj, body, job).catch((err) => {
       job.status = 'error';
       job.error = err.message || 'Render error';
       job.step = 'Gagal: ' + (err.message || 'Render error');
+      job.updated_at = new Date().toISOString();
+      persistRenderJob(job);
     });
 
     return sendJson(res, 200, { status: 'ok', job_id: job.id, message: 'Render job started' });
@@ -3582,7 +3625,8 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && wsRenderStatusMatch) {
     const wsName = decodeURIComponent(wsRenderStatusMatch[1]);
     const cleanName = path.basename(wsName);
-    const job = renderJobs.get(cleanName);
+    const job = renderJobs.get(cleanName) || readPersistedRenderJob(cleanName);
+    if (job && !renderJobs.has(cleanName)) renderJobs.set(cleanName, job);
     if (!job) {
       return sendJson(res, 200, {
         status: 'idle',
