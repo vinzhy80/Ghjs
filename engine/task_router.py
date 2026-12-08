@@ -214,7 +214,9 @@ def _quota_ok(provider: str, usage_tracker: Any) -> bool:
                 return str(row.get("status") or "ok") != "exhausted"
         return True
     except Exception:
-        return True
+        # Quota state yang tidak dapat dibaca bukan izin untuk mengirim request.
+        # Fail closed agar provider yang mungkin exhausted tidak terpilih.
+        return False
 
 
 def _model_matches(model: Dict[str, Any], profile: Dict[str, Any]) -> bool:
@@ -293,9 +295,11 @@ def select_best_route(task_profile: Dict[str, Any], catalog: Dict[str, Any],
             seen.add(pid)
 
     if not candidates:
+        # Jangan melewati pemeriksaan kuota pada fallback terakhir. Jika semua
+        # provider exhausted/tidak dapat diperiksa, kembalikan no-provider.
         for pid, provider in providers.items():
             route = _route_for(provider, [], task_profile)
-            if route:
+            if route and _quota_ok(pid, usage_tracker):
                 candidates.append(route)
                 break
 
