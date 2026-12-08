@@ -30,3 +30,12 @@
 - Latest audit documentation commit: `a79fd9eb901014b6dc0720084aee22c87c4e642d`.
 - Findings AUD-105–AUD-109 documented; no production source changes and no runtime PoC/E2E performed in that batch.
 - Next focus: trace upload/chat/generation/render/TTS/persistence workflows and close evidence gaps.
+
+
+### 2026-12-08 — Shared memory system created
+- Added `PROJECT_MEMORY.md` as the canonical long-lived project context and operating rules.
+- Added `SESSION_HANDOFF.md` as the compact continuation record with dated append-only session entries.
+- Updated root `AGENTS.md` to require all AI sessions to read the shared memory, handoff, README, roadmap branch, and audit report before acting.
+- Verified all three files are present on `main`. Main HEAD after the AGENTS update: `4a7bdc59b0216b321a91459ebe57e69e59d2c258`.
+- No product source code, roadmap percentage, audit finding status, or phase authorization was changed.
+- Next: continue the authorized Phase 0 audit using the latest GitHub state.
