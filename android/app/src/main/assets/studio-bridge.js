@@ -3354,6 +3354,84 @@ function runStudioPython(args, timeoutMs = 60000) {
   });
 }
 
+function runStudioPythonWithStdin(args, stdinText, timeoutMs = 60000) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(resolvePythonBin(), ['-u', ...args], {
+      cwd: CONTENT_STUDIO_DIR,
+      env: studioPythonEnv(),
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    const maxBuffer = 12 * 1024 * 1024;
+    const stdout = [];
+    const stderr = [];
+    let stdoutBytes = 0;
+    let stderrBytes = 0;
+    let timedOut = false;
+    let overflow = false;
+    let spawnError = null;
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try { child.kill('SIGTERM'); } catch (_) {}
+      const forceTimer = setTimeout(() => {
+        try { child.kill('SIGKILL'); } catch (_) {}
+      }, 1500);
+      if (forceTimer.unref) forceTimer.unref();
+    }, timeoutMs);
+    if (timer.unref) timer.unref();
+
+    child.stdout.on('data', (chunk) => {
+      stdoutBytes += chunk.length;
+      if (stdoutBytes > maxBuffer) {
+        overflow = true;
+        try { child.kill('SIGKILL'); } catch (_) {}
+        return;
+      }
+      stdout.push(chunk);
+    });
+    child.stderr.on('data', (chunk) => {
+      stderrBytes += chunk.length;
+      if (stderrBytes > maxBuffer) {
+        overflow = true;
+        try { child.kill('SIGKILL'); } catch (_) {}
+        return;
+      }
+      stderr.push(chunk);
+    });
+    child.on('error', (error) => { spawnError = error; });
+    child.on('close', (code, signal) => {
+      clearTimeout(timer);
+      const out = Buffer.concat(stdout).toString('utf8').trim();
+      const err = Buffer.concat(stderr).toString('utf8').trim();
+      if (timedOut) {
+        reject(new Error('Python melewati batas waktu eksekusi'));
+        return;
+      }
+      if (overflow) {
+        reject(new Error('Output Python melebihi batas 12 MiB'));
+        return;
+      }
+      if (spawnError) {
+        reject(new Error('Tidak dapat menjalankan Python: ' + spawnError.message));
+        return;
+      }
+      if (code !== 0) {
+        reject(new Error((err || out || (signal ? 'Python dihentikan: ' + signal : 'Python gagal')).slice(0, 400)));
+        return;
+      }
+      try {
+        resolve(JSON.parse(out));
+      } catch (_) {
+        reject(new Error((out || err || 'Output bukan JSON').slice(0, 400)));
+      }
+    });
+    child.stdin.on('error', () => {
+      // The child may close stdin early; its exit result below reports failure.
+    });
+    child.stdin.end(String(stdinText == null ? '' : stdinText), 'utf8');
+  });
+}
+
 function buildHubCatalog() {
   return runStudioPython(['engine/provider_config.py', 'models', '--full'], 45000)
     .then((catalog) => runStudioPython(['engine/usage_tracker.py', 'status'], 45000)
@@ -4424,12 +4502,13 @@ const server = http.createServer(async (req, res) => {
     const key = String(body.api_key || body.key || '').trim();
     const baseUrl = String(body.base_url || '').trim();
     const modelId = String(body.model_id || body.model || '').trim();
-    const args = ['engine/provider_config.py', 'test-provider', '--provider', provider];
-    if (key) args.push('--key', key);
-    if (baseUrl) args.push('--base-url', baseUrl);
-    if (modelId) args.push('--model-id', modelId);
+    const args = ['engine/provider_config.py', 'test-provider', '--provider', provider, '--stdin-json'];
     try {
-      const result = await runStudioPython(args, 30000);
+      const result = await runStudioPythonWithStdin(
+        args,
+        JSON.stringify({ api_key: key, base_url: baseUrl, model_id: modelId }),
+        30000,
+      );
       return sendJson(res, 200, result);
     } catch (e) {
       return sendJson(res, 200, { ok: false, error: e.message || 'Gagal memverifikasi provider' });
@@ -4518,8 +4597,11 @@ const server = http.createServer(async (req, res) => {
     let body;
     try { body = await readJsonBody(req); } catch (_) { return sendJson(res, 400, { status: 'error', error: 'JSON tidak valid' }); }
     try {
-      const saved = await runStudioPython(
-        ['engine/provider_config.py', 'save-settings', '--json', JSON.stringify(body)], 30000);
+      const saved = await runStudioPythonWithStdin(
+        ['engine/provider_config.py', 'save-settings', '--stdin-json'],
+        JSON.stringify(body),
+        30000,
+      );
       return sendJson(res, 200, { status: 'ok', ...saved });
     } catch (e) {
       return sendJson(res, 500, { status: 'error', error: e.message });
