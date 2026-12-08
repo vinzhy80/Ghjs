@@ -44,6 +44,13 @@ data class RuntimeStatus(
     val lastError: String? = null,
 )
 
+data class GalleryRefreshState(
+    val loading: Boolean = false,
+    val error: String? = null,
+    val hasLoaded: Boolean = false,
+    val lastSuccessAt: Long = 0L,
+)
+
 /**
  * SSOT data studio. Setiap mutasi memperbarui StateFlow lebih dulu (optimistic),
  * lalu menyegarkan ulang dari server agar UI tidak pernah menampilkan data zombie.
@@ -57,6 +64,9 @@ object StudioRepository {
 
     private val _galleryTree = MutableStateFlow(GalleryTreeResult())
     val galleryTree: StateFlow<GalleryTreeResult> = _galleryTree.asStateFlow()
+
+    private val _galleryRefreshState = MutableStateFlow(GalleryRefreshState())
+    val galleryRefreshState: StateFlow<GalleryRefreshState> = _galleryRefreshState.asStateFlow()
 
     private val _modelsState = MutableStateFlow(ModelsState())
     val modelsState: StateFlow<ModelsState> = _modelsState.asStateFlow()
@@ -78,9 +88,25 @@ object StudioRepository {
     }
 
     suspend fun refreshGallery(): GalleryTreeResult = withContext(Dispatchers.IO) {
-        val tree = LinuxRuntimeManager.fetchGalleryTree()
-        _galleryTree.value = tree
-        tree
+        _galleryRefreshState.value = _galleryRefreshState.value.copy(loading = true, error = null)
+        try {
+            val tree = LinuxRuntimeManager.fetchGalleryTree()
+            _galleryTree.value = tree
+            _galleryRefreshState.value = GalleryRefreshState(
+                loading = false,
+                hasLoaded = true,
+                lastSuccessAt = System.currentTimeMillis(),
+            )
+            tree
+        } catch (error: Exception) {
+            // Keep the last known-good snapshot. An outage must never look like
+            // a successful empty Gallery and must not erase previously shown media.
+            _galleryRefreshState.value = _galleryRefreshState.value.copy(
+                loading = false,
+                error = error.message ?: "Gallery tidak dapat diperbarui",
+            )
+            _galleryTree.value
+        }
     }
 
     suspend fun refreshRuntime(): RuntimeStatus = withContext(Dispatchers.IO) {
@@ -90,12 +116,14 @@ object StudioRepository {
         } catch (_: Exception) {
             null
         }
+        val bridgeReady = health?.optString("status") == "ok"
         val status = RuntimeStatus(
-            serverRunning = running,
-            bridgeReady = health?.optString("status") == "ok" || health != null,
+            serverRunning = running && bridgeReady,
+            bridgeReady = bridgeReady,
             port = LinuxRuntimeManager.BRIDGE_PORT,
             activeWorkspace = LinuxRuntimeManager.activeWorkspace.value,
-            lastError = null,
+            lastError = if (bridgeReady) null else health?.optString("error")
+                ?.takeIf { it.isNotBlank() } ?: if (running) "Bridge belum merespons health check yang valid" else "Engine lokal belum berjalan",
         )
         _runtimeStatus.value = status
         status
@@ -223,12 +251,14 @@ object StudioRepository {
                 put("auto_fallback", _modelsState.value.autoFallback)
             }
             val res = StudioApiClient.postBlocking("/api/settings/providers", payload)
-            _modelsState.value = _modelsState.value.copy(
-                activeProvider = cleanProvider,
-                activeModel = cleanModel,
-                effort = effort ?: _modelsState.value.effort,
-            )
-            ChatController.setHubSelection(cleanProvider, cleanModel, effort ?: _modelsState.value.effort)
+            if (res.isOk) {
+                _modelsState.value = _modelsState.value.copy(
+                    activeProvider = cleanProvider,
+                    activeModel = cleanModel,
+                    effort = effort ?: _modelsState.value.effort,
+                )
+                ChatController.setHubSelection(cleanProvider, cleanModel, effort ?: _modelsState.value.effort)
+            }
             scope.launch { refreshModels() }
             res.body
         }
@@ -275,7 +305,7 @@ object StudioRepository {
             if (modelId.isNotBlank()) put("model_id", modelId.trim())
         }
         val test = StudioApiClient.postBlocking("/api/settings/providers/test", payload, 40_000)
-        val ok = test.body.optBoolean("ok", false)
+        val ok = test.isOk && test.body.optBoolean("ok", false)
         if (ok) {
             scope.launch { refreshModels() }
             test.body
