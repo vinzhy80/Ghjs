@@ -457,3 +457,10 @@
 - Current main after progress docs: `7cf1c8939a37344e0032bdefd912f359ebbd519a`. Compare main...PR #9: 7 ahead / 2 behind, diverged. The 2 behind commits are documentation-only (`PROJECT_MEMORY.md`, `SESSION_HANDOFF.md`); implementation diff is limited to router/hub plus regression tests. Reconcile docs ancestry and rerun checks on the final candidate before merge.
 - PR #9 remains OPEN/DRAFT/unmerged. Do not merge yet. The automated candidate gate is green; live provider/quota behavior is still unverified. Phase 0 remains 84%; Phase 1 NOT STARTED/unauthorized; APK deferred.
 - Next: reconcile PR #9 docs ancestry, then continue Phase 0 remediation AUD-131 (canonical media resolver), AUD-129 (active chat/session deletion lifecycle), and AUD-130 (Gallery error/stale-data contract). Keep all source-only work separate from device acceptance claims.
+
+
+### 2026-12-08 — AUD-130 Gallery refresh error-state candidate
+- Found a false-empty failure path: `LinuxRuntimeManager.fetchGalleryTree()` converted HTTP/network/parse exceptions into an empty `GalleryTreeResult`; `GalleryScreen` also swallowed refresh exceptions. Users could therefore see “Belum ada aset” when Gallery had actually failed to load.
+- Changed the runtime fetcher to propagate non-200 and parsing/network failures. `StudioRepository` now exposes `galleryError`, retains the last known good tree on refresh failure, clears the error after successful refresh, and provides a repository-scoped retry entry point.
+- Gallery now distinguishes an actual empty library from a failed initial load and shows a retryable error notice; if cached assets exist, they remain visible with a refresh-failed notice.
+- Source candidate only; CI and Android runtime validation pending. Phase 0 remains 84/100; Phase 1 NOT STARTED/unauthorized; no release APK.
