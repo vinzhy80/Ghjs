@@ -1050,3 +1050,6 @@ Run `47957563895` pada main commit `249da70c23a58d6528d88b9940d4d7cb9c164992` se
 
 
 | 2026-12-08 | Implementasi remediasi AUD-129 pada PR #16: session/workspace deletion menunggu child process exit; SIGTERM→SIGKILL escalation; fail-closed bila proses tidak berhenti; regression tests lifecycle. Exact-head `2aada60` Python + JS checks PASS (49 Python, 15 Node); Kotlin compile masih berjalan saat pencatatan. PR #16 DRAFT, belum merge; AUD-129 PARTIAL sampai OS/device acceptance. Fase 0 tetap 84/100. | Audit Section 94; PR #16; Engine Tests run 48033305636. |
+
+
+| 2026-12-08 | Follow-up AUD-129: retain active child process registry after client disconnect until exit; check durable tombstone immediately before spawn. Commit `7160bbd`. Exact-head Engine Tests run 48033620376: Python/JS SUCCESS, Kotlin compile IN_PROGRESS at update. Prior head 2aada60 had full CI SUCCESS; latest patch pending revalidation. AUD-129 PARTIAL; no merge. | Audit Section 94 follow-up; PR #16. |
