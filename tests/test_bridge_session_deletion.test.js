@@ -129,13 +129,13 @@ test('chat termination waits for detached process-group descendants', async (t) 
   const { spawn } = require('node:child_process');
   const script = [
     "const { spawn } = require('node:child_process');",
-    "spawn(process.execPath, ['-e', \"process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);\"], { stdio: 'ignore' });",
-    "setInterval(() => {}, 1000);",
+    "const child = spawn(process.execPath, ['-e', \"process.on('SIGTERM', () => {}); process.send('ready'); setInterval(() => {}, 1000);\"], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });",
+    "child.on('message', () => { process.stdout.write('ready'); setInterval(() => {}, 1000); });",
   ].join('');
-  const proc = spawn(process.execPath, ['-e', script], { detached: true, stdio: 'ignore' });
+  const proc = spawn(process.execPath, ['-e', script], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
   await new Promise((resolve, reject) => {
-    proc.once('spawn', resolve);
     proc.once('error', reject);
+    proc.stdout.once('data', resolve);
   });
   const started = Date.now();
   await killChatProc(proc);
