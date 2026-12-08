@@ -17,6 +17,7 @@ const {
   resolveSafeMediaPath,
   resolveDeletableMediaPath,
   handleMediaStream,
+  buildGalleryTree,
 } = require('../android/app/src/main/assets/studio-bridge');
 
 test.after(() => {
@@ -210,4 +211,30 @@ test('media streaming reads the pinned descriptor after pathname replacement and
   assert.equal(Buffer.concat(chunks).toString('utf8'), 'RUSTE');
   assert.equal(fs.readFileSync(outside, 'utf8'), 'PRIVATE_OUTSIDE_BYTES');
   fs.rmSync(path.join(directory, 'video.mp4'), { force: true });
+});
+
+
+test('Gallery scan fails closed on inaccessible workspace directories instead of returning empty media', () => {
+  const workspaceRoot = path.join(contentRoot, 'workspaces');
+  fs.mkdirSync(workspaceRoot, { recursive: true });
+  const originalReadDir = fs.readdirSync;
+  fs.readdirSync = function (directory, options) {
+    if (path.resolve(String(directory)) === path.resolve(workspaceRoot)) {
+      const error = new Error('permission denied during Gallery scan');
+      error.code = 'EACCES';
+      throw error;
+    }
+    return originalReadDir.call(fs, directory, options);
+  };
+  try {
+    assert.throws(() => buildGalleryTree(), /Gallery scan failed.*permission denied/);
+  } finally {
+    fs.readdirSync = originalReadDir;
+  }
+});
+
+test('Gallery scan tolerates a genuinely missing optional library media directory', () => {
+  const tree = buildGalleryTree();
+  assert.ok(Array.isArray(tree.projects));
+  assert.ok(Array.isArray(tree.general));
 });
