@@ -120,7 +120,20 @@ def write_json_file(file_path: str, data: Any) -> bool:
         return False
 
 def get_workspace_dir(ws_name: str) -> str:
-    return os.path.join(get_workspaces_dir(), os.path.basename(ws_name.strip()))
+    name = str(ws_name or "").strip()
+    if (
+        not name or name in {".", ".."} or "/" in name or "\\\\" in name
+        or any(ord(char) < 32 or ord(char) == 127 for char in name)
+        or os.path.basename(name) != name
+    ):
+        raise ValueError("Nama workspace tidak valid")
+
+    root = os.path.realpath(get_workspaces_dir())
+    candidate = os.path.join(root, name)
+    resolved = os.path.realpath(candidate)
+    if os.path.dirname(resolved) != root:
+        raise ValueError("Workspace berada di luar direktori workspace")
+    return candidate
 
 def _project_metadata_exists(path: str) -> bool:
     try:
