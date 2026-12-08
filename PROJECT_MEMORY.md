@@ -144,3 +144,9 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Source blobs inspected: `engine/studio_cli.py` `5640dd7e0d43e2e7e4459e3b578a558b2fadba7a`; `android/app/src/main/assets/studio-bridge.js` `6ff7fd27cef1996a8b4deb08276536047c804fff`.
 - Phase 0 remains 84/100 (audit deliverable completion only). No production source changes, tests, fault injection, device/E2E, provider live call, PR merge, or APK build. Phase 1 remains NOT STARTED and unauthorized.
 - Next action: consolidate Phase 0 acceptance matrix and identify deterministic audit-only tests that can be run without changing production behavior.
+## 2026-12-08 checkpoint — CI PR review
+- Recorded Section 63 in audit report commit 05acc0ff375b2c1fb03de4f60c666ad6698065c0 on `phase-0/audit-progress`.
+- Roadmap update commit 21409ccdedea2e7371d7e8c99ad39cedad847f00 on `docs/content-studio-roadmap`; handoff update commit f03b578570c94cffcf49520dc6bf2eaa707f9108 on `main`.
+- PR #2 Quality Gates pass on stale head `359462d329720ab262c7825b908d7168f27c2657` (runs 47605371491 and 47605368582), but PR is DRAFT and diverged from current main 120 ahead / 153 behind. Main HEAD `311b2b40a08cac541e2e6d0dc0e7f7d5bc743032` has no detected CI run/status. Do not merge PR #2 or count its tests as main acceptance.
+- Remaining acceptance: fault injection for corrupt project JSON/atomic write; render partial-output, FFprobe and metadata failures; Android Kotlin compile on current candidate SHA; Android device/UI and full render E2E; provider live verification.
+- Phase 0 remains 84/100; no production source change, merge, or APK build. Phase 1 remains NOT STARTED.
