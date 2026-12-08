@@ -313,7 +313,8 @@ def update_from_headers(provider: str, headers: Any, model: str = "") -> Dict[st
         entry["retry_after_until"] = reset_at if reset_at > now else now + 60
     entry["live_limits"] = live
     entry["synced_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-    save_ledger(ledger)
+    if not save_ledger(ledger):
+        raise OSError("Usage ledger could not be persisted; existing data was preserved")
     return entry
 
 
@@ -530,7 +531,10 @@ def refresh_live_catalog_and_limits() -> Dict[str, Any]:
     cfg["updated_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     save_config(cfg)
     ledger["last_sync"] = cfg["updated_at"]
-    save_ledger(ledger)
+    if not save_ledger(ledger):
+        updates["failed"].append({"provider": "usage_ledger", "error": "ledger persistence failed"})
+        updates.pop("last_sync", None)
+        return updates
     updates["last_sync"] = ledger["last_sync"]
     return updates
 
