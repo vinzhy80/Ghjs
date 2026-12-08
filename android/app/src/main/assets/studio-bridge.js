@@ -1991,33 +1991,47 @@ function sendJpegFile(res, filePath) {
 
 // Ambil satu frame video lewat ffmpeg. JSON keyframes pada AV1/fade-in sering
 // menghasilkan kotak hitam, jadi detik ke-1 dipakai dulu lalu fallback ke 0.
-function extractVideoThumb(fullPath, outPath) {
+function extractVideoThumb(fullPath, outPath, inputFd) {
   const bin = resolveFfmpegBin();
   const seekSteps = ['00:00:01', '00:00:00'];
-
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      try { fs.closeSync(inputFd); } catch (_) {}
+      resolve(value);
+    };
     function attempt(idx) {
-      if (idx >= seekSteps.length) return resolve(false);
+      if (idx >= seekSteps.length) return finish(false);
       const args = [
         '-hide_banner', '-loglevel', 'error', '-y',
         '-ss', seekSteps[idx],
-        '-i', fullPath,
+        '-i', '/proc/self/fd/3',
         '-frames:v', '1',
         '-vf', 'scale=360:-1',
         '-q:v', '5',
         outPath,
       ];
-      execFile(bin, args, { timeout: 20000 }, (err) => {
+      let child;
+      try {
+        child = spawn(bin, args, { stdio: ['ignore', 'ignore', 'pipe', inputFd] });
+      } catch (_) {
+        return attempt(idx + 1);
+      }
+      let timer = setTimeout(() => {
+        try { child.kill('SIGKILL'); } catch (_) {}
+      }, 20000);
+      child.once('error', () => {
+        clearTimeout(timer);
+        attempt(idx + 1);
+      });
+      child.once('close', (code) => {
+        clearTimeout(timer);
         let ok = false;
-        try {
-          ok = !err && fs.existsSync(outPath) && fs.statSync(outPath).size > 0;
-        } catch (_) {
-          ok = false;
-        }
-        if (ok) return resolve(true);
-        try {
-          if (fs.existsSync(outPath)) fs.unlinkSync(outPath);
-        } catch (_) {}
+        try { ok = code === 0 && fs.existsSync(outPath) && fs.statSync(outPath).size > 0; } catch (_) {}
+        if (ok) return finish(true);
+        try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch (_) {}
         attempt(idx + 1);
       });
     }
@@ -2027,47 +2041,40 @@ function extractVideoThumb(fullPath, outPath) {
 
 async function handleMediaThumb(req, res, urlObj) {
   const rel = urlObj.searchParams.get('path');
-  const full = resolveSafeMediaPath(rel);
-  if (!full) {
+  const opened = openContainedMediaFile(rel, [CONTENT_STUDIO_DIR, HOME_DIR]);
+  if (!opened) {
     res.statusCode = 403;
     res.end('Forbidden');
     return;
   }
-
+  const { fd, full, stat } = opened;
   const type = mediaTypeForExt(path.extname(full).toLowerCase());
   if (type === 'image') {
+    fs.closeSync(fd);
     return handleMediaStream(req, res, urlObj);
   }
   if (type !== 'video') {
+    fs.closeSync(fd);
     res.statusCode = 415;
     res.end('Unsupported media type');
-    return;
-  }
-
-  let stat = null;
-  try {
-    stat = fs.statSync(full);
-  } catch (_) {
-    res.statusCode = 404;
-    res.end('Not found');
     return;
   }
 
   const cachePath = thumbCachePathFor(full, stat.mtimeMs);
   try {
     if (fs.existsSync(cachePath) && fs.statSync(cachePath).size > 0) {
+      fs.closeSync(fd);
       return sendJpegFile(res, cachePath);
     }
   } catch (_) {}
 
-  try {
-    fs.mkdirSync(THUMB_DIR, { recursive: true });
-  } catch (_) {}
-
+  try { fs.mkdirSync(THUMB_DIR, { recursive: true }); } catch (_) {}
   let pending = thumbInflight.get(cachePath);
   if (!pending) {
-    pending = extractVideoThumb(full, cachePath).finally(() => thumbInflight.delete(cachePath));
+    pending = extractVideoThumb(full, cachePath, fd).finally(() => thumbInflight.delete(cachePath));
     thumbInflight.set(cachePath, pending);
+  } else {
+    fs.closeSync(fd);
   }
 
   const ok = await pending;
