@@ -2733,3 +2733,50 @@ Keluaran yang diperlukan untuk menutup gap:
 - Catat environment, fixture, perintah, dan hasil aktual; jangan menyamakan Kotlin compile dengan runtime/device verification.
 
 **Progres Fase 0 tetap 84%.** Inventaris test gap melengkapi audit source, tetapi belum menggantikan pelaksanaan tes atau validasi workflow. Fase 1 tetap NOT STARTED.
+
+
+## 60. Rekonsiliasi acceptance Fase 0 dan matriks bukti yang masih diperlukan — 2026-12-08
+
+Tujuan bagian ini adalah menyatukan status acceptance criteria roadmap dengan bukti Sections 1–59. Ini bukan penutupan fase dan tidak mengubah skor.
+
+### 60.1 Status acceptance criteria
+
+| Kriteria roadmap | Status faktual | Bukti / gap penentu |
+|---|---|---|
+| Seluruh modul dan fitur yang terlihat pengguna tercatat | **TERPENUHI pada tingkat source mapping** | Inventaris layar selesai, termasuk Extensions (Section 47; kredit UI 12/12). Belum ada verifikasi bahwa semua kontrol berhasil saat runtime. |
+| Semua alur inti memiliki peta UI → Bridge/API → engine/backend → service → output → storage | **BELUM TERPENUHI** | Route Bridge dan pemanggil Android telah dipetakan (Section 48), dan beberapa alur chat, attachment, generation, render, TTS, serta metadata ditelusuri (Sections 54–59). Belum ada satu matriks lengkap per alur yang membuktikan seluruh sambungan, respons error, hasil, dan persistensi. |
+| Setiap temuan kritis memiliki lokasi, bukti, dampak, reproduksi atau alasan belum direproduksi | **TERPENUHI UNTUK TEMUAN YANG SUDAH DICATAT; reproduksi runtime masih terbuka** | Findings AUD/P0 menyertakan source evidence, dampak, acceptance tests, dan batas reproduksi. Mayoritas belum dikonfirmasi melalui fault injection/device/runtime. |
+| PR tertunda dibandingkan baseline dan tidak diasumsikan aktif di main | **TERPENUHI untuk review snapshot terakhir; perlu recheck sebelum keputusan integrasi** | PR #1/#2 tetap diperlakukan sebagai draft terpisah, bukan baseline main. Keduanya tidak boleh di-merge langsung; perlu rebase/port selektif dan CI baru. |
+| Daftar pengujian dan hasil dapat diulang | **BELUM TERPENUHI** | Inventory test dan gap telah dicatat (Sections 44, 50, 59), tetapi belum ada run baru pada sesi audit terakhir. CI run 47639290315 adalah bukti historis pada code-bearing SHA a3c24864851aad70155d4c580ac560daf840bb52, bukan hasil pengujian ulang atas seluruh acceptance matrix. |
+| Backlog prioritas dan rencana Fase 1 disetujui pemilik | **BELUM TERPENUHI** | Backlog dan sequencing proposal tersedia, tetapi masih merupakan usulan. Persetujuan pemilik belum diberikan; Fase 1 tetap tidak boleh dimulai. |
+
+### 60.2 Matriks validasi yang dapat diulang
+
+| Kelompok | Pemeriksaan yang diperlukan | Lingkungan/bukti minimum | Status |
+|---|---|---|---|
+| CI deterministik | Python compile + unittest discovery; Bridge JS syntax/auth tests; Kotlin compile | GitHub Actions pada commit source terkini; simpan run ID dan SHA | Ada run historis sukses 47639290315; belum diulang pada checkpoint audit ini |
+| Bridge contract | Route render, chat, upload, TTS, media, workspace/project dan error mapping | Node integration tests dengan Bridge process, request valid/invalid, assertion HTTP/status/body | Belum ada coverage E2E yang cukup |
+| Android runtime | Setup cold start, Bridge readiness/auth, navigasi, upload attachment, polling render, restart/reconnect | Emulator/perangkat Android; log tersanitasi dan hasil skenario | Belum dijalankan |
+| Provider gratis | Ketersediaan model, harga prompt+completion, capability, kuota akun, 401/403/429/5xx/timeout, fallback | Provider docs terkini dan uji live melalui secret store lokal; jangan kirim API key ke chat/log | Belum diverifikasi live |
+| Workspace/persistence | Path containment/symlink, metadata corrupt/recovery, session/history, memory, attachment dan atomic write | Temporary fixture + fault injection (permission denied, disk full, malformed JSON, process interruption) | Belum dijalankan |
+| Asset/download | Batas byte, MIME/signature, output path unik, concurrent download, yt-dlp failure, QA PASS/FAIL/INDETERMINATE | Stub HTTP/yt-dlp, fixture valid/corrupt/oversized, dua job paralel | Belum dijalankan |
+| Render final | FFmpeg exit 0 dengan output corrupt, FFprobe stream/duration/resolution, decode smoke test, atomic publish | Fixture media dan binary FFmpeg/FFprobe; verifikasi Gallery hanya menampilkan output valid | Belum dijalankan |
+| TTS/audio | Batas naskah, concurrency, unique job ID, FFprobe stream/duration, cancellation/restart | Edge TTS tersedia atau stub; fixture MP3 valid/corrupt dan fault injection | Belum dijalankan |
+| Recovery/E2E | UI → request → engine/provider/worker → artifact → metadata/storage; stop/restart/network loss/quota exhaustion | Skenario pengguna penuh pada perangkat sasaran; bukti output dan state setelah restart | Belum dijalankan |
+
+### 60.3 Aturan pembuktian dan urutan penutupan
+
+1. Jalankan ulang CI deterministik pada source SHA yang dinyatakan sebagai baseline terkini; jangan menggunakan run historis sebagai bukti untuk commit lain.
+2. Tambahkan/eksekusi tes kontrak dan fault injection untuk temuan P0/P1 yang dapat diuji tanpa provider live. Pisahkan temuan yang hanya source-level dari yang berhasil direproduksi.
+3. Jalankan skenario Android runtime untuk setup, chat/attachment, workspace persistence, render polling, TTS, dan restart. Catat perangkat/OS, commit, langkah, hasil, serta log yang sudah disanitasi.
+4. Verifikasi provider gratis secara live hanya melalui secret store lokal dan sumber resmi terkini. Bila akun/region/kuota tidak dapat diverifikasi, tandai capability sebagai unknown/unverified; jangan mengklaim gratis atau tersedia.
+5. Lengkapi matriks setiap alur inti sampai output dan persistensi; tutup atau beri status eksplisit pada setiap gap.
+6. Finalisasi backlog prioritas dan rencana Fase 1 untuk persetujuan pemilik. Sampai persetujuan eksplisit diberikan, tidak ada implementasi Fase 1, merge PR, atau APK.
+
+### 60.4 Dampak terhadap progres dan ruang lingkup
+
+- Progres Fase 0 tetap **84/100 (84%)**. Tidak ada perubahan bobot atau kredit dalam bagian ini.
+- Kriteria yang belum terpenuhi mencegah status READY FOR REVIEW/COMPLETE.
+- Fase 1–7 tetap NOT STARTED; Fase 1 belum disetujui.
+- Tidak ada source produksi yang diubah, test baru yang dijalankan, provider live call, PR merge, atau APK build dalam rekonsiliasi ini.
+- Baseline code-bearing yang memiliki CI evidence tetap a3c24864851aad70155d4c580ac560daf840bb52; sebelum validasi berikutnya, re-fetch HEAD main dan bandingkan source tree agar perubahan baru tidak terlewat.
