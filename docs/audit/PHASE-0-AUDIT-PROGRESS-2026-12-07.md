@@ -2700,3 +2700,36 @@ Kriteria penerimaan tambahan:
 - Tidak ada FFmpeg/FFprobe runtime, fault injection, tes perangkat, atau E2E yang dijalankan.
 - P0-065 dan P0-066 diperkuat dengan bukti dari jalur Bridge/CLI saat ini; tidak dibuat ID duplikat.
 - Tidak ada source produksi yang diubah. Progres Fase 0 tetap **84%**; Fase 1 tetap NOT STARTED.
+
+
+## 59. Inventaris cakupan tes untuk workflow render, TTS, dan persistensi — 2026-12-08
+
+Pemeriksaan tree `main` menunjukkan tes yang terdaftar berada pada `tests/` dan mencakup autentikasi Bridge, kebijakan provider/free routing, reference DNA, dan beberapa keamanan Android/runtime. Workflow `.github/workflows/engine-tests.yml` menjalankan:
+- `python -m compileall -q engine`
+- `python -m unittest discover -s tests -v`
+- `node --check` untuk Bridge dan auth helper, serta `node --test tests/test_bridge_auth.test.js`
+- `./gradlew --no-daemon :app:compileDebugKotlin`
+
+Cakupan yang tidak ditemukan pada baseline:
+1. Tidak ada tes Bridge integration untuk route `POST /workspaces/{name}/render` dan polling status.
+2. Tidak ada tes untuk mismatch CLI `/render/{project}` versus route Bridge, atau untuk mencegah fallback render palsu sukses.
+3. Tidak ada tes state machine UI Android untuk polling failure, Bridge restart, status `idle`/unknown, atau timeout.
+4. Tidak ada tes persistence/recovery render job setelah Bridge restart.
+5. Tidak ada tes final media artifact FFprobe untuk video corrupt, no-stream, wrong resolution, duration invalid, atau audio contract.
+6. Tidak ada tes TTS Bridge untuk file MP3 non-kosong tetapi invalid dan kegagalan FFprobe.
+7. Tidak ada tes project metadata corruption/recovery untuk JSON truncated, read/write failure, atau atomic replace.
+8. Tidak ada tes fault injection untuk attachment upload/cache, context memory persistence, dan asset write-back yang dibahas pada AUD-110–AUD-115.
+
+Batas interpretasi:
+- Inventaris ini menyatakan tes tersebut tidak ditemukan pada tree dan workflow yang diperiksa; bukan bukti bahwa semua tes di luar repository tidak ada.
+- CI compile/syntax/auth checks tidak membuktikan alur render/TTS/persistensi berfungsi end-to-end.
+- Tidak ada test suite yang dijalankan pada sesi audit ini; tidak ada hasil pass/fail baru yang diklaim.
+
+Keluaran yang diperlukan untuk menutup gap:
+- Tambahkan unit tests deterministik untuk state/persistence/validation.
+- Tambahkan Node Bridge integration tests dengan filesystem/FFmpeg/FFprobe mock dan fault injection.
+- Tambahkan Android instrumented/UI state tests untuk render polling dan recovery.
+- Tambahkan minimal satu E2E render pada environment yang memiliki FFmpeg/FFprobe, dengan pemeriksaan output melalui FFprobe.
+- Catat environment, fixture, perintah, dan hasil aktual; jangan menyamakan Kotlin compile dengan runtime/device verification.
+
+**Progres Fase 0 tetap 84%.** Inventaris test gap melengkapi audit source, tetapi belum menggantikan pelaksanaan tes atau validasi workflow. Fase 1 tetap NOT STARTED.
