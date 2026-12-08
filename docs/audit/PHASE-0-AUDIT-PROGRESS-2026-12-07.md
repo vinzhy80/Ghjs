@@ -2780,3 +2780,21 @@ Tujuan bagian ini adalah menyatukan status acceptance criteria roadmap dengan bu
 - Fase 1–7 tetap NOT STARTED; Fase 1 belum disetujui.
 - Tidak ada source produksi yang diubah, test baru yang dijalankan, provider live call, PR merge, atau APK build dalam rekonsiliasi ini.
 - Baseline code-bearing yang memiliki CI evidence tetap a3c24864851aad70155d4c580ac560daf840bb52; sebelum validasi berikutnya, re-fetch HEAD main dan bandingkan source tree agar perubahan baru tidak terlewat.
+
+## 61. Audit isolasi artefak render gagal — 2026-12-08
+
+### AUD-118 — P1: FFmpeg gagal dapat meninggalkan MP4 parsial yang tetap ditampilkan Gallery sebagai hasil render
+
+Source review pada `android/app/src/main/assets/studio-bridge.js` (blob `6ff7fd27cef1996a8b4deb08276536047c804fff`) menemukan:
+- `executeRenderPipeline()` menulis hasil mux langsung ke `renders/final_<timestamp>.mp4`, bukan ke temporary artifact yang dipublikasikan secara atomik setelah validasi.
+- Jika FFmpeg gagal setelah membuat file parsial, catch hanya menghapus `.tmp_render`; file `finalOutPath` tidak dihapus atau dikarantina.
+- `buildGalleryTree()` menganggap folder `renders` sebagai finished-output directory dan memasukkan file MP4 non-hidden berdasarkan ekstensi/lokasi, tanpa memeriksa status job atau validitas FFprobe.
+- Akibatnya job dapat berstatus error sementara MP4 parsial masih muncul sebagai finished render di Gallery.
+
+Temuan ini berbeda dari P0-065: P0-065 adalah invalid output yang dapat ditandai job done karena validasi akhir tidak memadai; AUD-118 adalah file parsial dari job gagal yang masih dapat terlihat sebagai output selesai.
+
+Kriteria perbaikan: render ke temporary file unik, validasi FFprobe sebelum atomic publish, hapus temporary/partial output pada semua jalur gagal, dan pastikan Gallery hanya menampilkan output yang memenuhi kontrak selesai. Regression tests wajib mensimulasikan FFmpeg non-zero setelah partial write, file hilang/korup, FFprobe gagal, serta publish sukses.
+
+**Batas verifikasi:** source-level saja; belum ada fault injection FFmpeg atau Gallery runtime. Tidak ada source produksi diubah atau tes dijalankan. Progres Fase 0 tetap **84%**; Fase 1 tetap NOT STARTED.
+
+Bukti tambahan: `docs/audit/PHASE-0-RENDER-ARTIFACT-ISOLATION-2026-12-08.md`, commit `1682558678fc3de49bf6cd94a569e41d10ad0997` pada `phase-0/audit-progress`.
