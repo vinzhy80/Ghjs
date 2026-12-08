@@ -52,7 +52,7 @@ class ProjectMetadataPersistenceTests(unittest.TestCase):
             studio_cli.read_project_json("sample")
 
     def test_inaccessible_metadata_is_not_treated_as_missing(self):
-        with patch("engine.studio_cli.os.stat", side_effect=PermissionError("permission denied")):
+        with patch("engine.studio_cli.os.lstat", side_effect=PermissionError("permission denied")):
             with self.assertRaisesRegex(ValueError, "tidak dapat diperiksa"):
                 studio_cli.read_project_json("sample")
             with self.assertRaisesRegex(ValueError, "tidak dapat diperiksa"):
@@ -167,3 +167,14 @@ class ProjectMetadataPersistenceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_project_metadata_symlink_is_rejected(self):
+        outside = Path(self.temp_dir.name) / "outside-project.json"
+        outside.write_text(json.dumps({"secret": "outside"}), encoding="utf-8")
+        self.project_file.symlink_to(outside)
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            studio_cli.read_project_json("sample")
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            studio_cli.write_project_json("sample", {"scenes": []})
+        self.assertEqual(json.loads(outside.read_text(encoding="utf-8")), {"secret": "outside"})
