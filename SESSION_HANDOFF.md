@@ -457,3 +457,12 @@
 - Current main after progress docs: `7cf1c8939a37344e0032bdefd912f359ebbd519a`. Compare main...PR #9: 7 ahead / 2 behind, diverged. The 2 behind commits are documentation-only (`PROJECT_MEMORY.md`, `SESSION_HANDOFF.md`); implementation diff is limited to router/hub plus regression tests. Reconcile docs ancestry and rerun checks on the final candidate before merge.
 - PR #9 remains OPEN/DRAFT/unmerged. Do not merge yet. The automated candidate gate is green; live provider/quota behavior is still unverified. Phase 0 remains 84%; Phase 1 NOT STARTED/unauthorized; APK deferred.
 - Next: reconcile PR #9 docs ancestry, then continue Phase 0 remediation AUD-131 (canonical media resolver), AUD-129 (active chat/session deletion lifecycle), and AUD-130 (Gallery error/stale-data contract). Keep all source-only work separate from device acceptance claims.
+
+
+### 2026-12-08 — Accelerated Phase 0 closeout checkpoint
+- Created clean working branch `phase-0/accelerated-closeout-2026-12-08` from current main `5eb3c75c0e42ec3d232be77fcf9c1acf5fa75951`; the prior `phase-0/audit-progress` branch is 114 ahead / 103 behind and must not be used as a base for new work.
+- Reconciled PRs #3–#9 against current main. PRs #3–#8 are diverged (PR #3: 76 ahead/53 behind; #4: 3/24; #5: 2/24; #6: 2/24; #7: 6/24; #8: 5/24) and require scoped rebase/port plus fresh CI. PR #9 is 8 ahead/0 behind.
+- PR #9 exact current head `5472fca78f27bbd09a95259ca94bec151a84ad77` passed CI run `48007338604`: Python syntax/unit tests and Android Kotlin compile both SUCCESS. PR remains OPEN/DRAFT; live provider and physical-device tests are not claimed.
+- PR #8 candidate CI run `47974375225` is SUCCESS, but the branch is 24 commits behind current main and needs reconciliation.
+- Phase 0 remains 84/100. Open gates: complete endpoint/worker/provider/storage trace, security/provider/media audit, prioritized backlog, physical Android FFmpeg/FFprobe + Gallery/restart tests, and full UI-to-output E2E. Hardware tests are BLOCKED until a device/test runner is available.
+- See `docs/audit/PHASE-0-ACCELERATED-CLOSEOUT-2026-12-08.md` for the reconciled PR inventory and batched execution order. Phase 1 remains unauthorized; APK packaging remains deferred.
