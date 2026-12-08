@@ -276,3 +276,10 @@
 - Added Bridge tests for valid audio, no audio stream and FFprobe failure; CLI tests for actual duration, probe failure preserving prior VO, missing audio stream and malformed FFprobe JSON.
 - Bridge TTS run 47966937864 SUCCESS: Python 58, Node 23, Kotlin compile PASS. Latest CLI run 47967153371: Python 62 and Node 23 PASS; Kotlin compile IN_PROGRESS at checkpoint.
 - Candidate 54 ahead / 8 behind main; main-only changes are docs-only. PR #3 remains OPEN/DRAFT. Phase 0 remains 84/100; real Edge TTS, device UI, full E2E and live provider gates remain open. No APK.
+
+
+## 2026-12-08 — TTS validation hardening CI complete
+- Candidate head d40ed1bbcd4d4422dd8bdb1366f978b227527f7e passed Engine Tests run 47967153371: Python compile + 62 tests PASS; Node syntax/authentication + 23 tests PASS; Android :app:compileDebugKotlin PASS. No APK packaging.
+- Bridge and CLI TTS now validate MP3 via FFprobe before atomic publication. CLI no longer uses 10-second fallback and preserves existing VO when validation fails. P0-066 source/test gates are closed on candidate branch.
+- Remaining: live Edge TTS/provider availability, physical Android device/UI, full UI→AI→TTS→render→Gallery→restart E2E. PR #3 remains OPEN/DRAFT/unmerged.
+- Candidate 54 ahead / 10 behind main; all main-only commits are documentation-only. Phase 0 remains 84/100; Phase 1 NOT STARTED.
