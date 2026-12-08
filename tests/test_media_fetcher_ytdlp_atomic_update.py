@@ -42,7 +42,7 @@ class YtDlpAtomicUpdateTests(unittest.TestCase):
         self.binary.write_text("old-known-good", encoding="utf-8")
 
         def fake_download(_url, destination, **_kwargs):
-            destination.write_text("<html>temporary upstream error</html>", encoding="utf-8")
+            destination.write_text("<html>" + ("temporary upstream error " * 6000) + "</html>", encoding="utf-8")
 
         with (
             patch.object(media_fetcher, "_ensure_cache_bin", return_value=self.cache_bin),
