@@ -1437,12 +1437,19 @@ def run_agent_turn(
             last_error = f"{pid}: {probe_error}"
             _emit_think(f"Lewati {pid} - {probe_error}")
             continue
-        if ut.quota_status(pid).get("status") == "exhausted" and idx < len(candidates) - 1:
-            last_error = f"{pid} kuota habis"
-            failures.append(f"{pid}: kuota habis")
-            next_pid = str((candidates[idx + 1] or {}).get("provider") or "")
+        try:
+            quota = ut.quota_status(pid)
+        except Exception as quota_error:
+            quota = {"status": "unavailable", "error": str(quota_error)}
+        if quota.get("status") != "ok" and quota.get("status") not in ("warning",):
+            last_error = f"{pid} kuota tidak tersedia ({quota.get('status') or 'unknown'})"
+            failures.append(f"{pid}: {last_error}")
+            next_pid = str((candidates[idx + 1] or {}).get("provider") or "") if idx + 1 < len(candidates) else ""
             switched_from = switched_from or pid
-            _emit_think(f"Kuota {pid} habis, mengalihkan otomatis ke {next_pid}")
+            if next_pid:
+                _emit_think(f"Kuota {pid} tidak tersedia, mengalihkan otomatis ke {next_pid}")
+            else:
+                _emit_think(f"Kuota {pid} tidak tersedia; kandidat terakhir dilewati")
             continue
         stream_state["partial"] = False
         try:
