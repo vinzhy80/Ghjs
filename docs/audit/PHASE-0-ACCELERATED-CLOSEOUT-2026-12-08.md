@@ -82,3 +82,11 @@ The phase remains **84/100 IN PROGRESS** until these gates are closed. This chec
 - Added deterministic Node tests for regular files, encoded traversal, malformed encoding, direct/nested symlink escape, internal symlink targets, and deletion symlink rejection.
 - Exact-head CI is pending. This is a remediation candidate, not a closed finding. Review must still assess filesystem TOCTOU between validation and open/delete, and device-level media behavior.
 - Next batch: inspect/repair active chat child-process deletion race (AUD-129), then reconcile the focused Android PRs and their exact-head CI. Phase 0 remains 84/100; physical device acceptance remains blocked; Phase 1 unauthorized; APK deferred.
+
+
+## Batch C execution — AUD-129 candidate added
+- Session deletion now marks the ID as deleted before terminating its tracked child process. The persistence function rejects writes to tombstoned IDs, preventing late child-process completion from recreating deleted history.
+- Workspace deletion now stops associated active chat processes and removes session history before deleting workspace files. Late process exit no longer persists or emits a completion for a deleted session.
+- Added regression tests for late-save resurrection and tombstone isolation.
+- Pending exact-head CI and deeper lifecycle review. A remaining question is whether tombstones should be durable across Bridge process restarts to cover process/OS-level delayed writers; assess before closure.
+- PR #15 scope now includes AUD-131 media canonicalization and AUD-129 session deletion race. Phase 0 remains 84/100; Phase 1 unauthorized; physical-device acceptance blocked; APK deferred.
