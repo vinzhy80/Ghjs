@@ -21,6 +21,20 @@ class ProjectMetadataPersistenceTests(unittest.TestCase):
         self.workspace_patch.start()
         self.addCleanup(self.workspace_patch.stop)
 
+    def test_workspace_path_rejects_traversal_and_symlink_escape(self):
+        root = Path(self.temp_dir.name) / "workspace-root"
+        root.mkdir()
+        with patch("engine.studio_cli.get_workspaces_dir", return_value=str(root)):
+            for invalid in (".", "..", "../outside", "folder\\child"):
+                with self.assertRaises(ValueError):
+                    studio_cli.get_workspace_dir(invalid)
+
+            outside = Path(self.temp_dir.name) / "outside-workspace"
+            outside.mkdir()
+            (root / "linked").symlink_to(outside, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "di luar"):
+                studio_cli.get_workspace_dir("linked")
+
     def test_missing_metadata_uses_new_project_defaults(self):
         project = studio_cli.read_project_json("sample")
         self.assertEqual(project["name"], "sample")
