@@ -35,6 +35,13 @@ class BootstrapAptSecurityTest {
     }
 
     @Test
+    fun rejectsPlainHttpDebSourcesWithOptions() {
+        assertThrows(IllegalArgumentException::class.java) {
+            rewriteBootstrapAptSources("deb [arch=arm64] http://mirror.example/termux stable main\\n")
+        }
+    }
+
+    @Test
     fun rejectsPlainHttpDeb822Sources() {
         assertThrows(IllegalArgumentException::class.java) {
             rewriteBootstrapAptSources("Types: deb\nURIs: http://mirror.example/termux\nSuites: stable\n")
