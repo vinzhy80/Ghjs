@@ -2905,6 +2905,13 @@ async function handleHubChat(req, res, body, userMsg) {
   if (typeof heartbeatTimer.unref === 'function') heartbeatTimer.unref();
 
   const activeWorkspace = session.workspace || st.active_workspace || '';
+  // Deletion and spawn are serialized on the Bridge event loop. Check the
+  // durable tombstone immediately before spawn; trackChatProcess registers the
+  // child synchronously in the same turn so DELETE cannot miss a live writer.
+  if (deletedChatSessionIds.has(session.id) ||
+      fs.existsSync(path.join(DELETED_SESSIONS_DIR, path.basename(session.id)))) {
+    return sendJson(res, 409, { status: 'error', error: 'Sesi sedang dihapus' });
+  }
   // Python WAJIB unbuffered (-u) agar log thinking langsung sampai ke app.
   const args = ['-u', 'engine/operator.py', '--hub-chat', userMsg, '--mode', chatMode,
     '--provider', provider || 'auto', '--session-id', session.id];
@@ -3081,8 +3088,9 @@ async function handleHubChat(req, res, body, userMsg) {
   const onClose = () => {
     stopTimers();
     if (activeChatProcs.get(session.id) === proc) {
+      // Keep the process registered until its exit event. Session/workspace
+      // deletion must still be able to await this writer after client disconnect.
       killChatProc(proc).catch(() => {});
-      activeChatProcs.delete(session.id);
     }
   };
   req.once('close', onClose);
