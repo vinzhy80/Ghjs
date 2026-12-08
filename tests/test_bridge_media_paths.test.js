@@ -118,3 +118,38 @@ test('descriptor-relative deletion removes only the file under its pinned parent
   assert.equal(unlinkContainedMediaFile('workspaces/safe-delete/target.mp4', contentRoot, ['workspaces']), true);
   assert.equal(fs.existsSync(path.join(dir, 'target.mp4')), false);
 });
+
+
+test('descriptor-relative deletion remains anchored if the parent is swapped after open', () => {
+  const parent = path.join(contentRoot, 'workspaces', 'race-parent');
+  const moved = path.join(contentRoot, 'workspaces', 'race-parent-pinned');
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'content-studio-race-outside-'));
+  fs.mkdirSync(parent, { recursive: true });
+  fs.writeFileSync(path.join(parent, 'target.mp4'), 'inside-pinned-parent');
+  fs.writeFileSync(path.join(outside, 'target.mp4'), 'outside-must-survive');
+  let swapped = false;
+  const raceFs = new Proxy(fs, {
+    get(target, property) {
+      if (property === 'lstatSync') {
+        return (filePath, ...args) => {
+          if (!swapped && String(filePath).startsWith('/proc/self/fd/')) {
+            fs.renameSync(parent, moved);
+            fs.symlinkSync(outside, parent, 'dir');
+            swapped = true;
+          }
+          return fs.lstatSync(filePath, ...args);
+        };
+      }
+      const value = Reflect.get(target, property, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  assert.equal(
+    unlinkContainedMediaFile('workspaces/race-parent/target.mp4', contentRoot, ['workspaces'], raceFs),
+    true,
+  );
+  assert.equal(swapped, true);
+  assert.equal(fs.existsSync(path.join(moved, 'target.mp4')), false);
+  assert.equal(fs.readFileSync(path.join(outside, 'target.mp4'), 'utf8'), 'outside-must-survive');
+  fs.rmSync(outside, { recursive: true, force: true });
+});
