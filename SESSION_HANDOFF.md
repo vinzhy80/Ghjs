@@ -209,3 +209,10 @@
 - CI run `47960765727` on that exact commit: Python compile + 54 Python tests PASS; Node syntax + 16 Node tests PASS, including the new partial-output failure test. Android Kotlin compile was still IN_PROGRESS at this checkpoint; do not claim full CI success until it completes.
 - PR #3 remains DRAFT and unmerged. Latest compare against main: candidate 26 commits ahead / 2 behind; the two main-only commits are documentation updates to `PROJECT_MEMORY.md` and `SESSION_HANDOFF.md`, not product source changes. Reconcile before merge/review.
 - Phase 0 remains 84/100. This additional test strengthens AUD-118 coverage but does not close Android runtime/real FFmpeg, full UI→Bridge→engine→output E2E, or live free-provider acceptance. Phase 1 NOT STARTED. No APK packaging.
+
+
+## 2026-12-08 — CI complete for partial-render regression candidate
+- CI run `47960765727` completed SUCCESS on source commit `31cf8ca9c142c9e0c92c87ca8eb28d096289c8b7`: Python compile + 54 Python tests PASS; Node syntax + 16 Node tests PASS; Android `:app:compileDebugKotlin` PASS. APK packaging was not run.
+- The added FFmpeg fault-injection test passed: fake FFmpeg writes a partial temporary output and exits with code 17; Bridge reports error, removes the temporary render directory, and publishes no final MP4.
+- Candidate branch was synchronized with latest main using a two-parent merge commit `a8a0260ca58ca816bc044f5d1760a8e4af64dab1`. Compare main...candidate is 27 ahead / 0 behind. The merge adds only current `PROJECT_MEMORY.md` and `SESSION_HANDOFF.md`; implementation/test tree is unchanged from CI-tested source commit `31cf8ca9c142c9e0c92c87ca8eb28d096289c8b7`. No CI run was generated for the docs-only merge commit itself.
+- PR #3 remains DRAFT and unmerged. Phase 0 remains 84/100; the new fault-injection test improves AUD-118 coverage but does not close real Android FFmpeg/FFprobe, Android device/UI, full UI→Bridge→engine→output E2E, or live free-provider verification. Phase 1 NOT STARTED. No APK packaging.
