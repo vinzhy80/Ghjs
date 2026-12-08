@@ -2549,3 +2549,33 @@ Kriteria penerimaan:
 - Ini adalah static source review. Tidak ada HTTP integration test, render runtime, Bridge restart/fault injection, perangkat Android, atau E2E yang dijalankan.
 - P0-062 diperkuat dengan ketidakcocokan route yang teramati; AUD-113 adalah finding terpisah tentang hilangnya status job saat restart.
 - Tidak ada kode produksi yang diubah. Progres Fase 0 tetap **84%**; Fase 1 tetap NOT STARTED.
+
+## 47. Provider test coverage reconciliation dan metadata correctness — 2026-12-08
+
+File test pada `main` diperiksa ulang: `tests/test_provider_free_policy.py` (11 test), `tests/test_provider_model_selection.py` (4), `tests/test_usage_tracker_retry_after.py` (4), `tests/test_llm_hub_routing.py` (5), dan `tests/test_legacy_router_free_policy.py` (8). Angka ini adalah deklarasi test yang terlihat pada file, bukan hasil eksekusi.
+
+### 47.1 Coverage yang benar-benar ada
+
+- Ada pengujian allowlist model Gemini, penyaringan OpenRouter `:free`, pemeriksaan harga prompt+completion melalui `_is_openrouter_free_model()`, penolakan provider paid-only dari Auto Router, invalidasi cache ketika API key berubah, serta penggunaan header `x-goog-api-key` pada fungsi discovery dan generation tertentu.
+- Ada pengujian Retry-After numerik/HTTP-date dan beberapa alur fallback provider eksplisit.
+- Test lama `test_legacy_router_free_policy.py` terutama menguji `engine.router` (legacy router), bukan hard-lock dan quota guard pada `engine.task_router` yang digunakan `llm_hub._resolve_route()` saat ini. Jangan menganggap coverage legacy tersebut membuktikan Auto Router V3.
+- Tidak ditemukan test khusus pada `task_router._quota_ok()` untuk tracker `None`, row provider hilang, status hilang/unknown, exception, status exhausted, atau jalur fallback terakhir ketika semua kandidat tersaring oleh quota.
+- Tidak ditemukan test yang membuktikan `requires_reasoning` ditegakkan oleh `_model_matches()`, bahwa live refresh memutakhirkan katalog yang dibaca selector, atau bahwa `_probe_candidate()` melakukan request live untuk direct provider.
+- Tidak ditemukan test untuk konkurensi load-modify-save pada usage ledger, kegagalan `save_ledger()`, TTL/freshness katalog model, maupun verifikasi harga OpenRouter yang membedakan input dan output pada jalur refresh.
+
+### 47.2 Temuan source-level tambahan
+
+- **AUD-96 — metadata kapabilitas model diisi dengan asumsi statis, bukan bukti per model (P1).** `verify_and_fetch_models()` memberi `tools=True` untuk semua model Groq dan Cerebras yang lolos daftar model, `tools=True` untuk semua model OpenRouter free, serta `multimodal=True` dan `tools=True` pada setiap model Gemini yang mendukung `generateContent`. `generateContent` bukan bukti bahwa model mendukung image input atau function/tool calling. Metadata tersebut dipakai router sebagai hard-lock; akibatnya router dapat mengirim tugas ke model yang tidak mendukung kapabilitas yang diminta. Lokasi: `engine/provider_config.py` sekitar baris 970–1080. Belum ada live model-by-model capability test.
+- **AUD-97 — live refresh OpenRouter hanya memeriksa harga input, bukan harga output (P1 data correctness).** Dalam `usage_tracker.refresh_live_catalog_and_limits()`, model diterima jika `pricing.prompt` nol; `pricing.completion` tidak diperiksa. Ini berbeda dari `provider_config._is_openrouter_free_model()`, yang mensyaratkan prompt DAN completion nol serta suffix `:free`. Refresh menyimpan hasil ke `dynamic_models`, yang saat ini tidak dibaca selector (AUD-78), sehingga dampak auto-route langsung belum dibuktikan. Namun kontrak data refresh salah dan berbahaya bila dipakai UI atau selector di kemudian hari. Lokasi: `engine/usage_tracker.py` sekitar baris 430–455.
+
+### 47.3 Test case wajib sebelum temuan dianggap tertutup
+
+1. `task_router`: tracker `None`, provider row hilang, status hilang, status tidak dikenal, exception dari `is_available`, exhausted, dan fallback terakhir harus tidak memilih provider tanpa kuota yang dapat dipastikan.
+2. `task_router`: `deep_creative` harus menolak model `reasoning=False`; `pipeline_execution` harus menolak model `tools=False`; visual harus menolak `multimodal=False`.
+3. `provider_config`: model capability harus berasal dari metadata/allowlist yang dapat dipertanggungjawabkan; jangan memberi tools atau multimodal hanya karena endpoint chat tersedia.
+4. `usage_tracker`: OpenRouter dengan prompt=0 dan completion>0 wajib ditolak; prompt=0 dan completion=0 hanya lolos jika ID dan status free juga sesuai kontrak.
+5. `usage_tracker`: dua writer paralel harus mempertahankan total request/token dan retry deadline; kegagalan atomic save harus terlihat sebagai kegagalan, bukan sukses diam-diam.
+6. `llm_hub`: direct provider probe harus membedakan key-present, cached-catalog, dan live-verified; jangan menyebut model live-verified hanya dari cache.
+7. `llm_hub`: fallback harus mematuhi free eligibility, kuota, capability, dan tidak mengulang provider/model yang sama.
+
+Status: ini adalah analisis coverage dan source-level. Test tidak dijalankan, tidak ada provider live yang dipanggil, dan tidak ada source produksi diubah. Progres Fase 0 tetap 83% karena hasil test eksekusi dan penutupan acceptance criteria belum tersedia.
