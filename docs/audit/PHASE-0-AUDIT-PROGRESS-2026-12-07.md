@@ -2955,3 +2955,13 @@ Skor Fase 0 tetap **84/100 (84%)**: kategori test inventory sudah memiliki kredi
 - CI run 47966937864 completed SUCCESS for Bridge TTS changes: Python 58 tests, Node 23 tests, Android Kotlin compile PASS. Latest CLI head run 47967153371: Python compile + 62 tests PASS; Node syntax/auth + 23/23 PASS; Android Kotlin compile still IN_PROGRESS at checkpoint.
 - This addresses the P0-066 source-level false-success path and adds deterministic regression coverage. It does not prove live Edge TTS/provider network availability, physical Android runtime, or UI-to-TTS-to-render E2E.
 - Candidate compare: 54 ahead / 8 behind main; reverse compare shows main-only commits touch only PROJECT_MEMORY.md and SESSION_HANDOFF.md. PR #3 remains OPEN/DRAFT/unmerged. Phase 0 remains 84/100; Phase 1 NOT STARTED; no APK.
+
+
+## 73. Full CI success for TTS validation hardening — 2026-12-08
+- Latest candidate head: d40ed1bbcd4d4422dd8bdb1366f978b227527f7e. Engine Tests run 47967153371 (run #225) completed SUCCESS.
+- Python compile + **62/62 unit tests PASS**; Node Bridge syntax/authentication checks + **23/23 tests PASS**; Android :app:compileDebugKotlin PASS. The logs for the exact head confirm the test counts and successful jobs. No APK packaging.
+- Bridge TTS validation candidate also passed run 47966937864 (Python 58, Node 23, Kotlin compile). Latest CLI candidate adds strict FFprobe JSON-shape validation and a regression test; latest head run #225 includes that test.
+- P0-066 is addressed at source + deterministic CI-test level in PR #3 candidate: no success on non-empty but invalid MP3, no 10-second duration fallback on FFprobe failure, and existing VO preserved when validation fails.
+- This still does not prove live Edge TTS network/service availability, physical Android device playback, UI integration, or full project→AI→TTS→render→Gallery→restart E2E.
+- Candidate is 54 ahead / 10 behind main. Reverse comparison confirms all 10 main-only commits touch only PROJECT_MEMORY.md and SESSION_HANDOFF.md; no main-only source/test changes. PR #3 remains OPEN/DRAFT/unmerged.
+- Phase 0 remains **84/100**; Phase 1 NOT STARTED. APK packaging not run.
