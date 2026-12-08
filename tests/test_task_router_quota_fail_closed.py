@@ -1,0 +1,87 @@
+import unittest
+from unittest.mock import patch
+
+from engine import llm_hub
+from engine.task_router import select_best_route, _quota_ok
+
+
+def _provider(provider_id="gemini"):
+    return {
+        "id": provider_id,
+        "label": provider_id,
+        "kind": "direct",
+        "configured": True,
+        "models": [{
+            "id": "free-model",
+            "label": "Free model",
+            "free": True,
+            "capabilities": {"tools": False, "multimodal": False},
+        }],
+    }
+
+
+def _profile():
+    return {
+        "task_type": "fast_chat",
+        "label": "Chat",
+        "requires_multimodal": False,
+        "requires_tools": False,
+    }
+
+
+class QuotaFailClosedTests(unittest.TestCase):
+    def test_final_router_fallback_never_selects_exhausted_provider(self):
+        catalog = {
+            "providers": [_provider()],
+            "fallback_order": ["gemini"],
+        }
+        route = select_best_route(
+            _profile(), catalog,
+            {"providers": {"gemini": {"status": "exhausted"}}},
+        )
+        self.assertEqual(route["provider"], "")
+        self.assertIn("no_provider_reason", route)
+
+    def test_quota_lookup_exception_fails_closed(self):
+        class BrokenQuota:
+            def is_available(self, _provider):
+                raise RuntimeError("ledger unavailable")
+
+        self.assertFalse(_quota_ok("gemini", BrokenQuota()))
+
+    def test_router_does_not_select_provider_when_quota_lookup_fails(self):
+        catalog = {
+            "providers": [_provider()],
+            "fallback_order": ["gemini"],
+        }
+
+        class BrokenQuota:
+            def is_available(self, _provider):
+                raise RuntimeError("ledger unavailable")
+
+        route = select_best_route(_profile(), catalog, BrokenQuota())
+        self.assertEqual(route["provider"], "")
+
+    def test_agent_skips_exhausted_last_candidate_instead_of_calling_it(self):
+        route = {
+            "provider": "gemini",
+            "model": "free-model",
+            "kind": "direct",
+            "configured": True,
+            "profile": _profile(),
+        }
+        with patch.object(llm_hub.pc, "load_config", return_value={"auto_fallback": True}), \\
+             patch.object(llm_hub, "_sync_working_memory"), \\
+             patch.object(llm_hub, "_prefetch_url_context", return_value=("", [])), \\
+             patch.object(llm_hub, "_resolve_route", return_value=route), \\
+             patch.object(llm_hub, "_fallback_chain_for", return_value=[]), \\
+             patch.object(llm_hub, "_probe_candidate", return_value=(True, "")), \\
+             patch.object(llm_hub.ut, "quota_status", return_value={"status": "exhausted"}), \\
+             patch.object(llm_hub, "direct_chat") as direct_chat:
+            with self.assertRaises(llm_hub.HubError):
+                llm_hub.run_agent_turn("hello", provider="auto")
+            direct_chat.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
