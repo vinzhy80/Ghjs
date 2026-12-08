@@ -77,5 +77,20 @@ class MediaQaFailClosedTests(unittest.TestCase):
         self.assertFalse(result["passed"])
 
 
+    def test_qa_cli_returns_nonzero_when_media_is_rejected(self):
+        with patch.object(media_fetcher, "run_qa", return_value={"ok": True, "passed": False, "issues": ["invalid"]}):
+            with patch("sys.stdout"):
+                with self.assertRaises(SystemExit) as raised:
+                    media_fetcher.qa(["--file", str(self.video)])
+        self.assertEqual(raised.exception.code, 1)
+
+    def test_qa_cli_returns_zero_only_when_media_passes(self):
+        with patch.object(media_fetcher, "run_qa", return_value={"ok": True, "passed": True, "issues": []}):
+            with patch("sys.stdout"):
+                with self.assertRaises(SystemExit) as raised:
+                    media_fetcher.qa(["--file", str(self.video)])
+        self.assertEqual(raised.exception.code, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
