@@ -43,7 +43,7 @@ test('render publishes only after FFprobe validates the temporary artifact', asy
     audio: {},
   }, {}, job);
   assert.equal(job.status, 'done');
-  assert.match(job.output_file, /^renders\\/final_.*\\.mp4$/);
+  assert.match(job.output_file, /^renders\/final_.*\.mp4$/);
   assert.ok(fs.statSync(path.join(dir, job.output_file)).size > 0);
 });
 
@@ -57,7 +57,7 @@ test('FFprobe rejection leaves no published final MP4', async () => {
   }, {}, job);
   assert.equal(job.status, 'error');
   assert.ok(job.error);
-  assert.equal(fs.readdirSync(path.join(dir, 'renders')).filter((name) => /^final_.*\\.mp4$/.test(name)).length, 0);
+  assert.equal(fs.readdirSync(path.join(dir, 'renders')).filter((name) => /^final_.*\.mp4$/.test(name)).length, 0);
   writeProbe(true);
 });
 
@@ -70,7 +70,7 @@ test('metadata persistence failure rolls back published render artifact', async 
     aspect_ratio: '9:16', scenes: [{ duration: 1 }], audio: {},
   }, {}, job);
   assert.equal(job.status, 'error');
-  assert.equal(fs.readdirSync(path.join(dir, 'renders')).filter((name) => /^final_.*\\.mp4$/.test(name)).length, 0);
+  assert.equal(fs.readdirSync(path.join(dir, 'renders')).filter((name) => /^final_.*\.mp4$/.test(name)).length, 0);
 });
 
 test.after(() => {
