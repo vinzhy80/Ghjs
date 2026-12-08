@@ -157,7 +157,7 @@ function readProcessStartTime(pid, procRoot = '/proc') {
     const stat = fs.readFileSync(path.join(procRoot, String(numericPid), 'stat'), 'utf8');
     const closeParen = stat.lastIndexOf(')');
     if (closeParen < 0) return null;
-    const fields = stat.slice(closeParen + 1).trim().split(/\\s+/);
+    const fields = stat.slice(closeParen + 1).trim().split(/\s+/);
     return fields[19] || null;
   } catch (_) {
     return null;
