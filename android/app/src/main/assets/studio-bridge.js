@@ -136,6 +136,7 @@ function assertRenderJobPersistence(job) {
 
 function recoverRenderJobs() {
   renderJobs.clear();
+  renderJobsPersistenceErrors.clear();
   renderJobsRecoveryError = null;
   if (!fs.existsSync(RENDER_JOBS_FILE)) return 0;
   let saved;
