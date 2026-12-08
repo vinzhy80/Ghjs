@@ -64,3 +64,12 @@
 - Reconfirmed earlier known render risks in `studio_cli.py::cmd_render_start()` (local fallback marks stage render and returns ok when Bridge is unavailable; overlaps P0-062) and voiceover duration fallback (overlaps P0-066); these were not assigned duplicate finding IDs.
 - No production source changes, runtime fault injection, or E2E tests. Roadmap percentage remains unchanged at 84%; Phase 1 remains NOT STARTED.
 - Next: continue tracing final render job API/state, artifact validation, and project persistence; reconcile known P0-062/P0-065/P0-066 against current main before final Phase 0 closure.
+
+
+### 2026-12-08 — Phase 0 render route and job recovery trace
+- Reconciled P0-062 against current source: `studio_cli.py::cmd_render_start()` posts to `/render/{project}`, while the Bridge exposes `POST /workspaces/{name}/render` and no matching legacy route. This makes the CLI fallback a deterministic false-success path when called against the current Bridge contract. Added this as a P0-062 evidence addendum, not a duplicate finding.
+- Added AUD-113 (P2): render job metadata is stored only in the Bridge process-local `Map`; status polling returns `idle` when the Map has no entry, and there is no durable job recovery record visible in the inspected path.
+- Audit report updated on `phase-0/audit-progress`: commit `8d74d02c223e552ec3503439059b1f544f71a100`. Verified fetched audit file contains Section 55 and AUD-113; blob SHA `9239920ebae49ca65972f24632e30c11c9445500`.
+- Source review only. No HTTP integration test, runtime render, Bridge restart/fault injection, device test, or E2E was run. No production source changes.
+- Phase 0 remains at 84%; Phase 1 remains NOT STARTED and unauthorized. APK remains out of scope.
+- Next: trace Android render entry points and polling contract against Bridge routes; inspect project save/read consistency and render final artifact validation; reconcile remaining P0-065/P0-066 evidence without duplicating findings.
