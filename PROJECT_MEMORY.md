@@ -422,3 +422,12 @@ All PRs #16–#21 are OPEN/DRAFT, stacked in dependency order, and not merged to
 - PR #26 exact head 72b3a4a CI run 48044117689 SUCCESS (Python 76, Node 41, Kotlin compile + JVM tests); render cancellation now signals detached process group and Node test proves descendant receives SIGTERM.
 - PR #27 exact head 969ad53 CI run 48045049383 SUCCESS (Python 76, Node 45, Kotlin compile + JVM tests); session writes are atomic, failed user-message persistence returns 503 before AI spawn, assistant done is emitted only after durable history write. AUD-53/54 device acceptance remains open.
 - PR #28 branch `phase-0/fix-provider-capability-evidence`, head `ea685701da46c1ab2c90e9a1cdcac8ef4a481f23`, base PR #27. AUD-100/AUD-116: model capabilities require provider API evidence; live OpenRouter free catalog requires zero prompt+completion prices and :free ID. CI pending. Stack order extended through PR #28; keep DRAFT/unmerged.
+
+
+## 2026-12-08 — Consolidated Phase 0 baseline
+- Current integrated baseline includes PR #30 merge `ba8096682d393be0df7e4dc2f581ba58522c5e00` and PR #31 merge `0170ffe356a6d77b9b92f3dfa47aaf6cf51a08cc`.
+- PR #31 exact-head CI: 114 Python tests, 62 Node tests, Android Kotlin compile, and Android JVM unit tests all PASS (run `48085882937`).
+- Old overlapping PRs #3–#5, #7–#9, #13, #15–#29 are closed as superseded; retain their branches for evidence until unique deltas and automation references are reviewed. Never bulk-delete historical branches.
+- Distinct work remains in PR #6 (engine/operator chat history persistence), #11 (Android device acceptance lane), #12 (BootstrapInstaller archive-path hardening), and #14 (ChatController session mutation). Legacy PR #1/#2 must be inventory-only; do not merge old diverged trees wholesale.
+- Fase 0 remains in progress and not accepted. Physical-device FFmpeg/FFprobe, Gallery/MediaStore, app restart, full UI-to-final-video E2E, and live free-provider verification are still blockers. CI green is not device acceptance.
+- Keep integration bounded: port the remaining distinct fixes in one consolidated batch where safe, then execute one final regression round. Do not create parallel overlapping fix branches or use APK packaging to claim readiness.
