@@ -35,6 +35,8 @@ object ChatController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val sendLock = Any()
     private val creationLock = Any()
+    // Prevent a slow session fetch from overriding a newer user selection.
+    private var sessionLoadGeneration = 0L
 
     private val sessionStates = ConcurrentHashMap<String, SessionChatState>()
     private val sessionJobs = ConcurrentHashMap<String, Job>()
@@ -432,7 +434,9 @@ object ChatController {
     /** Pindah tab/sesi: state sesi tujuan langsung ditampilkan tanpa menimpa proses lain. */
     fun loadSession(id: String) {
         if (id.isBlank()) return
+        val requestGeneration = synchronized(sendLock) { ++sessionLoadGeneration }
         synchronized(sendLock) {
+            if (requestGeneration != sessionLoadGeneration) return
             if (id == _activeSessionId.value && !isSessionRunning(id)) {
                 // Tab yang sama: cukup tampilkan state yang sudah tersimpan.
                 activateSession(id)
@@ -447,6 +451,7 @@ object ChatController {
             try {
                 val res = LinuxRuntimeManager.getSession(id)
                 if (res.optString("status") == "ok") {
+                    if (synchronized(sendLock) { requestGeneration != sessionLoadGeneration }) return@launch
                     val sessionObj = res.optJSONObject("session")
                     if (sessionObj != null) {
                         val sid = sessionObj.optString("id", id)
@@ -467,16 +472,19 @@ object ChatController {
                                 )
                             }
                         }
-                        synchronized(sessionStates) {
-                            val existing = sessionStates[sid]
-                            if (existing == null || !isSessionRunning(sid)) {
-                                sessionStates[sid] = (existing ?: SessionChatState()).copy(
-                                    messages = list,
-                                    error = null,
-                                )
+                        synchronized(sendLock) {
+                            if (requestGeneration != sessionLoadGeneration) return@launch
+                            synchronized(sessionStates) {
+                                val existing = sessionStates[sid]
+                                if (existing == null || !isSessionRunning(sid)) {
+                                    sessionStates[sid] = (existing ?: SessionChatState()).copy(
+                                        messages = list,
+                                        error = null,
+                                    )
+                                }
                             }
+                            activateSession(sid)
                         }
-                        activateSession(sid)
                     }
                 }
             } catch (_: Exception) {}
@@ -492,6 +500,7 @@ object ChatController {
      * berjalan di latar belakang dengan state-nya sendiri.
      */
     fun startNewSession(workspace: String = "") {
+        synchronized(sendLock) { sessionLoadGeneration++ }
         val key = newLocalSessionKey()
         val deferred = CompletableDeferred<String>()
         synchronized(creationLock) {
