@@ -44,7 +44,7 @@ jobs:
           node --test tests/*.test.js
 
   android-kotlin-compile:
-    name: Android Kotlin compile (no APK packaging)
+    name: Android Kotlin, JVM and instrumentation-source compile (no APK packaging)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -74,3 +74,4 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon :app:compileDebugKotlin
           ./gradlew --no-daemon :app:testDebugUnitTest
+          ./gradlew --no-daemon :app:compileDebugAndroidTestKotlin
