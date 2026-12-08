@@ -411,3 +411,9 @@
 - Android Gradle module declares `testInstrumentationRunner` but `android/app/build.gradle.kts` has no JUnit/AndroidX test dependencies; repository Android tree has no `src/test/` or `src/androidTest/` directories at audited baseline. Existing engine CI does not exercise Kotlin runtime/bootstrap/service/Bridge/MediaStore lifecycle.
 - Recorded AUD-127 in Phase 0 audit Section 88, branch `phase-0/audit-progress`, commit `6b4c4b142845b513a1245f7ebcf722e3b2dbd568`. This is an acceptance/coverage gap, not a reproduced runtime bug.
 - Previous audit findings AUD-125/AUD-126 are documented in Section 86–87. No production code or test harness changed. Phase 0 remains 84/100; Phase 1 NOT STARTED/unauthorized; no APK.
+
+### 2026-12-08 — AUD-128 provider quota fallback audit
+- Source review menemukan blok fallback terakhir pada `engine/task_router.py::select_best_route()` mengabaikan `_quota_ok()` setelah kandidat prioritas/fallback kosong. Jika semua provider terkonfigurasi berstatus exhausted, router masih dapat mengembalikan provider pertama yang modelnya cocok.
+- Dicatat sebagai AUD-128 / Section 89 pada `phase-0/audit-progress`, commit `79d3135b525fedd439a72e551568b0e131833c56`. Source-level finding; belum ada patch atau regression test.
+- Audit lanjutan memeriksa Android lifecycle entry points dan AI routing. `MainActivity.onResume()` dapat memanggil `ensureServerRunning()` dari thread terpisah, sedangkan service start/stop juga mengendalikan runtime; ini memperkuat kebutuhan single lifecycle coordinator pada AUD-126. `StudioRepository.deleteWorkspace()` membentuk URL dengan nama workspace tanpa URL encoding; perlu validasi batas nama pada API sebelum diputuskan sebagai temuan terpisah.
+- Phase 0 tetap **84/100**. Phase 1 NOT STARTED/unauthorized. No production changes, no APK.
