@@ -125,6 +125,15 @@ test('atomic rename failure preserves prior metadata and removes temporary file'
   assert.deepEqual(fs.readdirSync(path.dirname(file)), ['project.json']);
 });
 
+test('workspace listing initializes missing legacy metadata with defaults', () => {
+  makeWorkspace('legacy-missing');
+  const entry = bridge.listWorkspaces().find((item) => item.name === 'legacy-missing');
+  assert.ok(entry);
+  assert.equal(entry.project.name, 'legacy-missing');
+  assert.deepEqual(entry.project.scenes, []);
+  assert.equal(fs.existsSync(path.join(workspaces, 'legacy-missing', 'project.json')), true);
+});
+
 test('workspace listing surfaces metadata errors instead of fabricating an empty project', () => {
   const { file } = makeWorkspace('listed-corrupt');
   fs.writeFileSync(file, '{broken', 'utf8');
