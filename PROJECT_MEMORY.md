@@ -1,0 +1,88 @@
+# Content Studio — Shared Project Memory
+
+> Canonical cross-session context for AI agents working on this repository. Read this before planning, editing, reviewing, or reporting progress.
+
+## Project identity and objective
+
+- Repository: `vinzhy80/Ghjs`
+- Product: **Content Studio**. Do not conflate it with NCS, NDS, or JDS; those are separate projects unless the owner explicitly links them.
+- Goal: make Content Studio a reliable, usable AI content-creation platform with complete, coherent workflows—not merely a collection of screens or a successful APK build.
+- Product readiness means the important user journeys work end to end, failures are handled honestly, data persists correctly, and regression/security checks pass.
+- Scope is content creation across formats (video, images, text) and workflows. Do not narrow the product to documentary production.
+- Free-first is a core requirement: no mandatory paid API dependency and no automatic fallback that can incur charges. Any free provider/model claim must be verified and have limits documented.
+- Never expose API keys or secrets in source, APK assets, URLs, commits, or logs.
+- Mobile-first usability is required, including mid-range Android devices. Do not require a local LLM on the phone.
+- APK build is not a priority or a readiness metric. Do not start or prioritize packaging while core workflows remain unreliable; do not build an APK unless explicitly authorized after readiness gates.
+- Prefer open-source, portable components and avoid unnecessary vendor lock-in.
+
+## Non-negotiable execution rules
+
+1. Start every session by reading this file, `SESSION_HANDOFF.md`, root `AGENTS.md`, the current `ROADMAP.md` branch, and the latest Phase 0 audit report. Then inspect GitHub's current branch heads/commits; never assume a remembered SHA is still current.
+2. Work only in the currently authorized phase. The owner approved the 8-phase roadmap and authorized **Phase 0 only**. Do not begin Phase 1 until Phase 0 meets its acceptance criteria and the owner explicitly confirms.
+3. Do not change product source code during an audit-only task unless the owner authorizes implementation. Record findings with exact file/function/line evidence, impact, reproducibility status, and recommended fix.
+4. Push durable progress to GitHub. A progress claim is not complete until the corresponding evidence/documentation is committed and verified on the intended branch.
+5. Update roadmap status/percentage only when a deliverable has actually been completed and verified. Do not inflate progress based on reading files, writing plans, or making commits.
+6. Distinguish static source review, automated tests, runtime/device tests, provider/API tests, and end-to-end tests. Never imply one proves another.
+7. Do not mark a finding fixed until the relevant regression test and workflow verification pass. Do not mark a phase complete until all acceptance criteria pass and the owner approves closure.
+8. Preserve work on divergent branches and open PRs. Compare unique commits and changed files before merge or deletion. A branch name does not grant phase authorization.
+9. Avoid repeated audits of already-covered code. Read the current audit report and append only new evidence, corrections, or newly inspected workflows. Keep finding IDs unique and cross-reference duplicates.
+10. Report the active phase percentage only when the roadmap's measurable deliverables justify it. State blockers and unverified areas explicitly.
+11. No fabricated test results, source references, provider availability, completed work, or successful operations.
+12. Keep the user informed in Indonesian with concise, factual updates. Do the work rather than sending status-only replies.
+
+## Product constraints and baseline preferences
+
+- No paid API as a required dependency; free access paths must be real and verified.
+- No API keys embedded in app/source or printed in logs.
+- Mid-range Android compatibility; avoid heavy on-device processing and local LLM requirements.
+- Current remembered architecture baseline from project specifications: TypeScript/Next.js PWA direction; Supabase PostgreSQL/Auth/RLS; Cloudflare Pages or Vercel; Python + FFmpeg render worker; Gemini free tier as a candidate primary provider with compatible free alternatives; Edge TTS; free stock sources such as Pexels/Pixabay. Treat these as historical design preferences, not proof that the current repository implements or verifies them. Recheck actual files and current provider terms before relying on them.
+- AI provider routing must be capability-aware and fail closed when price, quota, model capability, or provider status is unknown.
+- Workflow quality matters more than adding features: UI → Bridge/API → engine/backend → provider/worker → validated output → persistence.
+
+## Current repository governance (last checked 2026-12-07)
+
+- `main` is the sole product baseline. Latest known main documentation commit: `9f86b5e2b75b00a9e8d47522838ff8bd9515dfed`; its code baseline parent: `a3c24864851aad70155d4c580ac560daf840bb52`. Re-check before use.
+- Official roadmap: branch `docs/content-studio-roadmap`, file `ROADMAP.md`; last known commit `3e6706c94803e94e3deca89abb493e62189ac9fd`.
+- Phase 0 audit report: branch `phase-0/audit-progress`, file `docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md`; last known commit `a79fd9eb901014b6dc0720084aee22c87c4e642d`.
+- Last reported Phase 0 progress was **84%**. This is a checkpoint, not a claim that Phase 0 is now complete. Recalculate only from roadmap deliverables and fresh evidence.
+- Phase 1 remains NOT STARTED and is not authorized.
+- Draft PR #1 (`codex/security-hardening` → `codex/stabilization-audit`) and PR #2 (`audit/security-workspace-provider-fixes` → `main`) were open/draft and not approved for merge at last review. Recheck their current status.
+- Other divergent branches contain unique commits; do not delete or merge without reconciliation. See root README branch governance.
+
+## Confirmed audit finding range and key open risks (source review only)
+
+The audit report is authoritative for details, code evidence, and all finding IDs. The latest recorded batch was AUD-105–AUD-109. Earlier recorded risks include:
+- Workspace/path containment: copy-to-workspace target directory and audio mastering input path require canonical containment checks.
+- Bootstrap archive extraction: path/symlink containment, ZIP entry count and expanded-size limits, and fail-closed required symlink handling.
+- Media QA/download: QA can report success with incomplete probe results; concurrent downloads can select another job's file or report success without an artifact.
+- Provider routing/quota: unknown quota/provider state must not be treated as available; model capabilities and free eligibility need evidence.
+- Persistence: settings, memory, and other state mutations must not report success when durable storage failed.
+- Render/TTS: final outputs need media-type-specific FFprobe validation before success.
+- Uploads: extension allowlisting alone is not content validation.
+These are audit leads, not proof that each remains present on the latest main. Revalidate against the current baseline before proposing fixes. No runtime PoC should be claimed unless actually performed.
+
+## Definition of done for a user workflow
+
+For every core workflow, document and verify:
+1. User entry point and UI state transitions.
+2. Request contract and validation.
+3. Bridge/API handler and authentication/authorization.
+4. Engine/backend function and dependencies.
+5. Provider/worker call, timeout, retry, cancellation, and error handling.
+6. Output existence, type, integrity, and quality validation.
+7. Persistence, history, and restart recovery.
+8. User-visible success/error/empty/loading states.
+9. Unit/integration/regression tests and runtime/E2E evidence where applicable.
+
+## Required session closeout
+
+Before ending a work session, update `SESSION_HANDOFF.md` with:
+- Date and exact baseline/working branch + commit SHA.
+- What was inspected or changed (and what was not changed).
+- Findings added/updated, with IDs and evidence location.
+- Tests actually run and exact results; list tests not run.
+- Current phase status/percentage only if justified.
+- Remaining blockers and the next concrete action.
+- Commit SHA(s) for all pushed changes.
+
+Do not overwrite history: append dated entries to the session log section of `SESSION_HANDOFF.md`.
