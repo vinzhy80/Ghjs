@@ -3368,3 +3368,22 @@ Endpoint `DELETE /sessions/:id` (sekitar handler line 3723) hanya menghapus file
 Acceptance tambahan: DELETE session harus menandai sesi deleting, menolak request baru, menghentikan dan menunggu child process terkait, lalu menghapus sesi; callback terlambat tidak boleh menulis ulang. Tambahkan deterministic Node regression test untuk delete session ketika child masih berjalan, callback exit terlambat, dan delete session idle.
 
 Tidak ada production patch atau runtime reproduction pada checkpoint ini. Fase 0 tetap **84/100**.
+
+
+## 93. Review kandidat remediasi AUD-129/AUD-131 — 2026-12-08
+
+Baseline pembanding: `main@5eb3c75c0e42ec3d232be77fcf9c1acf5fa75951`; kandidat: `phase-0/accelerated-closeout-2026-12-08@de5abed88bc0fe9256f8d60f6b6653a8dd05a884` (PR #15, OPEN/DRAFT). Compare GitHub: 57 ahead / 0 behind. Exact-head Engine Tests run `48026100203` SUCCESS. Ini bukti CI kandidat, bukan bukti runtime Android.
+
+### Review AUD-131 — canonical media path candidate masih memiliki race window
+
+Kandidat memindahkan resolver ke `media-path.js` dan menambahkan `realpathSync`, containment canonical, serta penolakan symlink komponen. Tes Node mencakup file normal, encoded traversal, malformed encoding, symlink file/direktori, internal symlink, dan delete resolver.
+
+Residual dari source review: validasi filesystem tetap berupa rangkaian `lstatSync` / `realpathSync` / `statSync` yang terpisah dari operasi konsumsi file. Stream/thumbnail membuka file setelah resolver mengembalikan path; deletion juga melakukan pemeriksaan lalu `unlinkSync` pada path yang sama. Jika aktor yang dapat memodifikasi direktori dapat mengganti komponen path di antara validasi dan open/unlink, masih ada TOCTOU window. Belum ada deterministic race test atau proof-of-concept. Karena itu AUD-131 belum dapat ditutup; perlu strategi open berbasis file descriptor/no-follow atau mekanisme ekuivalen yang aman untuk platform, serta uji race yang relevan. Risiko bergantung pada model akses tulis filesystem aktual.
+
+### Review AUD-129 — tombstone mencegah resurrection, termination belum ditunggu
+
+Kandidat membuat tombstone durable di `SESSIONS_DIR/.deleted`, memblokir `saveSession` setelah delete, menghentikan proses chat yang tercatat, dan menguji late-save serta reload modul untuk simulasi Bridge restart. Tes juga memverifikasi workspace/session file terhapus dan active state dikosongkan.
+
+Residual: `terminateChatSession()` memanggil `killChatProc(proc)` lalu langsung return; `killChatProc` mengirim SIGTERM dan menjadwalkan SIGKILL setelah 1,5 detik, tetapi tidak meng-await event exit. `deleteWorkspace()` kemudian melanjutkan unlink/rm workspace tanpa menunggu child benar-benar berhenti. Tombstone melindungi file sesi dari penulisan ulang, tetapi belum membuktikan tidak ada proses lama yang masih menulis aset/workspace atau memakai resource setelah operasi delete selesai. Tes saat ini tidak membuat child process aktif dan tidak membuktikan termination completion. AUD-129 tetap OPEN sampai deletion lifecycle menunggu exit/timeout terukur dan dites dengan child process nyata/fake yang deterministic.
+
+Status kandidat: **PARTIAL — CI green, source-level residuals remain**. Tidak ada perubahan production pada `main`; tidak ada Android physical-device, FFmpeg/FFprobe, Gallery/MediaStore, atau full production E2E test. Fase 0 tetap 84/100; Fase 1 belum diotorisasi; APK ditunda.
