@@ -19,6 +19,7 @@ if _root_dir not in sys.path:
 
 import re
 import json
+import math
 import shutil
 import tempfile
 import argparse
@@ -437,6 +438,53 @@ def cmd_scene_set_prompt(project: str, index: int, prompt: str) -> Dict[str, Any
 
 # ─── VOICEOVER, AUDIO MASTERING & BGM ─────────────────────────────────────────
 
+def probe_audio_duration(audio_path: str) -> float:
+    """Validasi artefak MP3 dan ambil durasi aktual; gagal tertutup jika FFprobe gagal."""
+    if not os.path.isfile(audio_path) or os.path.getsize(audio_path) <= 0:
+        raise RuntimeError("File audio tidak ditemukan atau kosong")
+
+    ffprobe_bin = get_ffprobe_bin()
+    probe = subprocess.run(
+        [
+            ffprobe_bin, "-v", "error",
+            "-show_entries", "format=duration:stream=codec_type,codec_name,sample_rate,channels",
+            "-of", "json",
+            audio_path,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    if probe.returncode != 0:
+        detail = (probe.stderr or "").strip()
+        raise RuntimeError(f"FFprobe gagal memvalidasi audio: {detail or probe.returncode}")
+    try:
+        metadata = json.loads(probe.stdout or "{}")
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("FFprobe mengembalikan metadata audio yang tidak valid") from exc
+
+    streams = metadata.get("streams", [])
+    audio = next(
+        (stream for stream in streams if isinstance(stream, dict) and stream.get("codec_type") == "audio"),
+        None,
+    ) if isinstance(streams, list) else None
+    if not audio:
+        raise RuntimeError("File TTS tidak memiliki audio stream")
+    if audio.get("codec_name") != "mp3":
+        raise RuntimeError("Codec audio TTS bukan MP3")
+    try:
+        duration = float(metadata.get("format", {}).get("duration"))
+        sample_rate = int(audio.get("sample_rate"))
+        channels = int(audio.get("channels"))
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise RuntimeError("Metadata durasi atau format audio tidak lengkap") from exc
+    if not math.isfinite(duration) or duration <= 0:
+        raise RuntimeError("Durasi audio TTS tidak finite atau tidak positif")
+    if sample_rate <= 0 or channels <= 0:
+        raise RuntimeError("Sample rate atau jumlah channel audio TTS tidak valid")
+    return duration
+
+
 def cmd_voice_generate(project: str, voice: str = "id-ID-ArdiNeural", text: Optional[str] = None) -> Dict[str, Any]:
     clean_p = os.path.basename(project.strip())
     emit_step(f"Menghasilkan audio Voiceover AI ({voice}) untuk proyek '{clean_p}'...")
@@ -460,36 +508,29 @@ def cmd_voice_generate(project: str, voice: str = "id-ID-ArdiNeural", text: Opti
     audio_dir = os.path.join(ws_dir, "audio")
     os.makedirs(audio_dir, exist_ok=True)
     out_vo = os.path.join(audio_dir, "vo.mp3")
+    fd, tmp_vo = tempfile.mkstemp(prefix=".vo_", suffix=".tmp.mp3", dir=audio_dir)
+    os.close(fd)
 
-    # Jalankan edge-tts via Python
+    # Generate ke file sementara; jangan sentuh VO lama sebelum FFprobe memvalidasi MP3.
     try:
         cmd = [
             sys.executable, "-m", "edge_tts",
             "--voice", voice,
             "--text", narration_text,
-            "--write-media", out_vo
+            "--write-media", tmp_vo
         ]
         res = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
-        if res.returncode != 0 or not os.path.exists(out_vo):
+        if res.returncode != 0:
             raise RuntimeError(f"Gagal generate edge-tts: {res.stderr}")
+        total_sec = probe_audio_duration(tmp_vo)
+        os.replace(tmp_vo, out_vo)
     except Exception as e:
+        try:
+            os.unlink(tmp_vo)
+        except OSError:
+            pass
         emit_step(f"Peringatan edge-tts: {e}")
         return {"status": "error", "message": str(e)}
-
-    # Baca durasi aktual voiceover dengan ffprobe
-    total_sec = 10.0
-    ffprobe_bin = get_ffprobe_bin()
-    try:
-        pr = subprocess.run([
-            ffprobe_bin, "-v", "error",
-            "-show_entries", "format=duration",
-            "-of", "default=noprint_wrappers=1:nokey=1",
-            out_vo
-        ], capture_output=True, text=True, timeout=10)
-        if pr.returncode == 0:
-            total_sec = max(1.0, float(pr.stdout.strip()))
-    except Exception:
-        pass
 
     pj = read_project_json(clean_p)
     pj.setdefault("audio", {})["vo_file"] = os.path.relpath(out_vo, ws_dir)
