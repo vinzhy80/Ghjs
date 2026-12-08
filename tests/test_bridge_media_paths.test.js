@@ -18,6 +18,7 @@ const {
   resolveDeletableMediaPath,
   handleMediaStream,
   buildGalleryTree,
+  handleMediaIndexSafely,
 } = require('../android/app/src/main/assets/studio-bridge');
 
 test.after(() => {
@@ -237,4 +238,43 @@ test('Gallery scan tolerates a genuinely missing optional library media director
   const tree = buildGalleryTree();
   assert.ok(Array.isArray(tree.projects));
   assert.ok(Array.isArray(tree.general));
+});
+
+
+test('Gallery index returns an explicit service error when scanning fails', () => {
+  const workspaceRoot = path.join(contentRoot, 'workspaces');
+  const originalReadDir = fs.readdirSync;
+  fs.readdirSync = function (directory, options) {
+    if (path.resolve(String(directory)) === path.resolve(workspaceRoot)) {
+      const error = new Error('gallery storage is not readable');
+      error.code = 'EACCES';
+      throw error;
+    }
+    return originalReadDir.call(fs, directory, options);
+  };
+  const response = {
+    statusCode: null,
+    headers: null,
+    body: null,
+    writeHead(statusCode, headers) {
+      this.statusCode = statusCode;
+      this.headers = headers;
+    },
+    end(body) {
+      this.body = body;
+    },
+  };
+  try {
+    handleMediaIndexSafely(
+      { method: 'GET' },
+      response,
+      new URL('http://127.0.0.1/api/gallery/tree'),
+    );
+  } finally {
+    fs.readdirSync = originalReadDir;
+  }
+  assert.equal(response.statusCode, 503);
+  const body = JSON.parse(response.body);
+  assert.equal(body.status, 'error');
+  assert.equal(body.code, 'GALLERY_SCAN_FAILED');
 });
