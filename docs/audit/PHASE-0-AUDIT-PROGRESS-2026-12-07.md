@@ -2430,3 +2430,33 @@ Kriteria penerimaan:
 ### Batas audit
 
 Semua temuan pada section ini adalah source-level. Tidak ada payload traversal, ZIP bomb, file spoof, atau fault injection dijalankan. AUD-106 beririsan dengan P0-064 yang telah dicatat pada review PR sebelumnya; AUD-105 juga memperkuat temuan path traversal P0-059 pada jalur lain. Tidak ada source produksi diubah. Progres Fase 0 tetap **84%**; Fase 1 tetap NOT STARTED.
+
+
+## 54. Audit alur lampiran Chat → Agent Hub — 2026-12-08
+
+Baseline source: `main` HEAD `281298d7b2541ff87f80e385a45c1653b3b37534`.
+
+### AUD-110 — P1: kegagalan upload dan cache lampiran dapat berubah menjadi lampiran nama-palsu tanpa error
+
+Bukti alur:
+- `ChatScreen.kt` pada blok pemilihan lampiran (sekitar baris 245–257) mencoba `LinuxRuntimeManager.uploadHubAttachment(context, uri)`.
+- Jika upload mengembalikan `null`, UI mencoba `copyUriToAttachmentCache(context, uri)`.
+- Jika kedua operasi gagal, UI tetap memanggil `ChatController.addAttachment(label)`, dengan `label` berasal dari `uri.lastPathSegment` atau string URI. Chip lampiran tetap ditampilkan seolah file siap dikirim.
+- `ChatController.sendMessage()` meneruskan daftar pending attachment ke `LinuxRuntimeManager.sendChatStream()` tanpa memeriksa bahwa setiap path benar-benar file yang dapat dibaca.
+- `engine/llm_hub.py::encode_attachment()` mengembalikan `None` jika path tidak ada (baris 165–200); `prepare_attachments()` mengabaikan item `None` (203–209). `build_vision_content()` hanya menambahkan gambar yang berhasil di-encode (212–224).
+- Pada `direct_chat()`, ketika tidak ada gambar hasil encode, payload OpenAI-compatible hanya berisi teks prompt; Gemini juga hanya menerima teks. Tidak ada error yang menginformasikan bahwa lampiran yang dipilih tidak ikut terkirim.
+
+Dampak:
+- Pada kondisi upload dan cache lokal gagal (misalnya izin URI hilang, penyimpanan penuh, atau file tidak dapat disalin), UI dapat menampilkan chip lampiran padahal AI menerima prompt tanpa file. Pengguna berisiko menerima jawaban seolah model sudah memeriksa file, padahal tidak.
+- Ini adalah kegagalan integritas alur input, bukan bukti bahwa seluruh upload selalu gagal. Belum dilakukan fault injection pada perangkat.
+
+Kriteria penerimaan:
+1. Jangan menambahkan label/URI sebagai attachment path jika upload dan cache copy gagal; tampilkan error yang jelas dan pertahankan pilihan ulang.
+2. Sebelum mengirim chat, validasi setiap attachment sebagai file regular yang dapat dibaca, ukuran/format didukung, dan path berada pada lokasi cache/attachment yang diizinkan.
+3. Jika ada attachment yang gagal diproses, gagalkan pengiriman atau minta konfirmasi eksplisit; jangan diam-diam mengirim prompt tanpa lampiran.
+4. Kembalikan status kegagalan per file dari upload API dan tampilkan status upload pada UI.
+5. Tambahkan tes untuk upload gagal + cache gagal, path hilang, file tidak terbaca, file valid, dan beberapa lampiran dengan hasil campuran.
+
+### Batas audit
+
+Temuan ini diturunkan dari penelusuran source UI → upload/cache → daftar lampiran → Bridge → Agent Hub → encoder multimodal. Tidak ada fault injection atau uji perangkat. Tidak ada kode produksi diubah. Temuan AUD-109 tetap terpisah: AUD-109 membahas validasi signature konten di endpoint upload, sedangkan AUD-110 membahas false-positive attachment pada alur UI ketika penyimpanan lokal gagal. Progres Fase 0 tetap **84%**; Fase 1 tetap NOT STARTED.
