@@ -362,3 +362,5 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - `llm_hub.run_agent_turn()` normalizes malformed quota results and skips candidates unless status is explicitly `ok` or `warning`; it no longer crashes on a non-dict quota result.
 - Added regression tests for missing status, unavailable status, ledger exceptions, malformed quota return, warning state, and no provider invocation for malformed final candidate.
 - PR #9 exact-head CI is pending. No live provider account/quota verification claimed.
+
+- Additional AUD-128 root cause: `load_ledger()` silently replaced unreadable/invalid existing quota JSON with an empty ledger. That reset recorded usage to zero and could make an exhausted free provider look available. Existing but corrupt ledger files now raise a controlled error; missing ledger files still initialize a fresh default. Invalid root/provider-map/provider-record structures fail closed. Added dedicated regression tests for malformed JSON, invalid schema, malformed provider records, and the valid first-run no-file case.
