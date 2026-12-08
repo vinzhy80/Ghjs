@@ -117,3 +117,28 @@ Current dependency order extends #15 → #16 → #17 → #18 → #19 → #20 →
 - Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. The consolidation is a source-code integration milestone, not proof of full product readiness.
 - Remaining acceptance blockers: integrate/reconcile the distinct PR #6/#12/#14 work; verify live free-provider behavior; run full project → AI → render → Gallery → restart E2E; run real Android FFmpeg/FFprobe, Gallery/MediaStore and restart tests on a physical device. Do not infer these from CI.
 - APK packaging remains deferred. No branch deletion is authorized until unique changes and automation references are checked.
+
+
+## Residual consolidation checkpoint — 2026-12-08 (PR #32)
+
+- PR #32 merged to main as 8e18d15964ce7f3e299204f5a1ecd7acc85a190c. It integrated AUD-053 atomic chat history persistence, AUD-125 bootstrap ZIP/SYMLINKS path checks, and AUD-132 ChatController fail-safe session mutation/load generation.
+- Exact-head Engine Tests run 48087459031 SUCCESS: 116 Python tests, 62 Node tests, Kotlin compile, and Android JVM unit tests PASS.
+- PRs #6, #12, and #14 are closed as superseded by PR #32. PRs #1 and #2 are closed as quarantined legacy drafts; their branches are NOT merged and contain unique historical changes that require separate inventory before reuse.
+- PRs #3–#5, #7–#9, #13, and #15–#29 are closed as superseded by the consolidated baseline. PR #30, #31, and #32 are merged.
+- PR #11 is the only retained open product-validation PR: Firebase Test Lab/USB physical Android acceptance lane. It still requires its Firebase QA project secrets/variables and an actual run; no device result is claimed.
+- Branch cleanup is partial: obsolete PRs are closed, but remote branch refs remain as historical evidence. Do not delete the quarantined #1/#2 refs or audit/docs branches until unique contents and automation references have been reviewed.
+
+## Phase 0 closeout — measurable acceptance still required
+
+Code-level consolidation and CI gates are green. Phase 0 remains IN PROGRESS / NOT ACCEPTED until all applicable acceptance evidence is attached:
+
+1. On a real supported ARM64 Android device, bootstrap installs from the bundled Termux archive; the real SYMLINKS.txt manifest is compatible and no extraction escapes staging.
+2. The on-device Bridge starts once and reports healthy; concurrent start/stop and app resume do not leave duplicate processes or stale ports.
+3. Execute FFmpeg video encoding and FFprobe inspection on-device; record command exit status, output file size, codec/streams, dimensions, and duration. No fake binary.
+4. Execute the complete project → prompt/AI → scene/asset → render → validated final output → Gallery workflow; each failed stage must surface an error rather than success/empty output.
+5. Confirm Gallery/MediaStore visibility, byte-range playback where applicable, delete/refresh behavior, and preservation of the last-known-good view after a refresh error.
+6. Force-stop/restart the app and Bridge; verify chat history, project metadata, render job/result, and Gallery state recover without resurrecting deleted sessions or losing completed output.
+7. Verify at least one current zero-cost provider end-to-end with actual provider response and quota/fallback evidence; do not infer free behavior solely from model catalogue labels or mocks.
+8. Run the existing regression suites on the final main HEAD and record exact SHA + CI result. Keep APK packaging separate from these product acceptance gates.
+
+Evidence for items 1–7 must come from the configured PR #11 real-device lane or a documented local USB test. Deterministic CI tests do not satisfy these device/live gates.
