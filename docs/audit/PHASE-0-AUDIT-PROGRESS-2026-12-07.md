@@ -3297,3 +3297,8 @@ Status: **OPEN — source-level lifecycle/persistence race**. Belum ada reproduk
 ### Catatan batas bukti dan progres
 - AUD-129 adalah source-level finding di `main`; belum ada perubahan produksi.
 - Fase 0 tetap **84/100**. Fase 1 tetap NOT STARTED/unauthorized. APK tetap ditunda.
+
+
+### AUD-128 — tambahan bukti eksekusi kandidat
+
+Pemeriksaan lanjutan pada `engine/llm_hub.py::run_agent_turn()` menemukan kondisi kedua: kandidat yang berstatus exhausted hanya dilewati bila `idx < len(candidates) - 1`. Jika provider exhausted berada di posisi terakhir, loop tetap memanggil provider tersebut. Jadi hardening perlu menolak kandidat exhausted tanpa bergantung pada posisi; bila semua kandidat exhausted, hasil harus berupa alasan kuota habis yang eksplisit. Ini tetap source-level finding, belum ada regression test.
