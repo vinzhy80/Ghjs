@@ -339,3 +339,11 @@
 - Added Section 80 / AUD-121 to `phase-0/audit-progress`, commit `07b0406079a0c32d7ce337ff0b1fca36f52ca924`. Finding remains OPEN and source-level; no production code changed, no tests/fault injection/provider live calls run.
 - Phase 0 remains 84/100; Phase 1 NOT STARTED/unauthorized. No merge, APK packaging, or roadmap percentage change.
 - Next: continue code-evidenced audit of chat/session lifecycle and generation state; verify whether existing AUD-51–AUD-54 remain present on current main, then consolidate acceptance tests and close findings only with evidence. Keep PR #3 draft until required gates and ancestry review are complete.
+
+
+### 2026-12-08 — Revalidasi chat/session persistence
+- Revalidated existing findings against current code-bearing main; AUD-54 remains open: Bridge DELETE session handler unlinks transcript without stopping/invalidating the matching active chat process, while the process exit callback can still call `saveSession(session)`. Main Bridge blob: `6ff7fd27cef1996a8b4deb08276536047c804fff`.
+- AUD-53 remains open: `engine/operator.py::save_chat_history()` still swallows all write exceptions and returns no persistence status. Main blob: `d83ff989f826a1d57d614d35937ee6ffdf253d43`.
+- Added audit Section 81 revalidation (no duplicate finding IDs), commit `09b209d05929bbd52668f034ef4789241b0b7461` on `phase-0/audit-progress`. AUD-121 was recorded in Section 80, commit `07b0406079a0c32d7ce337ff0b1fca36f52ca924`.
+- No production source changes or tests/fault injection run. Phase 0 remains 84/100; Phase 1 NOT STARTED/unauthorized; PR #3 remains draft/unmerged; no APK.
+- Next: continue Phase 0 audit by reconciling attachment upload/consumption and generation state/cancellation against current main, then update acceptance evidence. Do not claim runtime closure without Android device access.
