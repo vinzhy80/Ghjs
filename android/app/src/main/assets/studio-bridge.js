@@ -378,12 +378,65 @@ function loadSession(id) {
 }
 
 function saveSession(session) {
-  const safeId = path.basename(String(session.id));
-  if (!safeId || deletedChatSessionIds.has(safeId) ||
+  const rawId = String(session && session.id || '');
+  const safeId = path.basename(rawId);
+  if (!safeId || safeId !== rawId || safeId === '.' || safeId === '..' ||
+      deletedChatSessionIds.has(safeId) ||
       fs.existsSync(path.join(DELETED_SESSIONS_DIR, safeId))) return false;
+
+  fs.mkdirSync(SESSIONS_DIR, { recursive: true, mode: 0o700 });
   const filePath = path.join(SESSIONS_DIR, `${safeId}.json`);
-  fs.writeFileSync(filePath, JSON.stringify(session, null, 2));
-  return true;
+  const tempPath = `${filePath}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  let fd;
+  try {
+    fd = fs.openSync(tempPath, 'wx', 0o600);
+    fs.writeFileSync(fd, JSON.stringify(session, null, 2), 'utf8');
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = undefined;
+    // Recheck the durable tombstone immediately before publishing the new history.
+    if (deletedChatSessionIds.has(safeId) ||
+        fs.existsSync(path.join(DELETED_SESSIONS_DIR, safeId))) return false;
+    fs.renameSync(tempPath, filePath);
+    return true;
+  } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch (_) {}
+    }
+    try { fs.unlinkSync(tempPath); } catch (_) {}
+  }
+}
+
+function sessionPersistenceError(cause) {
+  const error = new Error('Riwayat sesi gagal disimpan; pesan tidak boleh dianggap tersimpan');
+  error.code = 'SESSION_PERSIST_FAILED';
+  if (cause) error.cause = cause;
+  return error;
+}
+
+function appendSessionMessage(session, role, content, meta) {
+  const previous = {
+    messages: Array.isArray(session.messages) ? session.messages.slice() : [],
+    title: session.title,
+    updated_at: session.updated_at,
+  };
+  const message = { role, content, timestamp: Date.now() };
+  if (meta !== undefined) message.meta = meta;
+  if (!Array.isArray(session.messages)) session.messages = [];
+  session.messages.push(message);
+  if (role === 'user' && session.title === 'Sesi Baru' && session.messages.length === 1) {
+    session.title = String(content || '').slice(0, 45).trim() || 'Sesi Baru';
+  }
+  session.updated_at = Date.now();
+  try {
+    if (!saveSession(session)) throw new Error('Sesi telah dihapus atau tidak lagi dapat ditulis');
+    return message;
+  } catch (error) {
+    session.messages = previous.messages;
+    session.title = previous.title;
+    session.updated_at = previous.updated_at;
+    throw sessionPersistenceError(error);
+  }
 }
 
 async function terminateChatSession(id) {
@@ -417,7 +470,11 @@ function createSession(title, workspace = '') {
     updated_at: now,
     messages: [],
   };
-  saveSession(session);
+  try {
+    if (!saveSession(session)) throw new Error('Sesi baru tidak dapat disimpan');
+  } catch (error) {
+    throw sessionPersistenceError(error);
+  }
   const st = readState();
   st.active_session_id = id;
   if (workspace) {
@@ -434,7 +491,11 @@ function ensureActiveSession(workspace = '') {
     if (existing) {
       if (workspace && !existing.workspace) {
         existing.workspace = workspace;
-        saveSession(existing);
+        try {
+          if (!saveSession(existing)) throw new Error('Sesi aktif tidak dapat disimpan');
+        } catch (error) {
+          throw sessionPersistenceError(error);
+        }
       }
       return existing;
     }
@@ -3243,12 +3304,15 @@ async function handleHubChat(req, res, body, userMsg) {
   if (reqWs) st.active_workspace = reqWs;
   writeState(st);
 
-  session.messages.push({ role: 'user', content: userMsg, timestamp: Date.now() });
-  if (session.title === 'Sesi Baru' && session.messages.length === 1) {
-    session.title = userMsg.slice(0, 45).trim() || 'Sesi Baru';
+  try {
+    appendSessionMessage(session, 'user', userMsg);
+  } catch (error) {
+    return sendJson(res, 503, {
+      status: 'error',
+      code: 'SESSION_PERSIST_FAILED',
+      error: 'Pesan tidak dikirim karena riwayat sesi gagal disimpan',
+    });
   }
-  session.updated_at = Date.now();
-  saveSession(session);
 
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -3488,26 +3552,33 @@ async function handleHubChat(req, res, body, userMsg) {
     const finalReply = stripAnsi(stdoutText).trim();
     const errTail = cleanStderr(stderrAll).split('\n').slice(-4).join(' ').slice(0, 500);
 
+    const persistReplyAndEmit = (content, type, meta) => {
+      try {
+        appendSessionMessage(session, 'assistant', content, meta);
+        emit({ type, text: content, session_id: session.id, ...(meta ? { meta } : {}) });
+      } catch (_) {
+        emit({
+          type: 'error',
+          code: 'SESSION_PERSIST_FAILED',
+          text: 'Jawaban dibuat tetapi gagal disimpan ke riwayat. Jangan anggap percakapan ini tersimpan.',
+          generated_text: content,
+          session_id: session.id,
+          persistence_error: true,
+        });
+      }
+    };
+
     if (code === 0 && finalReply && /^\[ERR\]/i.test(finalReply)) {
       // Kegagalan provider tidak boleh tampil sebagai jawaban sukses.
       const cleanError = finalReply.replace(/^\[ERR\]\s*/i, '').trim();
-      session.messages.push({ role: 'assistant', content: cleanError, timestamp: Date.now() });
-      session.updated_at = Date.now();
-      saveSession(session);
-      emit({ type: 'error', text: cleanError, session_id: session.id, meta: metaSent });
+      persistReplyAndEmit(cleanError, 'error', metaSent);
     } else if (code === 0 && finalReply) {
-      session.messages.push({ role: 'assistant', content: finalReply, timestamp: Date.now(), meta: metaSent });
-      session.updated_at = Date.now();
-      saveSession(session);
-      emit({ type: 'done', text: finalReply, session_id: session.id, meta: metaSent });
+      persistReplyAndEmit(finalReply, 'done', metaSent);
     } else {
       const fallback = String(finalReply || errTail || `Agent Hub keluar dengan kode ${code}`)
         .replace(/^\[ERR\]\s*/i, '')
         .trim();
-      session.messages.push({ role: 'assistant', content: fallback, timestamp: Date.now() });
-      session.updated_at = Date.now();
-      saveSession(session);
-      emit({ type: 'error', text: fallback, session_id: session.id });
+      persistReplyAndEmit(fallback, 'error');
     }
     if (!res.writableEnded) res.end();
   });
@@ -4172,8 +4243,16 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { status: 'ok', session: existing });
       }
     }
-    const created = createSession(body.title || 'Sesi Baru', body.workspace || '');
-    return sendJson(res, 200, { status: 'ok', session: created });
+    try {
+      const created = createSession(body.title || 'Sesi Baru', body.workspace || '');
+      return sendJson(res, 200, { status: 'ok', session: created });
+    } catch (_) {
+      return sendJson(res, 503, {
+        status: 'error',
+        code: 'SESSION_PERSIST_FAILED',
+        error: 'Sesi baru tidak dapat disimpan',
+      });
+    }
   }
 
   if (req.method === 'DELETE' && pathname.startsWith('/sessions/')) {
@@ -4381,7 +4460,22 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && pathname === '/chat') {
-    return handleChat(req, res);
+    try {
+      return await handleChat(req, res);
+    } catch (error) {
+      if (res.headersSent || res.writableEnded) {
+        if (!res.writableEnded) res.end();
+        return;
+      }
+      const persistenceFailure = error && error.code === 'SESSION_PERSIST_FAILED';
+      return sendJson(res, persistenceFailure ? 503 : 500, {
+        status: 'error',
+        code: persistenceFailure ? 'SESSION_PERSIST_FAILED' : 'CHAT_REQUEST_FAILED',
+        error: persistenceFailure
+          ? 'Pesan tidak dikirim karena riwayat sesi gagal disimpan'
+          : 'Permintaan chat gagal diproses',
+      });
+    }
   }
 
   // ── Media Engine & Stock Endpoints ─────────────────────────────────────────
@@ -4604,6 +4698,7 @@ module.exports = {
   trackChatProcess,
   killChatProc,
   saveSession,
+  appendSessionMessage,
   assertWorkspaceNotRendering,
   requestRenderCancellation,
   runRenderCommand,
