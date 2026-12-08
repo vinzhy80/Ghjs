@@ -126,7 +126,7 @@ def update_ytdlp() -> None:
             check=False,
         )
         version = (check.stdout or "").strip()
-        if check.returncode != 0 or not re.fullmatch(r"\\d{4}\\.\\d{2}\\.\\d{2}(?:\\.\\d+)?", version):
+        if check.returncode != 0 or not re.fullmatch(r"\d{4}\.\d{2}\.\d{2}(?:\.\d+)?", version):
             raise RuntimeError("Downloaded yt-dlp failed executable/version validation")
         # The previous known-good binary stays in place until the candidate passes validation.
         os.replace(str(staged), str(ytdlp_path))
