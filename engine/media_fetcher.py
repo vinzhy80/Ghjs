@@ -33,6 +33,7 @@ import re
 import tempfile
 import uuid
 from pathlib import Path
+from typing import Optional
 
 def _get_ffmpeg_bin() -> str:
     cache_bin = _ensure_cache_bin() / "ffmpeg"
@@ -535,7 +536,7 @@ def qa(args):
 # Download implementation
 # ---------------------------------------------------------------------------
 
-def _resolve_download_project_dir(project_name: str) -> Path | None:
+def _resolve_download_project_dir(project_name: str) -> Optional[Path]:
     name = str(project_name or "").strip()
     if (not name or name in {".", ".."} or "/" in name or "\\\\" in name
             or any(ord(char) < 32 or ord(char) == 127 for char in name)
