@@ -1355,7 +1355,7 @@ function copyLibraryAssetToWorkspace(category, fileName, wsName, targetDir = nul
   if (!fs.existsSync(srcFile) || !fs.statSync(srcFile).isFile()) throw new Error(`File library "${safeName}" tidak ditemukan`);
 
   const sub = String(targetDir || (safeCat === 'audio' ? 'audio' : 'assets')).trim();
-  if (!sub || sub.includes('\\0') || path.isAbsolute(sub)) {
+  if (!sub || sub.indexOf(String.fromCharCode(0)) !== -1 || path.isAbsolute(sub)) {
     throw new Error('Direktori tujuan library tidak valid');
   }
   const workspaceRoot = fs.realpathSync(wsPath);
