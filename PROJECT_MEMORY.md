@@ -368,3 +368,5 @@ Do not overwrite history: append dated entries to the session log section of `SE
 
 
 - IAM clarification: because the workflow uses the Firebase-created default Test Lab results bucket via gcloud, Google's IAM guide requires `roles/editor` for the CI principal. This role must be scoped only to a dedicated Firebase QA project on Spark, with no production data; do not grant it on the production project. The documentation links the official IAM reference.
+
+- Validation update: Engine Tests run `48012837510` completed SUCCESS on commit `76e1341793fa5447514b7a1f433f199cd714cf35`; its Android job compiled Kotlin and successfully ran `:app:assembleDebugAndroidTest` (45 Gradle tasks, BUILD SUCCESSFUL). Python compile/unit tests and Bridge JS syntax/auth checks also passed. The later test-source refinement (FFprobe metadata assertion) is under recheck in run `48013327960` on commit `e32ca1d193fe0afd6d053fc1a5e361ef3023a6d5`; as of this update that Android job remains IN_PROGRESS. Latest PR #11 head includes only documentation/handoff commits after that tested source head. No physical-device matrix has run; Firebase secrets/project remain unconfigured.
