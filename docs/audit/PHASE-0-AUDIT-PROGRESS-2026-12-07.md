@@ -3089,3 +3089,28 @@ Remediasi/acceptance:
 - Android E2E: upload → preview → send → assert request payload contains image bytes/frames → restart session and verify attachment reference remains resolvable.
 
 Status: **OPEN — source-level finding**. Belum ada patch production, test run, device E2E, atau provider live call. Fase 0 tetap 84/100. PR #3 tidak mencakup remediasi AUD-122 dan tetap draft/unmerged.
+
+
+## 83. Audit render lifecycle, recovery, dan validasi artefak — 2026-12-08
+
+### AUD-123 — P1: render job tidak durable/recoverable dan output hanya divalidasi keberadaan/ukuran
+
+Baseline: `android/app/src/main/assets/studio-bridge.js` pada `main`, blob `6ff7fd27cef1996a8b4deb08276536047c804fff`. Source review; tidak menjalankan FFmpeg/FFprobe pada perangkat.
+
+Bukti:
+- Status job disimpan hanya di `const renderJobs = new Map()` dalam memori proses Bridge. POST render mengisi Map; GET status hanya membaca Map. Tidak ditemukan penulisan job manifest/queue ke disk atau rekonstruksi status dari filesystem saat startup.
+- Tidak ada endpoint cancellation render yang terlihat pada route workspace render/status. Proses FFmpeg berjalan melalui `execFileAsync`; handle proses tidak disimpan ke job untuk cancellation/recovery.
+- `executeRenderPipeline()` membersihkan `.tmp_render` pada awal dan akhir pipeline. Setelah app/Bridge restart, status job hilang; pekerjaan yang sedang berlangsung tidak dapat di-resume dari checkpoint yang durable. Status GET kembali idle jika Map kosong.
+- Output akhir dianggap valid jika path ada dan ukuran >0. Tidak ada pemanggilan FFprobe untuk memastikan stream video/audio, codec, resolusi, durasi positif, atau file dapat didekode sebelum `job.status='done'` dan `project.output_file` dipublikasikan.
+- Saat FFmpeg gagal pada tahap final mux, catch menghapus `.tmp_render` tetapi tidak menghapus file final parsial yang mungkin sudah dibuat di `renders/`; gallery scanner mengindeks file media berdasarkan ekstensi sehingga artefak rusak berpotensi tampil sebagai hasil.
+
+Dampak: status render dapat hilang setelah restart, pengguna tidak dapat membatalkan pekerjaan secara terkontrol, dan file kosong-nonzero/corrupt/wrong stream dapat dipublikasikan sebagai selesai. Ini langsung bertentangan dengan acceptance gate produksi video dan pemulihan setelah restart.
+
+Remediasi/acceptance:
+1. Persist job manifest (job id, workspace, status, progress, step, input snapshot/hash, output temp/final, timestamps, pid/process identity bila relevan, error) dengan atomic durable writes.
+2. Saat startup, rekonsiliasi job: tandai interrupted secara eksplisit atau resume dari checkpoint aman; jangan laporkan idle bila ada job interrupted.
+3. Simpan child process handle dan implementasikan cancel endpoint yang mengirim TERM lalu KILL dengan cleanup aman; cancellation tidak boleh menghapus artefak job lain.
+4. Render ke nama staging `.part`, jalankan FFprobe pada staging (video stream wajib, resolusi sesuai preset, durasi >0, audio sesuai kontrak output), dan hanya atomic rename/publish setelah validasi lulus.
+5. Hapus staging/partial output pada failure; jangan masukkan file gagal ke Gallery. Tambahkan crash/restart tests di tiap tahap, cancel tests, FFprobe negative fixtures, serta Android device E2E.
+
+Status: **OPEN — source-level finding**. Tidak ada production patch, FFmpeg/FFprobe execution, cancellation test, atau restart E2E pada sesi ini. Fase 0 tetap 84/100; PR #3 tidak menutup AUD-123.
