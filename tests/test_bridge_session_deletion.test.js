@@ -1,3 +1,37 @@
+
+test('session deletion waits for active child process exit', async () => {
+  const { EventEmitter } = require('node:events');
+  const id = 'ses_wait_for_child_exit';
+  const proc = new EventEmitter(); proc.exitCode = null; proc.signalCode = null;
+  const signals = []; proc.kill = (name) => signals.push(name);
+  const bridge = require('../android/app/src/main/assets/studio-bridge');
+  assert.equal(bridge.trackChatProcess(id, proc), true);
+  let settled = false;
+  const pending = terminateChatSession(id).then((value) => { settled = true; return value; });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(signals, ['SIGTERM']); assert.equal(settled, false);
+  proc.signalCode = 'SIGTERM'; proc.emit('exit', null, 'SIGTERM');
+  assert.equal(await pending, true); assert.equal(settled, true);
+});
+test('workspace files remain until linked child process exits', async () => {
+  const { EventEmitter } = require('node:events');
+  const workspace = 'wait_child_before_workspace_delete', id = 'ses_workspace_child_wait';
+  const dir = path.join(home, 'ContentStudio', 'workspaces', workspace);
+  const sessionsDir = path.join(home, '.contentstudio', 'sessions');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'writer.txt'), 'active writer');
+  fs.writeFileSync(path.join(sessionsDir, id + '.json'), JSON.stringify({ id, workspace, messages: [] }));
+  const proc = new EventEmitter(); proc.exitCode = null; proc.signalCode = null; proc.kill = () => {};
+  require('../android/app/src/main/assets/studio-bridge').trackChatProcess(id, proc);
+  let settled = false;
+  const pending = deleteWorkspace(workspace).then((value) => { settled = true; return value; });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(settled, false); assert.equal(fs.existsSync(path.join(dir, 'writer.txt')), true);
+  proc.signalCode = 'SIGTERM'; proc.emit('exit', null, 'SIGTERM');
+  const result = await pending;
+  assert.equal(result.deleted, workspace); assert.equal(fs.existsSync(dir), false);
+});
+
 'use strict';
 
 const test = require('node:test');
@@ -27,7 +61,7 @@ test('a terminated session cannot be recreated by a late process completion', ()
   assert.equal(saveSession(session), true);
   assert.equal(fs.existsSync(file), true);
 
-  assert.equal(terminateChatSession(id), true);
+  assert.equal(await terminateChatSession(id), true);
   fs.unlinkSync(file);
   assert.equal(fs.existsSync(path.join(sessionsDir, '.deleted', id)), true);
 
@@ -48,7 +82,7 @@ test('session deletion tombstones are isolated by session ID', () => {
   const first = { id: 'ses_deleted_one', messages: [] };
   const second = { id: 'ses_still_active', messages: [] };
 
-  terminateChatSession(first.id);
+  await terminateChatSession(first.id);
   assert.equal(saveSession(first), false);
   assert.equal(saveSession(second), true);
   assert.equal(
@@ -77,7 +111,7 @@ test('workspace deletion stops linked sessions and clears active session state',
     active_workspace: workspace,
   }));
 
-  deleteWorkspace(workspace);
+  await deleteWorkspace(workspace);
 
   assert.equal(fs.existsSync(sessionFile), false);
   assert.equal(fs.existsSync(workspaceDir), false);
