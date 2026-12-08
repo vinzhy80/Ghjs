@@ -20,6 +20,7 @@ if _root_dir not in sys.path:
 import re
 import json
 import shutil
+import tempfile
 import argparse
 import subprocess
 import urllib.request
@@ -88,14 +89,33 @@ def read_json_file(file_path: str, default: Any = None) -> Any:
     return default
 
 def write_json_file(file_path: str, data: Any) -> bool:
+    fd = None
+    tmp = None
     try:
-        os.makedirs(os.path.dirname(os.path.abspath(file_path)), exist_ok=True)
-        tmp = file_path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
+        directory = os.path.dirname(os.path.abspath(file_path))
+        os.makedirs(directory, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(
+            prefix=f".{os.path.basename(file_path)}.", suffix=".tmp", dir=directory
+        )
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            fd = None
             json.dump(data, f, indent=2, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(tmp, file_path)
+        tmp = None
         return True
     except Exception:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        if tmp is not None:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
         return False
 
 def get_workspace_dir(ws_name: str) -> str:
