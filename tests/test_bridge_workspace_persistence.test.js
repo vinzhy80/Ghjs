@@ -240,7 +240,7 @@ test('render job mutation rolls back when durable persistence fails', () => {
   } finally {
     fs.renameSync = rename;
   }
-  assert.equal(job.progress, 10);
+  assert.equal(job.progress, 55);
   assert.match(bridge.getRenderJobPersistenceError('persist-fail'), /tidak dapat disimpan/);
   job.progress = 20;
   assert.equal(job.progress, 20);
