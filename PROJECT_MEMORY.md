@@ -275,3 +275,9 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Candidate `a757e53c1375ee78295e7a82352ecb511546b098`: Engine Tests #250 Python 73 tests PASS; Node 26 tests PASS; Android Kotlin compile still running at checkpoint.
 - Prior run #246 on `51ed5932...` failed 4 QA assertions and 2 errors; test harness was isolated in the latest candidate and Python/Node suites now pass.
 - Overall CI is pending Kotlin. No real device/FFmpeg/FFprobe, full video E2E, Gallery/restart, or live provider evidence. Phase 0 remains 84%, PR #3 draft/unmerged, no APK.
+
+
+## 2026-12-08 — AUD-105 library copy hardening checkpoint
+- Candidate PR #3 includes canonical realpath checks for workspace, target, library category and source; rejects traversal and symlink escapes; copies via unique temp file and rename.
+- Six Node regression cases were added. Candidate SHA `307c2d6c2c85beb0b1f6053a7740e535f6d07261`: CI run #262 Python 73 tests and Node 32 tests PASS; Android Kotlin compile pending.
+- Phase 0 remains 84%; PR #3 draft/unmerged. No APK or real device test.
