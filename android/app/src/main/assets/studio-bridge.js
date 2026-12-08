@@ -3853,7 +3853,16 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'GET' && pathname === '/health') {
     const st = readState();
-    const active = ensureActiveSession();
+    let active;
+    try {
+      active = ensureActiveSession();
+    } catch (_) {
+      return sendJson(res, 503, {
+        status: 'error',
+        code: 'SESSION_PERSIST_FAILED',
+        error: 'Health check gagal karena riwayat sesi tidak dapat disimpan',
+      });
+    }
     const authenticated = fs.existsSync(AUTH_MARKER_FILE);
     return sendJson(res, 200, {
       status: 'ok',
