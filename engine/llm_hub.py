@@ -119,100 +119,118 @@ def _ffmpeg_bin() -> Optional[str]:
 
 
 def _resize_image(path: str) -> str:
-    """Kompres gambar > 1.5 MB memakai Pillow bila tersedia."""
+    """Kompres gambar sebelum batas payload diterapkan; output memakai nama unik."""
+    if os.path.getsize(path) <= RESIZE_TARGET_BYTES:
+        return path
     try:
-        if os.path.getsize(path) <= RESIZE_TARGET_BYTES:
-            return path
         from PIL import Image
         img = Image.open(path)
         if max(img.size) > 1600:
             img.thumbnail((1600, 1600))
         out_dir = os.path.join(tempfile.gettempdir(), "contentstudio_vision")
         os.makedirs(out_dir, exist_ok=True)
-        out = os.path.join(out_dir, os.path.splitext(os.path.basename(path))[0] + "_small.jpg")
+        fd, out = tempfile.mkstemp(prefix="image_", suffix=".jpg", dir=out_dir)
+        os.close(fd)
         if img.mode not in ("RGB", "L"):
             img = img.convert("RGB")
         quality = 82
-        while quality >= 45:
+        while quality >= 35:
             img.save(out, "JPEG", quality=quality, optimize=True)
             if os.path.getsize(out) <= RESIZE_TARGET_BYTES:
                 return out
-            quality -= 10
+            quality -= 8
         return out
-    except Exception:
-        return path
+    except Exception as exc:
+        raise HubError(415, f"Gambar tidak dapat dikompresi untuk analisis: {exc}") from exc
 
 
 def make_contact_sheet(video_path: str) -> Optional[str]:
-    """Buat contact sheet 3x3 dari video memakai ffmpeg."""
+    """Buat contact sheet 3x3 dengan output unik agar attachment paralel tidak saling menimpa."""
     ffmpeg = _ffmpeg_bin()
-    if not ffmpeg or not os.path.exists(video_path):
+    if not ffmpeg or not os.path.isfile(video_path):
         return None
     out_dir = os.path.join(tempfile.gettempdir(), "contentstudio_vision")
     try:
         os.makedirs(out_dir, exist_ok=True)
-        out = os.path.join(out_dir, os.path.splitext(os.path.basename(video_path))[0] + "_sheet.jpg")
+        fd, out = tempfile.mkstemp(prefix="video_sheet_", suffix=".jpg", dir=out_dir)
+        os.close(fd)
+        os.unlink(out)
         vf = "fps=1/2,scale=480:-1:force_original_aspect_ratio=decrease,tile=3x3"
         cmd = [ffmpeg, "-y", "-i", video_path, "-vf", vf, "-frames:v", "1", "-q:v", "3", out]
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-        if proc.returncode == 0 and os.path.exists(out) and os.path.getsize(out) > 1024:
+        if proc.returncode == 0 and os.path.isfile(out) and os.path.getsize(out) > 1024:
             return out
+        try:
+            os.unlink(out)
+        except OSError:
+            pass
     except Exception:
         return None
     return None
 
 
-def encode_attachment(path: str) -> Optional[Dict[str, Any]]:
-    """Siapkan satu lampiran menjadi base64 + mime; video → contact sheet 3x3."""
-    try:
-        if not path or not os.path.exists(path):
-            return None
-        ext = os.path.splitext(path)[1].lower()
-        source = path
-        frames: List[str] = []
-        if ext in VIDEO_EXTENSIONS:
-            sheet = make_contact_sheet(path)
-            if not sheet:
-                return {"path": path, "kind": "video", "mime": "video/mp4", "base64": "",
-                        "data_url": "", "skipped": "ffmpeg tidak tersedia", "frames": []}
-            source = sheet
-            frames = [sheet]
-        if os.path.getsize(source) > MAX_IMAGE_BYTES:
-            return {"path": path, "kind": "image", "skipped": "file terlalu besar", "base64": "",
-                    "data_url": "", "mime": "", "frames": frames}
-        source = _resize_image(source)
-        mime = mimetypes.guess_type(source)[0] or ("image/jpeg" if ext in IMAGE_EXTENSIONS else "application/octet-stream")
+def encode_attachment(path: str) -> Dict[str, Any]:
+    """Encode attachment or fail explicitly; never silently drop user-provided content."""
+    if not path or not os.path.isfile(path):
+        raise HubError(400, "Lampiran tidak ditemukan atau bukan file biasa")
+    ext = os.path.splitext(path)[1].lower()
+    original_size = os.path.getsize(path)
+    if original_size <= 0:
+        raise HubError(400, f"Lampiran {os.path.basename(path)} kosong")
+    if original_size > 25 * 1024 * 1024:
+        raise HubError(413, f"Lampiran {os.path.basename(path)} melebihi batas upload 25 MiB")
+
+    source = path
+    frames: List[str] = []
+    if ext in VIDEO_EXTENSIONS:
+        sheet = make_contact_sheet(path)
+        if not sheet:
+            raise HubError(415, f"Video {os.path.basename(path)} tidak dapat dianalisis: FFmpeg tidak tersedia atau gagal membuat contact sheet")
+        source = _resize_image(sheet)
+        frames = [sheet]
+        mime = "image/jpeg"
+    elif ext in IMAGE_EXTENSIONS:
+        source = _resize_image(path)
+        mime = mimetypes.guess_type(path)[0] or "image/jpeg"
         if not mime.startswith("image/"):
-            mime = "image/jpeg"
+            raise HubError(415, f"Format gambar {ext or '(tanpa ekstensi)'} tidak didukung")
+    else:
+        raise HubError(415, f"Format lampiran {ext or '(tanpa ekstensi)'} belum didukung untuk analisis AI")
+
+    if os.path.getsize(source) > MAX_IMAGE_BYTES:
+        raise HubError(413, f"Lampiran {os.path.basename(path)} tetap terlalu besar setelah kompresi (maksimum 6 MiB)")
+    try:
         with open(source, "rb") as f:
-            raw = f.read()
-        b64 = base64.b64encode(raw).decode("ascii")
-        return {
-            "path": path,
-            "source": source,
-            "kind": "image",
-            "mime": mime,
-            "base64": b64,
-            "data_url": f"data:{mime};base64,{b64}",
-            "frames": frames,
-        }
-    except Exception:
-        return None
+            raw = f.read(MAX_IMAGE_BYTES + 1)
+    except OSError as exc:
+        raise HubError(400, f"Lampiran {os.path.basename(path)} tidak dapat dibaca: {exc}") from exc
+    if not raw or len(raw) > MAX_IMAGE_BYTES:
+        raise HubError(413, f"Lampiran {os.path.basename(path)} gagal memenuhi batas payload 6 MiB")
+    b64 = base64.b64encode(raw).decode("ascii")
+    return {
+        "path": path,
+        "source": source,
+        "kind": "video" if ext in VIDEO_EXTENSIONS else "image",
+        "mime": mime,
+        "base64": b64,
+        "data_url": f"data:{mime};base64,{b64}",
+        "frames": frames,
+    }
 
 
 def prepare_attachments(paths: Optional[List[str]]) -> List[Dict[str, Any]]:
-    out = []
-    for p in paths or []:
-        item = encode_attachment(p)
-        if item:
-            out.append(item)
-    return out
+    prepared = []
+    for path in paths or []:
+        prepared.append(encode_attachment(path))
+    return prepared
 
 
 def build_vision_content(provider: str, text: str, attachments: Optional[List[str]]) -> Dict[str, Any]:
     """Payload visual siap pakai: Gemini inlineData atau OpenAI image_url."""
     prepared = prepare_attachments(attachments)
     images = [p for p in prepared if p.get("base64")]
+    if attachments and len(images) != len(attachments):
+        raise HubError(400, "Tidak semua lampiran berhasil disiapkan; permintaan AI dibatalkan agar isi lampiran tidak diabaikan")
     if (provider or "").lower() == "gemini":
         parts: List[Dict[str, Any]] = [{"text": text}]
         for item in images:
@@ -1431,18 +1449,32 @@ def run_agent_turn(
         mid = str(cand.get("model") or "")
         if not pid:
             continue
+        if attachments and pid in pc.CLI_PROVIDERS:
+            last_error = f"Provider CLI {pid} tidak menerima lampiran multimodal"
+            failures.append(f"{pid}: {last_error}")
+            _emit_think(f"Lewati {pid} - lampiran harus diproses oleh provider multimodal")
+            continue
         ready, probe_error = _probe_candidate(pid, cfg)
         if not ready:
             failures.append(f"{pid}: {probe_error}")
             last_error = f"{pid}: {probe_error}"
             _emit_think(f"Lewati {pid} - {probe_error}")
             continue
-        if ut.quota_status(pid).get("status") == "exhausted" and idx < len(candidates) - 1:
-            last_error = f"{pid} kuota habis"
-            failures.append(f"{pid}: kuota habis")
-            next_pid = str((candidates[idx + 1] or {}).get("provider") or "")
+        try:
+            quota_result = ut.quota_status(pid)
+            quota = quota_result if isinstance(quota_result, dict) else {}
+        except Exception as quota_error:
+            quota = {"status": "unavailable", "error": str(quota_error)}
+        quota_status = quota.get("status")
+        if not isinstance(quota_status, str) or quota_status.lower() not in ("ok", "warning"):
+            last_error = f"{pid} kuota tidak tersedia ({quota_status or 'unknown'})"
+            failures.append(f"{pid}: {last_error}")
+            next_pid = str((candidates[idx + 1] or {}).get("provider") or "") if idx + 1 < len(candidates) else ""
             switched_from = switched_from or pid
-            _emit_think(f"Kuota {pid} habis, mengalihkan otomatis ke {next_pid}")
+            if next_pid:
+                _emit_think(f"Kuota {pid} tidak tersedia, mengalihkan otomatis ke {next_pid}")
+            else:
+                _emit_think(f"Kuota {pid} tidak tersedia; kandidat terakhir dilewati")
             continue
         stream_state["partial"] = False
         try:
