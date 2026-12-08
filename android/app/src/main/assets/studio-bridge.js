@@ -2019,14 +2019,19 @@ function extractVideoThumb(fullPath, outPath, inputFd) {
       } catch (_) {
         return attempt(idx + 1);
       }
-      let timer = setTimeout(() => {
+      let attemptFinished = false;
+      const timer = setTimeout(() => {
         try { child.kill('SIGKILL'); } catch (_) {}
       }, 20000);
       child.once('error', () => {
+        if (attemptFinished) return;
+        attemptFinished = true;
         clearTimeout(timer);
         attempt(idx + 1);
       });
       child.once('close', (code) => {
+        if (attemptFinished) return;
+        attemptFinished = true;
         clearTimeout(timer);
         let ok = false;
         try { ok = code === 0 && fs.existsSync(outPath) && fs.statSync(outPath).size > 0; } catch (_) {}
