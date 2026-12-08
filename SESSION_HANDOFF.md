@@ -476,3 +476,9 @@
 - On `phase-0/accelerated-closeout-2026-12-08`, added canonical realpath containment for media streaming/thumbnail resolution and deletion authorization. Symlinks resolving outside ContentStudio/HOME roots are rejected; deletion refuses final symlink entries.
 - Added Node regression tests for normal files, encoded traversal, malformed percent encoding, direct/nested symlink escape, internal symlink targets, and delete-symlink rejection.
 - Latest candidate commits: resolver `767416cb9cdef2db830fa074d7967fc1c8c95f5d`; tests `695d66446e614ec76289e537c1da17900b9075e9`. CI not yet confirmed on exact head. Source-level only; TOCTOU race remains a review item; no Android device validation.
+
+
+### 2026-12-08 — AUD-129 remediation candidate
+- Added per-session deletion tombstones; late `saveSession()` calls cannot recreate a deleted JSON file. Session DELETE terminates the active child process first; workspace deletion terminates linked chats and removes their histories before removing workspace files.
+- Late child-process exit callbacks now suppress session persistence and terminal output after deletion.
+- Added Node regression tests for late-save resurrection and tombstone isolation. CI pending exact candidate head; AUD-129 remains open pending code review and runtime validation.
