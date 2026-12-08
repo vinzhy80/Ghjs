@@ -100,6 +100,48 @@ object BootstrapInstaller {
     private fun resolveSymlinkPath(stagingRoot: File, relativeLinkPath: String): File =
         resolveArchiveEntryPath(stagingRoot, relativeLinkPath)
 
+    /**
+     * Constrain a manifest symlink target to the staging prefix (relative links)
+     * or the final app-private prefix (absolute Termux-prefix links).
+     *
+     * The check is lexical and component-aware: relative targets such as ../lib/x
+     * remain valid when they normalize within staging, but cannot walk above it.
+     */
+    internal fun validateSymlinkTarget(
+        stagingRoot: File,
+        linkFile: File,
+        target: String,
+        finalPrefix: File,
+    ): String {
+        require(target.isNotBlank()) { "Target symlink bootstrap kosong" }
+        require(!target.any { it.code == 0 } && !target.contains("\\")) {
+            "Target symlink bootstrap mengandung karakter tidak valid"
+        }
+
+        val stagingPath = stagingRoot.canonicalFile.toPath().toAbsolutePath().normalize()
+        val linkPath = linkFile.absoluteFile.toPath().normalize()
+        require(linkPath.startsWith(stagingPath)) {
+            "Lokasi symlink keluar dari direktori staging"
+        }
+
+        val targetPath = File(target).toPath()
+        if (targetPath.isAbsolute) {
+            val finalPrefixPath = finalPrefix.absoluteFile.toPath().normalize()
+            val normalizedTarget = targetPath.normalize()
+            require(normalizedTarget.startsWith(finalPrefixPath)) {
+                "Target symlink absolut harus berada di prefix privat aplikasi"
+            }
+        } else {
+            val parent = linkPath.parent
+                ?: throw IllegalArgumentException("Parent symlink bootstrap tidak valid")
+            val resolvedTarget = parent.resolve(targetPath).normalize()
+            require(resolvedTarget.startsWith(stagingPath)) {
+                "Target symlink relatif keluar dari direktori staging"
+            }
+        }
+        return target
+    }
+
     fun install(
         context: Context,
         onProgress: (String) -> Unit = {},
@@ -156,9 +198,10 @@ object BootstrapInstaller {
                             require(seenLinkPaths.add(linkFile.path)) {
                                 "Path symlink duplikat dalam SYMLINKS.txt: $relativeLinkPath"
                             }
-                            if (target.startsWith(termuxPrefix)) {
+                            if (target == termuxPrefix || target.startsWith("$termuxPrefix/")) {
                                 target = paths.prefixDir + target.removePrefix(termuxPrefix)
                             }
+                            target = validateSymlinkTarget(stagingFile, linkFile, target, prefixFile)
                             symlinks.add(target to linkFile.absolutePath)
                             linkFile.parentFile?.let(::ensureParentDir)
                         }
@@ -199,6 +242,7 @@ object BootstrapInstaller {
             require(resolveSymlinkPath(stagingFile, linkFile.relativeTo(stagingFile).path) == linkFile.canonicalFile) {
                 "Path symlink bootstrap tidak aman: $linkPath"
             }
+            validateSymlinkTarget(stagingFile, linkFile, target, prefixFile)
             if (linkFile.exists() || linkFile.isDirectory) {
                 deleteRecursive(linkFile)
             }
