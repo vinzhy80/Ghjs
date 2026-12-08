@@ -19,7 +19,10 @@ if _root_dir not in sys.path:
 
 import re
 import json
+import math
 import shutil
+import tempfile
+import stat
 import argparse
 import subprocess
 import urllib.request
@@ -88,25 +91,94 @@ def read_json_file(file_path: str, default: Any = None) -> Any:
     return default
 
 def write_json_file(file_path: str, data: Any) -> bool:
+    fd = None
+    tmp = None
     try:
-        os.makedirs(os.path.dirname(os.path.abspath(file_path)), exist_ok=True)
-        tmp = file_path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
+        directory = os.path.dirname(os.path.abspath(file_path))
+        os.makedirs(directory, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(
+            prefix=f".{os.path.basename(file_path)}.", suffix=".tmp", dir=directory
+        )
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            fd = None
             json.dump(data, f, indent=2, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(tmp, file_path)
+        tmp = None
         return True
     except Exception:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        if tmp is not None:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
         return False
 
 def get_workspace_dir(ws_name: str) -> str:
-    return os.path.join(get_workspaces_dir(), os.path.basename(ws_name.strip()))
+    name = str(ws_name or "").strip()
+    if (
+        not name or name in {".", ".."} or "/" in name or "\\" in name
+        or any(ord(char) < 32 or ord(char) == 127 for char in name)
+        or os.path.basename(name) != name
+    ):
+        raise ValueError("Nama workspace tidak valid")
+
+    workspace_root_path = get_workspaces_dir()
+    content_root_path = os.path.dirname(workspace_root_path)
+    if os.path.islink(content_root_path) or os.path.islink(workspace_root_path):
+        raise ValueError("Root ContentStudio/workspaces tidak boleh berupa symlink")
+    root = os.path.realpath(workspace_root_path)
+    candidate = os.path.join(root, name)
+    if os.path.islink(candidate):
+        raise ValueError("Workspace tidak boleh berupa symlink")
+    resolved = os.path.realpath(candidate)
+    if os.path.dirname(resolved) != root:
+        raise ValueError("Workspace berada di luar direktori workspace")
+    return candidate
+
+def _project_metadata_exists(path: str) -> bool:
+    try:
+        metadata = os.lstat(path)
+        if stat.S_ISLNK(metadata.st_mode) or not stat.S_ISREG(metadata.st_mode):
+            raise ValueError(f"Project metadata harus berupa file reguler, bukan symlink/direktori: {path}")
+        return True
+    except FileNotFoundError:
+        return False
+    except OSError as exc:
+        raise ValueError(f"Project metadata tidak dapat diperiksa: {path}") from exc
+
 
 def read_project_json(ws_name: str) -> Dict[str, Any]:
     ws_dir = get_workspace_dir(ws_name)
     pj_path = os.path.join(ws_dir, "project.json")
-    data = read_json_file(pj_path, {})
-    if not isinstance(data, dict):
+    if _project_metadata_exists(pj_path):
+        fd = None
+        try:
+            no_follow = getattr(os, "O_NOFOLLOW", None)
+            if no_follow is None:
+                raise OSError("Platform tidak mendukung pembukaan metadata tanpa mengikuti symlink")
+            fd = os.open(pj_path, os.O_RDONLY | no_follow)
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise OSError("Project metadata bukan file reguler")
+            with os.fdopen(fd, "r", encoding="utf-8") as f:
+                fd = None
+                data = json.load(f)
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError(f"Project metadata rusak/tidak dapat dibaca: {pj_path}") from exc
+        finally:
+            if fd is not None:
+                os.close(fd)
+        if not isinstance(data, dict):
+            raise ValueError(f"Format project metadata tidak valid (harus object JSON): {pj_path}")
+    else:
         data = {}
+
     data.setdefault("version", 1)
     data.setdefault("name", os.path.basename(ws_name))
     data.setdefault("channel_id", None)
@@ -121,9 +193,19 @@ def read_project_json(ws_name: str) -> Dict[str, Any]:
 def write_project_json(ws_name: str, data: Dict[str, Any]) -> bool:
     ws_dir = get_workspace_dir(ws_name)
     pj_path = os.path.join(ws_dir, "project.json")
-    data["name"] = os.path.basename(ws_name)
-    data["updated_at"] = datetime.now().isoformat()
-    return write_json_file(pj_path, data)
+    if not isinstance(data, dict):
+        raise TypeError("Project metadata harus berupa object/dict")
+
+    # Refuse to overwrite an existing unreadable project: recovery must be explicit.
+    if _project_metadata_exists(pj_path):
+        read_project_json(ws_name)
+
+    payload = dict(data)
+    payload["name"] = os.path.basename(ws_name)
+    payload["updated_at"] = datetime.now().isoformat()
+    if not write_json_file(pj_path, payload):
+        raise OSError(f"Gagal menyimpan project metadata: {pj_path}")
+    return True
 
 # ─── PROJECTS MANAGEMENT ──────────────────────────────────────────────────────
 
@@ -154,7 +236,11 @@ def cmd_project_create(name: str, ratio: str = "9:16", channel: Optional[str] = 
     clean_name = os.path.basename(name.strip())
     emit_step(f"Membuat proyek baru '{clean_name}' (rasio {ratio})...")
     res = call_bridge("POST", "/workspaces", {"name": clean_name})
+    if isinstance(res, dict) and res.get("status") != "ok":
+        raise RuntimeError(res.get("error") or "Bridge menolak pembuatan workspace")
     ws_dir = get_workspace_dir(clean_name)
+    if res is None and os.path.lexists(ws_dir):
+        raise FileExistsError(f"Workspace '{clean_name}' sudah ada; tidak akan direset")
     os.makedirs(os.path.join(ws_dir, "scripts"), exist_ok=True)
     os.makedirs(os.path.join(ws_dir, "assets"), exist_ok=True)
     os.makedirs(os.path.join(ws_dir, "audio"), exist_ok=True)
@@ -176,6 +262,8 @@ def cmd_project_delete(name: str) -> Dict[str, Any]:
     clean_name = os.path.basename(name.strip())
     emit_step(f"Menghapus proyek '{clean_name}'...")
     res = call_bridge("DELETE", f"/workspaces/{clean_name}")
+    if isinstance(res, dict) and res.get("status") != "ok":
+        raise RuntimeError(res.get("error") or "Bridge menolak penghapusan workspace")
     ws_dir = get_workspace_dir(clean_name)
     if os.path.exists(ws_dir):
         shutil.rmtree(ws_dir, ignore_errors=True)
@@ -399,6 +487,55 @@ def cmd_scene_set_prompt(project: str, index: int, prompt: str) -> Dict[str, Any
 
 # ─── VOICEOVER, AUDIO MASTERING & BGM ─────────────────────────────────────────
 
+def probe_audio_duration(audio_path: str) -> float:
+    """Validasi artefak MP3 dan ambil durasi aktual; gagal tertutup jika FFprobe gagal."""
+    if not os.path.isfile(audio_path) or os.path.getsize(audio_path) <= 0:
+        raise RuntimeError("File audio tidak ditemukan atau kosong")
+
+    ffprobe_bin = get_ffprobe_bin()
+    probe = subprocess.run(
+        [
+            ffprobe_bin, "-v", "error",
+            "-show_entries", "format=duration:stream=codec_type,codec_name,sample_rate,channels",
+            "-of", "json",
+            audio_path,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    if probe.returncode != 0:
+        detail = (probe.stderr or "").strip()
+        raise RuntimeError(f"FFprobe gagal memvalidasi audio: {detail or probe.returncode}")
+    try:
+        metadata = json.loads(probe.stdout or "{}")
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("FFprobe mengembalikan metadata audio yang tidak valid") from exc
+    if not isinstance(metadata, dict):
+        raise RuntimeError("FFprobe mengembalikan metadata audio yang tidak valid")
+
+    streams = metadata.get("streams", [])
+    audio = next(
+        (stream for stream in streams if isinstance(stream, dict) and stream.get("codec_type") == "audio"),
+        None,
+    ) if isinstance(streams, list) else None
+    if not audio:
+        raise RuntimeError("File TTS tidak memiliki audio stream")
+    if audio.get("codec_name") != "mp3":
+        raise RuntimeError("Codec audio TTS bukan MP3")
+    try:
+        duration = float(metadata.get("format", {}).get("duration"))
+        sample_rate = int(audio.get("sample_rate"))
+        channels = int(audio.get("channels"))
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise RuntimeError("Metadata durasi atau format audio tidak lengkap") from exc
+    if not math.isfinite(duration) or duration <= 0:
+        raise RuntimeError("Durasi audio TTS tidak finite atau tidak positif")
+    if sample_rate <= 0 or channels <= 0:
+        raise RuntimeError("Sample rate atau jumlah channel audio TTS tidak valid")
+    return duration
+
+
 def cmd_voice_generate(project: str, voice: str = "id-ID-ArdiNeural", text: Optional[str] = None) -> Dict[str, Any]:
     clean_p = os.path.basename(project.strip())
     emit_step(f"Menghasilkan audio Voiceover AI ({voice}) untuk proyek '{clean_p}'...")
@@ -422,36 +559,29 @@ def cmd_voice_generate(project: str, voice: str = "id-ID-ArdiNeural", text: Opti
     audio_dir = os.path.join(ws_dir, "audio")
     os.makedirs(audio_dir, exist_ok=True)
     out_vo = os.path.join(audio_dir, "vo.mp3")
+    fd, tmp_vo = tempfile.mkstemp(prefix=".vo_", suffix=".tmp.mp3", dir=audio_dir)
+    os.close(fd)
 
-    # Jalankan edge-tts via Python
+    # Generate ke file sementara; jangan sentuh VO lama sebelum FFprobe memvalidasi MP3.
     try:
         cmd = [
             sys.executable, "-m", "edge_tts",
             "--voice", voice,
             "--text", narration_text,
-            "--write-media", out_vo
+            "--write-media", tmp_vo
         ]
         res = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
-        if res.returncode != 0 or not os.path.exists(out_vo):
+        if res.returncode != 0:
             raise RuntimeError(f"Gagal generate edge-tts: {res.stderr}")
+        total_sec = probe_audio_duration(tmp_vo)
+        os.replace(tmp_vo, out_vo)
     except Exception as e:
+        try:
+            os.unlink(tmp_vo)
+        except OSError:
+            pass
         emit_step(f"Peringatan edge-tts: {e}")
         return {"status": "error", "message": str(e)}
-
-    # Baca durasi aktual voiceover dengan ffprobe
-    total_sec = 10.0
-    ffprobe_bin = get_ffprobe_bin()
-    try:
-        pr = subprocess.run([
-            ffprobe_bin, "-v", "error",
-            "-show_entries", "format=duration",
-            "-of", "default=noprint_wrappers=1:nokey=1",
-            out_vo
-        ], capture_output=True, text=True, timeout=10)
-        if pr.returncode == 0:
-            total_sec = max(1.0, float(pr.stdout.strip()))
-    except Exception:
-        pass
 
     pj = read_project_json(clean_p)
     pj.setdefault("audio", {})["vo_file"] = os.path.relpath(out_vo, ws_dir)

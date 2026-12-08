@@ -211,10 +211,15 @@ def _quota_ok(provider: str, usage_tracker: Any) -> bool:
         if isinstance(usage_tracker, dict):
             row = (usage_tracker.get("providers") or {}).get(provider) or usage_tracker.get(provider)
             if isinstance(row, dict):
-                return str(row.get("status") or "ok") != "exhausted"
-        return True
+                raw_status = row.get("status")
+                if not isinstance(raw_status, str) or not raw_status.strip():
+                    return False
+                return raw_status.strip().lower() in ("ok", "warning")
+        # Tracker dengan bentuk/hasil yang tidak dikenal bukan bukti kuota tersedia.
+        return False
     except Exception:
-        return True
+        # Kuota yang tidak dapat dibaca tidak boleh dianggap sebagai izin request.
+        return False
 
 
 def _model_matches(model: Dict[str, Any], profile: Dict[str, Any]) -> bool:
@@ -293,9 +298,10 @@ def select_best_route(task_profile: Dict[str, Any], catalog: Dict[str, Any],
             seen.add(pid)
 
     if not candidates:
+        # Fallback terakhir juga wajib melewati pemeriksaan kuota.
         for pid, provider in providers.items():
             route = _route_for(provider, [], task_profile)
-            if route:
+            if route and _quota_ok(pid, usage_tracker):
                 candidates.append(route)
                 break
 
