@@ -147,3 +147,11 @@
 - Source mapping of visible UI is complete at source level; end-to-end flow-to-persistence mapping, reproducible current test evidence, and owner approval of the Phase 1 backlog remain open.
 - No production source changes, no tests run in this update, no provider live calls, no PR merge, and no APK.
 - Next: re-fetch current main source HEAD and audit exact project/chat/asset/render/persistence contracts against it; execute audit-only deterministic tests where possible without changing production behavior. Keep Phase 1 unauthorized.
+
+## 2026-12-08 — Continuation note: render artifact isolation
+
+- Phase 0 remains **84%**; this is audit deliverable completion, not product readiness. Phase 1 remains NOT STARTED.
+- Added **AUD-118 (P1)**: Android Bridge render writes final MP4 directly into `renders/`; if FFmpeg fails after partial output, catch cleanup removes only `.tmp_render`, not the partial final file. Gallery classifies media inside `renders/` as finished output based on location/extension without job-status or FFprobe validation.
+- Evidence: audit report Section 61 commit `ff7704012e9a630750e0d89b50f3b30f0416026e`; supplemental document commit `1682558678fc3de49bf6cd94a569e41d10ad0997` on `phase-0/audit-progress`.
+- Roadmap log updated on `docs/content-studio-roadmap`, commit `7dac80e13707fbdc3febd2d2b443b2540847e65d`.
+- No production source changed; no FFmpeg fault injection or Gallery runtime test executed; no PR merge, provider live call, or APK build. Continue Phase 0 only.
