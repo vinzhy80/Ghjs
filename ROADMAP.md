@@ -1154,3 +1154,7 @@ Engine Tests run `48108926315` on `main@980e02f47e933d3986ea29ff6d12c021153011ef
 - Exact-head run `48110428822` SUCCESS: 148 Python, 64 Node, bootstrap shell syntax, Kotlin compile, Android JVM tests and instrumentation-source compile passed.
 - Post-merge main run `48111163763` was in progress at time of this entry; update after it completes.
 - The actual Termux ARM64 bootstrap and SYMLINKS.txt manifest have not yet been validated on a real device. This is still a Phase 0 acceptance blocker; do not infer compatibility from JVM tests alone.
+
+
+### Post-merge verification addendum — PR #37 (2026-12-08)
+Engine Tests run `48111163763` on `main@07f8fc71a784058044f9cd818ef11f1e8db77848` completed **SUCCESS**: 148 Python, 64 Node, bootstrap shell syntax, Android Kotlin compile, Android JVM unit tests and instrumentation-source compile all passed. No APK packaging was run. This still does not prove the real Termux ARM64 archive/SYMLINKS manifest, physical-device FFmpeg/FFprobe, live provider, Gallery/MediaStore/restart or full UI-to-final-video workflow; Phase 0 remains IN PROGRESS — NOT ACCEPTED.
