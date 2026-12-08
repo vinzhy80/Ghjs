@@ -362,3 +362,10 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - PRs #3–#8 need scoped rebase/port and fresh CI because they are diverged from current main. PR #9 is 8 ahead / 0 behind; exact current head CI run `48007338604` passed Python/unit and Android Kotlin compile. It remains draft pending review and live quota/provider verification.
 - Phase 0 stays 84/100. Device-level FFmpeg/FFprobe, Gallery/restart, and full production E2E are blocked until a physical Android test environment is available. Phase 1 is not authorized; no APK packaging.
 - Detailed execution batches and acceptance gates: `docs/audit/PHASE-0-ACCELERATED-CLOSEOUT-2026-12-08.md`.
+
+
+## 2026-12-08 — AUD-131 canonical media boundary remediation candidate
+- Implemented canonical root/target validation in `studio-bridge.js::resolveSafeMediaPath()`: malformed percent encoding, NUL, dot segments, lexical escapes, missing targets, non-files, and symlink targets outside the canonical allowed root are rejected. The resolver returns the canonical target path.
+- Tightened `resolveDeletableMediaPath()`: canonical target must remain under ContentStudio and the requested final entry must be a regular non-symlink file before deletion/cache work is authorized.
+- Added `tests/test_bridge_media_paths.test.js` covering regular media, traversal, malformed encoding, direct and nested symlink escapes, internal symlink targets, and deletion symlink rejection.
+- Candidate branch: `phase-0/accelerated-closeout-2026-12-08`; source-only candidate pending exact-head CI and review. This does not fully eliminate filesystem TOCTOU races and does not establish physical-device validation. AUD-131 remains OPEN until tests and race analysis pass.
