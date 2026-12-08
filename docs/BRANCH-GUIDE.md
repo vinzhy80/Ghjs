@@ -100,3 +100,9 @@ PR #24 exact-head CI is now fully green: run 48042494355, 76 Python + 37 Node te
 
 
 | #25 | `phase-0/fix-gallery-scan-fail-closed` | #24 | AUD-130 fail-closed Gallery scan and explicit HTTP 503 on scan failure | `908ac6c` — Engine Tests SUCCESS: Python 76, Node 40, Kotlin + JVM PASS |
+
+| #26 | `phase-0/fix-render-process-group-cancel` | #25 | Render cancellation signals detached process group incl descendants | `72b3a4a` — Engine Tests SUCCESS: Python 76, Node 41, Kotlin + JVM PASS |
+| #27 | `phase-0/fix-session-history-atomic-save` | #26 | AUD-53 atomic history persistence and fail-closed chat | `969ad53` — Engine Tests SUCCESS: Python 76, Node 45, Kotlin + JVM PASS |
+| #28 | `phase-0/fix-provider-capability-evidence` | #27 | AUD-100 capability evidence + AUD-116 free-price consistency | `ea68570` — CI pending |
+
+Current dependency order extends #15 → #16 → #17 → #18 → #19 → #20 → #21 → #22 → #23 → #24 → #25 → #26 → #27 → #28. All remain Draft; no branch is to be merged out of order.
