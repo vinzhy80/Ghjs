@@ -2070,7 +2070,7 @@ function resolveDeletableMediaPath(relPath) {
 
   const baseResolved = path.resolve(CONTENT_STUDIO_DIR);
   const full = path.resolve(baseResolved, decoded);
-  if (!isPathInside(baseResolved, full)) return null;
+  if (!isPathInside(baseResolved, full, path)) return null;
 
   const topDir = decoded.split('/')[0];
   if (!MEDIA_DELETE_ROOTS.includes(topDir)) return null;
@@ -2079,7 +2079,7 @@ function resolveDeletableMediaPath(relPath) {
     const baseReal = fs.realpathSync(baseResolved);
     if (hasSymlinkComponent(baseResolved, full, fs, path)) return null;
     const targetReal = fs.realpathSync(full);
-    if (!isPathInside(baseReal, targetReal)) return null;
+    if (!isPathInside(baseReal, targetReal, path)) return null;
     const stat = fs.lstatSync(full);
     if (stat.isSymbolicLink() || !stat.isFile()) return null;
   } catch (_) {
