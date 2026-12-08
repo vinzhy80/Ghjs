@@ -3063,3 +3063,29 @@ Pemeriksaan ulang dilakukan terhadap code-bearing `main`; tidak membuat ID dupli
 - **AUD-53 masih OPEN.** Pada `engine/operator.py` (main blob `d83ff989f826a1d57d614d35937ee6ffdf253d43`), `save_chat_history()` tetap menangkap semua exception, menghapus temp file bila ada, dan tidak mengembalikan status. Pemanggil agent tidak dapat membedakan history tersimpan atau gagal. Bukti source-level; belum ada storage fault injection.
 
 Tidak ada source production change atau test run pada revalidasi ini. Prioritas berikutnya adalah tes deterministik race delete-vs-process-exit dan persistence failure; remediasi hanya setelah ruang lingkup fase/otorisasi mengizinkan perubahan production.
+
+
+## 82. Audit integrasi lampiran multimodal — 2026-12-08
+
+### AUD-122 — P1: lampiran dapat diterima UI tetapi diabaikan tanpa error pada jalur AI
+
+Baseline source: `main`; `studio-bridge.js` blob `6ff7fd27cef1996a8b4deb08276536047c804fff`, `LinuxRuntimeManager.kt` blob `9dcbabb50d7cfcae47aa95c080bcaf7ee1822f9b`, `operator.py` blob `d83ff989f826a1d57d614d35937ee6ffdf253d43`, `llm_hub.py` blob (fetch 2026-12-08; see code path below). Source review only; no Android runtime/provider call executed.
+
+Bukti alur:
+1. Android `uploadHubAttachment()` membaca file lalu menolak hanya jika kosong atau >25 MiB. Bridge `POST /api/upload-attachment` juga menerima hingga 25 MiB.
+2. Bridge meneruskan path sebagai `--file`; `operator.py` meneruskan daftar tersebut ke `run_agent_turn(attachments=...)`.
+3. Direct provider memanggil `build_vision_content()` → `prepare_attachments()` → `encode_attachment()`. Fungsi tersebut mengembalikan `None` jika path tidak ada/exception, dan menolak file sumber > `MAX_IMAGE_BYTES = 6 MiB` sebelum pemrosesan resize. Akibatnya file 6–25 MiB diterima oleh upload, tetapi tidak disertakan ke payload visual.
+4. Video memerlukan `make_contact_sheet()`. Jika FFmpeg tidak tersedia, fungsi mengembalikan item dengan base64 kosong dan `skipped: ffmpeg tidak tersedia`; `build_vision_content()` hanya mengirim item yang memiliki base64, sehingga request tetap berjalan sebagai teks biasa.
+5. Bila tidak ada gambar yang berhasil disiapkan, OpenAI-compatible branch mengirim user_prompt saja; Gemini mengirim text part saja. Tidak ada error yang memaksa UI menyatakan lampiran gagal. Pemilihan CLI provider juga memanggil `run_cli_agent()` tanpa attachments; hasil CLI menandai `multimodal: False`.
+
+Dampak: pengguna dapat melihat lampiran terunggah/terpilih dan mengirim chat, tetapi model mungkin tidak pernah menerima isi gambar/video. UI berisiko menampilkan jawaban seolah-olah analisis lampiran dilakukan. Jalur fallback ke provider CLI juga tidak mempertahankan lampiran multimodal. Ini merupakan kegagalan alur inti, bukan sekadar keterbatasan UI.
+
+Remediasi/acceptance:
+- Lakukan preflight seluruh attachment sebelum request: validasi file/path, MIME/ekstensi, ukuran, dan kemampuan provider; jangan diam-diam drop.
+- Resize/kompres gambar sebelum menerapkan batas payload, atau selaraskan batas upload dengan batas multimodal yang benar-benar didukung.
+- Untuk video tanpa FFmpeg, tampilkan error eksplisit atau gunakan jalur alternatif yang benar-benar dapat mengekstrak frame; jangan kirim prompt seolah sukses.
+- Saat fallback ke CLI non-multimodal, tahan fallback untuk request yang memerlukan gambar atau minta persetujuan/nyatakan keterbatasan sebelum mengirim prompt tanpa lampiran.
+- Tambahkan tes unit untuk >6 MiB dan <=25 MiB image, file rusak/unsupported, missing FFmpeg, video contact sheet, file hilang, provider CLI fallback, dan assertion bahwa payload benar-benar berisi image part atau request ditolak eksplisit.
+- Android E2E: upload → preview → send → assert request payload contains image bytes/frames → restart session and verify attachment reference remains resolvable.
+
+Status: **OPEN — source-level finding**. Belum ada patch production, test run, device E2E, atau provider live call. Fase 0 tetap 84/100. PR #3 tidak mencakup remediasi AUD-122 dan tetap draft/unmerged.
