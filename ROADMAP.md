@@ -1053,3 +1053,7 @@ Run `47957563895` pada main commit `249da70c23a58d6528d88b9940d4d7cb9c164992` se
 
 
 | 2026-12-08 | Follow-up AUD-129: retain active child process registry after client disconnect until exit; check durable tombstone immediately before spawn. Commit `7160bbd`. Exact-head Engine Tests run 48033620376: Python/JS SUCCESS, Kotlin compile IN_PROGRESS at update. Prior head 2aada60 had full CI SUCCESS; latest patch pending revalidation. AUD-129 PARTIAL; no merge. | Audit Section 94 follow-up; PR #16. |
+
+
+| 2026-12-08 | AUD-131 candidate on PR #16: pinned media read descriptors (`O_NOFOLLOW`, fstat, /proc/self/fd canonical containment), FFmpeg thumbnail input from inherited pinned fd, and descriptor-relative parent traversal for deletion. Added path replacement and parent-swap race regression tests. Exact-head Engine Tests 48035093774 SUCCESS: 49 Python, 20 Node, Kotlin compile PASS. Android procfs/FFmpeg runtime still unverified; AUD-131 PARTIAL. | Audit Section 95; PR #16 head 22b5016. |
+| 2026-12-08 | AUD-130 candidate PR #17: Gallery refresh now exposes loading/error and retry, retains last good snapshot, and suppresses false empty state during loading/error. Source fetch already propagated HTTP/parse errors and repository only published on success; the missing piece was UI observability/retry. Exact-head 3c384cd CI run 48035586203: Python PASS, Kotlin compile IN_PROGRESS at update. AUD-130 PARTIAL pending exact-head compile and Android UI/restart tests. | Audit Section 96; PR #17. |
