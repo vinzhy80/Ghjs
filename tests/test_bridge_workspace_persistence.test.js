@@ -201,3 +201,24 @@ test('FFmpeg failure after writing a partial output never publishes a final MP4'
     fs.chmodSync(ffmpegPath, 0o755);
   }
 });
+
+
+test('corrupt render job state is preserved and surfaced as a recovery error', () => {
+  const stateFile = path.join(home, '.contentstudio', 'render-jobs.json');
+  const corrupt = '{"recovery":';
+  fs.writeFileSync(stateFile, corrupt, 'utf8');
+  assert.equal(bridge.recoverRenderJobs(), 0);
+  assert.match(bridge.getRenderJobsRecoveryError(), /tidak dapat dibaca/);
+  assert.equal(fs.readFileSync(stateFile, 'utf8'), corrupt);
+});
+
+test('invalid render job entries are reported while valid entries remain recoverable', () => {
+  const stateFile = path.join(home, '.contentstudio', 'render-jobs.json');
+  fs.writeFileSync(stateFile, JSON.stringify({
+    good: { id: 'good-job', status: 'done', progress: 100 },
+    bad: null,
+  }), 'utf8');
+  assert.equal(bridge.recoverRenderJobs(), 1);
+  assert.equal(bridge.renderJobs.get('good').status, 'done');
+  assert.match(bridge.getRenderJobsRecoveryError(), /entri status render tidak valid/);
+});
