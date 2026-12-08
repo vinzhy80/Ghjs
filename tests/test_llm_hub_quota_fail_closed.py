@@ -27,17 +27,17 @@ class LlmHubQuotaFailClosedTests(unittest.TestCase):
 
     def test_last_candidate_exhausted_is_never_called(self):
         patches, direct = self._patch_route({"status": "exhausted"})
-        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5], patches[6], direct:
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5], patches[6], direct as direct_mock:
             with self.assertRaisesRegex(llm_hub.HubError, "kuota tidak tersedia"):
                 llm_hub.run_agent_turn("buat ringkasan", provider="auto")
-        direct.assert_not_called()
+        direct_mock.assert_not_called()
 
     def test_quota_lookup_exception_is_not_permission_to_call_provider(self):
         patches, direct = self._patch_route(RuntimeError("ledger corrupt"))
-        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5], patches[6], patches[7]:
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5], patches[6], direct as direct_mock:
             with self.assertRaisesRegex(llm_hub.HubError, "kuota tidak tersedia"):
                 llm_hub.run_agent_turn("buat ringkasan", provider="auto")
-        direct.assert_not_called()
+        direct_mock.assert_not_called()
 
 
 if __name__ == "__main__":
