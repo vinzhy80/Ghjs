@@ -2653,3 +2653,50 @@ Kriteria penerimaan:
 - Source review pada `main@4b8bbefb082f6623f086907cc5069f05e810edd9`; jalur UI Project Board memanggil GET/PUT project melalui `LinuxRuntimeManager.getProject()/saveProject()`.
 - Belum ada fault injection filesystem, uji pemulihan, instrumented test, atau E2E.
 - Tidak ada source produksi yang diubah. Progres Fase 0 tetap **84%**; Fase 1 tetap NOT STARTED.
+
+
+## 58. Rekonsiliasi validasi artefak final render dan TTS — 2026-12-08
+
+### Penguatan bukti P0-065 — final render belum divalidasi dengan FFprobe sebelum job dinyatakan done
+
+Pemeriksaan pada jalur Android utama:
+- `executeRenderPipeline()` di `studio-bridge.js` memeriksa output akhir hanya dengan `fs.existsSync(finalOutPath)` dan `fs.statSync(finalOutPath).size !== 0` (sekitar baris 2715–2719).
+- Setelah pemeriksaan tersebut, fungsi langsung menyimpan `proj.output_file` dan `proj.stage`, lalu mengatur `job.status = 'done'`, progress 100, serta output path/size (sekitar baris 2721–2730).
+- Tidak ada pemanggilan FFprobe terhadap `finalOutPath` pada jalur finalisasi ini. FFprobe yang ditemukan pada Bridge di bagian lain digunakan untuk membaca durasi voiceover, bukan memvalidasi video final.
+- Jalur `engine/build.py::render_pipeline()` juga mengembalikan path dari `mix_and_finalize()` setelah proses FFmpeg, tanpa validasi stream/resolusi/durasi final setelah file dipindahkan dari temporary ke target.
+
+Dampak:
+- File kosong dicegah, tetapi file non-kosong yang tidak memiliki video stream valid, durasi positif, codec/container yang diharapkan, atau resolusi sesuai masih dapat ditandai selesai.
+- Kartu hasil render dapat muncul untuk artefak yang tidak dapat diputar atau tidak memenuhi spesifikasi output. Pengecekan ukuran bukan validasi integritas media.
+- Ini memperkuat P0-065; belum dilakukan uji artefak korup atau file tanpa stream.
+
+Kriteria penerimaan tambahan:
+1. Jalankan FFprobe pada file final setelah atomic publish dan sebelum menyimpan status done.
+2. Wajib validasi minimal satu video stream, codec/container yang didukung, resolusi sesuai target, durasi finite dan positif, serta audio stream sesuai kontrak audio output.
+3. Jika validasi gagal, tandai job error dan jangan mengubah `project.output_file` ke artefak invalid.
+4. Tambahkan fixture video valid, file terpotong, file nonzero tanpa stream, hanya audio, resolusi salah, durasi nol/NaN, dan output dual-audio.
+
+### Penguatan bukti P0-066 — endpoint TTS Bridge menyatakan sukses berdasarkan exit code dan ukuran file saja
+
+Bukti:
+- Handler TTS Bridge menjalankan `edge_tts` dan pada event `close` mengembalikan HTTP 200 `status: ok` jika `code === 0`, file output ada, dan ukuran file lebih besar dari nol (sekitar baris 2234–2240).
+- Handler tersebut tidak menjalankan FFprobe untuk memastikan MP3 dapat dibaca, memiliki stream audio, codec/sample rate yang diharapkan, dan durasi positif.
+- Jalur CLI `engine/studio_cli.py::cmd_voice_generate()` memang mencoba membaca durasi dengan FFprobe (baris 441–452), tetapi jika FFprobe gagal/return code nonzero, exception diabaikan dan nilai default 10 detik tetap digunakan. Proses kemudian melanjutkan menyimpan `vo_file` dan sinkronisasi durasi scene (sekitar baris 454 dan seterusnya).
+
+Dampak:
+- File TTS non-kosong tetapi rusak/tidak memiliki stream audio dapat dilaporkan berhasil oleh Bridge.
+- Pada jalur CLI, kegagalan FFprobe dapat disamarkan sebagai durasi 10 detik; durasi scene kemudian dapat disesuaikan berdasarkan angka fallback yang tidak berasal dari media sebenarnya.
+- Ini memperkuat P0-066. Belum dilakukan fault injection terhadap file MP3 rusak atau kegagalan FFprobe.
+
+Kriteria penerimaan tambahan:
+1. Validasi artefak TTS dengan FFprobe sebelum mengembalikan sukses atau memperbarui referensi project.
+2. Kegagalan FFprobe harus menjadi error/partial yang terlihat; jangan menggunakan durasi default sebagai fakta media tanpa penanda.
+3. Pastikan file TTS memiliki audio stream, codec yang didukung, sample rate/channel yang valid, dan durasi finite positif.
+4. Tambahkan tes untuk exit code 0 dengan file hilang, file kosong, file non-kosong rusak, file tanpa audio stream, FFprobe gagal, dan file MP3 valid.
+
+### Batas verifikasi
+
+- Review source pada `main@4b8bbefb082f6623f086907cc5069f05e810edd9`; tidak ada media fixture yang diproses.
+- Tidak ada FFmpeg/FFprobe runtime, fault injection, tes perangkat, atau E2E yang dijalankan.
+- P0-065 dan P0-066 diperkuat dengan bukti dari jalur Bridge/CLI saat ini; tidak dibuat ID duplikat.
+- Tidak ada source produksi yang diubah. Progres Fase 0 tetap **84%**; Fase 1 tetap NOT STARTED.
