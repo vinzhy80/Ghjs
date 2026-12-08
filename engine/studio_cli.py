@@ -104,9 +104,17 @@ def get_workspace_dir(ws_name: str) -> str:
 def read_project_json(ws_name: str) -> Dict[str, Any]:
     ws_dir = get_workspace_dir(ws_name)
     pj_path = os.path.join(ws_dir, "project.json")
-    data = read_json_file(pj_path, {})
-    if not isinstance(data, dict):
+    if os.path.exists(pj_path):
+        try:
+            with open(pj_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError(f"Project metadata rusak/tidak dapat dibaca: {pj_path}") from exc
+        if not isinstance(data, dict):
+            raise ValueError(f"Format project metadata tidak valid (harus object JSON): {pj_path}")
+    else:
         data = {}
+
     data.setdefault("version", 1)
     data.setdefault("name", os.path.basename(ws_name))
     data.setdefault("channel_id", None)
@@ -121,9 +129,17 @@ def read_project_json(ws_name: str) -> Dict[str, Any]:
 def write_project_json(ws_name: str, data: Dict[str, Any]) -> bool:
     ws_dir = get_workspace_dir(ws_name)
     pj_path = os.path.join(ws_dir, "project.json")
-    data["name"] = os.path.basename(ws_name)
-    data["updated_at"] = datetime.now().isoformat()
-    return write_json_file(pj_path, data)
+    if not isinstance(data, dict):
+        raise TypeError("Project metadata harus berupa object/dict")
+
+    # Refuse to overwrite an existing unreadable project: recovery must be explicit.
+    if os.path.exists(pj_path):
+        read_project_json(ws_name)
+
+    payload = dict(data)
+    payload["name"] = os.path.basename(ws_name)
+    payload["updated_at"] = datetime.now().isoformat()
+    return write_json_file(pj_path, payload)
 
 # ─── PROJECTS MANAGEMENT ──────────────────────────────────────────────────────
 
