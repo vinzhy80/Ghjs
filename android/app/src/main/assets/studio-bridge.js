@@ -2375,6 +2375,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
   const wsPath = path.join(WORKSPACES_DIR, cleanWs);
   const ffmpegBin = fs.existsSync(path.join(PREFIX_DIR, 'bin', 'ffmpeg')) ? path.join(PREFIX_DIR, 'bin', 'ffmpeg') : 'ffmpeg';
   const tmpDir = path.join(wsPath, '.tmp_render');
+  let finalOutPath = null;
 
   try {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -2627,7 +2628,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
 
     const timestamp = Date.now();
     const finalName = `final_${timestamp}.mp4`;
-    const finalOutPath = path.join(rendersDir, finalName);
+    finalOutPath = path.join(rendersDir, finalName);
 
     if (voPath && bgmPath) {
       const filterComplex = autoDuck
@@ -2716,6 +2717,38 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
       throw new Error('File output video akhir tidak terbuat');
     }
 
+    // File yang ada dan tidak kosong belum tentu video yang dapat diputar.
+    // Jangan tandai job selesai atau masukkan output ke Gallery sebelum
+    // FFprobe memastikan stream video/audio dan durasi benar-benar tersedia.
+    const ffprobeBin = fs.existsSync(path.join(PREFIX_DIR, 'bin', 'ffprobe'))
+      ? path.join(PREFIX_DIR, 'bin', 'ffprobe') : 'ffprobe';
+    let probe;
+    try {
+      const probeResult = await execFileAsync(ffprobeBin, [
+        '-v', 'error',
+        '-show_entries', 'format=duration:stream=codec_type,codec_name,width,height',
+        '-of', 'json',
+        finalOutPath,
+      ], { cwd: wsPath, timeout: 30000, maxBuffer: 2 * 1024 * 1024 });
+      probe = JSON.parse(probeResult.stdout || '{}');
+    } catch (probeErr) {
+      throw new Error(`FFprobe tidak dapat memvalidasi video akhir: ${probeErr.message || probeErr}`);
+    }
+    const streams = Array.isArray(probe.streams) ? probe.streams : [];
+    const videoStream = streams.find((stream) => stream.codec_type === 'video');
+    const audioStream = streams.find((stream) => stream.codec_type === 'audio');
+    const duration = Number((probe.format || {}).duration || 0);
+    if (!videoStream || !videoStream.codec_name ||
+        Number(videoStream.width || 0) <= 0 || Number(videoStream.height || 0) <= 0) {
+      throw new Error('Video akhir tidak memiliki stream video yang valid');
+    }
+    if (!audioStream || !audioStream.codec_name) {
+      throw new Error('Video akhir tidak memiliki stream audio yang valid');
+    }
+    if (!Number.isFinite(duration) || duration <= 0) {
+      throw new Error('Durasi video akhir tidak valid');
+    }
+
     const st = fs.statSync(finalOutPath);
 
     proj.output_file = `renders/${finalName}`;
@@ -2732,6 +2765,11 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
     job.error = null;
   } catch (err) {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+    // Output parsial/cacat tidak boleh tertinggal dan terbaca Gallery sebagai
+    // hasil produksi yang selesai.
+    if (finalOutPath) {
+      try { fs.rmSync(finalOutPath, { force: true }); } catch (_) {}
+    }
     job.status = 'error';
     job.error = err.message || 'Render gagal';
     job.step = 'Gagal: ' + (err.message || 'Render error');
