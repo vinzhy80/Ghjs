@@ -368,3 +368,12 @@
 - Added Section 84 cross-evidence under AUD-123 on `phase-0/audit-progress`, commit `797f59f076c0d3b213de8d8b59121dbb9a10db6c`.
 - Current open blockers: AUD-53/54 chat persistence/deletion races; AUD-121 usage ledger durability/concurrency; AUD-122 silent multimodal attachment omission; AUD-123 render job recovery, cancellation, FFprobe validation and Gallery publication gating. All are source-level findings; no runtime/device proof.
 - Phase 0 stays 84/100. PR #3 remains draft/open/unmerged. No APK.
+
+
+### 2026-12-08 — Remediasi AUD-122 dan AUD-123 (candidate PR, belum merge)
+- AUD-122 candidate PR #7: https://github.com/vinzhy80/Ghjs/pull/7, branch `phase-0/remediate-aud-122`. `engine/llm_hub.py` kini mencoba resize gambar sebelum batas payload; lampiran gagal/di-skip menyebabkan error 422 yang eksplisit, bukan request text-only; fallback CLI dilewati jika request membawa lampiran. Ditambahkan 4 tes regresi.
+- Validasi AUD-122: run awal menemukan satu kegagalan pada test mock karena `os.path.exists` untuk fixture palsu; test diperbaiki pada commit `92ea4a81a6c15066cce1c5199622473f1eb59e4d`. CI ulang masih berjalan pada saat handoff ini; jangan menandai PASS sebelum seluruh job selesai. Tidak ada panggilan provider live atau pengujian perangkat.
+- AUD-123 candidate PR #8: https://github.com/vinzhy80/Ghjs/pull/8, branch `phase-0/remediate-aud-123-validation`. Bridge kini wajib memeriksa stream video, stream audio, dimensi, dan durasi dengan FFprobe sebelum job berstatus done; output parsial dihapus pada kegagalan agar tidak tertinggal sebagai item Gallery. Ditambahkan 2 Node source-contract tests.
+- Batas AUD-123: validasi FFprobe belum dijalankan di Android nyata; belum ada durable render-job manifest/restart recovery atau cancellation/process control. PR #8 draft/open/unmerged; CI berjalan.
+- PR #4 (AUD-121), #5 (AUD-54), #6 (AUD-53), #7 (AUD-122), dan #8 (AUD-123) adalah candidate changes terpisah, seluruhnya perlu CI, review, dan merge terkontrol; jangan menganggap perubahan branch PR sudah ada di main.
+- Phase 0 tetap 84%; belum ada bukti penerimaan yang cukup untuk menaikkan persentase. Phase 1 belum dimulai. APK/build packaging tetap ditunda. Berikutnya: selesaikan CI dan perbaiki setiap kegagalan, lanjutkan durable render job state/recovery dan concurrency safety ledger, kemudian susun uji Android nyata untuk FFmpeg/FFprobe, end-to-end produksi, Gallery, dan restart.
