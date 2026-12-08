@@ -362,3 +362,10 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Added JVM regression tests for normal entries, parent traversal, absolute paths, and a symlink escape; updated Engine Tests CI to execute `:app:testDebugUnitTest` in addition to Kotlin compilation.
 - This is a candidate patch, not yet validated. Await CI on the PR branch; review the Termux bootstrap's real SYMLINKS.txt compatibility before merge. No claim of device acceptance or successful bootstrap installation.
 - Phase 0 remains 84/100; Phase 1 NOT STARTED/unauthorized; no release APK.
+
+
+### 2026-12-08 — AUD-125 follow-up review: ZIP manifest parsing and path edge cases
+- Code review found that the original `BufferedReader(InputStreamReader(zip))` read directly from `ZipInputStream`; reader buffering could consume bytes beyond the current `SYMLINKS.txt` entry and corrupt subsequent ZIP extraction. Replaced it with a bounded read of the current ZIP entry before parsing UTF-8 manifest text.
+- Hardened archive member validation to reject explicit `.`/`..` path segments, backslashes, drive-prefixed paths, absolute paths, NUL, and canonical escapes. Added regression assertions for nested traversal, drive-prefixed paths, and backslash paths.
+- Manifest parsing now requires exactly one non-edge arrow separator per row and rejects duplicate symlink destinations. This remains source-level hardening; Termux archive compatibility and Android runtime install are not yet proven.
+- PR #12 remains OPEN/DRAFT. Re-run CI on the new head and review against the actual bundled architecture archive before merge. Phase 0 remains 84/100; Phase 1 NOT STARTED/unauthorized; no release APK.
