@@ -315,3 +315,11 @@
 - Six Node regression tests cover traversal, target/source/workspace/category symlink escapes and successful copy.
 - Candidate head `307c2d6c2c85beb0b1f6053a7740e535f6d07261`, CI run #262: Python compile + 73 tests PASS; Node syntax/auth + 32 tests PASS; Android Kotlin compile IN_PROGRESS at last check.
 - AUD-103/AUD-104 media QA/download hardening is included in the candidate tree. No device/runtime or full production E2E is claimed. Phase 0 remains 84%; PR #3 draft/unmerged; no APK.
+
+
+## 2026-12-08 — AUD-106 audio mastering containment checkpoint
+- Candidate Bridge commit `727dcca0f5f08c41d9d151147ba93312e827edc1` confines audio mastering to canonical workspace files, rejects absolute/traversal/NUL/symlink escapes and unsupported extensions, and verifies regular input files.
+- Four Node regression tests cover traversal, absolute path, symlink escape, and valid audio output.
+- Candidate SHA `9d62689abc7e8f1878ea687106d45f26294d1b04`, CI #268: Python 73 tests PASS; Node 36 tests PASS; Android Kotlin compile still IN_PROGRESS at last check.
+- Previous run #266 failed because parallel download tests patched the global QA function concurrently; test harness corrected in `9d62689a`, and run #268 now passes Python/Node.
+- AUD-105 full CI on run #262 is SUCCESS (Python 73, Node 32, Kotlin compile PASS). AUD-106 awaits Kotlin completion. No physical-device/E2E proof, no APK.
