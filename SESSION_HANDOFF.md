@@ -470,3 +470,9 @@
 
 ### 2026-12-08 — AUD-131 branch claim rechecked
 - Re-fetched `studio-bridge.js` from current main and `phase-0/remediate-aud-131-media-realpath`; both have identical blob SHA `6ff7fd27cef1996a8b4deb08276536047c804fff`. Canonical realpath containment is still absent. Treat AUD-131 as OPEN; the branch name is not proof of implementation. See accelerated closeout checkpoint.
+
+
+### 2026-12-08 — AUD-131 remediation candidate
+- On `phase-0/accelerated-closeout-2026-12-08`, added canonical realpath containment for media streaming/thumbnail resolution and deletion authorization. Symlinks resolving outside ContentStudio/HOME roots are rejected; deletion refuses final symlink entries.
+- Added Node regression tests for normal files, encoded traversal, malformed percent encoding, direct/nested symlink escape, internal symlink targets, and delete-symlink rejection.
+- Latest candidate commits: resolver `767416cb9cdef2db830fa074d7967fc1c8c95f5d`; tests `695d66446e614ec76289e537c1da17900b9075e9`. CI not yet confirmed on exact head. Source-level only; TOCTOU race remains a review item; no Android device validation.
