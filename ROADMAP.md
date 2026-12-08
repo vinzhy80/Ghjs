@@ -1085,3 +1085,41 @@ Run `47957563895` pada main commit `249da70c23a58d6528d88b9940d4d7cb9c164992` se
 
 | 2026-12-08 | AUD-53/AUD-54 PR #27 exact head 969ad53: atomic session-history writes, fsync/rename, rollback on write failure, HTTP 503 before AI spawn when user history cannot persist, and no false `done` before assistant history is durable. PR #26 exact head 72b3a4a also signals detached render process groups and proves descendant SIGTERM in Node integration test. Runs 48045049383 and 48044117689 SUCCESS (Python 76, Node 45/41, Kotlin + JVM PASS). Device storage-failure/restart/process-group acceptance remains open. | Audit Section 107; PR #26/#27. |
 | 2026-12-08 | AUD-100/AUD-116 PR #28 exact head ea68570: pending CI; capability flags now require model API evidence and OpenRouter live catalogue requires zero prompt AND completion pricing plus :free ID. | Audit Section 108; PR #28. |
+
+
+---
+
+## 2026-12-08 — Konsolidasi Phase 0 ke baseline main
+
+Baseline kode yang telah diverifikasi dan diintegrasikan:
+
+| PR | Commit hasil merge di main | Cakupan | Bukti exact-head |
+|---|---|---|---|
+| #30 | `ba8096682d393be0df7e4dc2f581ba58522c5e00` | Canonical media path, Gallery read/thumbnail descriptor-pinned, descriptor-relative safe delete | Engine Tests #733: 49 Python, 9 Node, Kotlin compile PASS |
+| #31 | `0170ffe356a6d77b9b92f3dfa47aaf6cf51a08cc` | Konsolidasi session lifecycle/history, Gallery recovery, Bridge lifecycle, ZIP destination safety, multimodal fail-closed, render durability/cancel/QA, quota/provider evidence, project metadata/media QA | Run `48085882937`: 114 Python, 62 Node, Kotlin compile, Android JVM unit tests PASS |
+| #32 | `8e18d15964ce7f3e299204f5a1ecd7acc85a190c` | AUD-053 atomic chat history, AUD-125 BootstrapInstaller ZIP/SYMLINKS path checks, AUD-132 ChatController mutation/load errors and stale-request guard | Run `48087459031`: 116 Python, 62 Node, Kotlin compile, Android JVM unit tests PASS |
+
+**Hasil konsolidasi:** tiga PR source-code utama sudah merged. Regresi setelah merge PR #31 pada awalnya gagal karena Maven Central HTTP 429, lalu rerun exact merge commit sukses. Push CI setelah merge PR #32 juga SUCCESS (run `48088064844`). Build/distribusi APK tidak dilakukan.
+
+PR cleanup: PR #3–#9, #12–#14, #15–#29 ditutup sebagai superseded setelah perubahan terkait dipindahkan ke baseline. PR #1/#2 ditutup sebagai legacy quarantine tanpa merge; branch-nya masih menyimpan perubahan unik yang belum direview dan tidak boleh di-merge wholesale. PR #11 tetap terbuka sebagai jalur QA perangkat Android fisik. Branch historis belum dihapus.
+
+### Status fase
+
+Phase 0 tetap **IN PROGRESS — NOT ACCEPTED**. Persentase tidak dinaikkan hanya dari jumlah merge/tes; kriteria penerimaan produk belum lengkap. Semua code-level gates yang tercakup dalam PR #30–#32 telah terintegrasi dan lulus CI, tetapi CI tidak membuktikan perangkat Android nyata atau layanan provider live.
+
+### Blocker penerimaan yang masih terbuka
+
+1. Konfigurasi kredensial/proyek Firebase QA untuk PR #11 dan jalankan Android fisik (atau local USB) pada perangkat ARM64 yang didukung.
+2. Uji instalasi bundled Termux bootstrap dan kompatibilitas manifest `SYMLINKS.txt` aktual; pastikan ekstraksi aman dan seluruh symlink valid.
+3. Jalankan FFmpeg encode dan FFprobe inspect pada Android nyata; simpan exit status, ukuran output, codec/stream, dimensi, dan durasi.
+4. Jalankan alur penuh project → AI/prompt → scene/asset → render → output final → Gallery; validasi kegagalan setiap tahap tidak dilaporkan sebagai sukses.
+5. Verifikasi Gallery/MediaStore, refresh/error/retry, playback/range bila relevan, penghapusan, dan mempertahankan data terakhir saat refresh gagal.
+6. Force-stop/restart app dan Bridge; pastikan session history, project metadata, render job/output, dan Gallery pulih, tanpa sesi terhapus muncul kembali.
+7. Verifikasi minimal satu provider zero-cost secara live: request menghasilkan jawaban, biaya prompt/completion nol pada model yang dipakai, serta kuota/fallback dilaporkan benar.
+8. Jalankan regresi pada final main HEAD setelah seluruh blocker source fixes selesai; catat SHA dan workflow run.
+
+**Tidak ada klaim lulus untuk blocker 1–7 sampai ada log perangkat/provider nyata.** PR #11 harus menjadi jalur bukti tersebut; jangan mengulang audit source yang sudah konsolidasi kecuali pengujian menemukan kegagalan konkret.
+
+### Urutan kerja tersisa
+
+Batch implementasi historis PR #30–#32 selesai. Pekerjaan berikut bukan fase audit baru, melainkan menjalankan acceptance perangkat/provider pada daftar di atas, memperbaiki hanya kegagalan yang ditemukan, dan menyiapkan laporan Phase 0 final. Phase 1 tetap belum diotorisasi. APK release tetap bukan prioritas.
