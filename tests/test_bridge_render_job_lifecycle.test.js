@@ -106,10 +106,12 @@ test('orphan render cleanup kills only the matching PID generation', () => {
 
 test('render cancellation signals detached process-group descendants', async () => {
   const marker = path.join(home, 'render-descendant-terminated.txt');
+  const readyFile = path.join(home, 'render-descendant-ready.txt');
   const childPidFile = path.join(home, 'render-descendant.pid');
   const childScript = [
     "const fs = require('node:fs');",
     `process.on('SIGTERM', () => { fs.writeFileSync(${JSON.stringify(marker)}, 'SIGTERM'); process.exit(0); });`,
+    `fs.writeFileSync(${JSON.stringify(readyFile)}, 'ready');`,
     "setInterval(() => {}, 1000);",
   ].join('');
   const parentScript = [
@@ -124,9 +126,10 @@ test('render cancellation signals detached process-group descendants', async () 
   const jobs = new Map([['descendant-demo', job]]);
   const command = runRenderCommand(job, process.execPath, ['-e', parentScript]);
 
-  for (let attempt = 0; attempt < 200 && !fs.existsSync(childPidFile); attempt += 1) {
+  for (let attempt = 0; attempt < 200 && !fs.existsSync(readyFile); attempt += 1) {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
+  assert.equal(fs.existsSync(readyFile), true, 'render descendant must install its signal handler before cancellation');
   assert.equal(fs.existsSync(childPidFile), true, 'render child should start a descendant');
   const descendantPid = Number(fs.readFileSync(childPidFile, 'utf8'));
   assert.ok(descendantPid > 1);
