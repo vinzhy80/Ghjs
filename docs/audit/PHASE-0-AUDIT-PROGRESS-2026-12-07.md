@@ -2935,3 +2935,12 @@ Skor Fase 0 tetap **84/100 (84%)**: kategori test inventory sudah memiliki kredi
 - The two previously undiscovered tests are now included in the 58-test discovery run. No app runtime/device test, real FFmpeg/FFprobe integration, or complete workflow E2E was run.
 - Candidate compare at this checkpoint: 47 ahead / 4 behind main. Reverse diff continues to show main-only changes are documentation-only (`PROJECT_MEMORY.md`, `SESSION_HANDOFF.md`); source/test diff is the 7-file candidate change set. Reconcile docs ancestry before merge.
 - Phase 0 remains **84/100**; PR #3 stays OPEN/DRAFT/unmerged. Phase 1 NOT STARTED; no APK packaging.
+
+
+## 71. Full CI success after test-discovery correction — 2026-12-08
+- Push workflow run `47966396467` (run #214) completed **SUCCESS** on exact candidate commit `ddd6cda274d4100738db1972869cbf5e1aa2da6c`. Pull-request workflow run `47966405098` (run #215) also completed with both jobs SUCCESS.
+- Python syntax/compile + **58/58 unit tests PASS**; log explicitly reports `Ran 58 tests` and `OK`. Node bridge syntax/authentication checks + **20/20 tests PASS**. Android `:app:compileDebugKotlin` PASS. APK packaging was not run.
+- This confirms the two Android runtime/provider contract tests previously hidden from unittest discovery now execute and pass.
+- Candidate vs main is 47 ahead / 6 behind at this checkpoint. Reverse comparison shows all six main-only commits touch only `PROJECT_MEMORY.md` and `SESSION_HANDOFF.md`; candidate source/test tree has no main-only changes. Documentation ancestry still needs reconciliation before any merge.
+- CI does not validate physical Android device/UI, actual Android FFmpeg/FFprobe runtime, full project→AI→scene→render→Gallery→restart workflow, or live free-provider availability. Those Phase 0 gates remain open.
+- PR #3 remains OPEN/DRAFT/unmerged. **Phase 0 remains 84/100**; Phase 1 NOT STARTED. No APK packaging.
