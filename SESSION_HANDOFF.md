@@ -48,3 +48,11 @@
 - Audit report commit: `f538110e937f9731d1ff46984a9b1a1a7a9c1a1a` on `phase-0/audit-progress`.
 - No production source code changed; no tests/device E2E run; no roadmap percentage update. Phase 0 remains at the last defensible checkpoint of 84%; Phase 1 remains unauthorized.
 - Next: continue tracing session/history persistence, chat error propagation, generation and render state transitions; test execution remains a separate open deliverable.
+
+
+### 2026-12-08 — Phase 0 chat and context persistence follow-up
+- Added AUD-111 (P2): `context_manager.save_state()` exposes a boolean failure, but `record_turn()` and `refresh_working_memory()` ignore it; `run_agent_turn()` still returns success. Source-level only; no storage fault injection.
+- AUD-110 and AUD-111 are recorded in audit report commit `4005c6416ee40d8e663aba3401d2df56a00a9c4a` on `phase-0/audit-progress`.
+- The earlier attachment trace (AUD-110) remains source-only; no device or E2E test was run.
+- No production source code changed. Roadmap and phase percentage unchanged (84% checkpoint); Phase 1 remains NOT STARTED.
+- Next: inspect generation/render job state transitions and output validation; then consolidate findings and test gaps before considering Phase 0 review readiness.
