@@ -23,6 +23,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
@@ -132,16 +133,49 @@ def load_ledger() -> Dict[str, Any]:
 
 
 def save_ledger(ledger: Dict[str, Any]) -> bool:
+    """Persist the ledger atomically without masking a damaged existing ledger."""
     path = get_ledger_path()
+    tmp = None
     try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(ledger, f, indent=2, ensure_ascii=False)
+        parent = os.path.dirname(path) or "."
+        os.makedirs(parent, exist_ok=True)
+
+        # Never replace unreadable/corrupt history with a fresh empty ledger.
+        if os.path.exists(path):
+            try:
+                with open(path, "r", encoding="utf-8") as current:
+                    existing = json.load(current)
+                if not isinstance(existing, dict):
+                    return False
+            except (OSError, UnicodeError, json.JSONDecodeError):
+                return False
+
+        fd, tmp = tempfile.mkstemp(prefix=".usage-ledger-", suffix=".tmp", dir=parent)
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(ledger, stream, indent=2, ensure_ascii=False)
+            stream.flush()
+            os.fsync(stream.fileno())
         os.replace(tmp, path)
+        tmp = None
+
+        # Best-effort directory sync makes the rename durable on POSIX filesystems.
+        try:
+            dir_fd = os.open(parent, os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
+        except (AttributeError, OSError):
+            pass
         return True
-    except Exception:
+    except (OSError, TypeError, ValueError):
         return False
+    finally:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
 
 
 def _provider_entry(ledger: Dict[str, Any], provider: str) -> Dict[str, Any]:
@@ -176,7 +210,8 @@ def record_usage(provider: str, model: str = "", tokens: int = 0, requests: int 
         m["last_used_at"] = entry["last_used_at"]
         models[model] = m
         entry["models"] = models
-    save_ledger(ledger)
+    if not save_ledger(ledger):
+        raise OSError("Usage ledger could not be persisted; existing data was preserved")
     return entry
 
 
@@ -383,7 +418,8 @@ def mark_retry_after(provider: str, seconds: int = 60) -> None:
     ledger = load_ledger()
     entry = _provider_entry(ledger, provider)
     entry["retry_after_until"] = int(time.time()) + max(1, int(seconds))
-    save_ledger(ledger)
+    if not save_ledger(ledger):
+        raise OSError("Usage ledger could not be persisted; existing data was preserved")
 
 
 LIVE_MODEL_ENDPOINTS: Dict[str, str] = {
