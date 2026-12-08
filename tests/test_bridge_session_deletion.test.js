@@ -11,6 +11,7 @@ process.env.HOME = home;
 const {
   saveSession,
   terminateChatSession,
+  trackChatProcess,
   deleteWorkspace,
 } = require('../android/app/src/main/assets/studio-bridge');
 
@@ -93,8 +94,7 @@ test('session deletion waits for active child process exit', async () => {
   const id = 'ses_wait_for_child_exit';
   const proc = new EventEmitter(); proc.exitCode = null; proc.signalCode = null;
   const signals = []; proc.kill = (name) => signals.push(name);
-  const bridge = require('../android/app/src/main/assets/studio-bridge');
-  assert.equal(bridge.trackChatProcess(id, proc), true);
+  assert.equal(trackChatProcess(id, proc), true);
   let settled = false;
   const pending = terminateChatSession(id).then((value) => { settled = true; return value; });
   await new Promise((resolve) => setImmediate(resolve));
@@ -111,7 +111,7 @@ test('workspace files remain until linked child process exits', async () => {
   fs.writeFileSync(path.join(dir, 'writer.txt'), 'active writer');
   fs.writeFileSync(path.join(sessionsDir, id + '.json'), JSON.stringify({ id, workspace, messages: [] }));
   const proc = new EventEmitter(); proc.exitCode = null; proc.signalCode = null; proc.kill = () => {};
-  require('../android/app/src/main/assets/studio-bridge').trackChatProcess(id, proc);
+  trackChatProcess(id, proc);
   let settled = false;
   const pending = deleteWorkspace(workspace).then((value) => { settled = true; return value; });
   await new Promise((resolve) => setImmediate(resolve));
