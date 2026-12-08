@@ -107,3 +107,14 @@
 - Audit report commit: `c759e08b56fc2dcbf4372e2e8feebad423035a50` on `phase-0/audit-progress`. Fetched report contains Section 59; blob SHA `ec58a9a5fd67968b8c271ccdf0d6128c554a7164`.
 - No production source changes. Phase 0 remains 84%; Phase 1 remains NOT STARTED and unauthorized; no APK build.
 - Next: consolidate the complete Phase 0 evidence and acceptance checklist, verify roadmap/handoff consistency, and identify what can be tested safely within the authorized audit phase. Do not change the percentage without completed acceptance evidence.
+
+### 2026-12-08 — Provider audit reconciliation, CI evidence, and shared checkpoint
+- Re-audited `task_router.py`, `provider_config.py`, `usage_tracker.py`, `llm_hub.py`, and the provider test files on the current code-bearing baseline. Confirmed prior quota/capability/catalog/probe gaps and documented test coverage limits.
+- Added AUD-116: `usage_tracker.refresh_live_catalog_and_limits()` filters OpenRouter models by zero prompt price but does not verify zero completion price; `provider_config._is_openrouter_free_model()` does check both. This affects `dynamic_models`, which currently is not consumed by the selector (AUD-78), so direct Auto-routing impact is not claimed.
+- Reconciled finding IDs: OpenRouter Free Router capability evidence is cross-referenced to existing AUD-100; existing Extensions AUD-96/AUD-97 are not reused. AUD-116 is the unique new ID.
+- Verified GitHub Actions `Engine Tests` run `47639290315` on code-bearing `main@a3c24864851aad70155d4c580ac560daf840bb52`: Python compile + unittest discovery, Bridge/auth JS syntax and node test, and Android Kotlin compile all succeeded. No APK was packaged. `main` HEAD at check was `3878a15c1f8590dc5a6ae7cd0aecd6f02f5b9c80`; compare shows 9 documentation-only commits and no source/workflow/test changes after the CI code baseline.
+- Reconciled scorecard: UI mapping is 12/12 per roadmap Section 38; weighted Phase 0 total is **84/100 = 84%**. Test inventory stays 7/8; CI success does not prove Android device, provider live, fault-injection, render/TTS E2E, or media output validation.
+- Audit report latest commit: `fa59f1e6c604c79ba6ab4ed235d4c2bffb04ab7f` on `phase-0/audit-progress`. Roadmap latest commit: `4ff16ffc46f8d5603c988f22100ef7d207f28c78` on `docs/content-studio-roadmap`.
+- Updated `PROJECT_MEMORY.md` as canonical checkpoint in main commit `5d48d1fbd562e272b8b222fddf117dc2e0a9565f`.
+- No product source code changed; no tests were executed by this session; no provider live request/key was used; no PR was merged; no APK built. Phase 0 remains IN PROGRESS at 84%; Phase 1 remains NOT STARTED and unauthorized.
+- Next: continue Phase 0 source reconciliation for project metadata save/load, render artifact validation, and UI → Bridge → engine → output → persistence contracts. Close acceptance criteria only with evidence; do not start Phase 1 before owner approval.
