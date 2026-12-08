@@ -117,3 +117,12 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Latest official roadmap commit: `3cbda9f10a44436bf838dac7274ba483b4cfe908` on `docs/content-studio-roadmap`; it now references the latest audit Sections 58–59 and report commit `c759e08b56fc2dcbf4372e2e8feebad423035a50`.
 - Latest handoff commit: `a2d776871e41a75f2f6f6c48377374da9e165e6e` on `main`.
 - Phase 0 remains 84%, IN PROGRESS; Phase 1 remains NOT STARTED and unauthorized. CI run `47639290315` is the latest verified baseline evidence recorded here; it does not close runtime/device/provider/E2E gaps.
+
+## Latest audit checkpoint — 2026-12-08
+
+- Phase 0 progress: **84/100 (84%)**, measured only as weighted audit deliverable completion. This is not a product readiness score.
+- New finding AUD-117 (P1): CLI project metadata mutators ignore the boolean persistence result from `write_project_json()` and may return success / emit UI sync after a failed write. Source-level only; no fault injection or tests executed.
+- Evidence: `docs/audit/PHASE-0-PERSISTENCE-RENDER-CONTRACT-2026-12-08.md` on branch `phase-0/audit-progress`, commit `15f1423c44861726aa0528c24195e75b5f759dc5`.
+- Roadmap updated on `docs/content-studio-roadmap`, commit `c4cff48c4df5fe7b04c14d73b2e274898664b00c`.
+- Session handoff updated on `main`, commit `9b069a33a570a44d62a355aebba257dd5f288d5b`.
+- No production code change, no tests run, no live provider call, no PR merge, and no APK build. Phase 1 remains NOT STARTED pending Phase 0 completion and explicit owner approval.
