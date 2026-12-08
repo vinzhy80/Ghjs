@@ -126,3 +126,12 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Roadmap updated on `docs/content-studio-roadmap`, commit `c4cff48c4df5fe7b04c14d73b2e274898664b00c`.
 - Session handoff updated on `main`, commit `9b069a33a570a44d62a355aebba257dd5f288d5b`.
 - No production code change, no tests run, no live provider call, no PR merge, and no APK build. Phase 1 remains NOT STARTED pending Phase 0 completion and explicit owner approval.
+
+## Latest audit checkpoint — 2026-12-08 (render artifact isolation)
+
+- Phase 0 remains **84/100 (84%)**, weighted audit deliverable completion only; not product readiness.
+- New source-level finding **AUD-118 (P1)**: Bridge render writes directly to final MP4 in `renders/`; failed FFmpeg mux can leave a partial MP4 because failure cleanup removes only `.tmp_render`. Gallery scans `renders/` as finished output based on directory/extension, without job-status or FFprobe validation.
+- Audit report Section 61 commit: `ff7704012e9a630750e0d89b50f3b30f0416026e` on `phase-0/audit-progress`.
+- Supplemental evidence commit: `1682558678fc3de49bf6cd94a569e41d10ad0997`. Roadmap commit: `7dac80e13707fbdc3febd2d2b443b2540847e65d`.
+- Session handoff commit: `d10d81ac31151b0f6d8e5f9df9d40054ffaeb617`.
+- No production source changed; no tests or runtime fault injection executed; no PR merge, provider live call, or APK build. Continue Phase 0 only; do not begin Phase 1 without explicit approval.
