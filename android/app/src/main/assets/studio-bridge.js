@@ -3566,7 +3566,8 @@ const server = http.createServer(async (req, res) => {
       writeState(st);
       return sendJson(res, 200, { status: 'ok', workspace: created });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal membuat workspace' });
+      const statusCode = ['RENDER_IN_PROGRESS', 'WORKSPACE_DELETING'].includes(e.code) ? 409 : 400;
+      return sendJson(res, statusCode, { status: 'error', error: e.message || 'Gagal membuat workspace' });
     }
   }
 
