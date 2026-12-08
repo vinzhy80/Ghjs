@@ -8,7 +8,7 @@ const path = require('node:path');
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'content-studio-project-metadata-'));
 process.env.HOME = home;
-const { readWorkspaceProject, writeWorkspaceProject } = require('../android/app/src/main/assets/studio-bridge');
+const { readWorkspaceProject, writeWorkspaceProject, createWorkspace } = require('../android/app/src/main/assets/studio-bridge');
 
 const workspaceName = 'metadata-regression';
 const workspaceDir = path.join(home, 'ContentStudio', 'workspaces', workspaceName);
@@ -140,5 +140,41 @@ test('project metadata symlink is rejected without reading the external target',
   } finally {
     fs.rmSync(projectFile, { force: true });
     fs.rmSync(outside, { force: true });
+  }
+});
+
+
+test('workspace creation is exclusive and does not overwrite existing project data', () => {
+  const original = { name: workspaceName, scenes: [{ title: 'keep me' }] };
+  fs.writeFileSync(projectFile, JSON.stringify(original));
+  assert.throws(
+    () => createWorkspace(workspaceName),
+    (error) => error.code === 'WORKSPACE_EXISTS',
+  );
+  assert.deepEqual(JSON.parse(fs.readFileSync(projectFile, 'utf8')), original);
+});
+
+test('workspace creation rejects an existing symlink instead of creating outside it', () => {
+  const root = path.dirname(workspaceDir);
+  const outside = path.join(home, 'outside-create-workspace');
+  const linked = path.join(root, 'linked-create-workspace');
+  fs.mkdirSync(outside, { recursive: true });
+  fs.symlinkSync(outside, linked, 'dir');
+  try {
+    assert.throws(() => createWorkspace('linked-create-workspace'));
+    assert.deepEqual(fs.readdirSync(outside), []);
+  } finally {
+    fs.rmSync(linked, { force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test('workspace creation persists a new project atomically', () => {
+  const created = createWorkspace('new-workspace-atomic');
+  try {
+    assert.equal(created.name, 'new-workspace-atomic');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(created.path, 'project.json'), 'utf8')).name, created.name);
+  } finally {
+    fs.rmSync(created.path, { recursive: true, force: true });
   }
 });
