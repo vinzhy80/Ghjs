@@ -105,3 +105,25 @@ test('inaccessible project metadata is not treated as a missing legacy file', ()
   }
   assert.equal(fs.existsSync(projectFile), false);
 });
+
+
+test('workspace metadata rejects traversal, alternate separators and symlink directories', () => {
+  for (const invalid of ['.', '..', '../outside', 'folder\\\\child']) {
+    assert.throws(() => readWorkspaceProject(invalid), /Workspace .* tidak valid/);
+    assert.throws(() => writeWorkspaceProject(invalid, { scenes: [] }), /Workspace .* tidak valid/);
+  }
+
+  const root = path.dirname(workspaceDir);
+  const outside = path.join(home, 'outside-workspace');
+  const linked = path.join(root, 'linked-workspace');
+  fs.mkdirSync(outside, { recursive: true });
+  fs.symlinkSync(outside, linked, 'dir');
+  try {
+    assert.throws(() => readWorkspaceProject('linked-workspace'), /bukan symlink|symlink/);
+    assert.throws(() => writeWorkspaceProject('linked-workspace', { scenes: [] }), /bukan symlink|symlink/);
+    assert.equal(fs.existsSync(path.join(outside, 'project.json')), false);
+  } finally {
+    fs.rmSync(linked, { force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
