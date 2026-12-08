@@ -64,17 +64,8 @@ const deletedChatSessionIds = new Set();
 
 /** Stop a chat process and await its exit before deleting session/workspace data. */
 async function killChatProc(proc) {
-  if (!proc || proc.exitCode !== null && proc.exitCode !== undefined || proc.signalCode) return;
-  const signal = (name) => {
-    try { if (proc.pid) process.kill(-proc.pid, name); else proc.kill(name); }
-    catch (err) {
-      if (err && err.code === 'ESRCH') return;
-      try { proc.kill(name); } catch (fallbackErr) {
-        if (!fallbackErr || fallbackErr.code !== 'ESRCH') throw fallbackErr;
-      }
-    }
-  };
-  const waitForExit = (ms) => new Promise((resolve) => {
+  if (!proc) return;
+  const waitForChildExit = (ms) => new Promise((resolve) => {
     if (proc.exitCode !== null && proc.exitCode !== undefined || proc.signalCode) return resolve(true);
     let timer;
     const onExit = () => { clearTimeout(timer); resolve(true); };
@@ -82,11 +73,50 @@ async function killChatProc(proc) {
     timer = setTimeout(() => { proc.removeListener('exit', onExit); resolve(false); }, ms);
     if (timer.unref) timer.unref();
   });
-  signal('SIGTERM');
-  if (await waitForExit(1500)) return;
-  signal('SIGKILL');
-  if (!(await waitForExit(1500))) throw new Error('Child process did not exit after SIGKILL');
+
+  if (proc.pid) {
+    // The chat process is detached: its descendants share a process group.
+    // Waiting only for the direct ChildProcess 'exit' event is insufficient;
+    // a descendant could keep writing workspace files after its parent exits.
+    const signalGroup = (name) => {
+      try { process.kill(-proc.pid, name); }
+      catch (err) {
+        if (err && err.code === 'ESRCH') return false;
+        throw err;
+      }
+      return true;
+    };
+    const waitForGroupExit = async (ms) => {
+      const deadline = Date.now() + ms;
+      while (Date.now() < deadline) {
+        try { process.kill(-proc.pid, 0); }
+        catch (err) {
+          if (err && err.code === 'ESRCH') return true;
+          if (!err || err.code !== 'EPERM') throw err;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      try { process.kill(-proc.pid, 0); return false; }
+      catch (err) {
+        if (err && err.code === 'ESRCH') return true;
+        if (err && err.code === 'EPERM') return false;
+        throw err;
+      }
+    };
+    signalGroup('SIGTERM');
+    if (await waitForGroupExit(1500)) return;
+    signalGroup('SIGKILL');
+    if (await waitForGroupExit(1500)) return;
+    throw new Error('Chat process group did not exit after SIGKILL');
+  }
+
+  if (proc.exitCode !== null && proc.exitCode !== undefined || proc.signalCode) return;
+  try { proc.kill('SIGTERM'); } catch (err) { if (!err || err.code !== 'ESRCH') throw err; }
+  if (await waitForChildExit(1500)) return;
+  try { proc.kill('SIGKILL'); } catch (err) { if (!err || err.code !== 'ESRCH') throw err; }
+  if (!(await waitForChildExit(1500))) throw new Error('Child process did not exit after SIGKILL');
 }
+
 function trackChatProcess(sessionId, proc) {
   const safeId = path.basename(String(sessionId || ''));
   if (!safeId || deletedChatSessionIds.has(safeId) || fs.existsSync(path.join(DELETED_SESSIONS_DIR, safeId))) {
@@ -4211,6 +4241,7 @@ module.exports = {
   resolveDeletableMediaPath,
   terminateChatSession,
   trackChatProcess,
+  killChatProc,
   saveSession,
   searchMedia,
   downloadMedia,
