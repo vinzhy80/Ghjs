@@ -73,3 +73,12 @@
 - Source review only. No HTTP integration test, runtime render, Bridge restart/fault injection, device test, or E2E was run. No production source changes.
 - Phase 0 remains at 84%; Phase 1 remains NOT STARTED and unauthorized. APK remains out of scope.
 - Next: trace Android render entry points and polling contract against Bridge routes; inspect project save/read consistency and render final artifact validation; reconcile remaining P0-065/P0-066 evidence without duplicating findings.
+
+
+### 2026-12-08 — Phase 0 Android render polling trace
+- Traced the Android render path in `ProjectBoardScreen.kt`: Android calls the correct `/workspaces/{name}/render` endpoint, unlike the legacy CLI path recorded under P0-062.
+- Added AUD-114 (P1): the UI polls every second while `isRendering`, handles only `Result.onSuccess`, and has no failure/timeout recovery. A network/Bridge error is ignored; an `idle` response (including after Bridge restart/AUD-113) also leaves the UI in its running loop.
+- Audit report updated on `phase-0/audit-progress`: commit `4be64207d387ad36e1f17635b268a2cf0d2dff61`. Verified Section 56 and AUD-114 in fetched report; blob SHA `42600fa1208e47d5c372c2e7f5d42b35dcb44162`.
+- Static source review only. No instrumented UI test, network simulation, Bridge restart, render runtime, or E2E test. No production source changes.
+- Phase 0 remains 84%; Phase 1 remains NOT STARTED and unauthorized. APK not built.
+- Next: inspect project save/load state in ProjectBoardScreen and Bridge, then validate final render artifact and reconcile P0-065/P0-066 with the current baseline. Keep roadmap percentage unchanged until Phase 0 acceptance gates are actually met.
