@@ -20,7 +20,7 @@ const execFileAsync = util.promisify(execFile);
 const PORT = parseInt(process.env.PORT || '18950', 10);
 const HOST = '127.0.0.1';
 const { BRIDGE_AUTH_TOKEN, isBridgeRequestAuthorized } = require('./bridge-auth');
-const { resolveSafeMediaPath: resolveCanonicalMediaPath } = require('./media-path');
+const { resolveSafeMediaPath: resolveCanonicalMediaPath, isPathInside, hasSymlinkComponent } = require('./media-path');
 
 const HOME_DIR = process.env.HOME || '/tmp';
 const PREFIX_DIR = process.env.PREFIX || '/usr';
@@ -2077,7 +2077,7 @@ function resolveDeletableMediaPath(relPath) {
 
   try {
     const baseReal = fs.realpathSync(baseResolved);
-    if (hasSymlinkPathComponent(baseResolved, full)) return null;
+    if (hasSymlinkComponent(baseResolved, full, fs, path)) return null;
     const targetReal = fs.realpathSync(full);
     if (!isPathInside(baseReal, targetReal)) return null;
     const stat = fs.lstatSync(full);
