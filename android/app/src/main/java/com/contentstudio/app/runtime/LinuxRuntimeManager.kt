@@ -319,6 +319,22 @@ object LinuxRuntimeManager {
     private var isIntentionalShutdown = false
     private val restartTimestamps = mutableListOf<Long>()
 
+    private val runtimeLifecycleLock = Any()
+    private var bridgeGeneration = 0L
+
+    internal fun <T> withRuntimeLifecycleLock(action: () -> T): T =
+        synchronized(runtimeLifecycleLock) { action() }
+
+    internal fun shouldHandleBridgeExit(
+        capturedGeneration: Long,
+        currentGeneration: Long,
+        intentionalShutdown: Boolean,
+        ownsCurrentProcess: Boolean,
+    ): Boolean = !intentionalShutdown &&
+        capturedGeneration == currentGeneration &&
+        ownsCurrentProcess
+
+
     fun setApplicationContext(context: Context) {
         if (appContext == null) {
             appContext = context.applicationContext
@@ -843,6 +859,28 @@ object LinuxRuntimeManager {
         }
     }
 
+    internal fun safeZipEntryTarget(root: File, entryName: String): File {
+        require(entryName.isNotBlank()) { "ZIP entry path kosong" }
+        require(!entryName.startsWith("/") &&
+            !Regex("^[A-Za-z]:").containsMatchIn(entryName)
+        ) { "ZIP entry path absolut ditolak" }
+        require(!entryName.contains('\\') && !entryName.contains('\u0000')) {
+            "ZIP entry path mengandung separator atau karakter tidak valid"
+        }
+
+        val relative = entryName.removeSuffix("/")
+        val segments = relative.split('/')
+        require(relative.isNotBlank() && segments.all { it.isNotBlank() && it != "." && it != ".." }) {
+            "ZIP entry path traversal ditolak"
+        }
+
+        val canonicalRoot = root.canonicalFile
+        val target = File(canonicalRoot, relative).canonicalFile
+        val rootPrefix = canonicalRoot.path.trimEnd(File.separatorChar) + File.separator
+        require(target.path.startsWith(rootPrefix)) { "ZIP entry keluar dari direktori tujuan" }
+        return target
+    }
+
     private fun extractStudioCore(context: Context, targetDir: String) {
         val dest = File(targetDir)
         dest.mkdirs()
@@ -860,16 +898,22 @@ object LinuxRuntimeManager {
                                 entry = zis.nextEntry
                                 continue
                             }
-                            val outFile = File(dest, entry.name)
+                            val outFile = safeZipEntryTarget(dest, entry.name)
                             if (entry.isDirectory) {
-                                outFile.mkdirs()
+                                if (!outFile.mkdirs() && !outFile.isDirectory) {
+                                    throw java.io.IOException("Tidak dapat membuat direktori ZIP: ${entry.name}")
+                                }
+                                // Re-resolve after directory creation to reject an existing
+                                // symlink component that redirects extraction outside root.
+                                safeZipEntryTarget(dest, entry.name)
                             } else {
                                 outFile.parentFile?.mkdirs()
-                                FileOutputStream(outFile).use { output ->
+                                val verifiedOutFile = safeZipEntryTarget(dest, entry.name)
+                                FileOutputStream(verifiedOutFile).use { output ->
                                     zis.copyTo(output)
                                 }
                                 if (entry.name.endsWith(".py") || entry.name.endsWith(".sh")) {
-                                    outFile.setExecutable(true)
+                                    verifiedOutFile.setExecutable(true)
                                 }
                             }
                             zis.closeEntry()
@@ -978,6 +1022,14 @@ object LinuxRuntimeManager {
         }
     }
 
+    private fun waitForProcessExit(proc: Process, timeoutMs: Long): Boolean {
+        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        while (isProcessAlive(proc) && System.nanoTime() < deadline) {
+            Thread.sleep(25)
+        }
+        return !isProcessAlive(proc)
+    }
+
     private fun startBackgroundNodeServers(context: Context, paths: BootstrapInstaller.Paths) {
         val env = buildEnvironment(paths, context, includeBridgeToken = true)
         val nodeBin = "${paths.prefixDir}/bin/node"
@@ -985,6 +1037,8 @@ object LinuxRuntimeManager {
         try {
             copyAssetToHome(context, "bionic-compat.js", "${paths.homeDir}/bionic-compat.js")
             copyAssetToHome(context, "bridge-auth.js", "${paths.homeDir}/bridge-auth.js")
+            copyAssetToHome(context, "media-path.js", "${paths.homeDir}/media-path.js")
+            copyAssetToHome(context, "render-job-store.js", "${paths.homeDir}/render-job-store.js")
             copyAssetToHome(context, "studio-bridge.js", "${paths.homeDir}/studio-bridge.js")
             copyAssetToHome(context, "pty-bridge.py", "${paths.homeDir}/pty-bridge.py")
             File("${paths.homeDir}/pty-bridge.py").setExecutable(true)
@@ -999,6 +1053,7 @@ object LinuxRuntimeManager {
             pbBridge.environment().putAll(env)
             pbBridge.directory(File(paths.homeDir))
             pbBridge.redirectErrorStream(true)
+            val processGeneration = ++bridgeGeneration
             val proc = pbBridge.start()
             bridgeProcess = proc
             scope.launch {
@@ -1015,7 +1070,15 @@ object LinuxRuntimeManager {
             scope.launch(Dispatchers.IO) {
                 try {
                     val exitCode = proc.waitFor()
-                    if (!isIntentionalShutdown) {
+                    val ownsExit = withRuntimeLifecycleLock {
+                        shouldHandleBridgeExit(
+                            capturedGeneration = processGeneration,
+                            currentGeneration = bridgeGeneration,
+                            intentionalShutdown = isIntentionalShutdown,
+                            ownsCurrentProcess = bridgeProcess === proc,
+                        )
+                    }
+                    if (ownsExit) {
                         appendLog("[watchdog] Bridge exited unexpectedly (code=$exitCode).")
                         _isServerRunning.value = false
                         val now = System.currentTimeMillis()
@@ -1030,7 +1093,15 @@ object LinuxRuntimeManager {
                         }
                         if (shouldRestart) {
                             delay(800)
-                            if (!isIntentionalShutdown) {
+                            val stillCurrent = withRuntimeLifecycleLock {
+                                shouldHandleBridgeExit(
+                                    capturedGeneration = processGeneration,
+                                    currentGeneration = bridgeGeneration,
+                                    intentionalShutdown = isIntentionalShutdown,
+                                    ownsCurrentProcess = bridgeProcess === proc,
+                                )
+                            }
+                            if (stillCurrent) {
                                 appendLog("[watchdog] Auto-reviving bridge server...")
                                 ensureServerRunning()
                             }
@@ -1107,54 +1178,67 @@ object LinuxRuntimeManager {
         }
     }
 
-    fun shutdownServerCleanly() {
+    fun shutdownServerCleanly(): Boolean = withRuntimeLifecycleLock {
         isIntentionalShutdown = true
-        try {
-            bridgeProcess?.let { proc ->
-                if (isProcessAlive(proc)) {
-                    proc.destroy()
-                    Thread.sleep(250)
-                    if (isProcessAlive(proc)) {
-                        proc.destroyForcibly()
-                    }
+        bridgeGeneration += 1
+        var stopped = true
+        val proc = bridgeProcess
+        if (proc != null && isProcessAlive(proc)) {
+            try {
+                proc.destroy()
+                if (!waitForProcessExit(proc, 250)) {
+                    proc.destroyForcibly()
+                    stopped = waitForProcessExit(proc, 1500)
+                } else {
+                    stopped = true
                 }
+            } catch (e: Exception) {
+                stopped = !isProcessAlive(proc)
+                appendLog("[runtime] Gagal memastikan Bridge berhenti: ${e.message}")
             }
-        } catch (_: Exception) {}
-        bridgeProcess = null
-
-        _isServerRunning.value = false
-        appendLog("[runtime] Bridge server dihentikan dengan aman.")
+        }
+        if (stopped) {
+            bridgeProcess = null
+            _isServerRunning.value = false
+            appendLog("[runtime] Bridge server dihentikan dan exit terkonfirmasi.")
+        } else {
+            // Keep ownership and fail closed: startup must not spawn a second
+            // listener while the previous Bridge process is still alive.
+            appendLog("[runtime] Bridge belum berhenti; startup baru diblokir.")
+        }
+        stopped
     }
 
-    fun ensureServerRunning(context: Context? = null): Boolean {
-        val ctx = context ?: appContext ?: return false
+    fun ensureServerRunning(context: Context? = null): Boolean = withRuntimeLifecycleLock {
+        val ctx = context ?: appContext ?: return@withRuntimeLifecycleLock false
         setApplicationContext(ctx)
         isIntentionalShutdown = false
 
-        // 1. Cek apakah bridge sudah hidup dan merespons /health
+        // The entire health-check / cleanup / spawn / readiness sequence is
+        // one critical section. Concurrent callers cannot spawn duplicate Bridges.
         val currentHealth = refreshHealth()
         if (currentHealth != null && currentHealth.optString("status") == "ok") {
             _isServerRunning.value = true
-            return true
+            return@withRuntimeLifecycleLock true
         }
 
-        // 2. Jika belum hidup atau mati, pastikan proses lama dibersihkan
-        shutdownServerCleanly()
+        if (!shutdownServerCleanly()) {
+            return@withRuntimeLifecycleLock false
+        }
         isIntentionalShutdown = false
 
         val paths = BootstrapInstaller.getPaths(ctx)
         startBackgroundNodeServers(ctx, paths)
 
-        // 3. Polling health hingga 15 kali (~4.5 detik)
         for (i in 1..15) {
             Thread.sleep(300)
-            val h = refreshHealth()
-            if (h != null && h.optString("status") == "ok") {
+            val health = refreshHealth()
+            if (health != null && health.optString("status") == "ok") {
                 _isServerRunning.value = true
-                return true
+                return@withRuntimeLifecycleLock true
             }
         }
-        return false
+        false
     }
 
     fun restartServer(context: Context? = null) {
@@ -1628,6 +1712,19 @@ object LinuxRuntimeManager {
                 Result.success(res)
             } else {
                 Result.failure(Exception("Invalid render status response"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    fun cancelRender(workspace: String): Result<JSONObject> {
+        return try {
+            val res = httpRequest("POST", "/workspaces/$workspace/render/cancel", "{}")
+            if (res.optString("status") == "ok") {
+                Result.success(res)
+            } else {
+                Result.failure(Exception(res.optString("error", "Gagal membatalkan render")))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -2794,6 +2891,11 @@ object LinuxRuntimeManager {
             if (conn.responseCode == 200) {
                 val txt = conn.inputStream.bufferedReader().use { it.readText() }
                 val root = JSONObject(txt)
+                if (!root.has("projects") || root.optJSONArray("projects") == null ||
+                    !root.has("general") || root.optJSONObject("general") == null
+                ) {
+                    throw java.io.IOException("Struktur respons Gallery dari Bridge tidak valid")
+                }
                 val projectsArr = root.optJSONArray("projects")
                 val projectsList = mutableListOf<GalleryProjectFolder>()
                 if (projectsArr != null) {
@@ -2885,10 +2987,13 @@ object LinuxRuntimeManager {
                     )
                 )
             } else {
-                GalleryTreeResult()
+                throw java.io.IOException("Bridge Gallery merespons HTTP ${conn.responseCode}")
             }
         } catch (e: Exception) {
-            GalleryTreeResult()
+            throw java.io.IOException(
+                "Gagal memuat Gallery: ${e.message ?: "respons tidak valid"}",
+                e,
+            )
         }
     }
 
