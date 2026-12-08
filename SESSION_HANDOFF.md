@@ -138,3 +138,12 @@
 - Evidence document: `docs/audit/PHASE-0-PERSISTENCE-RENDER-CONTRACT-2026-12-08.md` on `phase-0/audit-progress`, commit `15f1423c44861726aa0528c24195e75b5f759dc5`.
 - Roadmap log updated on `docs/content-studio-roadmap`, commit `c4cff48c4df5fe7b04c14d73b2e274898664b00c`.
 - No production source changed; no tests run or fault injection performed; no provider live call; no PR merge; no APK build. Continue Phase 0 audit only. Next: inspect remaining route→engine→artifact→persistence contracts, then reconcile the acceptance checklist and repeatable test matrix. Do not begin Phase 1 without explicit approval.
+
+
+### 2026-12-08 — Fase 0 acceptance reconciliation
+- Added audit Section 60 with a criterion-by-criterion status and repeatable validation matrix: CI, Bridge contracts, Android runtime, free-provider verification, workspace persistence, media download/QA, final render, TTS/audio, and recovery/E2E.
+- Audit report commit: b1e824fa582299e198cbab02fb8bd562e2a0b887 on phase-0/audit-progress.
+- Roadmap log updated to reference that audit commit; Phase 0 remains 84/100 and IN PROGRESS. No weighted credit was added.
+- Source mapping of visible UI is complete at source level; end-to-end flow-to-persistence mapping, reproducible current test evidence, and owner approval of the Phase 1 backlog remain open.
+- No production source changes, no tests run in this update, no provider live calls, no PR merge, and no APK.
+- Next: re-fetch current main source HEAD and audit exact project/chat/asset/render/persistence contracts against it; execute audit-only deterministic tests where possible without changing production behavior. Keep Phase 1 unauthorized.
