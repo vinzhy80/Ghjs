@@ -20,7 +20,7 @@ const execFileAsync = util.promisify(execFile);
 const PORT = parseInt(process.env.PORT || '18950', 10);
 const HOST = '127.0.0.1';
 const { BRIDGE_AUTH_TOKEN, isBridgeRequestAuthorized } = require('./bridge-auth');
-const { resolveSafeMediaPath: resolveCanonicalMediaPath, hasSymlinkComponent } = require('./media-path');
+const { resolveSafeMediaPath: resolveCanonicalMediaPath, hasSymlinkComponent, openContainedMediaFile, unlinkContainedMediaFile } = require('./media-path');
 
 const HOME_DIR = process.env.HOME || '/tmp';
 const PREFIX_DIR = process.env.PREFIX || '/usr';
@@ -1906,13 +1906,14 @@ function handleMediaIndex(req, res, urlObj) {
 }
 
 function handleMediaStream(req, res, urlObj) {
-  const p = urlObj.searchParams.get('path');
-  const full = resolveSafeMediaPath(p);
-  if (!full) {
+  const relPath = urlObj.searchParams.get('path');
+  const opened = openContainedMediaFile(relPath, [CONTENT_STUDIO_DIR, HOME_DIR]);
+  if (!opened) {
     res.statusCode = 403;
     res.end('Forbidden');
     return;
   }
+  const { fd, full, stat } = opened;
   const ext = path.extname(full).toLowerCase();
   const mimeMap = {
     '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm',
@@ -1922,36 +1923,35 @@ function handleMediaStream(req, res, urlObj) {
     '.ass': 'text/plain; charset=utf-8', '.md': 'text/markdown; charset=utf-8',
   };
   const contentType = mimeMap[ext] || 'application/octet-stream';
-  const stat = fs.statSync(full);
   const total = stat.size;
   const range = req.headers.range;
+  let options = { fd, autoClose: true };
   if (range) {
-    const m = range.match(/bytes=(\d+)-(\d*)/);
-    if (m) {
-      const start = parseInt(m[1], 10);
-      const end = m[2] ? parseInt(m[2], 10) : total - 1;
-      if (start >= total || end >= total || start > end) {
+    const match = range.match(/bytes=(\\d+)-(\\d*)/);
+    if (match) {
+      const startByte = parseInt(match[1], 10);
+      const endByte = match[2] ? parseInt(match[2], 10) : total - 1;
+      if (startByte >= total || endByte >= total || startByte > endByte) {
+        fs.closeSync(fd);
         res.statusCode = 416;
         res.setHeader('Content-Range', `bytes */${total}`);
         res.end();
         return;
       }
-      const chunkSize = end - start + 1;
+      options = { ...options, start: startByte, end: endByte };
       res.statusCode = 206;
-      res.setHeader('Content-Type', contentType);
-      res.setHeader('Accept-Ranges', 'bytes');
-      res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
-      res.setHeader('Content-Length', chunkSize);
-      const stream = fs.createReadStream(full, { start, end });
-      stream.pipe(res);
-      return;
+      res.setHeader('Content-Range', `bytes ${startByte}-${endByte}/${total}`);
+      res.setHeader('Content-Length', endByte - startByte + 1);
     }
   }
-  res.statusCode = 200;
+  if (res.statusCode !== 206) {
+    res.statusCode = 200;
+    res.setHeader('Content-Length', total);
+  }
   res.setHeader('Content-Type', contentType);
   res.setHeader('Accept-Ranges', 'bytes');
-  res.setHeader('Content-Length', total);
-  const stream = fs.createReadStream(full);
+  const stream = fs.createReadStream(full, options);
+  stream.on('error', () => { if (!res.headersSent) res.statusCode = 404; res.end(); });
   stream.pipe(res);
 }
 
@@ -2145,7 +2145,9 @@ async function handleMediaDelete(req, res) {
         const cache = thumbCachePathFor(target.full, st.mtimeMs);
         if (fs.existsSync(cache)) fs.unlinkSync(cache);
       } catch (_) {}
-      fs.unlinkSync(target.full);
+      if (!unlinkContainedMediaFile(target.rel, CONTENT_STUDIO_DIR, MEDIA_DELETE_ROOTS)) {
+        throw new Error('File berubah, berupa symlink, atau direktori induk tidak aman');
+      }
       deleted.push(target.rel);
     } catch (e) {
       failed.push({ path: String(rawPath), error: e.message });
