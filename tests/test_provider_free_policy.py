@@ -194,10 +194,6 @@ class FreeProviderPolicyTests(unittest.TestCase):
         self.assertNotIn("Authorization", headers)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_cached_capability_flags_without_evidence_are_forced_off(self):
         cfg = {
             "verified_models": {
@@ -280,3 +276,7 @@ if __name__ == "__main__":
         self.assertFalse(by_id["vendor/text:free"]["capabilities"]["tools"])
         self.assertEqual(by_id["openrouter/free"]["capabilities"], pc._caps())
         self.assertNotIn("secret-openrouter-key", " ".join(requests))
+
+
+if __name__ == "__main__":
+    unittest.main()
