@@ -3486,3 +3486,22 @@ Perubahan:
 Exact-head Engine Tests run `48037211867`: Python 56 tests PASS; Node 20 tests PASS; Android Kotlin compile masih berjalan pada checkpoint ini. Belum ada klaim provider live/Android upload E2E. AUD-122 **PARTIAL** sampai exact-head CI penuh, provider multimodal live, dan alur Android upload→AI→hasil diverifikasi. PR #20 belum merge.
 
 Fase 0 tetap **84/100**; tidak dinaikkan dari test suite yang hanya mencakup subset temuan.
+
+
+### AUD-122 exact-head CI completion
+
+PR #20 exact head `b5b0598cf426c43e377eef3c3ba327406eae39b2`; Engine Tests push run `48037211867` and pull_request run `48037249394` completed SUCCESS. Python 56 tests PASS, Node 20 tests PASS, Android Kotlin compile PASS. This validates fail-closed attachment handling and regression coverage in CI only; live multimodal provider calls and Android upload→AI→result E2E remain outstanding. AUD-122 PARTIAL, PR #20 DRAFT/unmerged.
+
+## 102. Remediasi AUD-124 — proteksi workspace selama render aktif — 2026-12-08
+
+Branch `phase-0/fix-render-delete-race`; PR #21 DRAFT, base PR #20 branch; latest head `13f38915ed2ebecd5188cc1765a3fedfd6467854`.
+
+Perubahan:
+1. `deleteWorkspace()` menolak penghapusan dengan error code `RENDER_IN_PROGRESS` sebelum mengubah history, sesi, atau file jika render job workspace berstatus running. Kedua endpoint DELETE mengubah kondisi ini menjadi HTTP 409 Conflict.
+2. Selama delete menunggu penghentian sesi chat, nama workspace dimasukkan ke `deletingWorkspaces`. Permintaan render baru, create workspace dengan nama sama, dan delete kedua ditolak sampai operasi delete selesai; `finally` membersihkan lock.
+3. Endpoint render menolak render kedua pada workspace yang sama dengan HTTP 409.
+4. Regression tests memeriksa active render, status done/error/absent, dan workspace yang sedang dalam proses delete.
+
+Exact-head CI `13f3891` sedang berjalan pada checkpoint ini. Belum ada bukti runtime FFmpeg/Android race. AUD-124 PARTIAL sampai CI dan race tests dengan child FFmpeg nyata/fake yang dikendalikan selesai. AUD-123 render durability/cancellation/recovery tetap OPEN dan terpisah. PR #21 belum merge.
+
+Fase 0 tetap **84/100**.
