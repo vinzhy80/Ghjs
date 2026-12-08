@@ -11,6 +11,7 @@ process.env.HOME = home;
 const {
   saveSession,
   terminateChatSession,
+  deleteWorkspace,
 } = require('../android/app/src/main/assets/studio-bridge');
 
 test.after(() => {
@@ -54,4 +55,34 @@ test('session deletion tombstones are isolated by session ID', () => {
     fs.existsSync(path.join(home, '.contentstudio', 'sessions', second.id + '.json')),
     true,
   );
+});
+
+
+test('workspace deletion stops linked sessions and clears active session state', () => {
+  const workspace = 'delete_workspace_test';
+  const id = 'ses_workspace_delete_test';
+  const workspaceDir = path.join(home, 'ContentStudio', 'workspaces', workspace);
+  const sessionsDir = path.join(home, '.contentstudio', 'sessions');
+  const sessionFile = path.join(sessionsDir, id + '.json');
+  const stateFile = path.join(home, '.contentstudio', 'state.json');
+
+  fs.mkdirSync(workspaceDir, { recursive: true });
+  fs.writeFileSync(sessionFile, JSON.stringify({
+    id,
+    workspace,
+    messages: [{ role: 'user', content: 'hello' }],
+  }));
+  fs.writeFileSync(stateFile, JSON.stringify({
+    active_session_id: id,
+    active_workspace: workspace,
+  }));
+
+  deleteWorkspace(workspace);
+
+  assert.equal(fs.existsSync(sessionFile), false);
+  assert.equal(fs.existsSync(workspaceDir), false);
+  assert.equal(fs.existsSync(path.join(sessionsDir, '.deleted', id)), true);
+  const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+  assert.equal(state.active_session_id, '');
+  assert.equal(state.active_workspace, '');
 });
