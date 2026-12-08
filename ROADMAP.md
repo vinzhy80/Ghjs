@@ -907,3 +907,12 @@ HEAD `main` saat pemeriksaan adalah `3878a15c1f8590dc5a6ae7cd0aecd6f02f5b9c80`. 
 Scorecard diperbaiki: kredit pemetaan UI menjadi 12/12 sesuai Section 38 (sebelumnya tabel masih tertulis 11/12), sehingga total berbobot konsisten menjadi **84/100 = 84%**. Kredit inventaris tes tetap 7/8 karena CI sukses tidak menutup device test, UI instrumentation, provider live, fault injection, dan E2E pipeline. Persentase ini tetap kemajuan deliverable audit, bukan kesiapan produk.
 
 Bukti CI: run `47639290315`; audit report commit `0c162f0223c159066edacaebde1977fa45b5cff5` pada branch `phase-0/audit-progress`. Tidak ada test dijalankan ulang oleh sesi ini, source produksi tidak diubah, Fase 1 tetap NOT STARTED, dan APK tidak dibangun.
+## 46. Rekonsiliasi latest audit report dan acceptance gaps — 2026-12-08
+
+Branch `phase-0/audit-progress` telah bergerak dari commit `fa59f1e6c604c79ba6ab4ed235d4c2bffb04ab7f` ke `c759e08b56fc2dcbf4372e2e8feebad423035a50`. Section 58 memperkuat P0-065/P0-066: final video tidak melalui FFprobe sebelum status render done, dan TTS Bridge menerima file non-empty tanpa validasi stream/durasi; jalur CLI dapat mengganti kegagalan FFprobe dengan durasi default 10 detik. Section 59 merinci delapan kelompok test yang belum ada, meliputi render Bridge route, CLI/Bridge contract, UI polling/restart, job recovery, final media QA, TTS integrity, project metadata recovery, dan fault injection persistence/attachment/assets.
+
+Temuan provider baru AUD-116 tetap tercatat unik; bukti capability OpenRouter Free Router cross-reference ke AUD-100 dan tidak menggandakan Extensions AUD-96/AUD-97. GitHub Actions run `47639290315` pada source tree code-bearing `a3c24864851aad70155d4c580ac560daf840bb52` berhasil untuk Python/unit, Bridge/auth JavaScript, dan Kotlin compile. Ini bukan runtime/device/E2E.
+
+Roadmap score tetap **84/100 = 84%**. Fase 0 IN PROGRESS; Fase 1–7 NOT STARTED; Fase 1 belum diizinkan. Tidak ada source produksi diubah, test tidak dijalankan ulang pada sesi ini, provider live tidak dipanggil, PR tidak di-merge, dan APK tidak dibangun.
+
+Latest audit report: `c759e08b56fc2dcbf4372e2e8feebad423035a50` pada `phase-0/audit-progress`. Latest handoff commit saat rekonsiliasi: `f75abee7b1155125095bab0bf82b6356caa265a4` pada `main`; canonical memory diperbarui pada commit `cc04479be35b7ad30f8f7870708699a86f906ea1`.
