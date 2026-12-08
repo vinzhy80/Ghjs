@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { EventEmitter } = require('node:events');
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'content-studio-bridge-test-'));
 process.env.HOME = home;
@@ -27,6 +28,53 @@ function writeProbe(valid = true) {
 writeProbe();
 const bridge = require('../android/app/src/main/assets/studio-bridge.js');
 const workspaces = path.join(home, 'ContentStudio', 'workspaces');
+
+
+function writeAudioProbe(valid = true, exitCode = 0) {
+  const data = valid
+    ? { format: { duration: '2.5' }, streams: [{ codec_type: 'audio', codec_name: 'mp3', sample_rate: '24000', channels: 1 }] }
+    : { format: { duration: '0' }, streams: [] };
+  fs.writeFileSync(
+    ffprobePath,
+    `#!/bin/sh\nif [ ${exitCode} -ne 0 ]; then exit ${exitCode}; fi\necho '${JSON.stringify(data)}'\n`,
+    'utf8'
+  );
+  fs.chmodSync(ffprobePath, 0o755);
+}
+
+function installFakeTtsPython() {
+  const pythonPath = path.join(binDir, 'python3');
+  fs.writeFileSync(
+    pythonPath,
+    '#!/bin/sh\nif [ "$1" = "-c" ]; then exit 0; fi\nnext=0\nfor arg in "$@"; do if [ "$next" = "1" ]; then output="$arg"; next=0; elif [ "$arg" = "--write-media" ]; then next=1; fi; done\nprintf "fake-mp3-data" > "$output"\n',
+    'utf8'
+  );
+  fs.chmodSync(pythonPath, 0o755);
+}
+
+function makeTtsRequest(body) {
+  const req = new EventEmitter();
+  process.nextTick(() => {
+    req.emit('data', Buffer.from(JSON.stringify(body)));
+    req.emit('end');
+  });
+  return req;
+}
+
+function runTts(body) {
+  return new Promise((resolve) => {
+    const res = {
+      writableEnded: false,
+      writeHead(statusCode) { this.statusCode = statusCode; },
+      end(raw) {
+        this.body = JSON.parse(raw);
+        this.writableEnded = true;
+        resolve(this);
+      },
+    };
+    bridge.handleTts(makeTtsRequest(body), res);
+  });
+}
 
 function makeWorkspace(name = 'sample') {
   const dir = path.join(workspaces, name);
@@ -99,6 +147,41 @@ test('metadata persistence failure rolls back published render artifact', async 
   }, {}, job);
   assert.equal(job.status, 'error');
   assert.equal(fs.readdirSync(path.join(dir, 'renders')).filter((name) => /^final_.*\.mp4$/.test(name)).length, 0);
+});
+
+
+test('TTS validates MP3 stream and duration before publishing the audio file', async () => {
+  const { dir } = makeWorkspace('tts-valid');
+  installFakeTtsPython();
+  writeAudioProbe(true);
+  const response = await runTts({ workspace: 'tts-valid', text: 'A quiet forest at dawn', voice: 'brian' });
+  assert.equal(response.statusCode, 200, response.body.error);
+  assert.equal(response.body.status, 'ok');
+  assert.ok(fs.existsSync(path.join(dir, response.body.file.rel_path)));
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'audio')), [response.body.file.name]);
+  writeProbe(true);
+});
+
+test('TTS rejects non-empty output without a valid audio stream and removes temporary files', async () => {
+  const { dir } = makeWorkspace('tts-invalid');
+  installFakeTtsPython();
+  writeAudioProbe(false);
+  const response = await runTts({ workspace: 'tts-invalid', text: 'Invalid audio fixture', voice: 'brian' });
+  assert.equal(response.statusCode, 500);
+  assert.match(response.body.error, /audio stream|durasi/i);
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'audio')), []);
+  writeProbe(true);
+});
+
+test('TTS fails closed when FFprobe cannot inspect the generated audio', async () => {
+  const { dir } = makeWorkspace('tts-probe-fail');
+  installFakeTtsPython();
+  writeAudioProbe(true, 19);
+  const response = await runTts({ workspace: 'tts-probe-fail', text: 'Probe failure fixture', voice: 'brian' });
+  assert.equal(response.statusCode, 500);
+  assert.match(response.body.error, /FFprobe|Validasi audio/i);
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'audio')), []);
+  writeProbe(true);
 });
 
 test.after(() => {
