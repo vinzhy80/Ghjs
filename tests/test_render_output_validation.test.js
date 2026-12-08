@@ -28,3 +28,12 @@ test('failed render removes a partial final output instead of leaving it for Gal
   const errorAt = pipeline.indexOf("job.status = 'error'", catchAt);
   assert.ok(catchAt >= 0 && cleanupAt > catchAt && errorAt > cleanupAt);
 });
+
+test('render job snapshots are durable and running jobs recover as interrupted', () => {
+  assert.ok(source.includes('function persistRenderJob(job)'));
+  assert.ok(source.includes('fs.renameSync(tempPath, manifestPath)'));
+  assert.ok(source.includes('function readPersistedRenderJob(workspace)'));
+  assert.ok(source.includes("job.status = 'interrupted'"));
+  assert.ok(source.includes('renderJobs.get(cleanName) || readPersistedRenderJob(cleanName)'));
+  assert.ok(pipeline.includes('persistRenderJob(job)'));
+});
