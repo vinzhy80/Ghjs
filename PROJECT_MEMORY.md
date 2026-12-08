@@ -441,3 +441,42 @@ All PRs #16–#21 are OPEN/DRAFT, stacked in dependency order, and not merged to
 - PR branch cleanup is not branch deletion: remote refs retained because branch-delete action is unavailable through the connected repository capability. Never force-delete by guessing.
 - Phase 0 remains IN PROGRESS / NOT ACCEPTED until actual Android bootstrap/Termux symlink compatibility, on-device FFmpeg/FFprobe, full production workflow, Gallery/MediaStore, force-stop/restart recovery, and live zero-cost provider behavior are verified. Follow the measured checklist in docs/BRANCH-GUIDE.md.
 - Stop repeating broad source audits or opening overlapping branches. Continue from the current main baseline and only create a focused follow-up for an evidenced failure. APK packaging remains deferred.
+
+ 
+### 2026-12-08 — Provider/UI and credential transport hardening merged (PR #36)
+- PR #36 merged to main as `980e02f47e933d3986ea29ff6d12c021153011ef`.
+- Backend model-level `free` evidence now propagates through Android HubModelOption and VerifiedModel; Settings can only activate models with explicit `free=true` for the exact provider. Unknown/paid-only models fail closed.
+- Provider selection and Auto mode are persisted by the backend before local active state changes. A failed save keeps the previous active provider and displays the error. API-key input is retained when verification/persistence fails and cleared only on success.
+- Android Network Security Config disables global cleartext and allows HTTP only to local Bridge loopback (`127.0.0.1`/localhost); a device instrumentation assertion checks loopback allowed and external HTTP denied.
+- Provider API keys, secret-bearing Settings JSON, and OAuth authorization codes no longer enter Python child-process argv through Bridge routes. They are delivered through process stdin; CLI `--stdin-json` forms are covered by regression tests. Older CLI argument forms remain for compatibility with manual/internal callers.
+- Exact candidate head `7f97b9afa8528974cefd285cad7d33a31827ad99`, Engine Tests run `48108379573` SUCCESS: 148 Python tests, 64 Node tests, bootstrap shell syntax, Kotlin compile, Android JVM unit tests and instrumentation-source compile all passed. No APK packaged.
+- Post-merge Engine Tests on main merge commit `980e02f47e933d3986ea29ff6d12c021153011ef` is queued as run `48108926315`; post-merge result is not yet known.
+- PR #36 is merged; no open PRs remain at this checkpoint.
+
+### Consolidated baseline after PR #30–#36
+- PR #30 `ba8096682d393be0df7e4dc2f581ba58522c5e00`: descriptor-pinned media access / canonical media path.
+- PR #31 `0170ffe356a6d77b9b92f3dfa47aaf6cf51a08cc`: consolidated session, Gallery, Bridge lifecycle, attachment, render, quota/provider, project persistence and media-QA fixes.
+- PR #32 `8e18d15964ce7f3e299204f5a1ecd7acc85a190c`: atomic chat history, BootstrapInstaller ZIP/SYMLINKS protection, ChatController session mutation/load safeguards.
+- PR #33 `f8cf8a02f99719362589ffbba3b4a56cc4a26912`: physical-device Firebase/local USB acceptance lane; instrumentation now also checks loopback-only cleartext policy.
+- PR #34 `4471bb51ebee72a3a69b663ef35a1059742acdce`: render path confinement, Python-owned SSRF-safe fetch, isolated media download, FFprobe audio/video fail-closed QA, active Termux PREFIX.
+- PR #35 `357b328d594f1261d925ed4d0aee374ea3a7d078`: Gemini key in header, same-origin provider catalog redirect policy, fail-visible config persistence.
+- PR #36 `980e02f47e933d3986ea29ff6d12c021153011ef`: free-model selection guard, provider state persistence, Android cleartext policy, stdin-only provider/API/OAuth secrets.
+- All superseded/quarantined PRs are closed. Legacy PR #1/#2 remain closed without bulk merge; their branches are retained for audit history. Historical branch refs have not been deleted.
+
+### Phase 0 acceptance status — still not accepted
+Code consolidation and all listed exact-head CI gates are green. This is not evidence of complete product readiness. Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. The historical 84/100 score remains a weighted audit-document deliverable score only, not a product functionality/readiness percentage.
+
+Outstanding acceptance evidence:
+1. Execute the PR #33 physical Android lane (Firebase Test Lab or local USB) on supported ARM64 hardware. The device matrix has not run.
+2. Verify the real bundled Termux bootstrap and actual `SYMLINKS.txt` manifest on device.
+3. Verify Linux runtime/Bridge startup and that the new loopback-only cleartext policy still permits the real app Bridge on device.
+4. Run real on-device FFmpeg encode and FFprobe inspection; record exit codes, file size, codec/streams, dimensions and duration.
+5. Complete project → AI/provider → scenes/assets → render → validated final file → Gallery workflow with real UI/backend calls, no mock provider.
+6. Verify Gallery/MediaStore visibility, refresh/retry, delete, and last-known-good behavior on device.
+7. Force-stop/restart app and Bridge; verify chat history, project metadata, render state/output and Gallery recover without deleted sessions returning.
+8. Verify at least one current zero-cost AI provider live, including actual response, model input/output price evidence, quota and fallback behavior.
+9. Rerun CI on final post-merge main HEAD and record result once run `48108926315` completes.
+
+Firebase Test Lab workflow needs repository secret `FIREBASE_SERVICE_ACCOUNT_JSON` and repository variable `FIREBASE_PROJECT_ID`; credential configuration and a physical matrix result are not established by this code-only work. Do not put credentials in chat or commit them.
+
+No release APK was built. The normal CI Android job compiles Kotlin, JVM tests and instrumentation test sources without APK packaging. The manual Firebase workflow builds debug APKs only as a test input after explicit dispatch; it is not release packaging. Phase 1 remains NOT STARTED and unauthorized.
