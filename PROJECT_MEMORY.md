@@ -241,3 +241,10 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Previously undiscovered Android runtime/provider tests are now included and pass.
 - PR #3 remains OPEN/DRAFT/unmerged; candidate 47 ahead / 6 behind main. Reverse comparison confirms main-only commits are docs-only. Reconcile before merge.
 - Phase 0 remains 84/100; physical Android/device UI, real FFmpeg/FFprobe, full E2E/restart and live free-provider gates remain open. Phase 1 NOT STARTED.
+
+
+## 2026-12-08 — TTS validation checkpoint
+- Candidate PR #3 head d40ed1bbcd4d4422dd8bdb1366f978b227527f7e fixes P0-066 in Bridge and CLI: FFprobe validates MP3 audio stream/codec/sample rate/channels/finite positive duration before atomic publication; CLI fails closed rather than using a fake 10-second fallback.
+- Bridge tests cover valid/invalid/probe-failure TTS; CLI tests cover valid duration, probe failure preserving prior VO, missing audio stream and malformed metadata.
+- CI run 47966937864 SUCCESS on Bridge TTS commit (Python 58, Node 23, Kotlin compile). Latest CLI head run 47967153371: Python 62 and Node 23 PASS; Android Kotlin compile pending at checkpoint.
+- Candidate 54 ahead / 8 behind main; main-only commits are docs-only. PR #3 stays OPEN/DRAFT/unmerged. Phase 0 remains 84/100; live Edge TTS, Android device/UI and full E2E gates remain open. No APK packaging.
