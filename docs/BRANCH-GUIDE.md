@@ -180,3 +180,9 @@ No release APK was built. Normal CI compiles instrumentation sources without pac
 - Main post-merge Engine Tests run `48111163763` is IN_PROGRESS at this checkpoint; record its result after completion.
 - The real Termux ARM64 archive and real SYMLINKS.txt manifest have not been installed/tested on a physical device. This remains an explicit PR #33 acceptance gate.
 - PR #37 is merged. No open PRs remain at this checkpoint. No APK was packaged.
+
+
+### Addendum — post-merge PR #37 CI completed (2026-12-08)
+- Engine Tests run `48111163763` completed **SUCCESS** on main merge commit `07f8fc71a784058044f9cd818ef11f1e8db77848`.
+- Python: **148/148 tests PASS**; Node: **64/64 tests PASS**; bootstrap downloader shell syntax PASS; Android Kotlin compile PASS; Android JVM unit tests PASS; instrumentation-source compile PASS.
+- Normal CI did not package an APK. Physical device/Termux manifest, live provider and full workflow acceptance remain open.
