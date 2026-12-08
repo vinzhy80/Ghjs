@@ -466,3 +466,7 @@
 - PR #8 candidate CI run `47974375225` is SUCCESS, but the branch is 24 commits behind current main and needs reconciliation.
 - Phase 0 remains 84/100. Open gates: complete endpoint/worker/provider/storage trace, security/provider/media audit, prioritized backlog, physical Android FFmpeg/FFprobe + Gallery/restart tests, and full UI-to-output E2E. Hardware tests are BLOCKED until a device/test runner is available.
 - See `docs/audit/PHASE-0-ACCELERATED-CLOSEOUT-2026-12-08.md` for the reconciled PR inventory and batched execution order. Phase 1 remains unauthorized; APK packaging remains deferred.
+
+
+### 2026-12-08 — AUD-131 branch claim rechecked
+- Re-fetched `studio-bridge.js` from current main and `phase-0/remediate-aud-131-media-realpath`; both have identical blob SHA `6ff7fd27cef1996a8b4deb08276536047c804fff`. Canonical realpath containment is still absent. Treat AUD-131 as OPEN; the branch name is not proof of implementation. See accelerated closeout checkpoint.
