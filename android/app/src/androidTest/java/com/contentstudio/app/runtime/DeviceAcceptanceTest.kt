@@ -56,13 +56,16 @@ class DeviceAcceptanceTest {
             File(projectDir, "project.json").writeText("""{"id":"$projectId","title":"Device QA Smoke"}""")
 
             val output = File(outputDir, outputName)
+            val metadata = File(context.cacheDir, "device-qa-ffprobe.txt")
             val command = """
-                ffmpeg -hide_banner -loglevel error -y -f lavfi -i color=c=blue:s=320x240:d=1                   -an -c:v mpeg4 -pix_fmt yuv420p "${output.absolutePath}" &&
-                ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height                   -of csv=p=0 "${output.absolutePath}" >/dev/null
+                ffmpeg -hide_banner -loglevel error -y -f lavfi -i color=c=blue:s=320x240:d=1 -an -c:v mpeg4 -pix_fmt yuv420p "${output.absolutePath}" &&
+                ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height -of csv=p=0:s=x "${output.absolutePath}" > "${metadata.absolutePath}" &&
+                test -s "${metadata.absolutePath}"
             """.trimIndent()
             val exitCode = LinuxRuntimeManager.runInPrefix(context, command)
             assertEquals("FFmpeg encode or FFprobe verification failed", 0, exitCode)
             assertTrue("FFmpeg output is missing or empty", output.isFile && output.length() > 0)
+            assertTrue("FFprobe did not report a 320x240 video stream", metadata.readText().contains("320x240"))
 
             val gallery = runBlocking { StudioRepository.refreshGallery() }
             val project = gallery.projects.firstOrNull { it.projectId == projectId }
@@ -81,7 +84,7 @@ class DeviceAcceptanceTest {
     fun test02_gallery_and_rendered_file_survive_app_process_restart() {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         ActivityScenario.launch(MainActivity::class.java).use {
-            val paths = awaitRuntimeReady(context)
+            awaitRuntimeReady(context)
             val proof = File(context.filesDir, "device-qa-restart-proof.txt")
             assertTrue("First test did not persist its restart proof", proof.isFile)
             val fields = proof.readText().split("|")
