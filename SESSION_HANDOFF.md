@@ -82,3 +82,11 @@
 - Static source review only. No instrumented UI test, network simulation, Bridge restart, render runtime, or E2E test. No production source changes.
 - Phase 0 remains 84%; Phase 1 remains NOT STARTED and unauthorized. APK not built.
 - Next: inspect project save/load state in ProjectBoardScreen and Bridge, then validate final render artifact and reconcile P0-065/P0-066 with the current baseline. Keep roadmap percentage unchanged until Phase 0 acceptance gates are actually met.
+
+
+### 2026-12-08 — Phase 0 project metadata recovery trace
+- Added AUD-115 (P1): Bridge `readWorkspaceProject()` silently falls back to a blank default when an existing `project.json` cannot be parsed/read, and attempts to overwrite the original file. `writeWorkspaceProject()` also discards the prior parse failure by merging from an empty object. This can turn transient/corrupt metadata into apparent empty project state and make recovery harder.
+- Audit report updated on `phase-0/audit-progress`: commit `2838254ac57ba6f3ff39594796807b3047d6665b`. Verified Section 57 and AUD-115 in fetched report; blob SHA `246e3056336a2d63287c61196deed8547612761f`.
+- Static source review only; no filesystem fault injection, recovery test, instrumented test, or E2E. No production source changes.
+- Phase 0 remains 84%; Phase 1 remains NOT STARTED and unauthorized. No APK build.
+- Next: inspect render final artifact validation and project persistence contracts; reconcile P0-065/P0-066, then consolidate audit/test coverage gaps. Do not update phase percentage until acceptance evidence is complete.
