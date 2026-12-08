@@ -8,7 +8,7 @@ const path = require('node:path');
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'content-studio-render-lifecycle-'));
 process.env.HOME = home;
-const { requestRenderCancellation, runRenderCommand, validateRenderProbe, readProcessStartTime } = require('../android/app/src/main/assets/studio-bridge');
+const { requestRenderCancellation, runRenderCommand, validateRenderProbe, readProcessStartTime, killOrphanRenderProcess } = require('../android/app/src/main/assets/studio-bridge');
 
 test.after(() => {
   fs.rmSync(home, { recursive: true, force: true });
@@ -77,4 +77,28 @@ test('process start time parser handles command names containing spaces', () => 
   const rest = ['S', ...Array.from({ length: 18 }, (_, index) => String(index + 1)), '987654'];
   fs.writeFileSync(path.join(statDir, 'stat'), `4321 (node process with spaces) ${rest.join(' ')}`);
   assert.equal(readProcessStartTime(4321, procRoot), '987654');
+});
+
+
+test('orphan render cleanup kills only the matching PID generation', () => {
+  const procRoot = path.join(home, 'fake-proc');
+  const statDir = path.join(procRoot, '4321');
+  fs.mkdirSync(statDir, { recursive: true });
+  const rest = ['S', ...Array.from({ length: 18 }, (_, index) => String(index + 1)), '987654'];
+  fs.writeFileSync(path.join(statDir, 'stat'), `4321 (ffmpeg worker) ${rest.join(' ')}`);
+
+  const signals = [];
+  const killFn = (pid, signal) => signals.push({ pid, signal });
+  assert.equal(
+    killOrphanRenderProcess({ process_pid: 4321, process_start_time: '987654' }, procRoot, killFn),
+    true,
+  );
+  assert.deepEqual(signals, [{ pid: -4321, signal: 'SIGKILL' }]);
+
+  signals.length = 0;
+  assert.equal(
+    killOrphanRenderProcess({ process_pid: 4321, process_start_time: 'old-generation' }, procRoot, killFn),
+    false,
+  );
+  assert.deepEqual(signals, []);
 });
