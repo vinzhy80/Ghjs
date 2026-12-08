@@ -192,3 +192,17 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - The added FFmpeg fault-injection test passed: fake FFmpeg writes a partial temporary output and exits with code 17; Bridge reports error, removes the temporary render directory, and publishes no final MP4.
 - Candidate branch was synchronized with latest main using a two-parent merge commit `a8a0260ca58ca816bc044f5d1760a8e4af64dab1`. Compare main...candidate is 27 ahead / 0 behind. The merge adds only current `PROJECT_MEMORY.md` and `SESSION_HANDOFF.md`; implementation/test tree is unchanged from CI-tested source commit `31cf8ca9c142c9e0c92c87ca8eb28d096289c8b7`. No CI run was generated for the docs-only merge commit itself.
 - PR #3 remains DRAFT and unmerged. Phase 0 remains 84/100; the new fault-injection test improves AUD-118 coverage but does not close real Android FFmpeg/FFprobe, Android device/UI, full UI→Bridge→engine→output E2E, or live free-provider verification. Phase 1 NOT STARTED. No APK packaging.
+
+
+## 2026-12-08 — CLI persistence contract and render-job recovery hardening
+- Candidate branch `phase-0/fix-project-json-fail-closed`, current source/test head `888e321ed9a910e4d99e07f753a871a3a6eca52f`.
+- Closed the CLI false-success path for project metadata: `write_project_json()` now raises when durable persistence fails, so project/script/scene/voice/audio/publish mutators cannot continue to emit UI sync or return success after a failed write. `write_json_file()` now uses a unique same-directory temporary file, flush + fsync, atomic replace, and cleanup on failure.
+- Added Python regression tests for mutator failure propagation and atomic replace failure preserving the old file/cleaning temporary files.
+- Render job recovery now records malformed state/invalid entries as recovery errors; the status endpoint returns an explicit error instead of reporting idle when previous state cannot be trusted. Valid records remain recoverable; corrupt state files are preserved. Added two Node regression tests.
+- Latest CI run(s) for exact source/test head `888e321ed9a910e4d99e07f753a871a3a6eca52f`: Python compile + 56 Python tests PASS; Node syntax + 18 Node tests PASS. Android Kotlin compile remains IN_PROGRESS at checkpoint; do not mark full CI complete until it finishes. APK packaging not run.
+- PR #3 remains DRAFT/unmerged; candidate compares 34 ahead / 0 behind main. Phase 0 remains 84/100: new tests and source fixes address persistence/recovery defects, but do not satisfy Android device/UI, real FFmpeg/FFprobe, complete user-flow E2E, or live free-provider acceptance. Phase 1 NOT STARTED.
+
+
+## 2026-12-08 — CI completion for persistence/recovery hardening
+- CI run `47961624632` completed SUCCESS on exact source/test head `888e321ed9a910e4d99e07f753a871a3a6eca52f`; duplicate run `47961628308` also SUCCESS. Both jobs passed: Python compile + 56 Python tests; Node syntax + 18 Node tests; Android `:app:compileDebugKotlin`. APK packaging was NOT RUN.
+- The candidate remains a draft; CI does not substitute for real Android device/UI, real FFmpeg/FFprobe, complete UI→Bridge→engine→output E2E, or live free-provider verification. Phase 0 remains 84/100 and Phase 1 NOT STARTED.
