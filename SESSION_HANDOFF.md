@@ -407,3 +407,7 @@
 - AUD-126: `ensureServerRunning()` and `startBackgroundNodeServers()` have no lifecycle-wide synchronization around health-check/stop/spawn/handle publication. Concurrent callers from Activity resume, watchdog, and HTTP recovery can race and spawn duplicate Node Bridge processes; source-level finding only.
 - Findings committed to `phase-0/audit-progress`, commit `484b720756272ce0e38562a444979a5a6fa0ba9d` (Sections 86–87).
 - No production code changed. Phase 0 remains 84/100; Phase 1 NOT STARTED/unauthorized. Continue source audit and acceptance matrix; no APK packaging.
+### 2026-12-08 — AUD-127 Android test coverage checkpoint
+- Android Gradle module declares `testInstrumentationRunner` but `android/app/build.gradle.kts` has no JUnit/AndroidX test dependencies; repository Android tree has no `src/test/` or `src/androidTest/` directories at audited baseline. Existing engine CI does not exercise Kotlin runtime/bootstrap/service/Bridge/MediaStore lifecycle.
+- Recorded AUD-127 in Phase 0 audit Section 88, branch `phase-0/audit-progress`, commit `6b4c4b142845b513a1245f7ebcf722e3b2dbd568`. This is an acceptance/coverage gap, not a reproduced runtime bug.
+- Previous audit findings AUD-125/AUD-126 are documented in Section 86–87. No production code or test harness changed. Phase 0 remains 84/100; Phase 1 NOT STARTED/unauthorized; no APK.
