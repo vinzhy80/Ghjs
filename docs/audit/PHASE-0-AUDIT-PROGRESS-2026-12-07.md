@@ -3121,3 +3121,39 @@ Status: **OPEN — source-level finding**. Tidak ada production patch, FFmpeg/FF
 Pemeriksaan `buildGalleryTree()` pada `studio-bridge.js` mengonfirmasi bahwa Gallery memindai file berdasarkan ekstensi dan klasifikasi folder, bukan status render atau hasil probe. Semua file video berekstensi `.mp4/.mov/.mkv` di bawah `renders/` dimasukkan ke daftar `finished` selama file terlihat sebagai file biasa; tidak ada pemeriksaan ukuran minimum, FFprobe, metadata job, atau status publikasi. Karena itu, partial/corrupt `final_*.mp4` yang tertinggal dari kegagalan mux berpotensi tampil sebagai hasil selesai. Ini bukti silang untuk AUD-123, bukan finding baru.
 
 Gallery memang membangun ulang indeks dari filesystem pada setiap permintaan, sehingga file output yang sudah selesai dan tersimpan dapat ditemukan kembali setelah Bridge restart. Namun perilaku tersebut tidak memulihkan status/progress pekerjaan render yang sedang berjalan atau terputus; status job tetap hilang karena Map in-memory. Belum dilakukan device restart test.
+
+
+
+## 85. Audit lifecycle penghapusan workspace saat render aktif — 2026-12-08
+
+### AUD-124 — P1: workspace dapat dihapus ketika render masih berjalan tanpa membatalkan job
+
+Baseline: `main`, `android/app/src/main/assets/studio-bridge.js`, blob dari pemeriksaan terkini. Source review only; belum ada uji race runtime.
+
+Bukti:
+1. Endpoint `DELETE /workspaces/:name` dan alias `DELETE /api/projects/:name` langsung memanggil `deleteWorkspace()` tanpa memeriksa `renderJobs` atau menghentikan proses render.
+2. `deleteWorkspace()` menjalankan `fs.rmSync(wsPath, { recursive: true, force: true })` terhadap seluruh direktori workspace.
+3. Render job disimpan di Map proses (`renderJobs`) dan `executeRenderPipeline()` menjalankan FFmpeg secara asynchronous menggunakan path workspace yang sama. Tidak ada process handle render yang disimpan untuk pembatalan.
+4. Setelah penghapusan, entri job tidak langsung dihapus/ditandai cancelled. GET render status dapat tetap menampilkan job aktif meskipun workspace sudah tidak ada. Bila workspace dengan nama sama dibuat kembali sebelum proses lama berhenti, proses lama masih memegang nama/path yang sama dan berisiko menulis artefak ke workspace baru atau mengganggu file render baru.
+5. Ini berbeda dari AUD-123: AUD-123 membahas durability/recovery/validasi job; AUD-124 adalah race antara operasi destructive workspace lifecycle dan render aktif.
+
+Dampak:
+- Penghapusan workspace dapat memutus render secara tidak terkontrol dan menghasilkan status job yang tidak konsisten.
+- Pembuatan ulang workspace dengan nama yang sama dapat terkena side effect dari job lama.
+- Pengguna tidak memperoleh kontrak aman bahwa penghapusan menunggu render selesai atau membatalkannya terlebih dahulu.
+
+Reproduksi yang diperlukan:
+- Mulai render dengan FFmpeg test double yang menahan proses.
+- Kirim DELETE workspace ketika job berstatus running.
+- Verifikasi kebijakan yang diharapkan: DELETE ditolak dengan konflik, atau job dibatalkan dan proses benar-benar berhenti sebelum direktori dihapus.
+- Uji pembuatan ulang nama workspace segera setelah delete; pastikan proses/job lama tidak dapat menulis ke direktori baru.
+- Uji kedua endpoint DELETE agar memiliki perilaku identik.
+
+Acceptance/remediasi:
+1. Definisikan kontrak eksplisit: larang penghapusan workspace saat render aktif (409) atau lakukan cancellation terkontrol dan tunggu exit sebelum menghapus.
+2. Simpan handle proses render dan status cancellation yang durable/terobservasi; jangan menganggap perubahan status Map sebagai bukti proses sudah berhenti.
+3. Ikat job pada identitas workspace/instance, bukan hanya nama direktori, agar workspace yang dibuat ulang tidak dapat dimasuki job lama.
+4. Hapus direktori hanya setelah proses render dipastikan berhenti; lakukan cleanup staging dan validasi status.
+5. Tambahkan deterministic race tests untuk dua endpoint delete, cancellation timeout, process exit, dan recreate-same-name.
+
+Status: **OPEN — source-level finding**. Belum ada patch production, race test, atau uji perangkat. Tidak mengubah persentase Fase 0: **84/100**. Fase 1 tetap NOT STARTED/unauthorized.
