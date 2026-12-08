@@ -306,3 +306,7 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - AUD-126: Bridge startup is not serialized across health-check, shutdown, spawn, and process-handle publication; concurrent Activity/watchdog/HTTP recovery callers can race into duplicate Node Bridge processes. Source-level only, no Android race test.
 - Audit progress branch commit: `484b720756272ce0e38562a444979a5a6fa0ba9d`. Main handoff commit: `45dd75fd36675a08a1a60a2d283f3ec6657762ef`.
 - Phase 0 remains 84/100. No production patch, Phase 1 work, or APK packaging.
+## 2026-12-08 — AUD-127 Android automated test gap
+- Android module has `testInstrumentationRunner` but no JUnit/AndroidX test dependencies and no `android/app/src/test` or `src/androidTest` source tree at audited baseline. Existing engine CI does not cover Kotlin runtime/bootstrap/foreground service/Bridge/MediaStore behavior.
+- Recorded as AUD-127, Phase 0 audit Section 88, branch commit `6b4c4b142845b513a1245f7ebcf722e3b2dbd568`. No tests or production code added in this checkpoint.
+- Main handoff checkpoint commit `0e93ab06763d6e79bb6e5f0f35622b62f7c4822f`. Phase 0 remains 84/100; Phase 1 unauthorized; no APK packaging.
