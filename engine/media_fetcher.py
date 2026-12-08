@@ -70,11 +70,33 @@ def _ensure_cache_bin() -> Path:
     cache_dir.mkdir(parents=True, exist_ok=True)
     return cache_dir
 
-def _download_file(url: str, dest: Path, timeout: int = 30) -> None:
+def _download_file(url: str, dest: Path, timeout: int = 30,
+                   max_bytes: int = 64 * 1024 * 1024) -> None:
+    """Bounded streaming download. Caller owns the staging path and publication."""
     _log_step(f"Downloading {url} → {dest}")
+    total = 0
     with urllib.request.urlopen(url, timeout=timeout) as resp, open(dest, "wb") as out:
-        shutil.copyfileobj(resp, out)
-    _log_step(f"Saved {dest.name} ({dest.stat().st_size} bytes)")
+        raw_length = resp.headers.get("Content-Length") if getattr(resp, "headers", None) else None
+        if raw_length:
+            try:
+                if int(raw_length) > max_bytes:
+                    raise ValueError("Download exceeds configured size limit")
+            except ValueError as exc:
+                if "size limit" in str(exc):
+                    raise
+        while True:
+            chunk = resp.read(1024 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise ValueError("Download exceeds configured size limit")
+            out.write(chunk)
+        out.flush()
+        os.fsync(out.fileno())
+    if total <= 0:
+        raise RuntimeError("Download returned an empty artifact")
+    _log_step(f"Saved {dest.name} ({total} bytes)")
 
 # ---------------------------------------------------------------------------
 # yt‑dlp setup
@@ -83,13 +105,39 @@ def _download_file(url: str, dest: Path, timeout: int = 30) -> None:
 def update_ytdlp() -> None:
     cache_bin = _ensure_cache_bin()
     ytdlp_path = cache_bin / "yt-dlp"
-    if ytdlp_path.exists():
-        _log_step("Removing old yt‑dlp binary")
-        ytdlp_path.unlink()
     url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
-    _download_file(url, ytdlp_path)
-    ytdlp_path.chmod(0o755)
-    _log_step("yt‑dlp updated and executable")
+    fd, temp_name = tempfile.mkstemp(prefix=".yt-dlp-", suffix=".tmp", dir=str(cache_bin))
+    os.close(fd)
+    staged = Path(temp_name)
+    try:
+        _download_file(url, staged, timeout=60, max_bytes=64 * 1024 * 1024)
+        if staged.stat().st_size < 100 * 1024:
+            raise RuntimeError("yt-dlp artifact is unexpectedly small")
+        with staged.open("rb") as stream:
+            header = stream.read(128)
+        if not header.startswith(b"#!") or b"python" not in header.lower():
+            raise RuntimeError("Downloaded yt-dlp artifact is not a Python executable script")
+        staged.chmod(0o755)
+        check = subprocess.run(
+            [str(staged), "--version"],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+        )
+        version = (check.stdout or "").strip()
+        if check.returncode != 0 or not re.fullmatch(r"\\d{4}\\.\\d{2}\\.\\d{2}(?:\\.\\d+)?", version):
+            raise RuntimeError("Downloaded yt-dlp failed executable/version validation")
+        # The previous known-good binary stays in place until the candidate passes validation.
+        os.replace(str(staged), str(ytdlp_path))
+        ytdlp_path.chmod(0o755)
+        _log_step(f"yt-dlp {version} atomically installed")
+    finally:
+        try:
+            if staged.exists():
+                staged.unlink()
+        except OSError:
+            pass
 
     # FFmpeg shim – look for libffmpeg.so / ffmpeg in PATH
     ffmpeg_shim_dir = cache_bin
