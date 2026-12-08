@@ -518,3 +518,6 @@
 - PR #24 `phase-0/fix-media-stream-fd-reopen`, exact head `263a5137245be83c50f6fb11991225116a06d024`, base PR #23. Fixes AUD-131 read-side TOCTOU: Gallery stream now consumes the pinned FD; image thumbnail streaming reuses the same opened descriptor; byte-range parser corrected. Deterministic symlink-swap/range regression test added. CI run 48042494355: Python 76 PASS, Node 37 PASS, JS syntax PASS; Android Kotlin compile/JVM unit tests were still in progress at documentation time. Do not mark full CI green until exact run completes.
 - PR #16–#24 remain OPEN/DRAFT and unmerged. Stack order #15 -> #16 -> #17 -> #18 -> #19 -> #20 -> #21 -> #22 -> #23 -> #24. No PR should be merged out of order. No APK packaging.
 - AUD-131 read/stream race is covered by code and deterministic test on PR #24, but device runtime validation and any other path-based call sites must be reviewed before closure. Fase 0 stays at 84% until acceptance gates are actually met.
+
+
+- PR #24 exact-head CI completion: run 48042494355 SUCCESS, Python 76, Node 37, JS syntax/auth contract, Android Kotlin compile and JVM unit tests PASS. PR #24 remains DRAFT/unmerged; AUD-131 still needs Android device/MediaStore runtime acceptance and full call-site review. Audit Section 105 and roadmap updated.
