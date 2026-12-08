@@ -142,3 +142,25 @@ Code-level consolidation and CI gates are green. Phase 0 remains IN PROGRESS / N
 8. Run the existing regression suites on the final main HEAD and record exact SHA + CI result. Keep APK packaging separate from these product acceptance gates.
 
 Evidence for items 1–7 must come from the configured PR #11 real-device lane or a documented local USB test. Deterministic CI tests do not satisfy these device/live gates.
+
+ 
+### 2026-12-08 — PR #33–#36 integrated
+- PR #33 merged `f8cf8a02f99719362589ffbba3b4a56cc4a26912`: manual physical Android acceptance workflow and instrumentation for runtime/bootstrap, FFmpeg/FFprobe, Gallery and process restart; normal CI compiles instrumentation sources without packaging APKs. The real device matrix remains NOT RUN.
+- PR #34 merged `4471bb51ebee72a3a69b663ef35a1059742acdce`: renderer input/output canonical containment, SSRF protection and pinned IP for Python-owned urllib fetches, isolated downloads and size/time caps, FFprobe stream-required media QA, and active PREFIX binary resolution. Limitation retained: yt-dlp's own internal extractor/segment network requests are not fully sandboxed by the custom pinned transport.
+- PR #35 merged `357b328d594f1261d925ed4d0aee374ea3a7d078`: Gemini usage key sent in header, same-origin HTTPS catalog redirects, and explicit provider config persistence failure.
+- PR #36 merged `980e02f47e933d3986ea29ff6d12c021153011ef`: Android UI only activates backend-confirmed explicitly-free models; fail-visible provider state save; API-key input retained on failure; Android cleartext allowed only to Bridge loopback; API key/settings JSON/OAuth code sent to Python stdin rather than argv.
+- Exact-head run #36 `48108379573`: 148 Python and 64 Node tests passed; bootstrap shell syntax, Android Kotlin compile, Android JVM tests, and instrumentation-source compilation all passed. No APK packaged.
+- Merge commit main CI run `48108926315` is queued at this checkpoint. Do not report post-merge CI completed until checked.
+- No open PR remains. Superseded PRs closed; legacy PR #1/#2 remain quarantined without bulk merge. Historical branch refs retained, not deleted.
+
+### Phase 0 remains IN PROGRESS — product acceptance blockers
+The source-code/CI consolidation has moved forward, but Phase 0 is NOT ACCEPTED. The historical 84/100 is an audit-document score, not product readiness. Real-device/live-service acceptance still required:
+- physical Android matrix via PR #33 or local USB, with retained logs/video;
+- actual Termux bootstrap/SYMLINKS compatibility and Bridge startup;
+- real device FFmpeg encode/FFprobe inspection;
+- full UI-driven project → live AI/provider → scenes/assets → render → output → Gallery flow;
+- Gallery/MediaStore and app/Bridge force-stop/restart recovery;
+- live zero-cost provider proof, including zero input/output pricing and quota/fallback behavior.
+- final CI rerun against the post-merge main SHA after run `48108926315` completes.
+
+No release APK was built. Normal CI compiles instrumentation sources without packaging APKs. Manual device QA packages debug-only APKs as an explicit test input; this does not count as a release build or product readiness. Phase 1 remains unauthorized / NOT STARTED.
