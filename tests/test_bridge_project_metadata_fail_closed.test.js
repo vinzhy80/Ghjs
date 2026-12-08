@@ -88,8 +88,8 @@ test('valid project metadata is merged and atomically persisted', () => {
 
 
 test('inaccessible project metadata is not treated as a missing legacy file', () => {
-  const originalStat = fs.statSync;
-  fs.statSync = function (target, ...args) {
+  const originalStat = fs.lstatSync;
+  fs.lstatSync = function (target, ...args) {
     if (path.resolve(String(target)) === path.resolve(projectFile)) {
       const error = new Error('permission denied for project metadata');
       error.code = 'EACCES';
@@ -101,7 +101,7 @@ test('inaccessible project metadata is not treated as a missing legacy file', ()
     assert.throws(() => readWorkspaceProject(workspaceName), /tidak dapat diperiksa.*permission denied/);
     assert.throws(() => writeWorkspaceProject(workspaceName, { scenes: [] }), /tidak dapat diperiksa.*permission denied/);
   } finally {
-    fs.statSync = originalStat;
+    fs.lstatSync = originalStat;
   }
   assert.equal(fs.existsSync(projectFile), false);
 });
@@ -125,5 +125,20 @@ test('workspace metadata rejects traversal, alternate separators and symlink dir
   } finally {
     fs.rmSync(linked, { force: true });
     fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+
+test('project metadata symlink is rejected without reading the external target', () => {
+  const outside = path.join(home, 'outside-project.json');
+  fs.writeFileSync(outside, JSON.stringify({ secret: 'outside' }));
+  fs.symlinkSync(outside, projectFile);
+  try {
+    assert.throws(() => readWorkspaceProject(workspaceName), /symlink/);
+    assert.throws(() => writeWorkspaceProject(workspaceName, { scenes: [] }), /symlink/);
+    assert.equal(fs.readFileSync(outside, 'utf8'), JSON.stringify({ secret: 'outside' }));
+  } finally {
+    fs.rmSync(projectFile, { force: true });
+    fs.rmSync(outside, { force: true });
   }
 });
