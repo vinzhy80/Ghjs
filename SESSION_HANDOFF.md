@@ -504,3 +504,9 @@
 
 
 - PR #21 exact head 8860f72 passed run 48038083517: Python 56, Node 24, Android Kotlin compile and JVM unit tests PASS. Deletion lock is verified with fake active child: render/create blocked until exit, then lock releases. AUD-124 remains PARTIAL pending real FFmpeg/Android runtime race tests. AUD-123 remains OPEN. PR #21 DRAFT/unmerged.
+
+
+### Phase 0 PR stack checkpoint
+- PR #16–#21 all OPEN/DRAFT, none merged to main. Dependency order: #15 -> #16 -> #17 -> #18 -> #19 -> #20 -> #21. See `docs/BRANCH-GUIDE.md` for exact branches/heads/scopes.
+- Latest exact heads with green CI: #16 22b5016; #17 3c384cd; #18 9ef62ec; #19 3efc938; #20 b5b0598; #21 8860f72. #18–#21 include Android JVM test task. Do not claim device validation from CI.
+- Keep branches until reviewed/merged in order. No APK work.
