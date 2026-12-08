@@ -1299,29 +1299,23 @@ function listWorkspaces() {
     } catch (_) {}
 
     let project = null;
-    try {
-      const projPath = path.join(wsPath, 'project.json');
-      if (fs.existsSync(projPath)) {
-        project = JSON.parse(fs.readFileSync(projPath, 'utf8'));
+    let projectError = null;
+    const projPath = path.join(wsPath, 'project.json');
+    if (fs.existsSync(projPath)) {
+      try {
+        project = readProjectMetadataFile(projPath);
+      } catch (err) {
+        projectError = err.message;
       }
-    } catch (_) {}
+    }
 
     list.push({
       name: wsName,
       path: wsPath,
       files_count: count,
       updated_at: Math.max(dirMtime, latestMtime),
-      project: project || {
-        version: 1,
-        name: wsName,
-        channel_id: null,
-        aspect_ratio: '9:16',
-        stage: 'script',
-        scenes: [],
-        audio: { vo_file: null, bgm_file: null, bgm_volume: 0.18 },
-        output_file: null,
-        updated_at: new Date().toISOString(),
-      },
+      project,
+      ...(projectError ? { project_error: projectError } : {}),
     });
   }
 
