@@ -535,6 +535,38 @@ def qa(args):
 # Download implementation
 # ---------------------------------------------------------------------------
 
+def _resolve_download_project_dir(project_name: str) -> Path | None:
+    name = str(project_name or "").strip()
+    if (not name or name in {".", ".."} or "/" in name or "\\\\" in name
+            or any(ord(char) < 32 or ord(char) == 127 for char in name)
+            or Path(name).name != name):
+        raise ValueError("Nama project tidak valid")
+
+    workspaces_root = Path("workspaces").resolve(strict=True)
+    candidate = workspaces_root / name
+    try:
+        metadata = candidate.lstat()
+    except FileNotFoundError:
+        return None
+    if candidate.is_symlink() or not candidate.is_dir():
+        raise ValueError("Workspace project harus berupa direktori lokal, bukan symlink")
+    resolved = candidate.resolve(strict=True)
+    if resolved.parent != workspaces_root:
+        raise ValueError("Workspace project berada di luar direktori workspace")
+    return candidate
+
+
+def _ensure_project_media_dir(workspace: Path, folder: str) -> Path:
+    if folder not in {"assets", "audio"}:
+        raise ValueError("Folder media project tidak valid")
+    target = workspace / folder
+    target.mkdir(exist_ok=True)
+    metadata = target.lstat()
+    if target.is_symlink() or not target.is_dir() or target.resolve(strict=True).parent != workspace.resolve(strict=True):
+        raise ValueError("Folder media project harus berupa direktori lokal")
+    return target
+
+
 def download(args):
     parser = argparse.ArgumentParser(prog="media_fetcher.py download")
     parser.add_argument("--url", required=True)
@@ -599,13 +631,10 @@ def download(args):
 
     project_saved_path = None
     if opts.project:
-        project_name = Path(opts.project).name
-        if not project_name or project_name in (".", ".."):
-            raise ValueError("Nama project tidak valid")
-        ws_dir = Path("workspaces") / project_name
-        if ws_dir.is_dir():
-            target_dir = ws_dir / ("audio" if opts.audio_only or final_file.suffix.lower() in {".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg", ".opus"} else "assets")
-            target_dir.mkdir(parents=True, exist_ok=True)
+        ws_dir = _resolve_download_project_dir(opts.project)
+        if ws_dir is not None:
+            media_folder = "audio" if opts.audio_only or final_file.suffix.lower() in {".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg", ".opus"} else "assets"
+            target_dir = _ensure_project_media_dir(ws_dir, media_folder)
             dest = target_dir / final_file.name
             tmp_dest = dest.with_name(dest.name + "." + uuid.uuid4().hex + ".part")
             try:
