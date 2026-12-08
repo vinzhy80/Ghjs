@@ -23,7 +23,7 @@ Dokumen ini adalah peta kerja branch, bukan bukti bahwa kandidat telah lulus ata
 | #12 | `phase-0/fix-bootstrap-archive-paths` | Hardening ekstraksi arsip bootstrap dan symlink manifest | Draft; CI lulus. Kompatibilitas arsip Termux dan instalasi pada perangkat nyata belum diverifikasi. |
 | #13 | `phase-0/fix-gallery-refresh-error-state` | Menjaga data Gallery terakhir dan menampilkan error/retry saat refresh gagal | Draft; CI lulus. Belum ada bukti MediaStore/perangkat fisik. |
 | #14 | `phase-0/fix-chat-session-mutation-lifecycle` | Mutasi sesi chat fail-safe, rename/delete, dan stale-load guard | Draft; CI lulus pada head yang tercatat. Pemulihan setelah restart perangkat belum diterima. |
-| #15 | `phase-0/accelerated-closeout-2026-12-08` | Batch AUD-129 (session tombstones) + AUD-131 (canonical media path) dan peta branch | Draft; Node regression suite lulus pada commit `c7028a0`; Kotlin compile masih berjalan saat catatan ini dibuat. Tunggu CI exact-head terbaru. |
+| #15 | `phase-0/accelerated-closeout-2026-12-08` | Batch AUD-129 (session tombstones) + AUD-131 (canonical media path) dan peta branch | 54 ahead / 0 behind. Exact-head CI run 48024146701 completed SUCCESS; Python/Node tests and Android Kotlin compile pass. Still source-level only; physical-device acceptance remains open. |
 
 ## Kandidat lama yang harus direkonsiliasi
 
