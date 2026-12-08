@@ -127,9 +127,16 @@ function trackChatProcess(sessionId, proc) {
   return true;
 }
 const renderJobs = new Map();
+const deletingWorkspaces = new Set();
 
-function assertWorkspaceNotRendering(workspaceName, jobs = renderJobs) {
-  const job = jobs.get(String(workspaceName || ''));
+function assertWorkspaceNotRendering(workspaceName, jobs = renderJobs, deleting = deletingWorkspaces) {
+  const name = String(workspaceName || '');
+  if (deleting.has(name)) {
+    const error = new Error('Workspace sedang dihapus. Coba lagi setelah operasi selesai.');
+    error.code = 'WORKSPACE_DELETING';
+    throw error;
+  }
+  const job = jobs.get(name);
   if (job && job.status === 'running') {
     const error = new Error('Workspace sedang dirender. Tunggu render selesai sebelum menghapus proyek.');
     error.code = 'RENDER_IN_PROGRESS';
@@ -1449,67 +1456,72 @@ async function deleteWorkspace(rawName) {
     throw new Error('Nama workspace tidak valid');
   }
   assertWorkspaceNotRendering(cleanName);
-  const wsPath = path.resolve(WORKSPACES_DIR, cleanName);
-  const baseWsDir = path.resolve(WORKSPACES_DIR);
-  const removedSessionIds = new Set();
-  if (wsPath !== baseWsDir && !wsPath.startsWith(baseWsDir + path.sep)) {
-    throw new Error('Akses direktori di luar workspaces dilarang');
-  }
-  // Bersihkan entri terkait di library/topic_history.json
-  const topicPath = path.join(LIBRARY_DIR, 'topic_history.json');
-  if (fs.existsSync(topicPath)) {
+    deletingWorkspaces.add(cleanName);
     try {
-      const rawTopics = JSON.parse(fs.readFileSync(topicPath, 'utf8'));
-      if (Array.isArray(rawTopics)) {
-        const filtered = rawTopics.filter(t => (t.project || t.workspace) !== cleanName);
-        fs.writeFileSync(topicPath, JSON.stringify(filtered, null, 2), 'utf8');
-      } else if (rawTopics && Array.isArray(rawTopics.history)) {
-        rawTopics.history = rawTopics.history.filter(t => (t.project || t.workspace) !== cleanName);
-        fs.writeFileSync(topicPath, JSON.stringify(rawTopics, null, 2), 'utf8');
-      }
-    } catch (_) {}
-  }
-
-  // Tombstone and stop workspace-linked chats before deleting their history.
-  if (fs.existsSync(SESSIONS_DIR)) {
-    const sessionFiles = fs.readdirSync(SESSIONS_DIR);
-    for (const sf of sessionFiles) {
-      if (!sf.endsWith('.json')) continue;
-      const sfPath = path.join(SESSIONS_DIR, sf);
-      let sess;
+    const wsPath = path.resolve(WORKSPACES_DIR, cleanName);
+    const baseWsDir = path.resolve(WORKSPACES_DIR);
+    const removedSessionIds = new Set();
+    if (wsPath !== baseWsDir && !wsPath.startsWith(baseWsDir + path.sep)) {
+      throw new Error('Akses direktori di luar workspaces dilarang');
+    }
+    // Bersihkan entri terkait di library/topic_history.json
+    const topicPath = path.join(LIBRARY_DIR, 'topic_history.json');
+    if (fs.existsSync(topicPath)) {
       try {
-        sess = JSON.parse(fs.readFileSync(sfPath, 'utf8'));
-      } catch (_) {
-        continue;
-      }
-      if (sess.workspace === cleanName) {
-        const sessionId = sess.id || path.basename(sf, '.json');
-        if (!(await terminateChatSession(sessionId))) {
-          throw new Error('Tidak dapat mengamankan penghapusan sesi workspace');
+        const rawTopics = JSON.parse(fs.readFileSync(topicPath, 'utf8'));
+        if (Array.isArray(rawTopics)) {
+          const filtered = rawTopics.filter(t => (t.project || t.workspace) !== cleanName);
+          fs.writeFileSync(topicPath, JSON.stringify(filtered, null, 2), 'utf8');
+        } else if (rawTopics && Array.isArray(rawTopics.history)) {
+          rawTopics.history = rawTopics.history.filter(t => (t.project || t.workspace) !== cleanName);
+          fs.writeFileSync(topicPath, JSON.stringify(rawTopics, null, 2), 'utf8');
         }
-        removedSessionIds.add(sessionId);
-        fs.unlinkSync(sfPath);
+      } catch (_) {}
+    }
+  
+    // Tombstone and stop workspace-linked chats before deleting their history.
+    if (fs.existsSync(SESSIONS_DIR)) {
+      const sessionFiles = fs.readdirSync(SESSIONS_DIR);
+      for (const sf of sessionFiles) {
+        if (!sf.endsWith('.json')) continue;
+        const sfPath = path.join(SESSIONS_DIR, sf);
+        let sess;
+        try {
+          sess = JSON.parse(fs.readFileSync(sfPath, 'utf8'));
+        } catch (_) {
+          continue;
+        }
+        if (sess.workspace === cleanName) {
+          const sessionId = sess.id || path.basename(sf, '.json');
+          if (!(await terminateChatSession(sessionId))) {
+            throw new Error('Tidak dapat mengamankan penghapusan sesi workspace');
+          }
+          removedSessionIds.add(sessionId);
+          fs.unlinkSync(sfPath);
+        }
       }
     }
+  
+    // Stop workspace-linked chat writers before removing their files.
+    if (fs.existsSync(wsPath)) {
+      fs.rmSync(wsPath, { recursive: true, force: true });
+    }
+  
+    const st = readState();
+    let stateChanged = false;
+    if (st.active_workspace === cleanName) {
+      st.active_workspace = '';
+      stateChanged = true;
+    }
+    if (removedSessionIds.has(st.active_session_id)) {
+      st.active_session_id = '';
+      stateChanged = true;
+    }
+    if (stateChanged) writeState(st);
+    return { deleted: cleanName, workspaces: listWorkspaces() };
+  } finally {
+    deletingWorkspaces.delete(cleanName);
   }
-
-  // Stop workspace-linked chat writers before removing their files.
-  if (fs.existsSync(wsPath)) {
-    fs.rmSync(wsPath, { recursive: true, force: true });
-  }
-
-  const st = readState();
-  let stateChanged = false;
-  if (st.active_workspace === cleanName) {
-    st.active_workspace = '';
-    stateChanged = true;
-  }
-  if (removedSessionIds.has(st.active_session_id)) {
-    st.active_session_id = '';
-    stateChanged = true;
-  }
-  if (stateChanged) writeState(st);
-  return { deleted: cleanName, workspaces: listWorkspaces() };
 }
 
 function scanWorkspaceFiles(wsName) {
