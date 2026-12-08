@@ -186,7 +186,7 @@ def encode_attachment(path: str) -> Dict[str, Any]:
         sheet = make_contact_sheet(path)
         if not sheet:
             raise HubError(415, f"Video {os.path.basename(path)} tidak dapat dianalisis: FFmpeg tidak tersedia atau gagal membuat contact sheet")
-        source = sheet
+        source = _resize_image(sheet)
         frames = [sheet]
         mime = "image/jpeg"
     elif ext in IMAGE_EXTENSIONS:
@@ -1448,6 +1448,11 @@ def run_agent_turn(
         pid = str(cand.get("provider") or "")
         mid = str(cand.get("model") or "")
         if not pid:
+            continue
+        if attachments and pid in pc.CLI_PROVIDERS:
+            last_error = f"Provider CLI {pid} tidak menerima lampiran multimodal"
+            failures.append(f"{pid}: {last_error}")
+            _emit_think(f"Lewati {pid} - lampiran harus diproses oleh provider multimodal")
             continue
         ready, probe_error = _probe_candidate(pid, cfg)
         if not ready:
