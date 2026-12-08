@@ -166,3 +166,10 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Added 5 Python project metadata tests and 14 Node Bridge/render tests; expanded CI to run all Node test suites. On CI run `47959469078` at candidate head, Python compile + 54 Python tests + Node syntax/auth + 14 Node tests PASS. Android Kotlin compile is still IN_PROGRESS; do not claim full CI success until it completes.
 - PR #3 is DRAFT and not merged. No production changes have landed on main. Phase 0 remains 84/100 until merge/acceptance evidence; Phase 1 NOT STARTED. No APK packaging.
 - Still outstanding: Android device/UI and full workflow E2E; real Android FFmpeg/FFprobe validation (current tests use deterministic fake binaries); durable render-job state/recovery after Bridge restart; free-provider live availability and end-to-end AI flow; remaining Phase 0 acceptance closure.
+
+## 2026-12-08 — Phase 0 continuation: durable render job recovery
+- Extended Draft PR #3 on `phase-0/fix-project-json-fail-closed`; latest candidate head at checkpoint: `a641fe70a83f4508cf5d9c4846f93fa66d703dda`.
+- Bridge now persists render job snapshots to `.contentstudio/render-jobs.json` using a unique temporary file, fsync, and atomic rename. Progress/status changes are persisted through a tracked job object. On Bridge startup, any job left in `running` is restored as `interrupted` with a clear message; completed/error job state remains available to the status endpoint.
+- Added regression coverage for progress persistence and restart recovery. Latest CI run `47959973952`: Python job SUCCESS (compile + 54 tests; Node syntax/auth + 15 Node tests), Android Kotlin compile still IN_PROGRESS at checkpoint.
+- PR #3 remains DRAFT and unmerged; current branch is a candidate only. Phase 0 stays 84/100 until complete acceptance evidence. Phase 1 NOT STARTED. No APK packaging.
+- Remaining: confirm Kotlin compile on latest head; review and update PR #3; real Android FFmpeg/FFprobe integration; Android device/UI and complete workflow E2E; live free-provider verification; full Phase 0 acceptance closure.
