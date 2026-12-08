@@ -2869,3 +2869,21 @@ Run `47957563895` selesai dengan conclusion **SUCCESS** pada commit `249da70c23a
 Ini menutup kebutuhan **rerun CI deterministik pada baseline main** yang sebelumnya belum tersedia. Namun ini bukan device/runtime/E2E test, tidak memvalidasi hasil FFmpeg/FFprobe nyata, dan tidak membuktikan provider live gratis tersedia. Tidak ada tes fault-injection project persistence atau render partial-output pada main dalam run ini.
 
 Skor Fase 0 tetap **84/100 (84%)**: kategori test inventory sudah memiliki kredit 7/8 dan sisa bukti yang belum ada adalah coverage/fault-injection serta Android device/E2E; tidak ada dasar untuk menambah kredit lagi hanya dari pengulangan CI compile/unit test. Tidak ada perubahan kode produksi, PR merge, atau APK build. Fase 1 tetap NOT STARTED.
+
+## 66. Validasi kandidat: kontrak persistensi CLI dan recovery status render — 2026-12-08
+
+### AUD-117 — false-success mutator CLI
+- Pada kandidat PR #3, `write_project_json()` kini melempar `OSError` jika `write_json_file()` gagal. Mutator project/script/scene/voice/audio/publish yang sebelumnya mengabaikan boolean tidak lagi dapat melanjutkan ke `UI_SYNC` atau mengembalikan hasil sukses setelah kegagalan simpan.
+- `write_json_file()` kini memakai temporary file unik di direktori yang sama, flush + fsync, `os.replace()`, dan cleanup jika gagal. Ini mengurangi collision antar penulis dan menjaga file lama saat replace gagal.
+- Regression test baru mensimulasikan replace failure dan memastikan metadata lama tetap utuh serta temporary file dibersihkan. Test mutator memastikan write failure dilempar dan `emit_ui_sync` tidak dipanggil.
+
+### AUD-113 — status job setelah state store rusak
+- Kandidat Bridge kini menyimpan error recovery saat file render-job JSON tidak dapat dibaca/format invalid atau ada entri rusak. Status endpoint tidak lagi melaporkan `idle` jika status sebelumnya tidak dapat dipastikan; ia mengembalikan error eksplisit. File korup tetap dipertahankan untuk recovery manual dan entri valid tetap dipulihkan.
+- Dua regression test baru mencakup file JSON korup dan campuran entri valid/rusak.
+
+### Bukti validasi kandidat dan batasannya
+- Source/test head: `888e321ed9a910e4d99e07f753a871a3a6eca52f`, branch `phase-0/fix-project-json-fail-closed`, Draft PR #3.
+- CI run `47961624632` dan duplicate `47961628308` SUCCESS: Python compile + 56 Python tests; Node syntax + 18 Node tests; Android `:app:compileDebugKotlin`. Tidak ada APK packaging.
+- Head PR terbaru setelah sinkronisasi dokumen dengan main: `a8a6bc0063ae4b358c3d909265fd74be3a02ce66`. Perubahan relatif terhadap source/test head teruji hanya `PROJECT_MEMORY.md` dan `SESSION_HANDOFF.md`; kode produksi dan tes sama.
+- Semua perbaikan di atas masih berada pada PR draft, belum masuk `main`; jangan menganggap AUD-117 atau AUD-113 telah diperbaiki pada baseline produk sebelum review/merge.
+- Real Android FFmpeg/FFprobe, Android device/UI, full UI→Bridge→engine→output E2E, dan provider gratis live masih belum diverifikasi. Fase 0 tetap **84/100**; Fase 1 NOT STARTED; APK tidak dibangun.
