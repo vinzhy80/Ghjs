@@ -16,7 +16,8 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 - Baseline kode terakhir yang diuji: 07f8fc71a784058044f9cd818ef11f1e8db77848; 13 commit sesudahnya hanya mengubah dokumentasi, berdasarkan compare langsung terhadap main.
 - Engine Tests run 48111163763: SUCCESS. Hasil: 148/148 Python, 64/64 Node, bootstrap shell syntax, Kotlin compile, Android JVM tests, dan instrumentation-source compile lulus.
 - 46 branch terdaftar; tidak ada PR terbuka dan tidak ada issue terbuka. PR #30–#37 telah terintegrasi ke main.
-- Fase 0 tetap 84/100 pada scorecard audit, IN PROGRESS — NOT ACCEPTED. Nilai 84/100 bukan persentase kesiapan produk.
+- Audit deliverable Fase 0: 84/100 (historical audit completion, IN PROGRESS; bukan readiness).
+- **Product readiness terbaru: 37/100 — NOT READY** berdasarkan scorecard berbobot 100 pada audit Section 104 dan roadmap. Alur inti E2E, runtime Android nyata, dan provider zero-cost live belum lulus.
 
 ## Blocker Fase 0
 
@@ -36,4 +37,4 @@ main adalah satu-satunya baseline produk. Jangan merge branch lama secara wholes
 
 APK bukan metrik kesiapan dan bukan prioritas selama blocker Fase 0 masih terbuka. Debug APK hanya boleh dipakai sebagai input workflow QA perangkat yang diotorisasi; jangan membuat release APK untuk menyamarkan kegagalan alur produk. Fase 1 tetap belum diotorisasi sampai Fase 0 diterima dan pengguna mengonfirmasi.
 
-Checkpoint acceptance 9 Desember 2026: audit Section 103 mencatat bahwa tes perangkat yang tersedia masih berupa smoke test, bukan E2E UI/provider/render dan belum membuktikan restart Bridge secara independen. Fase 0 tetap 84/100 pada skor deliverable audit historis dan NOT ACCEPTED; lihat handoff terbaru untuk gerbang yang belum diuji.
+Checkpoint readiness 9 Desember 2026: skor kesiapan produk dihitung ulang menjadi 37/100 — NOT READY. Skor audit 84/100 tetap sebagai metrik kelengkapan audit yang terpisah. Audit Sections 103–104 menjelaskan batas tes perangkat, metodologi, kredit per area, dan hard gate yang belum lulus.
