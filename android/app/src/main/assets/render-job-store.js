@@ -16,6 +16,7 @@ const RENDER_JOB_FIELDS = [
   'created_at',
   'updated_at',
   'cancel_requested',
+  'output_validation',
 ];
 
 function safeWorkspaceKey(value) {
