@@ -19,7 +19,7 @@ References:
 
 ## One-time repository configuration
 
-1. Create a Firebase project and register the Android app using application ID `com.contentstudio.app`.
+1. Create a Firebase project. The app is submitted directly as an APK; Firebase SDK integration inside ContentStudio is not required for this test lane.
 2. Keep the Firebase project on the Spark plan for no-cost physical test quota.
 3. Enable the **Testing API** for the linked Google Cloud project.
 4. Create a service account for CI with the least privilege needed to run Test Lab (Firebase Test Lab / Cloud Test Service test execution permissions). Do not use a personal Google account.
