@@ -95,3 +95,12 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Phase 0 audit branch `phase-0/audit-progress`, latest commit `fa59f1e6c604c79ba6ab4ed235d4c2bffb04ab7f`. Findings through AUD-115 remain recorded; AUD-116 is the OpenRouter refresh bug where live refresh checks prompt price but not completion price. Evidence for OpenRouter capability claims is cross-referenced to AUD-100; evidence for Extensions AUD-96/AUD-97 remains separate. Avoid duplicate finding IDs.
 - Latest work in this session was documentation/source audit only. No product source was changed, no test was executed from this session, no provider live request or credential was used, no PR was merged, and no APK was built. CI result above is a previously completed GitHub Actions run.
 - Next audit action: continue reconciling project metadata save/load and render artifact validation against the current source baseline, then complete end-to-end route-to-output-to-persistence maps and remaining Phase 0 acceptance criteria. Do not start Phase 1 until the owner approves after Phase 0 review.
+
+## Latest verified checkpoint — 2026-12-08
+
+- Current product baseline `main` HEAD before this checkpoint update: `4b8bbefb082f6623f086907cc5069f05e810edd9`; no product source changes were made during the audit work recorded below.
+- Latest Phase 0 audit report: `phase-0/audit-progress:docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md`, commit `c759e08b56fc2dcbf4372e2e8feebad423035a50`, report Sections 55–59. Latest additional finding IDs: AUD-113 (render job state not durable across Bridge restart), AUD-114 (Android render polling ignores request failures and can remain stuck), AUD-115 (corrupt/unreadable project.json silently falls back to empty project state). P0-062, P0-065, and P0-066 received evidence addenda rather than duplicate IDs.
+- Earlier findings AUD-110–AUD-112 remain in the same report.
+- Latest handoff update: commit `9a2c56cc14c91db0571df25514f4fc16291c8146` on `main`; read its latest dated session log for detailed work, evidence, and next steps.
+- Phase 0 remains 84% and is not complete. Phase 1 remains NOT STARTED and unauthorized. No production source changes, runtime/device/E2E tests, or APK build were performed in this audit continuation.
+- Draft PR #1 and #2 remain open/draft at last recheck; no merge or branch deletion was performed.
