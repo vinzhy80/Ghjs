@@ -320,9 +320,19 @@ object LinuxRuntimeManager {
     private val restartTimestamps = mutableListOf<Long>()
 
     private val runtimeLifecycleLock = Any()
+    private var bridgeGeneration = 0L
 
     internal fun <T> withRuntimeLifecycleLock(action: () -> T): T =
         synchronized(runtimeLifecycleLock) { action() }
+
+    internal fun shouldHandleBridgeExit(
+        capturedGeneration: Long,
+        currentGeneration: Long,
+        intentionalShutdown: Boolean,
+        ownsCurrentProcess: Boolean,
+    ): Boolean = !intentionalShutdown &&
+        capturedGeneration == currentGeneration &&
+        ownsCurrentProcess
 
 
     fun setApplicationContext(context: Context) {
@@ -1041,6 +1051,7 @@ object LinuxRuntimeManager {
             pbBridge.environment().putAll(env)
             pbBridge.directory(File(paths.homeDir))
             pbBridge.redirectErrorStream(true)
+            val processGeneration = ++bridgeGeneration
             val proc = pbBridge.start()
             bridgeProcess = proc
             scope.launch {
@@ -1057,7 +1068,15 @@ object LinuxRuntimeManager {
             scope.launch(Dispatchers.IO) {
                 try {
                     val exitCode = proc.waitFor()
-                    if (!isIntentionalShutdown) {
+                    val ownsExit = withRuntimeLifecycleLock {
+                        shouldHandleBridgeExit(
+                            capturedGeneration = processGeneration,
+                            currentGeneration = bridgeGeneration,
+                            intentionalShutdown = isIntentionalShutdown,
+                            ownsCurrentProcess = bridgeProcess === proc,
+                        )
+                    }
+                    if (ownsExit) {
                         appendLog("[watchdog] Bridge exited unexpectedly (code=$exitCode).")
                         _isServerRunning.value = false
                         val now = System.currentTimeMillis()
@@ -1072,7 +1091,15 @@ object LinuxRuntimeManager {
                         }
                         if (shouldRestart) {
                             delay(800)
-                            if (!isIntentionalShutdown) {
+                            val stillCurrent = withRuntimeLifecycleLock {
+                                shouldHandleBridgeExit(
+                                    capturedGeneration = processGeneration,
+                                    currentGeneration = bridgeGeneration,
+                                    intentionalShutdown = isIntentionalShutdown,
+                                    ownsCurrentProcess = bridgeProcess === proc,
+                                )
+                            }
+                            if (stillCurrent) {
                                 appendLog("[watchdog] Auto-reviving bridge server...")
                                 ensureServerRunning()
                             }
@@ -1151,6 +1178,7 @@ object LinuxRuntimeManager {
 
     fun shutdownServerCleanly(): Boolean = withRuntimeLifecycleLock {
         isIntentionalShutdown = true
+        bridgeGeneration += 1
         var stopped = true
         val proc = bridgeProcess
         if (proc != null && isProcessAlive(proc)) {
