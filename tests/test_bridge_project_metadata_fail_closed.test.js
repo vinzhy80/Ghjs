@@ -85,3 +85,23 @@ test('valid project metadata is merged and atomically persisted', () => {
   assert.equal(saved.version, 1);
   assert.equal(project.updated_at, saved.updated_at);
 });
+
+
+test('inaccessible project metadata is not treated as a missing legacy file', () => {
+  const originalStat = fs.statSync;
+  fs.statSync = function (target, ...args) {
+    if (path.resolve(String(target)) === path.resolve(projectFile)) {
+      const error = new Error('permission denied for project metadata');
+      error.code = 'EACCES';
+      throw error;
+    }
+    return originalStat.call(fs, target, ...args);
+  };
+  try {
+    assert.throws(() => readWorkspaceProject(workspaceName), /tidak dapat diperiksa.*permission denied/);
+    assert.throws(() => writeWorkspaceProject(workspaceName, { scenes: [] }), /tidak dapat diperiksa.*permission denied/);
+  } finally {
+    fs.statSync = originalStat;
+  }
+  assert.equal(fs.existsSync(projectFile), false);
+});
