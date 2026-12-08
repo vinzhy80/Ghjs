@@ -3534,3 +3534,8 @@ PR #21 exact head `8860f725bab5c367dab760912382c16c585403c4`; Engine Tests run `
 - AUD-131 remains PARTIAL until the exact-head Android job completes, all media access/deletion call sites are re-reviewed, and Android runtime/MediaStore tests pass. Do not mark closed based only on this regression test.
 
 Fase 0 remains **84/100**. PR #22–#24 remain DRAFT/unmerged and stacked after #21. No APK packaging.
+
+
+### AUD-131 exact-head CI completion — 2026-12-08
+
+PR #24 exact head `263a5137245be83c50f6fb11991225116a06d024`; Engine Tests run `48042494355` SUCCESS. Python 76 PASS, Node 37 PASS (including deterministic pinned-FD/path-swap byte-range regression), Bridge JavaScript syntax/auth contract PASS, Android Kotlin compile PASS, Android JVM unit tests PASS. This confirms the code/test/compile gate for the stacked candidate. AUD-131 remains PARTIAL pending Android device/MediaStore runtime acceptance and final review of all media file access/deletion call sites. PR #24 remains DRAFT/unmerged.
