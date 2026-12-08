@@ -129,8 +129,14 @@ def get_workspace_dir(ws_name: str) -> str:
     ):
         raise ValueError("Nama workspace tidak valid")
 
-    root = os.path.realpath(get_workspaces_dir())
+    workspace_root_path = get_workspaces_dir()
+    content_root_path = os.path.dirname(workspace_root_path)
+    if os.path.islink(content_root_path) or os.path.islink(workspace_root_path):
+        raise ValueError("Root ContentStudio/workspaces tidak boleh berupa symlink")
+    root = os.path.realpath(workspace_root_path)
     candidate = os.path.join(root, name)
+    if os.path.islink(candidate):
+        raise ValueError("Workspace tidak boleh berupa symlink")
     resolved = os.path.realpath(candidate)
     if os.path.dirname(resolved) != root:
         raise ValueError("Workspace berada di luar direktori workspace")
