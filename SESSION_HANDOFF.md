@@ -496,3 +496,8 @@
 - PR #19 exact head 3efc938 CI SUCCESS run 48036906662, including Python/Node, Kotlin compile and Android JVM unit tests. Bridge startup/shutdown is serialized; bounded process exit is confirmed before respawn; generation+process identity guard ignores stale watchdog callbacks. Android device stress/process count/port contention still open.
 - PR #20 DRAFT exact head b5b0598: multimodal attachment preflight now fails explicitly rather than silently dropping; image resized before payload limit; video fails when FFmpeg/contact sheet unavailable; unique temp output; CLI candidates skipped if attachments exist. Exact-head run 48037211867 Python 56 PASS + Node 20 PASS; Kotlin compile still in progress at checkpoint. Check full CI before claiming green. Provider live + Android upload E2E not yet done.
 - Audit Sections 100–101, roadmap and memory updated. Phase 0 84%; PR #16–#20 are stacked DRAFTs, none merged to main. No APK.
+
+
+- PR #20 exact head b5b0598 CI SUCCESS (48037211867 + 48037249394): Python 56, Node 20, Kotlin compile PASS. AUD-122 candidate fail-closed attachment contract; provider live and Android E2E still open.
+- PR #21 AUD-124 latest head 13f3891 adds 409 conflict for active render deletion, workspace deletion lock through async chat termination (blocks render/create/delete races), and duplicate render guard. Exact-head CI pending at handoff. Need confirm run and review the lock/finally paths. AUD-123 durable render recovery/cancellation remains open.
+- Audit Section 102 and roadmap updated. Phase 0 84%; PR #16–#21 remain stacked drafts, none merged to main.
