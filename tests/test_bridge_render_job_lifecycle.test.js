@@ -102,3 +102,42 @@ test('orphan render cleanup kills only the matching PID generation', () => {
   );
   assert.deepEqual(signals, []);
 });
+
+
+test('render cancellation signals detached process-group descendants', async () => {
+  const marker = path.join(home, 'render-descendant-terminated.txt');
+  const childPidFile = path.join(home, 'render-descendant.pid');
+  const childScript = [
+    "const fs = require('node:fs');",
+    `process.on('SIGTERM', () => { fs.writeFileSync(${JSON.stringify(marker)}, 'SIGTERM'); process.exit(0); });`,
+    "setInterval(() => {}, 1000);",
+  ].join('');
+  const parentScript = [
+    "const { spawn } = require('node:child_process');",
+    "const fs = require('node:fs');",
+    `const child = spawn(process.execPath, ['-e', ${JSON.stringify(childScript)}], { stdio: 'ignore' });`,
+    `fs.writeFileSync(${JSON.stringify(childPidFile)}, String(child.pid));`,
+    "setInterval(() => {}, 1000);",
+  ].join('');
+
+  const job = { id: 'render-with-descendant', workspace: 'descendant-demo', status: 'running', cancel_requested: false };
+  const jobs = new Map([['descendant-demo', job]]);
+  const command = runRenderCommand(job, process.execPath, ['-e', parentScript]);
+
+  for (let attempt = 0; attempt < 200 && !fs.existsSync(childPidFile); attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.equal(fs.existsSync(childPidFile), true, 'render child should start a descendant');
+  const descendantPid = Number(fs.readFileSync(childPidFile, 'utf8'));
+  assert.ok(descendantPid > 1);
+
+  const result = requestRenderCancellation('descendant-demo', jobs);
+  assert.equal(result.ok, true);
+  await assert.rejects(command, (error) => error.code === 'RENDER_CANCELLED');
+
+  for (let attempt = 0; attempt < 200 && !fs.existsSync(marker); attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.equal(fs.existsSync(marker), true, 'descendant must receive SIGTERM from the process group');
+  assert.equal(fs.readFileSync(marker, 'utf8'), 'SIGTERM');
+});
