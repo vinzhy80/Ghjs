@@ -18,6 +18,12 @@ data class VerifiedModel(
     val free: Boolean = false,
 )
 
+internal fun findVerifiedFreeModel(providerId: String, models: List<VerifiedModel>): VerifiedModel? {
+    val requestedProvider = providerId.trim().lowercase()
+    if (requestedProvider.isBlank()) return null
+    return models.firstOrNull { it.provider == requestedProvider && it.free }
+}
+
 data class ModelsState(
     val activeProvider: String = "auto",
     val activeModel: String = "smart-auto",
