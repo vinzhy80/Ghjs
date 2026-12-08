@@ -431,3 +431,13 @@ All PRs #16–#21 are OPEN/DRAFT, stacked in dependency order, and not merged to
 - Distinct work remains in PR #6 (engine/operator chat history persistence), #11 (Android device acceptance lane), #12 (BootstrapInstaller archive-path hardening), and #14 (ChatController session mutation). Legacy PR #1/#2 must be inventory-only; do not merge old diverged trees wholesale.
 - Fase 0 remains in progress and not accepted. Physical-device FFmpeg/FFprobe, Gallery/MediaStore, app restart, full UI-to-final-video E2E, and live free-provider verification are still blockers. CI green is not device acceptance.
 - Keep integration bounded: port the remaining distinct fixes in one consolidated batch where safe, then execute one final regression round. Do not create parallel overlapping fix branches or use APK packaging to claim readiness.
+
+
+## 2026-12-08 — Phase 0 remediation consolidation final checkpoint
+- PR #30 merged: media path canonicalization and descriptor-pinned Gallery read/delete (ba8096682d393be0df7e4dc2f581ba58522c5e00).
+- PR #31 merged: cumulative Phase 0 reliability stack (0170ffe356a6d77b9b92f3dfa47aaf6cf51a08cc); exact-head CI 114 Python, 62 Node, Kotlin compile, Android JVM tests PASS.
+- PR #32 merged: residual AUD-053 chat history atomic persistence, AUD-125 bootstrap ZIP/SYMLINKS validation, AUD-132 ChatController session mutation/load handling (8e18d15964ce7f3e299204f5a1ecd7acc85a190c); exact-head CI run 48087459031 SUCCESS: 116 Python, 62 Node, Kotlin compile and Android JVM unit tests PASS.
+- PRs #6/#12/#14 integrated and closed. PRs #3–#5, #7–#9, #13, #15–#29 closed as superseded. PR #1/#2 closed as quarantined; unique deltas are not merged. PR #11 remains open for physical Android acceptance.
+- PR branch cleanup is not branch deletion: remote refs retained because branch-delete action is unavailable through the connected repository capability. Never force-delete by guessing.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED until actual Android bootstrap/Termux symlink compatibility, on-device FFmpeg/FFprobe, full production workflow, Gallery/MediaStore, force-stop/restart recovery, and live zero-cost provider behavior are verified. Follow the measured checklist in docs/BRANCH-GUIDE.md.
+- Stop repeating broad source audits or opening overlapping branches. Continue from the current main baseline and only create a focused follow-up for an evidenced failure. APK packaging remains deferred.
