@@ -1070,3 +1070,6 @@ Run `47957563895` pada main commit `249da70c23a58d6528d88b9940d4d7cb9c164992` se
 
 | 2026-12-08 | AUD-122 PR #20 exact head b5b0598: attachment fail-closed/resize/FFmpeg/CLI fallback patch passed Engine Tests 48037211867 + 48037249394: Python 56, Node 20, Kotlin compile PASS. Live provider + Android upload E2E still open. | Audit Section 101 addendum; PR #20. |
 | 2026-12-08 | AUD-124 PR #21: workspace DELETE returns 409 during active render; deletion lock blocks render/create/delete races while async chat shutdown runs; duplicate render blocked. Exact-head 13f3891 CI in progress at update. FFmpeg runtime race acceptance remains open; AUD-123 durability/recovery remains separate. | Audit Section 102; PR #21. |
+
+
+| 2026-12-08 | AUD-124 PR #21 exact head 8860f72 passed Engine Tests run 48038083517: Python 56, Node 24, Kotlin compile and Android JVM unit tests all PASS. Added deterministic delete-while-chat-exit lock test; active render deletion/duplicate render/recreate blocked with 409. Device FFmpeg/process race acceptance remains open; AUD-123 still open. | Audit Section 102 addendum; PR #21. |
