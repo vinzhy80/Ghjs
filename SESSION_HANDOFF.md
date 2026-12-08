@@ -377,3 +377,11 @@
 - Batas AUD-123: validasi FFprobe belum dijalankan di Android nyata; belum ada durable render-job manifest/restart recovery atau cancellation/process control. PR #8 draft/open/unmerged; CI berjalan.
 - PR #4 (AUD-121), #5 (AUD-54), #6 (AUD-53), #7 (AUD-122), dan #8 (AUD-123) adalah candidate changes terpisah, seluruhnya perlu CI, review, dan merge terkontrol; jangan menganggap perubahan branch PR sudah ada di main.
 - Phase 0 tetap 84%; belum ada bukti penerimaan yang cukup untuk menaikkan persentase. Phase 1 belum dimulai. APK/build packaging tetap ditunda. Berikutnya: selesaikan CI dan perbaiki setiap kegagalan, lanjutkan durable render job state/recovery dan concurrency safety ledger, kemudian susun uji Android nyata untuk FFmpeg/FFprobe, end-to-end produksi, Gallery, dan restart.
+
+
+### 2026-12-08 — AUD-123 render state recovery + CI coverage correction
+- Extended PR #8 branch `phase-0/remediate-aud-123-validation`: render job snapshots are atomically written to `renders/.render-job.json`; render progress updates persist snapshots; a persisted `running` job discovered after Bridge restart is reported as `interrupted` instead of incorrectly returning `idle`. This records interrupted state but does not resume FFmpeg work automatically.
+- Added Node contract test for durable snapshot/restart-state recovery. Updated Engine Tests workflow on PR #7/#8 branches to run all `tests/*.test.js`; previous workflow only ran bridge-auth tests and therefore did not execute new Node contracts.
+- AUD-122 current candidate branch head `dceebb76ddc20c9d94c507ee08832ae4b23bcc43`: Python 53 tests PASS and Node 4 tests PASS in run `47974272839`; Android Kotlin compile was still IN_PROGRESS at last check. Earlier attempts exposed fixture mocking defects; those were corrected. Do not use earlier failing runs as final candidate result.
+- AUD-123 candidate branch head `0f0a5ceb1ecd8ec6b7be3313721cd35d064c1b6d`: Python tests PASS; Node/Kotlin jobs are still running at last check. Earlier source-only candidate run before durable snapshot extension had Python 49 tests PASS and Node 6 tests PASS; not final head.
+- PR #7 and #8 remain draft/open/unmerged. No Android device runtime validation has been performed; FFprobe manifest persistence is CI/source-contract evidence only. Phase 0 remains 84%; no APK.
