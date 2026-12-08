@@ -457,3 +457,10 @@
 - Current main after progress docs: `7cf1c8939a37344e0032bdefd912f359ebbd519a`. Compare main...PR #9: 7 ahead / 2 behind, diverged. The 2 behind commits are documentation-only (`PROJECT_MEMORY.md`, `SESSION_HANDOFF.md`); implementation diff is limited to router/hub plus regression tests. Reconcile docs ancestry and rerun checks on the final candidate before merge.
 - PR #9 remains OPEN/DRAFT/unmerged. Do not merge yet. The automated candidate gate is green; live provider/quota behavior is still unverified. Phase 0 remains 84%; Phase 1 NOT STARTED/unauthorized; APK deferred.
 - Next: reconcile PR #9 docs ancestry, then continue Phase 0 remediation AUD-131 (canonical media resolver), AUD-129 (active chat/session deletion lifecycle), and AUD-130 (Gallery error/stale-data contract). Keep all source-only work separate from device acceptance claims.
+
+
+### 2026-12-08 — AUD-132 Chat session mutation lifecycle candidate
+- Audit found `ChatController.deleteSession()` and `renameSession()` ignored the backend response status. A failed DELETE could still cancel/remove local session state and switch the active chat; a failed rename was silently presented as if it completed.
+- Updated deletion to require server `status=ok` before cancelling/removing local session state. Failed deletion preserves local messages/jobs and surfaces an actionable error. On confirmed deletion, active UI flows are cleared before selecting a remaining session or creating a new one.
+- Updated rename to validate server `status=ok` and surface backend/network errors rather than silently refreshing.
+- Source candidate only; CI pending. No claim of device/runtime acceptance. Phase 0 remains 84/100; Phase 1 NOT STARTED/unauthorized; release APK deferred.
