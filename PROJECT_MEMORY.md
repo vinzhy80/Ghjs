@@ -334,3 +334,9 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - AUD-131: Bridge media resolver checks lexical path containment but not canonical realpath containment; `fs.statSync` follows symlinks. A symlink under an allowed media root may potentially expose an outside-root file through authenticated media stream/thumbnail endpoints. Source-level only; no exploit reproduction. Requires canonical-root enforcement and symlink/TOCTOU regression tests.
 - AUD-129 addendum: `DELETE /sessions/:id` unlinks session JSON without stopping an active child process; late process callback may recreate the session via `saveSession`.
 - Audit Section 92 saved on `phase-0/audit-progress`, commit `f8f9f0958537de09f2d95668a0ed9f4783658f9b`. Phase 0 remains 84/100; no production patch/device test. Phase 1 NOT STARTED/unauthorized; APK deferred.
+
+
+## 2026-12-08 — PR reconciliation status
+- PR #3 remains OPEN/DRAFT at head `9d62689abc7e8f1878ea687106d45f26294d1b04`; CI run `47969999102` SUCCESS (73 Python, 36 Node, Kotlin compile per PR notes). Compare against main baseline `68a8a381dbbcf2f6947b580477e1018c3ee78bda`: 76 ahead / 29 behind, diverged. Requires careful rebase/port and fresh CI; do not merge as-is.
+- PR #8 remains OPEN/DRAFT at `0f0a5ceb1ecd8ec6b7be3313721cd35d064c1b6d`, based on main `68a8a381dbbcf2f6947b580477e1018c3ee78bda`; run `47974375225` SUCCESS. Scope: render FFprobe validation and partial-output cleanup; no device E2E.
+- Neither candidate closes Phase 0 acceptance. Phase 0 remains 84/100; Phase 1 NOT STARTED/unauthorized; APK deferred.
