@@ -10,6 +10,7 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), 'content-studio-session-test-
 process.env.HOME = home;
 const {
   saveSession,
+  appendSessionMessage,
   terminateChatSession,
   trackChatProcess,
   killChatProc,
@@ -141,4 +142,77 @@ test('chat termination waits for detached process-group descendants', async (t) 
   await killChatProc(proc);
   assert.ok(Date.now() - started >= 1300, 'must wait for SIGKILL escalation while descendant ignores SIGTERM');
   assert.throws(() => process.kill(-proc.pid, 0), (error) => error && error.code === 'ESRCH');
+});
+
+
+test('session history save uses atomic replacement and preserves the prior file on rename failure', () => {
+  const id = 'ses_atomic_replace_test';
+  const sessionsDir = path.join(home, '.contentstudio', 'sessions');
+  const file = path.join(sessionsDir, id + '.json');
+  const oldRecord = { id, messages: [{ role: 'assistant', content: 'last good' }] };
+  fs.writeFileSync(file, JSON.stringify(oldRecord));
+  const nextRecord = { id, messages: [{ role: 'assistant', content: 'new content' }] };
+  const originalRename = fs.renameSync;
+  fs.renameSync = function (source, destination) {
+    if (destination === file) {
+      const error = new Error('simulated atomic replace failure');
+      error.code = 'EIO';
+      throw error;
+    }
+    return originalRename.call(fs, source, destination);
+  };
+  try {
+    assert.throws(() => saveSession(nextRecord), /simulated atomic replace failure/);
+  } finally {
+    fs.renameSync = originalRename;
+  }
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), oldRecord);
+  assert.deepEqual(fs.readdirSync(sessionsDir).filter(name => name.includes(id)), [id + '.json']);
+});
+
+test('failed session history persistence rolls back the in-memory message and reports a typed error', () => {
+  const session = {
+    id: 'ses_atomic_write_failure_test',
+    title: 'Sesi Baru',
+    messages: [],
+    updated_at: 10,
+  };
+  const originalWrite = fs.writeFileSync;
+  fs.writeFileSync = function (target, ...args) {
+    if (typeof target === 'number') {
+      const error = new Error('simulated disk full');
+      error.code = 'ENOSPC';
+      throw error;
+    }
+    return originalWrite.call(fs, target, ...args);
+  };
+  try {
+    assert.throws(
+      () => appendSessionMessage(session, 'user', 'pesan tidak boleh dianggap tersimpan'),
+      error => error.code === 'SESSION_PERSIST_FAILED',
+    );
+  } finally {
+    fs.writeFileSync = originalWrite;
+  }
+  assert.deepEqual(session.messages, []);
+  assert.equal(session.title, 'Sesi Baru');
+  assert.equal(session.updated_at, 10);
+  const sessionsDir = path.join(home, '.contentstudio', 'sessions');
+  assert.equal(fs.readdirSync(sessionsDir).some(name => name.includes(session.id)), false);
+});
+
+test('successful session message append persists message and title atomically', () => {
+  const session = {
+    id: 'ses_atomic_append_test',
+    title: 'Sesi Baru',
+    messages: [],
+    updated_at: 10,
+  };
+  appendSessionMessage(session, 'user', 'Halo Content Studio');
+  const file = path.join(home, '.contentstudio', 'sessions', session.id + '.json');
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(saved.title, 'Halo Content Studio');
+  assert.equal(saved.messages.length, 1);
+  assert.equal(saved.messages[0].content, 'Halo Content Studio');
+  assert.equal(fs.readdirSync(path.dirname(file)).some(name => name.includes(session.id) && name.endsWith('.tmp')), false);
 });
