@@ -39,4 +39,32 @@ class RuntimeLifecycleLockTest {
         second.join(2000)
         assertTrue(secondRan.get())
     }
+    @Test
+    fun staleOrIntentionalWatchdogExitCannotRestartBridge() {
+        assertTrue(
+            LinuxRuntimeManager.shouldHandleBridgeExit(
+                capturedGeneration = 7L,
+                currentGeneration = 7L,
+                intentionalShutdown = false,
+                ownsCurrentProcess = true,
+            )
+        )
+        assertFalse(
+            LinuxRuntimeManager.shouldHandleBridgeExit(
+                capturedGeneration = 6L,
+                currentGeneration = 7L,
+                intentionalShutdown = false,
+                ownsCurrentProcess = false,
+            )
+        )
+        assertFalse(
+            LinuxRuntimeManager.shouldHandleBridgeExit(
+                capturedGeneration = 7L,
+                currentGeneration = 7L,
+                intentionalShutdown = true,
+                ownsCurrentProcess = true,
+            )
+        )
+    }
+
 }
