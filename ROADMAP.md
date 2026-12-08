@@ -940,3 +940,11 @@ Commit `249da70c23a58d6528d88b9940d4d7cb9c164992` (`tests/ci-trigger.md`, non-pr
 ## 2026-12-08 — CI baseline main selesai
 
 Run `47957563895` pada main commit `249da70c23a58d6528d88b9940d4d7cb9c164992` selesai **SUCCESS**. Python compile, seluruh Python unit tests, Bridge JS syntax/auth tests, dan Android `:app:compileDebugKotlin` lulus. APK packaging tidak dijalankan. Ini menutup rerun CI baseline terkini, tetapi bukan Android device/UI, FFmpeg E2E, persistence fault injection, atau provider live verification. Fase 0 tetap 84/100; Fase 1 tetap NOT STARTED.
+## 2026-12-08 — Candidate perbaikan persistensi workspace dan publikasi render
+- Dibuat branch bersih `phase-0/fix-project-json-fail-closed` dari main dan Draft PR #3 menuju main: https://github.com/vinzhy80/Ghjs/pull/3. Belum digabung.
+- Kandidat head saat checkpoint: `1a127b1c48a9daabf0b60c62fec8fc2c6cdea791`.
+- Python CLI dan Android Bridge kini menolak metadata proyek existing yang rusak/non-object; Bridge menulis metadata secara atomik. Workspace lama yang hanya kehilangan project.json tetap mendapat default, sedangkan metadata rusak ditampilkan sebagai error.
+- Render memakai file sementara, validasi FFprobe (video stream, durasi positif, resolusi sesuai), lalu atomic rename ke renders. Jika penyimpanan metadata gagal, artefak final dihapus kembali.
+- Bukti CI run `47959469078` pada kandidat: 54 Python tests PASS, 14 Node tests PASS, JS syntax/auth PASS. Kotlin compile masih IN_PROGRESS pada checkpoint; belum dihitung lulus. Test render menggunakan fake FFmpeg/FFprobe, bukan runtime Android/FFmpeg riil.
+- Fase 0 tetap **84/100** karena PR belum merge dan acceptance runtime masih terbuka. Fase 1 NOT STARTED. Tidak ada APK packaging.
+- Sisa gate: Kotlin compile pada kandidat; review dan integrasi PR; durable render job persistence/recovery setelah Bridge restart; Android device/UI + full render E2E; provider live dan end-to-end AI flow.
