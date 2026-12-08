@@ -394,3 +394,5 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - PR #10 has been closed (not merged) as superseded by PR #15 after the canonical media module and stricter symlink policy were consolidated there. The branch itself is retained for now; no branch deletion API was available in this session.
 
 - AUD-129 additional consistency fix: workspace deletion now clears `active_session_id` when it deletes the session referenced by app state, in addition to clearing `active_workspace`. Added a regression test covering tombstone creation, session/workspace removal, and state reset.
+
+- Latest validation checkpoint: workflow run 48023907595 on commit `e74e9ce0b04cfbb7bf73b187ed79fa41449ce079` completed Python compile/unit tests (49 Python tests) and all Node bridge regressions (13/13 PASS). Android Kotlin compile job remains IN_PROGRESS; do not mark the full CI gate green until it completes. Code changes under test include the AUD-129 workspace active-session reset regression.
