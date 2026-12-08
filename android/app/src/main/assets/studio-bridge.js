@@ -1320,8 +1320,8 @@ function projectMetadataExists(projPath) {
 
 function validateWorkspaceName(wsName) {
   const name = String(wsName || '');
-  if (!name || name === '.' || name === '..' || name.includes('/') || name.includes('\\\\') ||
-      /[\\u0000-\\u001f\\u007f]/.test(name) || path.basename(name) !== name) {
+  if (!name || name === '.' || name === '..' || name.includes('/') || name.includes('\\') ||
+      /[\u0000-\u001f\u007f]/.test(name) || path.basename(name) !== name) {
     throw new Error(`Workspace "${wsName}" tidak valid`);
   }
   return name;
