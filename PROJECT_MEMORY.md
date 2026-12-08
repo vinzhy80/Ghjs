@@ -234,3 +234,10 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Commit `ddd6cda274d4100738db1972869cbf5e1aa2da6c`: Python compile + 58 tests PASS; Node syntax/authentication + 20 tests PASS. CI run `47966396467` logs verified exact counts.
 - Android Kotlin compile was still IN_PROGRESS at checkpoint; overall workflow success is pending. No runtime/device or E2E claim.
 - PR #3 remains OPEN/DRAFT/unmerged; candidate 47 ahead / 4 behind main (main-only diff docs-only). Phase 0 remains 84/100; Phase 1 NOT STARTED; no APK packaging.
+
+
+## 2026-12-08 — Full CI verification of test-discovery correction
+- Candidate commit `ddd6cda274d4100738db1972869cbf5e1aa2da6c`: push run `47966396467` and PR run `47966405098` SUCCESS. Python compile + 58 tests PASS; Node syntax/authentication + 20 tests PASS; Android Kotlin compile PASS. No APK packaging.
+- Previously undiscovered Android runtime/provider tests are now included and pass.
+- PR #3 remains OPEN/DRAFT/unmerged; candidate 47 ahead / 6 behind main. Reverse comparison confirms main-only commits are docs-only. Reconcile before merge.
+- Phase 0 remains 84/100; physical Android/device UI, real FFmpeg/FFprobe, full E2E/restart and live free-provider gates remain open. Phase 1 NOT STARTED.
