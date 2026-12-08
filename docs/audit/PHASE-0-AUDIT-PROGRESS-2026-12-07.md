@@ -2918,3 +2918,12 @@ Skor Fase 0 tetap **84/100 (84%)**: kategori test inventory sudah memiliki kredi
 - PR head docs-sync yang tercantum pada metadata PR adalah `5e372fecaa100252a79dfff587f43ce214a075e6`; PR body menyatakan perubahan sejak source/test SHA teruji hanya `PROJECT_MEMORY.md` dan `SESSION_HANDOFF.md`. Dengan demikian CI berlaku untuk source/test tree yang sama, bukan bukti uji perangkat.
 - CI ini memperkuat validasi kandidat AUD-113/AUD-117/AUD-119/AUD-120, tetapi kandidat masih draft dan belum masuk main. Tidak menutup real Android FFmpeg/FFprobe, device/UI, full UI→Bridge→AI→scene→render→Gallery→restart E2E, atau provider gratis live. Tidak ada dasar menaikkan skor.
 - **Fase 0 tetap 84/100 (84%)**, IN PROGRESS; ini bobot deliverable audit, bukan skor kesiapan produk. Fase 1 NOT STARTED dan belum diotorisasi. Tidak ada merge atau APK build.
+
+
+## 69. Test discovery correction — 2026-12-08
+
+- Static inspection of candidate branch `phase-0/fix-project-json-fail-closed` found that `test_bridge_health_requires_explicit_success_status` and `test_failed_provider_selection_does_not_update_chat_or_model_state` were indented inside the `if __name__ == "__main__":` block after `unittest.main()`. Under CI's import-based `python -m unittest discover -s tests -v`, those two methods were not defined/discovered.
+- Corrected `tests/test_android_runtime_security.py`: both tests are now methods of `AndroidRuntimeSurfaceTests`, and the `unittest.main()` guard is at EOF. Candidate commit: `ddd6cda274d4100738db1972869cbf5e1aa2da6c`.
+- Expected discovery delta: +2 tests relative to the previously reported 56 Python tests, subject to CI confirmation. A workflow run for this exact commit was not returned by the GitHub Actions lookup at this checkpoint; do not claim these tests passed until a fresh run is visible and successful.
+- PR #3 remains OPEN/DRAFT. Candidate currently compares 47 ahead / 2 behind main. Reverse comparison confirms the two main-only changes are `PROJECT_MEMORY.md` and `SESSION_HANDOFF.md` only; no main-only product source/test files. Reconcile documentation ancestry before any merge. Candidate implementation remains unmerged.
+- Phase 0 remains **84/100**. This closes a test-discovery defect in the candidate test suite, not any physical-device or full-workflow acceptance gate. Real Android FFmpeg/FFprobe, device/UI, complete project→AI→scene→render→Gallery→restart E2E, and live free-provider checks remain open. Phase 1 NOT STARTED; no APK packaging.
