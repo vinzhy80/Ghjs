@@ -3334,3 +3334,37 @@ Status: **OPEN — source-level error-state/data-presentation defect**. Belum ad
 - Source review mendukung bahwa Gallery dibangun ulang dari file Bridge saat refresh; bukan bukti persistence/restart di perangkat.
 - Tidak ditemukan local durable Gallery index/cache Android dalam jalur yang diperiksa.
 - Fase 0 tetap **84/100**; temuan ini tidak dihitung sebagai pekerjaan selesai.
+
+
+## 92. Audit media path resolution dan session deletion — 2026-12-08
+
+### AUD-131 — P1: Media resolver tidak mengunci canonical target terhadap symbolic-link traversal
+
+Baseline: `main`, `android/app/src/main/assets/studio-bridge.js`, source review only.
+
+Bukti:
+1. `resolveSafeMediaPath(relPath)` menghapus leading slash, menolak string yang mengandung `..`, lalu membentuk kandidat dengan `path.resolve(base, decoded)` untuk `CONTENT_STUDIO_DIR` dan `HOME_DIR`.
+2. Resolver hanya memastikan hasil resolusi leksikal berada di bawah `baseResolved`. Ia kemudian menggunakan `fs.existsSync(full)` dan `fs.statSync(full).isFile()`; kedua operasi mengikuti symbolic link.
+3. Resolver tidak memanggil `fs.realpathSync` pada base dan target, tidak membandingkan canonical target terhadap canonical allowed root, serta tidak membuka file dengan mekanisme yang mencegah symlink race.
+4. `handleMediaStream()` dan jalur thumbnail menggunakan resolver tersebut. Stream handler tidak membatasi ekstensi hanya pada tipe media Gallery sebelum membuka file.
+
+Dampak dan batas bukti:
+- Jika pihak yang dapat menulis konten di dalam root yang dipindai dapat menanam symlink ke file di luar root, request Bridge yang terautentikasi dapat berpotensi membaca target symlink tersebut melalui endpoint media.
+- Ini adalah path containment flaw pada source. Belum ada proof-of-concept, pengujian Android, atau verifikasi eksploitabilitas pada konfigurasi runtime aktual. Tingkat risiko bergantung pada siapa yang dapat menulis symlink dan siapa yang dapat memanggil Bridge.
+
+Remediasi/acceptance:
+1. Resolve canonical base dan canonical target; wajib menolak target yang realpath-nya tidak berada di bawah salah satu canonical root yang diizinkan.
+2. Tolak symlink pada setiap komponen path atau gunakan file-open strategy yang aman terhadap symlink/TOCTOU sesuai platform.
+3. Terapkan allowlist tipe file untuk Gallery stream; endpoint teks/dokumen harus memiliki kontrak terpisah dan otorisasi yang sesuai.
+4. Tambahkan tes symlink langsung, symlink bertingkat, symlink target file sensitif di luar root, dangling symlink, path traversal encoded, dan perubahan symlink saat request.
+5. Pastikan thumbnail dan stream menerapkan policy resolver identik.
+
+Status: **OPEN — source-level security finding; exploitability not reproduced**.
+
+### AUD-129 addendum — DELETE individual session leaves active child process
+
+Endpoint `DELETE /sessions/:id` (sekitar handler line 3723) hanya menghapus file sesi dan membersihkan `active_session_id`. Tidak ada lookup/termination pada `activeChatProcs`. Proses chat yang dibuat pada map tersebut tetap memiliki callback `exit` yang dapat memanggil `saveSession(session)`, sehingga sesi individual yang dihapus saat chat berjalan dapat ditulis kembali. Ini memperluas AUD-129 dari workspace deletion ke explicit session deletion; tidak dibuat ID temuan terpisah.
+
+Acceptance tambahan: DELETE session harus menandai sesi deleting, menolak request baru, menghentikan dan menunggu child process terkait, lalu menghapus sesi; callback terlambat tidak boleh menulis ulang. Tambahkan deterministic Node regression test untuk delete session ketika child masih berjalan, callback exit terlambat, dan delete session idle.
+
+Tidak ada production patch atau runtime reproduction pada checkpoint ini. Fase 0 tetap **84/100**.
