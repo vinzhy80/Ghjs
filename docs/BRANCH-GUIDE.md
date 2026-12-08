@@ -2,10 +2,11 @@
 
 Diperbarui: 9 Desember 2026
 Baseline produk: main
-Fase aktif: Fase 0 — 84/100 pada scorecard audit, IN PROGRESS / NOT ACCEPTED
+Fase aktif: Fase 0 — audit deliverable 84/100; product readiness 37/100 (NOT READY)
 
 ## Snapshot repository
 
+- Product readiness: **37/100 — NOT READY** (re-baseline 9 Desember 2026; audit Section 104). Audit deliverable completion: 84/100, metrik terpisah.
 - Branch terdaftar: 46. Pull request terbuka: 0. Issue terbuka: 0.
 - PR #30–#37 sudah terintegrasi ke main; PR historis lainnya sudah ditutup sebagai merged, superseded, atau quarantine.
 - main HEAD saat pencatatan: 18a4e8b375fc4c8ecd9807ec8739ad792e2027e1.
@@ -76,7 +77,7 @@ Fase aktif: Fase 0 — 84/100 pada scorecard audit, IN PROGRESS / NOT ACCEPTED
 
 ## Status Fase 0 — belum diterima
 
-Score 84/100 adalah skor kelengkapan deliverable audit terdahulu, bukan persentase kesiapan atau fungsi produk. Jangan menaikkannya berdasarkan jumlah PR, commit, atau CI.
+Score 84/100 adalah skor kelengkapan deliverable audit terdahulu, bukan persentase kesiapan produk. Re-baseline product readiness pada 9 Desember 2026 adalah **37/100 — NOT READY**. Rubrik berbobot dan bukti ada di audit Section 104. Jangan menyamakan dua metrik atau menaikkannya berdasarkan jumlah PR/commit/CI.
 
 Blocker acceptance yang masih harus dibuktikan:
 
@@ -103,3 +104,19 @@ Fase 1–7 tetap NOT STARTED; Fase 1 belum diotorisasi. APK release bukan priori
 - Engine Tests run `48111163763` telah diperiksa ulang: kedua job SUCCESS. Tidak ada tes fisik atau provider live yang dibuktikan oleh run ini.
 - Cakupan aktual `DeviceAcceptanceTest.kt` dan gap E2E dicatat di audit Section 103. Fase 0 tetap NOT ACCEPTED.
 - Branch `phase-0/device-acceptance-metadata-20261209` identical dengan main (0 ahead/0 behind; 0 file berbeda). Tidak ada branch ref yang dihapus; koneksi GitHub yang tersedia tidak menyediakan operasi delete ref.
+
+
+## Re-baseline kesiapan produk — 9 Desember 2026
+
+| Area | Kredit/Bobot |
+|---|---:|
+| Alur inti UI→provider→render→output E2E | 3/25 |
+| Runtime Android/ARM64/Bridge | 3/15 |
+| Pipeline media/FFmpeg/FFprobe | 6/15 |
+| Provider AI zero-cost live | 4/15 |
+| Persistensi/Gallery/recovery | 4/10 |
+| Keamanan/privasi/integritas | 8/10 |
+| Regresi otomatis | 9/10 |
+| **Product readiness** | **37/100 — NOT READY** |
+
+Audit deliverable completion tetap 84/100 sebagai metrik historis terpisah. Hard gate yang belum lulus: E2E UI penuh, runtime Android ARM64 nyata, dan provider zero-cost live. Perincian dasar kredit dan aturan penilaian berada di `phase-0/audit-progress:docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md`, Section 104.
