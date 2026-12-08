@@ -23,12 +23,11 @@ class LlmHubQuotaFailClosedTests(unittest.TestCase):
             patch.object(llm_hub, "_fallback_chain_for", return_value=[]),
             patch.object(llm_hub, "_probe_candidate", return_value=(True, "")),
             patch.object(llm_hub.ut, "quota_status", side_effect=quota_result if isinstance(quota_result, Exception) else None, return_value=quota_result if not isinstance(quota_result, Exception) else None),
-            patch.object(llm_hub, "direct_chat", return_value={"text": "should not run"}) as direct,
-        ], direct
+        ], patch.object(llm_hub, "direct_chat", return_value={"text": "should not run"})
 
     def test_last_candidate_exhausted_is_never_called(self):
         patches, direct = self._patch_route({"status": "exhausted"})
-        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5], patches[6], patches[7]:
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5], patches[6], direct:
             with self.assertRaisesRegex(llm_hub.HubError, "kuota tidak tersedia"):
                 llm_hub.run_agent_turn("buat ringkasan", provider="auto")
         direct.assert_not_called()
