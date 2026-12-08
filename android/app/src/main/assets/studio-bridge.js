@@ -20,6 +20,7 @@ const execFileAsync = util.promisify(execFile);
 const PORT = parseInt(process.env.PORT || '18950', 10);
 const HOST = '127.0.0.1';
 const { BRIDGE_AUTH_TOKEN, isBridgeRequestAuthorized } = require('./bridge-auth');
+const { resolveSafeMediaPath: resolveCanonicalMediaPath, hasSymlinkComponent, openContainedMediaFile, unlinkContainedMediaFile } = require('./media-path');
 
 const HOME_DIR = process.env.HOME || '/tmp';
 const PREFIX_DIR = process.env.PREFIX || '/usr';
@@ -1617,30 +1618,7 @@ function walkMedia(currentDir, baseDir, project, items) {
 }
 
 function resolveSafeMediaPath(relPath) {
-  if (!relPath) return null;
-  let decoded;
-  try { decoded = decodeURIComponent(relPath); } catch (_) { decoded = relPath; }
-  // Normalize separators
-  decoded = decoded.replace(/\\/g, '/');
-  // Remove leading slashes
-  decoded = decoded.replace(/^\/+/, '');
-  // Prevent traversal
-  const parts = decoded.split('/');
-  if (parts.some(p => p === '..' || p === '' && false)) {
-    // allow single empty? no
-  }
-  if (decoded.includes('..')) return null;
-  // Candidate bases
-  const candidates = [CONTENT_STUDIO_DIR, HOME_DIR];
-  for (const base of candidates) {
-    const full = path.resolve(base, decoded);
-    const baseResolved = path.resolve(base);
-    if (full === baseResolved) continue;
-    if (!full.startsWith(baseResolved + path.sep)) continue;
-    if (!fs.existsSync(full) || !fs.statSync(full).isFile()) continue;
-    return full;
-  }
-  return null;
+  return resolveCanonicalMediaPath(relPath, [CONTENT_STUDIO_DIR, HOME_DIR]);
 }
 
 function buildGalleryTree() {
@@ -1873,14 +1851,20 @@ function handleMediaIndex(req, res, urlObj) {
   });
 }
 
-function handleMediaStream(req, res, urlObj) {
-  const p = urlObj.searchParams.get('path');
-  const full = resolveSafeMediaPath(p);
-  if (!full) {
+function createPinnedMediaReadStream(fd, options = {}) {
+  if (!Number.isInteger(fd) || fd < 0) throw new Error('Invalid pinned media descriptor');
+  return fs.createReadStream(null, { ...options, fd, autoClose: true });
+}
+
+function handleMediaStream(req, res, urlObj, openedOverride = null) {
+  const relPath = urlObj.searchParams.get('path');
+  const opened = openedOverride || openContainedMediaFile(relPath, [CONTENT_STUDIO_DIR, HOME_DIR]);
+  if (!opened) {
     res.statusCode = 403;
     res.end('Forbidden');
     return;
   }
+  const { fd, full, stat } = opened;
   const ext = path.extname(full).toLowerCase();
   const mimeMap = {
     '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm',
@@ -1890,36 +1874,35 @@ function handleMediaStream(req, res, urlObj) {
     '.ass': 'text/plain; charset=utf-8', '.md': 'text/markdown; charset=utf-8',
   };
   const contentType = mimeMap[ext] || 'application/octet-stream';
-  const stat = fs.statSync(full);
   const total = stat.size;
   const range = req.headers.range;
+  let options = { fd, autoClose: true };
   if (range) {
-    const m = range.match(/bytes=(\d+)-(\d*)/);
-    if (m) {
-      const start = parseInt(m[1], 10);
-      const end = m[2] ? parseInt(m[2], 10) : total - 1;
-      if (start >= total || end >= total || start > end) {
+    const match = range.match(/^bytes=(\d+)-(\d*)$/);
+    if (match) {
+      const startByte = parseInt(match[1], 10);
+      const endByte = match[2] ? parseInt(match[2], 10) : total - 1;
+      if (startByte >= total || endByte >= total || startByte > endByte) {
+        fs.closeSync(fd);
         res.statusCode = 416;
         res.setHeader('Content-Range', `bytes */${total}`);
         res.end();
         return;
       }
-      const chunkSize = end - start + 1;
+      options = { ...options, start: startByte, end: endByte };
       res.statusCode = 206;
-      res.setHeader('Content-Type', contentType);
-      res.setHeader('Accept-Ranges', 'bytes');
-      res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
-      res.setHeader('Content-Length', chunkSize);
-      const stream = fs.createReadStream(full, { start, end });
-      stream.pipe(res);
-      return;
+      res.setHeader('Content-Range', `bytes ${startByte}-${endByte}/${total}`);
+      res.setHeader('Content-Length', endByte - startByte + 1);
     }
   }
-  res.statusCode = 200;
+  if (res.statusCode !== 206) {
+    res.statusCode = 200;
+    res.setHeader('Content-Length', total);
+  }
   res.setHeader('Content-Type', contentType);
   res.setHeader('Accept-Ranges', 'bytes');
-  res.setHeader('Content-Length', total);
-  const stream = fs.createReadStream(full);
+  const stream = createPinnedMediaReadStream(fd, options);
+  stream.on('error', () => { if (!res.headersSent) res.statusCode = 404; res.end(); });
   stream.pipe(res);
 }
 
@@ -1959,33 +1942,52 @@ function sendJpegFile(res, filePath) {
 
 // Ambil satu frame video lewat ffmpeg. JSON keyframes pada AV1/fade-in sering
 // menghasilkan kotak hitam, jadi detik ke-1 dipakai dulu lalu fallback ke 0.
-function extractVideoThumb(fullPath, outPath) {
+function extractVideoThumb(fullPath, outPath, inputFd) {
   const bin = resolveFfmpegBin();
   const seekSteps = ['00:00:01', '00:00:00'];
-
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      try { fs.closeSync(inputFd); } catch (_) {}
+      resolve(value);
+    };
     function attempt(idx) {
-      if (idx >= seekSteps.length) return resolve(false);
+      if (idx >= seekSteps.length) return finish(false);
       const args = [
         '-hide_banner', '-loglevel', 'error', '-y',
         '-ss', seekSteps[idx],
-        '-i', fullPath,
+        '-i', '/proc/self/fd/3',
         '-frames:v', '1',
         '-vf', 'scale=360:-1',
         '-q:v', '5',
         outPath,
       ];
-      execFile(bin, args, { timeout: 20000 }, (err) => {
+      let child;
+      try {
+        child = spawn(bin, args, { stdio: ['ignore', 'ignore', 'pipe', inputFd] });
+      } catch (_) {
+        return attempt(idx + 1);
+      }
+      let attemptFinished = false;
+      const timer = setTimeout(() => {
+        try { child.kill('SIGKILL'); } catch (_) {}
+      }, 20000);
+      child.once('error', () => {
+        if (attemptFinished) return;
+        attemptFinished = true;
+        clearTimeout(timer);
+        attempt(idx + 1);
+      });
+      child.once('close', (code) => {
+        if (attemptFinished) return;
+        attemptFinished = true;
+        clearTimeout(timer);
         let ok = false;
-        try {
-          ok = !err && fs.existsSync(outPath) && fs.statSync(outPath).size > 0;
-        } catch (_) {
-          ok = false;
-        }
-        if (ok) return resolve(true);
-        try {
-          if (fs.existsSync(outPath)) fs.unlinkSync(outPath);
-        } catch (_) {}
+        try { ok = code === 0 && fs.existsSync(outPath) && fs.statSync(outPath).size > 0; } catch (_) {}
+        if (ok) return finish(true);
+        try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch (_) {}
         attempt(idx + 1);
       });
     }
@@ -1995,47 +1997,39 @@ function extractVideoThumb(fullPath, outPath) {
 
 async function handleMediaThumb(req, res, urlObj) {
   const rel = urlObj.searchParams.get('path');
-  const full = resolveSafeMediaPath(rel);
-  if (!full) {
+  const opened = openContainedMediaFile(rel, [CONTENT_STUDIO_DIR, HOME_DIR]);
+  if (!opened) {
     res.statusCode = 403;
     res.end('Forbidden');
     return;
   }
-
+  const { fd, full, stat } = opened;
   const type = mediaTypeForExt(path.extname(full).toLowerCase());
   if (type === 'image') {
-    return handleMediaStream(req, res, urlObj);
+    return handleMediaStream(req, res, urlObj, opened);
   }
   if (type !== 'video') {
+    fs.closeSync(fd);
     res.statusCode = 415;
     res.end('Unsupported media type');
-    return;
-  }
-
-  let stat = null;
-  try {
-    stat = fs.statSync(full);
-  } catch (_) {
-    res.statusCode = 404;
-    res.end('Not found');
     return;
   }
 
   const cachePath = thumbCachePathFor(full, stat.mtimeMs);
   try {
     if (fs.existsSync(cachePath) && fs.statSync(cachePath).size > 0) {
+      fs.closeSync(fd);
       return sendJpegFile(res, cachePath);
     }
   } catch (_) {}
 
-  try {
-    fs.mkdirSync(THUMB_DIR, { recursive: true });
-  } catch (_) {}
-
+  try { fs.mkdirSync(THUMB_DIR, { recursive: true }); } catch (_) {}
   let pending = thumbInflight.get(cachePath);
   if (!pending) {
-    pending = extractVideoThumb(full, cachePath).finally(() => thumbInflight.delete(cachePath));
+    pending = extractVideoThumb(full, cachePath, fd).finally(() => thumbInflight.delete(cachePath));
     thumbInflight.set(cachePath, pending);
+  } else {
+    fs.closeSync(fd);
   }
 
   const ok = await pending;
@@ -2047,26 +2041,38 @@ async function handleMediaThumb(req, res, urlObj) {
   return sendJpegFile(res, cachePath);
 }
 
+function isMediaPathInside(parent, candidate) {
+  const relative = path.relative(parent, candidate);
+  return relative !== '' && relative !== '..' &&
+    !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+}
+
 function resolveDeletableMediaPath(relPath) {
-  if (!relPath) return null;
+  if (relPath == null || String(relPath).trim() === '') return null;
   let decoded;
   try {
     decoded = decodeURIComponent(String(relPath));
   } catch (_) {
-    decoded = String(relPath);
+    return null;
   }
   decoded = decoded.replace(/\\/g, '/').replace(/^\/+/, '');
-  if (!decoded || decoded.includes('..') || decoded.includes('\0')) return null;
+  if (!decoded || decoded.includes('\0') ||
+      decoded.split('/').some((part) => part === '..' || part === '.')) return null;
 
   const baseResolved = path.resolve(CONTENT_STUDIO_DIR);
   const full = path.resolve(baseResolved, decoded);
-  if (full === baseResolved || !full.startsWith(baseResolved + path.sep)) return null;
+  if (!isMediaPathInside(baseResolved, full)) return null;
 
   const topDir = decoded.split('/')[0];
   if (!MEDIA_DELETE_ROOTS.includes(topDir)) return null;
 
   try {
-    if (!fs.existsSync(full) || !fs.statSync(full).isFile()) return null;
+    const baseReal = fs.realpathSync(baseResolved);
+    if (hasSymlinkComponent(baseResolved, full, fs, path)) return null;
+    const targetReal = fs.realpathSync(full);
+    if (!isMediaPathInside(baseReal, targetReal)) return null;
+    const stat = fs.lstatSync(full);
+    if (stat.isSymbolicLink() || !stat.isFile()) return null;
   } catch (_) {
     return null;
   }
@@ -2101,7 +2107,9 @@ async function handleMediaDelete(req, res) {
         const cache = thumbCachePathFor(target.full, st.mtimeMs);
         if (fs.existsSync(cache)) fs.unlinkSync(cache);
       } catch (_) {}
-      fs.unlinkSync(target.full);
+      if (!unlinkContainedMediaFile(target.rel, CONTENT_STUDIO_DIR, MEDIA_DELETE_ROOTS)) {
+        throw new Error('File berubah, berupa symlink, atau direktori induk tidak aman');
+      }
       deleted.push(target.rel);
     } catch (e) {
       failed.push({ path: String(rawPath), error: e.message });
