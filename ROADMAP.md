@@ -583,7 +583,7 @@ Angka 55% sebelumnya adalah snapshot historis yang belum memakai rubrik bobot ek
 |---|---:|---:|
 | Inventaris repository, baseline dan kelompok modul | 8 | 8 |
 | Review PR draft dan pembandingan baseline | 7 | 7 |
-| Pemetaan UI, layar dan aksi pengguna | 12 | 11 |
+| Pemetaan UI, layar dan aksi pengguna | 12 | 12 |
 | Pemetaan endpoint, Bridge, engine, worker dan penyimpanan | 15 | 13 |
 | Matriks kesiapan fitur | 10 | 10 |
 | Audit keamanan dan privasi | 15 | 11 |
@@ -894,6 +894,16 @@ Bukti, dampak, kriteria penerimaan, dan batas PoC ada di laporan audit Section 5
 
 Section 47 pada laporan audit memetakan coverage aktual 5 test file provider/routing: test free-policy, pemilihan model, retry-after, explicit routing, dan legacy router. Coverage legacy router tidak boleh dianggap sebagai bukti untuk `engine.task_router` yang dipakai alur Auto saat ini. Test penting yang belum ada mencakup quota fail-open/fallback terakhir, reasoning hard-lock, direct live probe, dynamic catalog versus selector, ledger concurrent writes, dan kegagalan persistence.
 
-Dua temuan tambahan: AUD-96 (kapabilitas multimodal/tools pada katalog model diisi dengan asumsi statis, bukan bukti per-model) dan AUD-97 (live refresh OpenRouter hanya memeriksa harga prompt, tidak memeriksa completion, berbeda dengan validator free yang memeriksa keduanya). Tidak ada test dijalankan dan tidak ada source produksi diubah. Progres Fase 0 tetap **83%**.
+Dua temuan tambahan: AUD-96 (kapabilitas multimodal/tools pada katalog model diisi dengan asumsi statis, bukan bukti per-model) dan AUD-97 (live refresh OpenRouter hanya memeriksa harga prompt, tidak memeriksa completion, berbeda dengan validator free yang memeriksa keduanya). Tidak ada test dijalankan pada saat penulisan Section 47 dan tidak ada source produksi diubah. Setelah rekonsiliasi source mapping UI 12/12 dan bukti CI baseline pada Section 48, skor Fase 0 yang konsisten adalah **84%**.
 
 Audit report commit terbaru: `fda8c0ddf702d131b05690b71d93e03cf8f3d15a` pada branch `phase-0/audit-progress`.
+
+## 45. Verifikasi CI baseline main dan koreksi konsistensi scorecard — 2026-12-08
+
+Workflow `Engine Tests` pada code-bearing commit `main@a3c24864851aad70155d4c580ac560daf840bb52` memiliki GitHub Actions run `47639290315` dengan hasil `completed/success`. Job Python berhasil menjalankan compile engine, seluruh deterministic unit tests, pemeriksaan sintaks Bridge/auth dan test authentication JavaScript. Job Android berhasil menjalankan kompilasi Kotlin `:app:compileDebugKotlin` tanpa packaging APK.
+
+HEAD `main` saat pemeriksaan adalah `3878a15c1f8590dc5a6ae7cd0aecd6f02f5b9c80`. Compare `a3c2486...3878a15` menunjukkan 9 commit tambahan yang hanya mengubah 4 file dokumentasi (`AGENTS.md`, `PROJECT_MEMORY.md`, `README.md`, `SESSION_HANDOFF.md`), sehingga source/workflow/test tree sama dengan commit CI tersebut.
+
+Scorecard diperbaiki: kredit pemetaan UI menjadi 12/12 sesuai Section 38 (sebelumnya tabel masih tertulis 11/12), sehingga total berbobot konsisten menjadi **84/100 = 84%**. Kredit inventaris tes tetap 7/8 karena CI sukses tidak menutup device test, UI instrumentation, provider live, fault injection, dan E2E pipeline. Persentase ini tetap kemajuan deliverable audit, bukan kesiapan produk.
+
+Bukti CI: run `47639290315`; audit report commit `0c162f0223c159066edacaebde1977fa45b5cff5` pada branch `phase-0/audit-progress`. Tidak ada test dijalankan ulang oleh sesi ini, source produksi tidak diubah, Fase 1 tetap NOT STARTED, dan APK tidak dibangun.
