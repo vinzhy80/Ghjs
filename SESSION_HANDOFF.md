@@ -529,3 +529,12 @@
 - PR #26 exact head 72b3a4a CI run 48044117689 SUCCESS (Python 76, Node 41, Kotlin compile + JVM tests); render cancellation now signals detached process group and Node test proves descendant receives SIGTERM.
 - PR #27 exact head 969ad53 CI run 48045049383 SUCCESS (Python 76, Node 45, Kotlin compile + JVM tests); session writes are atomic, failed user-message persistence returns 503 before AI spawn, assistant done is emitted only after durable history write. AUD-53/54 device acceptance remains open.
 - PR #28 branch `phase-0/fix-provider-capability-evidence`, head `ea685701da46c1ab2c90e9a1cdcac8ef4a481f23`, base PR #27. AUD-100/AUD-116: model capabilities require provider API evidence; live OpenRouter free catalog requires zero prompt+completion prices and :free ID. CI pending. Stack order extended through PR #28; keep DRAFT/unmerged.
+
+
+### 2026-12-08 — Phase 0 consolidation into main
+- PR #30 merged as `ba8096682d393be0df7e4dc2f581ba58522c5e00` (media path and descriptor-pinned Gallery access). Exact-head CI passed: 49 Python, 9 Node, Kotlin compile.
+- PR #31 consolidated the existing stacked remediation work onto a clean branch from main and merged as `0170ffe356a6d77b9b92f3dfa47aaf6cf51a08cc`. Candidate head `882cebadba78562c3a68e825508533101878634d`; CI run `48085882937` SUCCESS: 114 Python, 62 Node, Kotlin compile and Android JVM unit tests PASS.
+- Superseded PRs #3–#5, #7–#9, #13, and #15–#29 are closed. Their branches are retained as historical evidence; no bulk branch deletion was done.
+- Distinct remaining PRs: #6 (engine/operator chat history), #11 (physical Android test lane), #12 (BootstrapInstaller path hardening), #14 (ChatController mutation lifecycle). #1/#2 remain quarantined legacy drafts pending unique-diff review.
+- Phase 0 remains open. CI does not establish physical Android FFmpeg/FFprobe, MediaStore, Gallery/restart, full production E2E, or live free-provider acceptance. APK packaging not run.
+- Next batch: reconcile PR #6/#12/#14 into one bounded integration review, rerun exact-head CI, then execute the final regression/acceptance matrix. Do not start Phase 1 until Phase 0 acceptance is documented and authorized.
