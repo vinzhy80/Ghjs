@@ -106,3 +106,14 @@ PR #24 exact-head CI is now fully green: run 48042494355, 76 Python + 37 Node te
 | #28 | `phase-0/fix-provider-capability-evidence` | #27 | AUD-100 capability evidence + AUD-116 free-price consistency | `ea68570` — CI pending |
 
 Current dependency order extends #15 → #16 → #17 → #18 → #19 → #20 → #21 → #22 → #23 → #24 → #25 → #26 → #27 → #28. All remain Draft; no branch is to be merged out of order.
+
+
+## Consolidation checkpoint — 2026-12-08 (PR #30 and #31)
+
+- PR #30 merged to `main` as `ba8096682d393be0df7e4dc2f581ba58522c5e00`: canonical media path validation, descriptor-pinned Gallery reads/thumbnails, descriptor-relative deletion. Exact-head CI: 49 Python, 9 Node, Kotlin compile PASS.
+- PR #31 merged to `main` as `0170ffe356a6d77b9b92f3dfa47aaf6cf51a08cc`. Its exact candidate head `882cebadba78562c3a68e825508533101878634d` was 34 commits ahead / 0 behind main and covered the cumulative Phase 0 reliability stack. Exact-head Engine Tests run `48085882937` SUCCESS: 114 Python tests, 62 Node tests, Kotlin compile and Android JVM unit tests PASS.
+- The old stacked remediation PRs #15–#29 and overlapping older PRs #3–#5, #7–#9, #13 are closed as superseded. Their remote branches are retained as audit history; they have NOT been deleted.
+- Still open because they contain distinct work not included in #31: PR #6 (engine/operator chat history persistence), PR #11 (physical Android test lane), PR #12 (BootstrapInstaller path hardening), PR #14 (ChatController session mutation). Broad legacy drafts #1/#2 remain quarantined for diff inventory; do not merge wholesale.
+- Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. The consolidation is a source-code integration milestone, not proof of full product readiness.
+- Remaining acceptance blockers: integrate/reconcile the distinct PR #6/#12/#14 work; verify live free-provider behavior; run full project → AI → render → Gallery → restart E2E; run real Android FFmpeg/FFprobe, Gallery/MediaStore and restart tests on a physical device. Do not infer these from CI.
+- APK packaging remains deferred. No branch deletion is authorized until unique changes and automation references are checked.
