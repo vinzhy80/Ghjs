@@ -173,3 +173,8 @@
 - Python compile, Python unittest discovery, Bridge/auth JS syntax, and Bridge auth Node tests PASS on that exact main SHA.
 - Android Kotlin compile job has completed SDK setup and is still IN_PROGRESS at checkpoint; do not mark it PASS until the workflow reports completed/success.
 - No APK packaging. Fase 0 remains 84/100. Fase 1 remains NOT STARTED.
+### 2026-12-08 — Main baseline CI completed
+- Run `47957563895` completed SUCCESS on `main` commit `249da70c23a58d6528d88b9940d4d7cb9c164992`.
+- PASS: Python compile, Python unittest discovery, Bridge/auth JS syntax and tests, Android Kotlin `:app:compileDebugKotlin`.
+- APK packaging was NOT RUN. CI does not cover device/UI, actual FFmpeg/FFprobe E2E, persistence/render fault injection, or provider live checks.
+- Phase 0 remains 84/100; no source production change or PR merge. Phase 1 remains NOT STARTED.
