@@ -56,6 +56,15 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
         runCatching { StudioRepository.refreshModels() }
     }
 
+    LaunchedEffect(models.activeProvider) {
+        if (models.activeProvider == "auto") {
+            StudioSettings.setAutoMode("Auto")
+        } else {
+            provider = models.activeProvider
+            StudioSettings.setAutoMode(models.activeProvider.replaceFirstChar { it.uppercase() })
+        }
+    }
+
     // Backend snapshot is the source of truth for the active provider.
     val isAuto = models.activeProvider == "auto"
     val providers = remember { StudioRepository.ALLOWED_PROVIDERS.filter { it != "auto" }.sorted() }
@@ -95,7 +104,7 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
             return
         }
 
-        val freeModel = models.verified.firstOrNull { it.provider == id && it.free }
+        val freeModel = StudioRepository.findVerifiedFreeModel(id, models.verified)
         if (freeModel == null) {
             providerStatusText = providerStatusText + (
                 id to "Tidak ada model free-tier yang terverifikasi. Provider berbayar/tidak diketahui tidak akan diaktifkan."
