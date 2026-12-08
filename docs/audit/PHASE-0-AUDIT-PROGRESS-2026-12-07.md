@@ -3114,3 +3114,10 @@ Remediasi/acceptance:
 5. Hapus staging/partial output pada failure; jangan masukkan file gagal ke Gallery. Tambahkan crash/restart tests di tiap tahap, cancel tests, FFprobe negative fixtures, serta Android device E2E.
 
 Status: **OPEN — source-level finding**. Tidak ada production patch, FFmpeg/FFprobe execution, cancellation test, atau restart E2E pada sesi ini. Fase 0 tetap 84/100; PR #3 tidak menutup AUD-123.
+
+
+## 84. Bukti silang Gallery untuk AUD-123 — 2026-12-08
+
+Pemeriksaan `buildGalleryTree()` pada `studio-bridge.js` mengonfirmasi bahwa Gallery memindai file berdasarkan ekstensi dan klasifikasi folder, bukan status render atau hasil probe. Semua file video berekstensi `.mp4/.mov/.mkv` di bawah `renders/` dimasukkan ke daftar `finished` selama file terlihat sebagai file biasa; tidak ada pemeriksaan ukuran minimum, FFprobe, metadata job, atau status publikasi. Karena itu, partial/corrupt `final_*.mp4` yang tertinggal dari kegagalan mux berpotensi tampil sebagai hasil selesai. Ini bukti silang untuk AUD-123, bukan finding baru.
+
+Gallery memang membangun ulang indeks dari filesystem pada setiap permintaan, sehingga file output yang sudah selesai dan tersimpan dapat ditemukan kembali setelah Bridge restart. Namun perilaku tersebut tidak memulihkan status/progress pekerjaan render yang sedang berjalan atau terputus; status job tetap hilang karena Map in-memory. Belum dilakukan device restart test.
