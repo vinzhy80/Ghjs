@@ -281,3 +281,9 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Candidate PR #3 includes canonical realpath checks for workspace, target, library category and source; rejects traversal and symlink escapes; copies via unique temp file and rename.
 - Six Node regression cases were added. Candidate SHA `307c2d6c2c85beb0b1f6053a7740e535f6d07261`: CI run #262 Python 73 tests and Node 32 tests PASS; Android Kotlin compile pending.
 - Phase 0 remains 84%; PR #3 draft/unmerged. No APK or real device test.
+
+
+## 2026-12-08 — AUD-106 audio mastering containment
+- Candidate branch now validates audio mastering workspace and file canonical paths; rejects absolute/traversal and symlink escapes; requires supported audio type and regular file.
+- Four Node regression tests added. CI #268 on candidate `9d62689a...`: Python 73 PASS, Node 36 PASS, Kotlin compile in progress.
+- AUD-105 full CI #262 passed Python 73, Node 32, Kotlin compile. No real device/E2E. Phase 0 84%, PR #3 draft/unmerged.
