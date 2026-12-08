@@ -2460,3 +2460,23 @@ Kriteria penerimaan:
 ### Batas audit
 
 Temuan ini diturunkan dari penelusuran source UI → upload/cache → daftar lampiran → Bridge → Agent Hub → encoder multimodal. Tidak ada fault injection atau uji perangkat. Tidak ada kode produksi diubah. Temuan AUD-109 tetap terpisah: AUD-109 membahas validasi signature konten di endpoint upload, sedangkan AUD-110 membahas false-positive attachment pada alur UI ketika penyimpanan lokal gagal. Progres Fase 0 tetap **84%**; Fase 1 tetap NOT STARTED.
+
+
+### AUD-111 — P2: kegagalan persistensi working memory percakapan tidak diteruskan ke hasil Agent Hub
+
+Bukti:
+- `engine/context_manager.py::save_state()` mengembalikan `False` ketika pembuatan direktori, penulisan file sementara, atau `os.replace()` gagal (baris 156–176).
+- `record_turn()` memperbarui `recent_turns`, `visual_memory`, dan `working_memory`, memanggil `save_state()`, tetapi mengabaikan nilai boolean hasilnya dan tetap mengembalikan state seolah pencatatan selesai (baris 323–384).
+- `refresh_working_memory()` juga mengabaikan hasil `save_state()` dan tetap mengembalikan objek working memory (baris 195–214).
+- `engine/llm_hub.py::run_agent_turn()` memanggil `cm.record_turn()` untuk pesan user dan assistant serta `cm.add_completed_step()`, tetapi tidak memeriksa status persistensi sebelum mengembalikan `status: ok` (baris 1500–1506 dan 1525–1533).
+
+Dampak:
+- Jika penyimpanan penuh, izin file berubah, atau atomic replace gagal, jawaban AI masih dapat dikirim sebagai sukses sementara working memory/riwayat konteks lintas giliran tidak tersimpan. Pada giliran atau sesi berikutnya, agent dapat kehilangan keputusan dan konteks yang sebelumnya dianggap sudah direkam.
+- Ini tidak berarti jawaban AI gagal dibuat; kegagalannya adalah persistensi konteks. Belum ada fault injection storage pada perangkat/runtime.
+
+Kriteria penerimaan:
+1. Jadikan hasil persistensi eksplisit pada kontrak `record_turn` dan `refresh_working_memory`; jangan mengabaikan `False`.
+2. Tentukan kebijakan yang jelas: gagalkan turn sebelum menyatakan tersimpan, atau beri status sukses jawaban dengan peringatan persistensi yang terlihat dan status konteks volatile.
+3. Tambahkan tes permission denied, disk full/simulated write failure, atomic replace failure, dan pemulihan pada restart.
+4. Verifikasi bahwa pesan, keputusan, working memory, dan visual memory benar-benar dapat dibaca kembali setelah proses dimulai ulang.
+
