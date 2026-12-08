@@ -2987,3 +2987,12 @@ Skor Fase 0 tetap **84/100 (84%)**: kategori test inventory sudah memiliki kredi
 - Dua tes tambahan pada `tests/test_media_fetcher_qa_fail_closed.py` memverifikasi exit code 1 untuk media ditolak dan 0 hanya untuk media lolos. Test inventory tambahan ini belum dijalankan pada CI.
 - Candidate source/test head terbaru: `51ed5932ab82d6a0160974c2d57870b9fed43050`. Workflow lookup untuk SHA ini mengembalikan daftar kosong. Run #225 pada SHA sebelumnya `d40ed1bb...` memang SUCCESS, tetapi tidak mencakup perubahan AUD-103/AUD-104 ini.
 - Semua perubahan media pada Section 74–75 masih **committed but not CI-verified**. Tidak ada klaim test PASS atau runtime/device validation. Fase 0 tetap 84/100; PR #3 OPEN/DRAFT; Fase 1 NOT STARTED; APK tidak dibangun.
+
+
+## 76. Hasil CI parsial remediasi media — 2026-12-08
+
+- Run #246 push `47968816704` dan PR `47968824549` pada SHA `51ed5932...` menemukan kegagalan test harness QA: Python 73 tests berakhir 4 failures + 2 errors; Android Kotlin compile PASS; Node step dilewati karena Python job gagal.
+- Candidate kemudian mengisolasi subprocess stub pada QA regression tests (commit `a757e53c1375ee78295e7a82352ecb511546b098`). Ini perubahan harness untuk membuat mock probe deterministik dan tidak memengaruhi subprocess global.
+- Run #250 `47969193109` pada SHA `a757e53c...`: Python compile + **73 tests PASS**; Node syntax/auth + **26/26 tests PASS**. Job Android Kotlin compile masih IN_PROGRESS pada checkpoint ini; overall workflow belum boleh dinyatakan SUCCESS.
+- Hasil ini memverifikasi test AUD-103/AUD-104 di Python/Node pada kandidat tersebut, termasuk concurrent download fixture dan Bridge response validation. Belum memverifikasi Android FFmpeg/FFprobe nyata, download jaringan, atau alur UI→hasil video.
+- Candidate head `a757e53c...`; PR #3 OPEN/DRAFT/unmerged. Fase 0 tetap **84/100** sampai Kotlin job selesai dan device/E2E acceptance gates ditutup. Fase 1 NOT STARTED; no APK.
