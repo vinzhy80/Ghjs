@@ -90,3 +90,6 @@ The phase remains **84/100 IN PROGRESS** until these gates are closed. This chec
 - Added regression tests for late-save resurrection and tombstone isolation.
 - Pending exact-head CI and deeper lifecycle review. A remaining question is whether tombstones should be durable across Bridge process restarts to cover process/OS-level delayed writers; assess before closure.
 - PR #15 scope now includes AUD-131 media canonicalization and AUD-129 session deletion race. Phase 0 remains 84/100; Phase 1 unauthorized; physical-device acceptance blocked; APK deferred.
+
+- AUD-129 follow-up: upgraded the deletion tombstone from process-local memory to durable marker files in `SESSIONS_DIR/.deleted`. The save path checks durable markers, and the DELETE endpoint refuses to unlink history unless the marker is secured. Workspace deletion aborts on tombstone failure. Regression test reloads the Bridge module to simulate restart and verifies that a late save remains blocked.
+- CI workflow now runs every `tests/*.test.js` Node test, not only the Bridge auth test; this ensures new security/lifecycle regression suites are actually executed.
