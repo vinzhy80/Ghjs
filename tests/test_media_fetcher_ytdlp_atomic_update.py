@@ -1,4 +1,5 @@
 import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -91,6 +92,39 @@ class YtDlpAtomicUpdateTests(unittest.TestCase):
 
         self.assertEqual(self.binary.read_text(encoding="utf-8"), "old-known-good")
         self.assertFalse(any(path.name.startswith(".yt-dlp-") for path in self.cache_bin.iterdir()))
+
+
+    def test_release_asset_metadata_requires_official_url_digest_and_size(self):
+        digest = "a" * 64
+        payload = {
+            "assets": [{
+                "name": "yt-dlp",
+                "browser_download_url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp",
+                "digest": "sha256:" + digest,
+                "size": 3000000,
+            }]
+        }
+
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return json.dumps(payload).encode("utf-8")
+
+        with patch("engine.media_fetcher.urllib.request.urlopen", return_value=Response()):
+            url, actual_digest, size = media_fetcher._get_ytdlp_release_asset()
+        self.assertTrue(url.startswith("https://github.com/yt-dlp/yt-dlp/releases/download/"))
+        self.assertEqual(actual_digest, digest)
+        self.assertEqual(size, 3000000)
+
+        payload["assets"][0]["digest"] = ""
+        with patch("engine.media_fetcher.urllib.request.urlopen", return_value=Response()):
+            with self.assertRaisesRegex(RuntimeError, "SHA-256 digest"):
+                media_fetcher._get_ytdlp_release_asset()
 
 
 if __name__ == "__main__":
