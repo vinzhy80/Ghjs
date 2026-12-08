@@ -310,3 +310,9 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Android module has `testInstrumentationRunner` but no JUnit/AndroidX test dependencies and no `android/app/src/test` or `src/androidTest` source tree at audited baseline. Existing engine CI does not cover Kotlin runtime/bootstrap/foreground service/Bridge/MediaStore behavior.
 - Recorded as AUD-127, Phase 0 audit Section 88, branch commit `6b4c4b142845b513a1245f7ebcf722e3b2dbd568`. No tests or production code added in this checkpoint.
 - Main handoff checkpoint commit `0e93ab06763d6e79bb6e5f0f35622b62f7c4822f`. Phase 0 remains 84/100; Phase 1 unauthorized; no APK packaging.
+
+## 2026-12-08 — AUD-128 provider quota routing defect
+- `engine/task_router.py::select_best_route()` applies `_quota_ok()` while building priority/fallback candidates, but its final fallback loop adds the first matching route without checking quota. All providers marked exhausted can therefore still yield a selected provider.
+- Recorded as AUD-128, audit Section 89, branch `phase-0/audit-progress`, commit `79d3135b525fedd439a72e551568b0e131833c56`. Source-level only; no production patch or regression test yet.
+- Android lifecycle review confirms Activity resume invokes runtime recovery from a new thread while service lifecycle can stop/start runtime; coordinate with AUD-126. Workspace deletion client concatenates raw workspace name into URL path; inspect server-side name constraints before classifying.
+- Phase 0 remains 84/100. Phase 1 NOT STARTED/unauthorized. No APK packaging.
