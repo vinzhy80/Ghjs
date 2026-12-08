@@ -644,3 +644,14 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Firebase Test Lab workflow is manual and requires `FIREBASE_SERVICE_ACCOUNT_JSON` + `FIREBASE_PROJECT_ID`, or local ARM64 USB. The available GitHub connection has no workflow-dispatch action; no Firebase/USB device run or live provider test was performed. No provider response, zero input/output price, quota or live fallback evidence exists in this session.
 - Local clone was attempted but failed because this runtime could not resolve github.com; no local tests were executed. No APK was built.
 - Phase 0 remains 84/100 historical audit-deliverable score, **IN PROGRESS / NOT ACCEPTED**. The percentage was not changed. Phase 1 remains NOT STARTED and unauthorized. The exact remaining acceptance gates are enumerated in audit Section 103 and the roadmap 9 Dec addendum.
+
+
+### 2026-12-09 — Product readiness score re-baseline
+
+- Owner requested that the historical 84 score become a product-readiness basis. Recalculated using a separate evidence-weighted product-readiness rubric; did not simply relabel 84.
+- **Product readiness: 37/100 — NOT READY.** Historical audit deliverable completion remains 84/100 and is explicitly kept as a separate metric.
+- Score basis (credits/weights): core user E2E 3/25; Android ARM64 runtime/bootstrap/Bridge 3/15; media pipeline/FFmpeg/FFprobe 6/15; zero-cost AI live path 4/15; persistence/Gallery/recovery 4/10; security/privacy/data integrity 8/10; repeatable automated regression 9/10. Total 37/100.
+- Rationale: code-level pathways and automated tests earn partial credit only. No physical Android execution, full UI-driven provider→assets→render→Gallery E2E, Bridge PID restart verification, or live zero-cost provider response/pricing/quota/fallback was evidenced. See audit report Section 104 for point-by-point reasoning and scoring thresholds.
+- Hard gates: full UI E2E, real ARM64 bootstrap/runtime/Bridge/FFmpeg/FFprobe and restart acceptance, and at least one live zero-cost provider with verified zero input/output prices, quota and safe fallback. A numeric score cannot override these gates.
+- Updated roadmap ROADMAP.md on docs/content-studio-roadmap with authoritative 37/100 re-baseline; updated README, Branch Guide and Project Memory. Product source unchanged; no tests run; no APK built.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED. Phase 1 remains NOT STARTED and unauthorized. Release APK remains out of scope until readiness hard gates pass.
