@@ -238,13 +238,102 @@ def auto_wrap_text(text: str, max_chars: int) -> str:
 # ==============================================================================
 # 1. PREFLIGHT VALIDATOR
 # ==============================================================================
-def validate_plan(plan: Dict[str, Any], plan_file: str) -> bool:
+def _path_is_within(root: str, target: str) -> bool:
+    root_real = os.path.realpath(root)
+    target_real = os.path.realpath(target)
+    try:
+        return os.path.commonpath((root_real, target_real)) == root_real
+    except ValueError:
+        return False
+
+
+def _workspace_root_for_plan(plan_file: str) -> Optional[str]:
+    from engine.runtime import get_workspaces_dir
+
+    workspaces_root = os.path.realpath(get_workspaces_dir())
+    plan_real = os.path.realpath(resolve_path(plan_file)) if plan_file else ""
+    if not plan_real or not _path_is_within(workspaces_root, plan_real):
+        return None
+    relative = os.path.relpath(plan_real, workspaces_root)
+    workspace_name = relative.split(os.sep, 1)[0]
+    if workspace_name in ("", ".", ".."):
+        return None
+    candidate = os.path.realpath(os.path.join(workspaces_root, workspace_name))
+    return candidate if _path_is_within(workspaces_root, candidate) else None
+
+
+def resolve_plan_input_path(raw_path: Any, plan_file: str) -> str:
+    """Resolve media inputs only from the active project or approved import/output roots."""
+    from engine.runtime import get_assets_dir, get_inbox_dir, get_output_base_dir, get_root_dir
+
+    raw = str(raw_path or "").strip()
+    if not raw:
+        raise ValueError("Path sumber media kosong.")
+    root_dir = get_root_dir()
+    candidate = os.path.realpath(resolve_path(raw))
+    allowed_roots = [
+        get_assets_dir(),
+        os.path.join(root_dir, "assets"),
+        os.path.join(root_dir, "library", "media"),
+        get_inbox_dir(),
+        get_output_base_dir(),
+    ]
+    workspace_root = _workspace_root_for_plan(plan_file)
+    if workspace_root:
+        allowed_roots.append(workspace_root)
+    if not any(_path_is_within(root, candidate) for root in allowed_roots if root):
+        raise ValueError(
+            f"Path sumber berada di luar workspace, asset library, inbox, dan output ContentStudio: {raw}"
+        )
+    return candidate
+
+
+def resolve_plan_output_dir(plan: Dict[str, Any], plan_file: str) -> str:
+    """Resolve render output only inside the configured output root or its project."""
+    from engine.runtime import get_output_base_dir
+
+    if not isinstance(plan, dict):
+        raise ValueError("Plan harus berupa object JSON.")
+    output_cfg = plan.get("output") or {}
+    if not isinstance(output_cfg, dict):
+        raise ValueError("Bagian output plan harus berupa object JSON.")
+
+    raw_out_dir = str(output_cfg.get("out_dir", "./out") or "./out").strip()
+    output_root = os.path.realpath(get_output_base_dir())
+    workspace_root = _workspace_root_for_plan(plan_file)
+
+    if raw_out_dir in ("./out", "out"):
+        out_dir = output_root
+    elif os.path.isabs(raw_out_dir):
+        out_dir = resolve_path(raw_out_dir)
+    elif workspace_root:
+        out_dir = os.path.join(workspace_root, raw_out_dir)
+    else:
+        out_dir = resolve_path(raw_out_dir)
+
+    out_real = os.path.realpath(out_dir)
+    allowed_roots = [output_root]
+    if workspace_root:
+        allowed_roots.append(workspace_root)
+
+    if not any(_path_is_within(root, out_real) for root in allowed_roots):
+        raise ValueError(
+            "Direktori output render harus berada di output root ContentStudio "
+            "atau di dalam workspace yang memiliki file plan."
+        )
+    return out_real
+
+
+def _validate_plan_impl(plan: Dict[str, Any], plan_file: str) -> bool:
     """Validasi ketat detik ke-0 tanpa menjalankan FFmpeg."""
     print("[1/5] Memvalidasi rencana (Preflight Check)...")
 
     # A. Periksa bagian output
-    output_cfg = plan.get("output", {})
-    out_dir = resolve_path(output_cfg.get("out_dir", "./out"))
+    try:
+        out_dir = resolve_plan_output_dir(plan, plan_file)
+    except (ValueError, OSError) as exc:
+        print(f"[!] ERROR PREFLIGHT: {exc}", file=sys.stderr)
+        return False
     os.makedirs(out_dir, exist_ok=True)
 
     # Cek free space disk >= 1.0 GB
@@ -304,7 +393,12 @@ def validate_plan(plan: Dict[str, Any], plan_file: str) -> bool:
                 print(f"[!] ERROR PREFLIGHT: Item overlay #{o_idx} bukan object/dict.", file=sys.stderr)
                 return False
             o_src = ov.get("src")
-            if not o_src or not os.path.exists(resolve_path(o_src)):
+            try:
+                o_src = resolve_plan_input_path(o_src, plan_file)
+            except ValueError as exc:
+                print(f"[!] ERROR PREFLIGHT: File overlay #{o_idx}: {exc}", file=sys.stderr)
+                return False
+            if not os.path.isfile(o_src):
                 print(f"[!] ERROR PREFLIGHT: File overlay #{o_idx} ('src') tidak ditemukan: {o_src}", file=sys.stderr)
                 return False
             o_start = float(ov.get("start", 0.0))
@@ -314,8 +408,12 @@ def validate_plan(plan: Dict[str, Any], plan_file: str) -> bool:
                 return False
 
     for idx, seg in enumerate(segments, start=1):
-        src = resolve_path(seg.get("source"))
-        if not src or not os.path.exists(src):
+        try:
+            src = resolve_plan_input_path(seg.get("source"), plan_file)
+        except ValueError as exc:
+            print(f"[!] ERROR PREFLIGHT: File sumber segmen #{idx}: {exc}", file=sys.stderr)
+            return False
+        if not os.path.isfile(src):
             print(f"[!] ERROR PREFLIGHT: File sumber segmen #{idx} tidak ditemukan: {seg.get('source')}", file=sys.stderr)
             return False
 
@@ -361,8 +459,12 @@ def validate_plan(plan: Dict[str, Any], plan_file: str) -> bool:
             return False
 
         if framing == "split" and seg.get("split_source"):
-            ssrc = resolve_path(seg.get("split_source"))
-            if not os.path.exists(ssrc):
+            try:
+                ssrc = resolve_plan_input_path(seg.get("split_source"), plan_file)
+            except ValueError as exc:
+                print(f"[!] ERROR PREFLIGHT: File split_source segmen #{idx}: {exc}", file=sys.stderr)
+                return False
+            if not os.path.isfile(ssrc):
                 print(f"[!] ERROR PREFLIGHT: File split_source segmen #{idx} tidak ditemukan: {ssrc}", file=sys.stderr)
                 return False
 
@@ -381,8 +483,12 @@ def validate_plan(plan: Dict[str, Any], plan_file: str) -> bool:
 
         # Cek LUT jika ada
         if seg.get("lut"):
-            lpath = resolve_path(seg.get("lut"))
-            if not os.path.exists(lpath):
+            try:
+                lpath = resolve_plan_input_path(seg.get("lut"), plan_file)
+            except ValueError as exc:
+                print(f"[!] ERROR PREFLIGHT: File LUT segmen #{idx}: {exc}", file=sys.stderr)
+                return False
+            if not os.path.isfile(lpath):
                 print(f"[!] ERROR PREFLIGHT: File LUT segmen #{idx} tidak ditemukan: {lpath}", file=sys.stderr)
                 return False
 
@@ -412,27 +518,77 @@ def validate_plan(plan: Dict[str, Any], plan_file: str) -> bool:
     # F. Periksa audio tracks
     audio_tracks = plan.get("audio_tracks", {})
     if audio_tracks.get("bgm") and audio_tracks["bgm"].get("source"):
-        bgm_src = resolve_path(audio_tracks["bgm"]["source"])
-        if not os.path.exists(bgm_src):
+        try:
+            bgm_src = resolve_plan_input_path(audio_tracks["bgm"]["source"], plan_file)
+        except ValueError as exc:
+            print(f"[!] ERROR PREFLIGHT: File BGM: {exc}", file=sys.stderr)
+            return False
+        if not os.path.isfile(bgm_src):
             print(f"[!] ERROR PREFLIGHT: File BGM tidak ditemukan: {bgm_src}", file=sys.stderr)
             return False
 
     v_track = audio_tracks.get("voice") or audio_tracks.get("voiceover")
     if v_track and v_track.get("source"):
-        v_src = resolve_path(v_track["source"])
-        if not os.path.exists(v_src):
+        try:
+            v_src = resolve_plan_input_path(v_track["source"], plan_file)
+        except ValueError as exc:
+            print(f"[!] ERROR PREFLIGHT: File Voice/Voiceover: {exc}", file=sys.stderr)
+            return False
+        if not os.path.isfile(v_src):
             print(f"[!] ERROR PREFLIGHT: File Voice/Voiceover tidak ditemukan: {v_src}", file=sys.stderr)
             return False
 
     for idx, sfx in enumerate(audio_tracks.get("sfx", []), start=1):
         if sfx.get("source"):
-            s_src = resolve_path(sfx["source"])
-            if not os.path.exists(s_src):
+            try:
+                s_src = resolve_plan_input_path(sfx["source"], plan_file)
+            except ValueError as exc:
+                print(f"[!] ERROR PREFLIGHT: File SFX #{idx}: {exc}", file=sys.stderr)
+                return False
+            if not os.path.isfile(s_src):
                 print(f"[!] ERROR PREFLIGHT: File SFX #{idx} tidak ditemukan: {s_src}", file=sys.stderr)
                 return False
 
     print("  ✓ Preflight validation sukses. Seluruh parameter dan sumber daya valid.")
     return True
+
+def validate_plan(plan: Dict[str, Any], plan_file: str) -> bool:
+    """Fail closed on malformed plans instead of leaking parser exceptions."""
+    try:
+        return _validate_plan_impl(plan, plan_file)
+    except Exception as exc:
+        print(
+            f"[!] ERROR PREFLIGHT: Struktur plan tidak valid ({type(exc).__name__}): {exc}",
+            file=sys.stderr,
+        )
+        return False
+
+
+def _canonicalize_plan_media_inputs(plan: Dict[str, Any], plan_file: str) -> None:
+    """Pin all local media inputs to canonical approved files before FFmpeg starts."""
+    for index, segment in enumerate(plan.get("segments") or [], start=1):
+        if not isinstance(segment, dict):
+            continue
+        for key in ("source", "split_source", "lut"):
+            if segment.get(key):
+                segment[key] = resolve_plan_input_path(segment[key], plan_file)
+
+    for index, overlay in enumerate(plan.get("overlays") or [], start=1):
+        if isinstance(overlay, dict) and overlay.get("src"):
+            overlay["src"] = resolve_plan_input_path(overlay["src"], plan_file)
+
+    audio_tracks = plan.get("audio_tracks") or {}
+    if isinstance(audio_tracks, dict):
+        for key in ("bgm", "voice", "voiceover"):
+            track = audio_tracks.get(key)
+            if isinstance(track, dict) and track.get("source"):
+                track["source"] = resolve_plan_input_path(track["source"], plan_file)
+        sfx_list = audio_tracks.get("sfx") or []
+        if isinstance(sfx_list, list):
+            for item in sfx_list:
+                if isinstance(item, dict) and item.get("source"):
+                    item["source"] = resolve_plan_input_path(item["source"], plan_file)
+
 
 # ==============================================================================
 # 2. RESOLUSI & ASPEK RASIO DINAMIS
@@ -1571,7 +1727,9 @@ def render_pipeline(
     if not validate_plan(plan, plan_path):
         raise ValueError(f"Validasi preflight gagal untuk plan: {plan_path}")
 
-    out_dir = resolve_path(plan.get("output", {}).get("out_dir", "./out"))
+    # Re-resolve every input to a canonical approved path immediately before render.
+    _canonicalize_plan_media_inputs(plan, plan_path)
+    out_dir = resolve_plan_output_dir(plan, plan_path)
     os.makedirs(out_dir, exist_ok=True)
     tmp_dir = os.path.join(out_dir, ".build_tmp")
     os.makedirs(tmp_dir, exist_ok=True)
