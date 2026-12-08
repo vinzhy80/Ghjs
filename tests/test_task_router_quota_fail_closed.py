@@ -96,5 +96,30 @@ class QuotaFailClosedTests(unittest.TestCase):
             direct_chat.assert_not_called()
 
 
+    def test_missing_quota_status_fails_closed(self):
+        self.assertFalse(_quota_ok("gemini", {"providers": {"gemini": {}}}))
+
+    def test_agent_skips_candidate_when_quota_result_is_malformed(self):
+        route = {
+            "provider": "gemini",
+            "model": "free-model",
+            "kind": "direct",
+            "configured": True,
+            "profile": _profile(),
+        }
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(llm_hub.pc, "load_config", return_value={"auto_fallback": True}))
+            stack.enter_context(patch.object(llm_hub, "_sync_working_memory"))
+            stack.enter_context(patch.object(llm_hub, "_prefetch_url_context", return_value=("", [])))
+            stack.enter_context(patch.object(llm_hub, "_resolve_route", return_value=route))
+            stack.enter_context(patch.object(llm_hub, "_fallback_chain_for", return_value=[]))
+            stack.enter_context(patch.object(llm_hub, "_probe_candidate", return_value=(True, "")))
+            stack.enter_context(patch.object(llm_hub.ut, "quota_status", return_value=None))
+            direct_chat = stack.enter_context(patch.object(llm_hub, "direct_chat"))
+            with self.assertRaises(llm_hub.HubError):
+                llm_hub.run_agent_turn("hello", provider="auto")
+            direct_chat.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
