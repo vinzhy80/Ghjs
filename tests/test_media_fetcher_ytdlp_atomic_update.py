@@ -1,0 +1,60 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from engine import media_fetcher
+
+
+class YtDlpAtomicUpdateTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.cache_bin = Path(self.temp.name)
+        self.binary = self.cache_bin / "yt-dlp"
+
+    def _valid_script(self):
+        return (
+            "#!/usr/bin/env python3\n"
+            + "#" + ("validated-artifact-padding-" * 5000) + "\n"
+            + "print('2026.12.08')\n"
+        ).encode("utf-8")
+
+    def test_validated_candidate_replaces_old_binary_atomically(self):
+        self.binary.write_text("old-known-good", encoding="utf-8")
+
+        def fake_download(_url, destination, **_kwargs):
+            destination.write_bytes(self._valid_script())
+
+        with (
+            patch.object(media_fetcher, "_ensure_cache_bin", return_value=self.cache_bin),
+            patch.object(media_fetcher, "_download_file", side_effect=fake_download),
+            patch.object(media_fetcher.shutil, "which", return_value="/usr/bin/ffmpeg"),
+        ):
+            media_fetcher.update_ytdlp()
+
+        self.assertTrue(self.binary.exists())
+        self.assertTrue(self.binary.stat().st_mode & 0o111)
+        self.assertIn(b"2026.12.08", self.binary.read_bytes())
+        self.assertFalse(any(path.name.startswith(".yt-dlp-") for path in self.cache_bin.iterdir()))
+
+    def test_invalid_download_does_not_remove_or_replace_previous_binary(self):
+        self.binary.write_text("old-known-good", encoding="utf-8")
+
+        def fake_download(_url, destination, **_kwargs):
+            destination.write_text("<html>temporary upstream error</html>", encoding="utf-8")
+
+        with (
+            patch.object(media_fetcher, "_ensure_cache_bin", return_value=self.cache_bin),
+            patch.object(media_fetcher, "_download_file", side_effect=fake_download),
+            patch.object(media_fetcher.shutil, "which", return_value="/usr/bin/ffmpeg"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "not a Python executable"):
+                media_fetcher.update_ytdlp()
+
+        self.assertEqual(self.binary.read_text(encoding="utf-8"), "old-known-good")
+        self.assertFalse(any(path.name.startswith(".yt-dlp-") for path in self.cache_bin.iterdir()))
+
+
+if __name__ == "__main__":
+    unittest.main()
