@@ -211,8 +211,11 @@ def _quota_ok(provider: str, usage_tracker: Any) -> bool:
         if isinstance(usage_tracker, dict):
             row = (usage_tracker.get("providers") or {}).get(provider) or usage_tracker.get(provider)
             if isinstance(row, dict):
-                return str(row.get("status") or "ok") != "exhausted"
-        return True
+                status = str(row.get("status") or "ok").lower()
+                return status in ("ok", "warning")
+        # Tracker dengan bentuk/hasil yang tidak dikenal tidak boleh dianggap
+        # sebagai bukti bahwa kuota tersedia.
+        return False
     except Exception:
         # Quota state yang tidak dapat dibaca bukan izin untuk mengirim request.
         # Fail closed agar provider yang mungkin exhausted tidak terpilih.
