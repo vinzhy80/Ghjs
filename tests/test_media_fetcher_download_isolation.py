@@ -34,6 +34,21 @@ class MediaDownloadIsolationTests(unittest.TestCase):
         self.work.mkdir()
         (self.work / "library" / "media").mkdir(parents=True)
 
+    def test_project_copy_skips_missing_workspace_root_but_rejects_symlink_root(self):
+        previous = os.getcwd()
+        isolated = self.root / "isolated"
+        isolated.mkdir()
+        os.chdir(isolated)
+        try:
+            self.assertIsNone(media_fetcher._resolve_download_project_dir("not-created"))
+            outside = self.root / "outside-workspaces"
+            outside.mkdir()
+            (isolated / "workspaces").symlink_to(outside, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "Root workspace"):
+                media_fetcher._resolve_download_project_dir("project")
+        finally:
+            os.chdir(previous)
+
     def test_project_copy_rejects_traversal_and_symlinked_workspace_or_media_folder(self):
         previous = os.getcwd()
         os.chdir(self.work)
