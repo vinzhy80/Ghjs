@@ -20,6 +20,7 @@ const execFileAsync = util.promisify(execFile);
 const PORT = parseInt(process.env.PORT || '18950', 10);
 const HOST = '127.0.0.1';
 const { BRIDGE_AUTH_TOKEN, isBridgeRequestAuthorized } = require('./bridge-auth');
+const { resolveSafeMediaPath: resolveCanonicalMediaPath } = require('./media-path');
 
 const HOME_DIR = process.env.HOME || '/tmp';
 const PREFIX_DIR = process.env.PREFIX || '/usr';
@@ -1647,54 +1648,8 @@ function walkMedia(currentDir, baseDir, project, items) {
   }
 }
 
-function isPathInside(parent, candidate) {
-  const relative = path.relative(parent, candidate);
-  return relative !== '' && relative !== '..' &&
-    !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
-}
-
-function hasSymlinkPathComponent(base, candidate) {
-  const relative = path.relative(base, candidate);
-  let current = base;
-  for (const part of relative.split(path.sep)) {
-    if (!part) continue;
-    current = path.join(current, part);
-    if (fs.lstatSync(current).isSymbolicLink()) return true;
-  }
-  return false;
-}
-
 function resolveSafeMediaPath(relPath) {
-  if (relPath == null || String(relPath).trim() === '') return null;
-  let decoded;
-  try {
-    decoded = decodeURIComponent(String(relPath));
-  } catch (_) {
-    return null;
-  }
-  decoded = decoded.replace(/\\/g, '/').replace(/^\/+/, '');
-  if (!decoded || decoded.includes('\0') ||
-      decoded.split('/').some((part) => part === '..' || part === '.')) return null;
-
-  for (const base of [CONTENT_STUDIO_DIR, HOME_DIR]) {
-    try {
-      const baseReal = fs.realpathSync(base);
-      const candidate = path.resolve(base, decoded);
-      if (!isPathInside(path.resolve(base), candidate)) continue;
-      // The Gallery index does not enumerate symlinks; reject them consistently
-      // at the serving boundary, including links that point back inside the root.
-      if (hasSymlinkPathComponent(path.resolve(base), candidate)) continue;
-      const targetReal = fs.realpathSync(candidate);
-      // Lexical containment is insufficient: stat/open follows symlinks.
-      if (!isPathInside(baseReal, targetReal)) continue;
-      const stat = fs.statSync(targetReal);
-      if (!stat.isFile()) continue;
-      return targetReal;
-    } catch (_) {
-      // Missing paths and broken symlinks are not valid media.
-    }
-  }
-  return null;
+  return resolveCanonicalMediaPath(relPath, [CONTENT_STUDIO_DIR, HOME_DIR]);
 }
 
 function buildGalleryTree() {
