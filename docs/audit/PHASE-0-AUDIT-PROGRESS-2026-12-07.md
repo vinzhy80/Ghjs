@@ -2624,3 +2624,32 @@ Batas bukti: status job sukses membuktikan command CI selesai tanpa error, tetap
 Rekonsiliasi skor: checklist source mapping layar sudah dinyatakan 12/12 pada roadmap Section 38, sehingga scorecard berbobot harus memakai kredit UI 12 (bukan 11). Dengan bobot tetap, total menjadi **84/100 = 84%**. Kredit test tetap 7/8 karena device/E2E dan cakupan fault-injection masih terbuka. Ini koreksi konsistensi scorecard, bukan kenaikan karena klaim test baru.
 
 Status Fase 0 **84%**. Fase 1 tetap NOT STARTED; tidak ada source produksi diubah, PR di-merge, atau APK dibangun.
+
+## 57. Audit pemulihan metadata project/workspace — 2026-12-08
+
+### AUD-115 — P1: project.json rusak diperlakukan sebagai proyek kosong dan dapat menimpa metadata yang masih bisa dipulihkan
+
+Bukti pada `android/app/src/main/assets/studio-bridge.js`:
+- `readWorkspaceProject()` mencoba membaca dan parse `project.json`; seluruh exception parse/read ditangkap dan diabaikan (sekitar baris 1107–1120).
+- Setelah parse gagal, fungsi membentuk objek default kosong (scene kosong, audio null, output null), mencoba menulis objek default itu ke path `project.json`, juga dengan `catch (_) {}`, lalu tetap mengembalikan objek default (sekitar baris 1121–1141).
+- `writeWorkspaceProject()` juga mengabaikan kegagalan parse file existing dan menggunakan `current = {}` sebelum menggabungkan nilai default dengan data dari UI (sekitar baris 1144–1168).
+- Endpoint GET `/workspaces/{name}/project` menggunakan `readWorkspaceProject()` dan mengembalikan status `ok` bila fungsi tersebut tidak melempar exception (sekitar baris 3450–3458).
+
+Dampak:
+- Jika `project.json` terpotong/rusak atau gagal dibaca sementara, GET project dapat menampilkan proyek kosong seolah metadata valid. Jika default berhasil ditulis, file rusak asli langsung tertimpa; jika write gagal, UI tetap menerima data kosong.
+- Pengguna dapat kehilangan akses ke daftar scene, prompt, visual, audio, output reference, dan metadata lain. Penyimpanan berikutnya dari Project Board dapat menulis struktur kosong/parsial di atas file yang gagal diparse, sehingga pemulihan menjadi lebih sulit atau tidak mungkin.
+- Ini berbeda dari P0-060: P0-060 membahas kegagalan pembuatan project metadata baru; AUD-115 membahas korupsi/kegagalan baca metadata proyek yang sudah ada.
+- Belum dilakukan simulasi file JSON terpotong, permission denied, atau recovery dari backup.
+
+Kriteria penerimaan:
+1. Jika file existing gagal dibaca/parse, jangan menggantinya otomatis dengan proyek kosong dan jangan mengembalikan status sukses.
+2. Pertahankan file bermasalah untuk recovery; buat backup sebelum migrasi/perbaikan dan tampilkan error yang dapat ditindaklanjuti.
+3. Bedakan workspace baru (project.json memang belum ada) dari project existing yang tidak valid.
+4. Terapkan write atomik (temporary file + fsync/rename sesuai platform) dan validasi read-back sebelum menyatakan save berhasil.
+5. Tambahkan tes file hilang pada workspace baru, JSON valid, JSON truncated, permission denied, gagal write/rename, dan recovery tanpa kehilangan scenes/audio/output metadata.
+
+### Batas verifikasi
+
+- Source review pada `main@4b8bbefb082f6623f086907cc5069f05e810edd9`; jalur UI Project Board memanggil GET/PUT project melalui `LinuxRuntimeManager.getProject()/saveProject()`.
+- Belum ada fault injection filesystem, uji pemulihan, instrumented test, atau E2E.
+- Tidak ada source produksi yang diubah. Progres Fase 0 tetap **84%**; Fase 1 tetap NOT STARTED.
