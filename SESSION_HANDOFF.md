@@ -490,3 +490,9 @@
 - PR #18 exact head 9ef62ec CI SUCCESS (48036202375), including `:app:testDebugUnitTest`. ZIP extraction validates canonical entry paths and rejects traversal/absolute/backslash/NUL/symlink escapes. First compile attempt failed on malformed Kotlin escape; fixed and exact-head CI passed. PR #18 remains DRAFT; device extraction and archive size/integrity remain.
 - PR #19 latest head 2ab027b: shared lifecycle lock serializes Bridge startup/shutdown; bounded process exit wait blocks respawn if old process remains; JUnit concurrency test added. Exact-head CI 48036595208 Python PASS, Kotlin/unit test still IN_PROGRESS at handoff. Verify completion before reporting green. Device process-count stress test remains.
 - Audit Sections 97–99 and roadmap updated. Phase 0 still 84%; PR #16–#19 are stacked DRAFTs and none merged to main. No APK.
+
+
+### 2026-12-08 — AUD-126 and AUD-122 batch
+- PR #19 exact head 3efc938 CI SUCCESS run 48036906662, including Python/Node, Kotlin compile and Android JVM unit tests. Bridge startup/shutdown is serialized; bounded process exit is confirmed before respawn; generation+process identity guard ignores stale watchdog callbacks. Android device stress/process count/port contention still open.
+- PR #20 DRAFT exact head b5b0598: multimodal attachment preflight now fails explicitly rather than silently dropping; image resized before payload limit; video fails when FFmpeg/contact sheet unavailable; unique temp output; CLI candidates skipped if attachments exist. Exact-head run 48037211867 Python 56 PASS + Node 20 PASS; Kotlin compile still in progress at checkpoint. Check full CI before claiming green. Provider live + Android upload E2E not yet done.
+- Audit Sections 100–101, roadmap and memory updated. Phase 0 84%; PR #16–#20 are stacked DRAFTs, none merged to main. No APK.
