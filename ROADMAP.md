@@ -948,3 +948,10 @@ Run `47957563895` pada main commit `249da70c23a58d6528d88b9940d4d7cb9c164992` se
 - Bukti CI run `47959469078` pada kandidat: 54 Python tests PASS, 14 Node tests PASS, JS syntax/auth PASS. Kotlin compile masih IN_PROGRESS pada checkpoint; belum dihitung lulus. Test render menggunakan fake FFmpeg/FFprobe, bukan runtime Android/FFmpeg riil.
 - Fase 0 tetap **84/100** karena PR belum merge dan acceptance runtime masih terbuka. Fase 1 NOT STARTED. Tidak ada APK packaging.
 - Sisa gate: Kotlin compile pada kandidat; review dan integrasi PR; durable render job persistence/recovery setelah Bridge restart; Android device/UI + full render E2E; provider live dan end-to-end AI flow.
+
+## 2026-12-08 — Persistensi status render job
+- Draft PR #3 diperluas pada branch `phase-0/fix-project-json-fail-closed`, kandidat head `a641fe70a83f4508cf5d9c4846f93fa66d703dda`.
+- Bridge menyimpan snapshot render job secara atomik ke `.contentstudio/render-jobs.json`; perubahan progress/status ikut tersimpan. Saat Bridge restart, job yang sebelumnya `running` dipulihkan sebagai `interrupted`, bukan `idle`.
+- Regression test tambahan mencakup persistensi progress dan recovery setelah restart. CI run `47959973952`: Python 54 tests PASS dan Node 15 tests PASS; Kotlin compile masih IN_PROGRESS pada checkpoint.
+- Phase 0 tetap 84/100; PR #3 belum merge. Phase 1 NOT STARTED. APK tidak dibangun.
+- Gate tersisa: Kotlin compile pada head terbaru; real Android FFmpeg/FFprobe; device/UI dan workflow E2E; verifikasi provider gratis live; penutupan acceptance Phase 0.
