@@ -106,3 +106,12 @@ test('startup recovery invokes interrupted-output cleanup before marking job int
   assert.equal(recoveredJob.workspace, 'pending_ws');
   assert.equal(recovered.get('pending_ws').status, 'interrupted');
 });
+
+
+test('startup recovery removes abandoned atomic manifest temporary files', () => {
+  fs.mkdirSync(directory, { recursive: true });
+  const abandoned = path.join(directory, 'demo.json.1234.abcd.tmp');
+  fs.writeFileSync(abandoned, '{partial');
+  recoverRenderJobs(directory);
+  assert.equal(fs.existsSync(abandoned), false);
+});
