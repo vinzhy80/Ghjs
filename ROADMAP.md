@@ -1146,3 +1146,11 @@ No release APK packaging is authorized as a readiness proxy. The debug APK gener
 
 ### Post-merge verification addendum — 2026-12-08
 Engine Tests run `48108926315` on `main@980e02f47e933d3986ea29ff6d12c021153011ef` completed **SUCCESS**: 148 Python, 64 Node, bootstrap shell syntax, Android Kotlin compile, Android JVM unit tests and instrumentation-source compile all passed. No APK packaging was run. This does not complete physical Android, real FFmpeg/FFprobe, live provider, Gallery/MediaStore/restart or full UI-to-final-video acceptance; Phase 0 stays **IN PROGRESS — NOT ACCEPTED**.
+
+
+### PR #37 — Bootstrap symlink target confinement (2026-12-08)
+- Merged to main as `07f8fc71a784058044f9cd818ef11f1e8db77848`.
+- Relative SYMLINKS.txt targets must normalize inside staging; absolute targets must remain inside the final app-private PREFIX. The installer verifies the stored link target using `Os.readlink()` instead of dereferencing a target that may not exist until staging promotion.
+- Exact-head run `48110428822` SUCCESS: 148 Python, 64 Node, bootstrap shell syntax, Kotlin compile, Android JVM tests and instrumentation-source compile passed.
+- Post-merge main run `48111163763` was in progress at time of this entry; update after it completes.
+- The actual Termux ARM64 bootstrap and SYMLINKS.txt manifest have not yet been validated on a real device. This is still a Phase 0 acceptance blocker; do not infer compatibility from JVM tests alone.
