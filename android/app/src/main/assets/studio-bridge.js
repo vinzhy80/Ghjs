@@ -3001,13 +3001,13 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
     job.pending_output_file = null;
     job.previous_output_file = null;
     if (job.cancel_requested || err.code === 'RENDER_CANCELLED') {
-      job.status = 'cancelled';
       job.error = 'Render dibatalkan oleh pengguna';
       job.step = 'Render dibatalkan';
+      job.status = 'cancelled';
     } else {
-      job.status = 'error';
       job.error = err.message || 'Render gagal';
       job.step = 'Gagal: ' + (err.message || 'Render error');
+      job.status = 'error';
     }
   }
 }
