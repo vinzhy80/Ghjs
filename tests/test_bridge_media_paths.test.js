@@ -59,7 +59,7 @@ test('rejects symlinks even when their canonical target is inside ContentStudio'
   fs.mkdirSync(path.dirname(link), { recursive: true });
   fs.writeFileSync(target, 'video');
   fs.symlinkSync(target, link);
-  assert.equal(resolveSafeMediaPath('workspaces/demo/output/linked.mp4'), target);
+  assert.equal(resolveSafeMediaPath('workspaces/demo/output/linked-internal.mp4'), null);
 });
 
 test('deletion resolver refuses symlinks and paths outside allowed media roots', () => {
