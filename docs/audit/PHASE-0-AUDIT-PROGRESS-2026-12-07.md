@@ -2996,3 +2996,13 @@ Skor Fase 0 tetap **84/100 (84%)**: kategori test inventory sudah memiliki kredi
 - Run #250 `47969193109` pada SHA `a757e53c...`: Python compile + **73 tests PASS**; Node syntax/auth + **26/26 tests PASS**. Job Android Kotlin compile masih IN_PROGRESS pada checkpoint ini; overall workflow belum boleh dinyatakan SUCCESS.
 - Hasil ini memverifikasi test AUD-103/AUD-104 di Python/Node pada kandidat tersebut, termasuk concurrent download fixture dan Bridge response validation. Belum memverifikasi Android FFmpeg/FFprobe nyata, download jaringan, atau alur UI→hasil video.
 - Candidate head `a757e53c...`; PR #3 OPEN/DRAFT/unmerged. Fase 0 tetap **84/100** sampai Kotlin job selesai dan device/E2E acceptance gates ditutup. Fase 1 NOT STARTED; no APK.
+
+
+## 77. Remediasi AUD-105 — batas salin aset library — 2026-12-08
+
+- Candidate Bridge commits `68d2aa82`, `4f024d48`, `88f38ecd` membatasi `copyLibraryAssetToWorkspace()` melalui canonical realpath containment untuk workspace root, target directory, library root, kategori, dan sumber file. Target absolute/NUL, traversal, workspace symlink escape, target symlink escape, kategori symlink escape, dan source symlink di luar kategori ditolak.
+- File disalin ke temporary file unik dalam target directory lalu dipublikasikan dengan rename; file temporary dibersihkan saat error.
+- Enam Node regression tests ditambahkan: traversal, target symlink, source symlink, workspace-root symlink, category-root symlink, dan valid copy.
+- Candidate head `307c2d6c2c85beb0b1f6053a7740e535f6d07261`. CI run #262 `47969624201`: Python compile + **73 tests PASS**; Node syntax/auth + **32/32 tests PASS**. Android Kotlin compile masih IN_PROGRESS pada checkpoint ini.
+- AUD-103/AUD-104 test coverage juga berada pada source/test tree yang sama. Tidak ada real Android device, real network download, FFmpeg runtime, atau full UI-to-video E2E yang dijalankan.
+- Phase 0 tetap **84/100**; PR #3 OPEN/DRAFT/unmerged. Fase 1 NOT STARTED dan APK tidak dibangun.
