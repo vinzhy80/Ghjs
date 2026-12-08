@@ -263,9 +263,11 @@ if __name__ == "__main__":
                 return _FakeResponse({"data": {}})
             return _FakeResponse(payload)
 
-        with patch("engine.provider_config.load_config", return_value=cfg), \\
-             patch("engine.provider_config.save_config", return_value=True), \\
-             patch("engine.provider_config.urllib.request.urlopen", side_effect=fake_urlopen):
+        with (
+            patch("engine.provider_config.load_config", return_value=cfg),
+            patch("engine.provider_config.save_config", return_value=True),
+            patch("engine.provider_config.urllib.request.urlopen", side_effect=fake_urlopen),
+        ):
             result = pc.verify_and_fetch_models("openrouter", api_key="secret-openrouter-key")
 
         self.assertTrue(result["ok"])
