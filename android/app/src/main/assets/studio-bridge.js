@@ -1358,8 +1358,14 @@ function copyLibraryAssetToWorkspace(category, fileName, wsName, targetDir = nul
   if (!sub || sub.indexOf(String.fromCharCode(0)) !== -1 || path.isAbsolute(sub)) {
     throw new Error('Direktori tujuan library tidak valid');
   }
+  const realWorkspacesRoot = fs.realpathSync(WORKSPACES_DIR);
   const workspaceRoot = fs.realpathSync(wsPath);
-  const destDir = path.resolve(wsPath, sub);
+  const workspaceRelative = path.relative(realWorkspacesRoot, workspaceRoot);
+  if (!workspaceRelative || workspaceRelative === '..' ||
+      workspaceRelative.startsWith('..' + path.sep) || path.isAbsolute(workspaceRelative)) {
+    throw new Error('Workspace berada di luar root workspaces');
+  }
+  const destDir = path.resolve(workspaceRoot, sub);
   const relativeTarget = path.relative(workspaceRoot, destDir);
   if (!relativeTarget || relativeTarget === '..' || relativeTarget.startsWith('..' + path.sep) || path.isAbsolute(relativeTarget)) {
     throw new Error('Direktori tujuan harus berada di dalam workspace');
@@ -1371,7 +1377,13 @@ function copyLibraryAssetToWorkspace(category, fileName, wsName, targetDir = nul
     throw new Error('Symlink direktori tujuan keluar dari workspace');
   }
 
+  const realLibraryBase = fs.realpathSync(LIBRARY_DIR);
   const realLibraryRoot = fs.realpathSync(path.join(LIBRARY_DIR, safeCat));
+  const categoryRelative = path.relative(realLibraryBase, realLibraryRoot);
+  if (!categoryRelative || categoryRelative === '..' ||
+      categoryRelative.startsWith('..' + path.sep) || path.isAbsolute(categoryRelative)) {
+    throw new Error('Kategori sumber library berada di luar root library');
+  }
   const realSource = fs.realpathSync(srcFile);
   const sourceRelative = path.relative(realLibraryRoot, realSource);
   if (!sourceRelative || sourceRelative === '..' || sourceRelative.startsWith('..' + path.sep) || path.isAbsolute(sourceRelative)) {
