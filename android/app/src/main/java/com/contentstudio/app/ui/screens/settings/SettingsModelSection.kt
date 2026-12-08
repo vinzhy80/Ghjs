@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.contentstudio.app.data.StudioSettings
 import com.contentstudio.app.runtime.StudioRepository
+import com.contentstudio.app.runtime.findVerifiedFreeModel
 import com.contentstudio.app.ui.components.StudioProviderLoginDialog
 import com.contentstudio.app.ui.theme.StudioPalette
 import com.contentstudio.app.ui.theme.StudioPrimaryButton
@@ -104,7 +105,7 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
             return
         }
 
-        val freeModel = StudioRepository.findVerifiedFreeModel(id, models.verified)
+        val freeModel = findVerifiedFreeModel(id, models.verified)
         if (freeModel == null) {
             providerStatusText = providerStatusText + (
                 id to "Tidak ada model free-tier yang terverifikasi. Provider berbayar/tidak diketahui tidak akan diaktifkan."
