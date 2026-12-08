@@ -2853,3 +2853,19 @@ Audit source pada `main` mengonfirmasi dan memperdalam tiga jalur yang saling te
 - Job `Android Kotlin compile (no APK packaging)` sudah melewati setup Java/Python dan instalasi Android SDK; langkah `:app:compileDebugKotlin` masih IN_PROGRESS saat checkpoint ini. Belum boleh dinyatakan lulus atau gagal.
 - Ini adalah pengujian pada baseline main yang sebelumnya tidak memiliki CI run terdeteksi. Hasil Python/Node dapat dihitung sebagai bukti deterministik pada SHA ini; Kotlin dan runtime/device masih terbuka.
 - Tidak ada APK packaging. Fase 0 tetap 84/100 sampai Kotlin compile selesai dan gap runtime/E2E/persistence/provider tetap ditutup dengan bukti. Fase 1 tetap NOT STARTED.
+## 65. Hasil final CI baseline main — 2026-12-08
+
+Run `47957563895` selesai dengan conclusion **SUCCESS** pada commit `249da70c23a58d6528d88b9940d4d7cb9c164992`.
+
+| Job/step | Hasil |
+|---|---|
+| Python compile (`compileall -q engine`) | PASS |
+| Python unit tests (`unittest discover -s tests -v`) | PASS |
+| Bridge JavaScript syntax (`node --check`) | PASS |
+| Bridge auth tests (`node --test tests/test_bridge_auth.test.js`) | PASS |
+| Android Kotlin compile (`:app:compileDebugKotlin`) | PASS |
+| APK packaging | NOT RUN (disengaja) |
+
+Ini menutup kebutuhan **rerun CI deterministik pada baseline main** yang sebelumnya belum tersedia. Namun ini bukan device/runtime/E2E test, tidak memvalidasi hasil FFmpeg/FFprobe nyata, dan tidak membuktikan provider live gratis tersedia. Tidak ada tes fault-injection project persistence atau render partial-output pada main dalam run ini.
+
+Skor Fase 0 tetap **84/100 (84%)**: kategori test inventory sudah memiliki kredit 7/8 dan sisa bukti yang belum ada adalah coverage/fault-injection serta Android device/E2E; tidak ada dasar untuk menambah kredit lagi hanya dari pengulangan CI compile/unit test. Tidak ada perubahan kode produksi, PR merge, atau APK build. Fase 1 tetap NOT STARTED.
