@@ -423,3 +423,9 @@
 - Source review menemukan `deleteWorkspace()` menghapus file sesi yang terhubung workspace, tetapi tidak menghentikan child process di `activeChatProcs`. Handler child process masih dapat memanggil `saveSession()` setelah delete dan membuat kembali file JSON sesi; ini dapat menghasilkan sesi yatim dan callback chat terlambat.
 - Dicatat sebagai AUD-129 / Section 90 di `phase-0/audit-progress`, commit `b6239b5f684c2688c9315d9ae32ce1bbdb4599ee`. AUD-128 juga diperluas: execution loop `llm_hub.py` hanya melewati kandidat exhausted jika masih ada kandidat berikutnya; kandidat terakhir yang exhausted masih bisa dipanggil. Bukti tambahan ada di commit `71b38d549363d5e8f734d7f2de2c6e893728c0b0`.
 - Tidak ada production patch atau reproduksi test pada checkpoint ini. Phase 0 tetap 84/100; Phase 1 unauthorized; no APK.
+ 
+
+### 2026-12-08 — AUD-130 Gallery refresh failure state
+- `LinuxRuntimeManager.fetchGalleryTree()` returns an empty GalleryTreeResult on HTTP non-200/network/parse exceptions; `StudioRepository.refreshGallery()` overwrites the last visible tree with it. GalleryScreen suppresses the exception and has no distinct loading/error/retry state. A transient Bridge failure is therefore indistinguishable from a genuinely empty Gallery and clears the last in-memory view.
+- Recorded as AUD-130 / Section 91 on `phase-0/audit-progress`, commit `82c47fce648634866cf3f70ede386c0312cafb5e`. This is a source-level UI/state defect; no device test and no production patch.
+- Phase 0 remains 84/100. Remaining acceptance blockers include complete endpoint/worker/provider trace, full security/media pipeline audit, repeatable tests on current baseline, Android real-device Gallery/restart + FFmpeg/FFprobe E2E, live free-provider checks, and approved prioritized backlog. Phase 1 remains unauthorized; no APK.
