@@ -84,3 +84,13 @@ The following candidate PRs are deliberately stacked. They are all OPEN/DRAFT an
 | #21 | `phase-0/fix-render-delete-race` | PR #20 branch | AUD-124 render/delete/create race guard | `8860f72` |
 
 All exact heads above have passing Engine Tests at the recorded checkpoints, including Android Kotlin compile and Android JVM unit tests for PRs #18–#21. Passing CI is not Android device acceptance. Keep PRs as DRAFT until code review, dependency order, and remaining runtime acceptance are complete. Do not delete these branches while the stack is open.
+
+
+## Phase 0 remediation stack update — 2026-12-08 (PR #22–#24)
+| PR | Branch | Base | Scope | Exact head / CI |
+|---|---|---|---|---|
+| #22 | `phase-0/fix-render-job-durability` | #21 | Render job persistence/recovery, cancellation, FFprobe validation | `0ab62fe` — Engine Tests SUCCESS, Kotlin + JVM tests PASS |
+| #23 | `phase-0/fix-quota-ledger-fail-closed` | #22 | AUD-128 quota ledger fail-closed and provider fallback | `ec1aaef` — 76 Python + 37 Node, Kotlin + JVM tests PASS |
+| #24 | `phase-0/fix-media-stream-fd-reopen` | #23 | AUD-131 pinned-FD Gallery streaming and byte-range fix | `263a513` — 76 Python + 37 Node PASS; Kotlin/JVM still running at update |
+
+Stack order is #15 → #16 → #17 → #18 → #19 → #20 → #21 → #22 → #23 → #24. These remain DRAFT and none is merged. Never merge a downstream branch before integrating its base. CI success is not Android device acceptance. Phase 0 remains 84%; no APK packaging.
