@@ -104,3 +104,12 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Latest handoff update: commit `9a2c56cc14c91db0571df25514f4fc16291c8146` on `main`; read its latest dated session log for detailed work, evidence, and next steps.
 - Phase 0 remains 84% and is not complete. Phase 1 remains NOT STARTED and unauthorized. No production source changes, runtime/device/E2E tests, or APK build were performed in this audit continuation.
 - Draft PR #1 and #2 remain open/draft at last recheck; no merge or branch deletion was performed.
+
+## Cross-session reconciliation addendum — 2026-12-08 07:25 WIB
+
+- Latest main HEAD at start of this addendum: `9177c26f70bed71eebc33f4ada087814437bf38e`; compare from code-bearing `a3c24864851aad70155d4c580ac560daf840bb52` showed only documentation files changed after the CI baseline. Do not treat documentation-only HEAD commits as source-code validation.
+- Latest handoff commit: `f75abee7b1155125095bab0bf82b6356caa265a4` on `main`.
+- Latest audit branch head: `c759e08b56fc2dcbf4372e2e8feebad423035a50` (Sections 55–59, including render/TTS final artifact gaps, render polling/recovery, project metadata corruption, and test inventory). Latest roadmap branch head: `4ff16ffc46f8d5603c988f22100ef7d207f28c78`.
+- Provider audit: unique new finding AUD-116 concerns OpenRouter refresh checking prompt price but not completion price. OpenRouter Free Router capability evidence is part of existing AUD-100; do not duplicate it. Extensions AUD-96 and AUD-97 are separate UI error-state findings.
+- CI run `47639290315` on source tree `a3c24864851aad70155d4c580ac560daf840bb52` passed the configured Python/unit, Bridge/auth JavaScript, and Kotlin compile jobs. It does not prove device runtime, provider live, media validation, or E2E.
+- Phase 0 remains **84% weighted audit deliverables**, IN PROGRESS. Phase 1–7 remain NOT STARTED; Phase 1 unauthorized. No source code changed, no test was executed by this session, no provider credential/live call was used, no PR merged, and no APK built.
