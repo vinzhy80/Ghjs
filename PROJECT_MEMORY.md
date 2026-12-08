@@ -379,3 +379,5 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Candidate remains unverified until exact-head CI and race review. AUD-129 remains OPEN; process termination and filesystem races require further scrutiny.
 
 - AUD-129 follow-up hardening: deletion tombstones are now persisted under `~/.contentstudio/sessions/.deleted/`; a fresh Bridge process checks the marker before writing session JSON. Session deletion fails closed if it cannot create the marker. Workspace deletion also aborts rather than deleting associated history/workspace when a tombstone cannot be secured. Restart behavior is covered by reloading the Bridge module in the Node test.
+
+- Media path policy tightened after regression evidence: all symlink components are now rejected for stream/thumb and deletion paths, including symlinks whose targets remain inside the allowed root. This matches Gallery indexing, which does not enumerate symlink entries, and avoids inconsistent serving behavior.
