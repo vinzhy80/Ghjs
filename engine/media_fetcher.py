@@ -316,175 +316,115 @@ def search_media(query: str, media_type: str = "video", limit: int = 6,
 # ---------------------------------------------------------------------------
 
 def run_qa(file_path: str, expected_ratio: str = None) -> dict:
+    """Fail-closed structural media validation using one authoritative ffprobe result."""
     _log_step("Memeriksa kualitas media (QA)...")
     p = Path(file_path)
-    if not p.exists():
-        return {
-            "ok": False,
-            "passed": False,
-            "width": 0,
-            "height": 0,
-            "durationSec": 0,
-            "orientation": "unknown",
-            "codec": "",
-            "hasAudio": False,
-            "issues": [f"File tidak ditemukan: {file_path}"],
-            "qaFrames": []
-        }
+    base = {"ok": False, "passed": False, "width": 0, "height": 0, "durationSec": 0,
+            "orientation": "unknown", "codec": "", "hasAudio": False, "issues": [], "qaFrames": []}
+    if not p.is_file():
+        base["issues"] = [f"File tidak ditemukan: {file_path}"]
+        return base
+    try:
+        if p.stat().st_size <= 0:
+            base["issues"] = ["File media kosong"]
+            return base
+    except OSError as exc:
+        base["issues"] = [f"File media tidak dapat diakses: {exc}"]
+        return base
 
-    ffprobe = _get_ffprobe_bin()
-    ffmpeg = _get_ffmpeg_bin()
-
-    width = 0
-    height = 0
-    duration_sec = 0.0
-    codec = ""
-    has_audio = False
+    image_exts = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff"}
+    audio_exts = {".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg", ".opus"}
+    is_image, is_audio = p.suffix.lower() in image_exts, p.suffix.lower() in audio_exts
     issues = []
-
-    # 1. Probe video stream
+    ffprobe, ffmpeg = _get_ffprobe_bin(), _get_ffmpeg_bin()
     try:
-        cmd_v = [
-            ffprobe, "-v", "error",
-            "-select_streams", "v:0",
-            "-show_entries", "stream=width,height,codec_name,duration",
-            "-of", "json",
-            str(p)
-        ]
-        res_v = subprocess.run(cmd_v, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10)
-        if res_v.returncode == 0 and res_v.stdout:
-            data_v = json.loads(res_v.stdout)
-            streams = data_v.get("streams", [])
-            if streams:
-                st = streams[0]
-                width = int(st.get("width", 0))
-                height = int(st.get("height", 0))
-                codec = st.get("codec_name", "")
-                if st.get("duration"):
-                    try:
-                        duration_sec = float(st.get("duration"))
-                    except Exception:
-                        pass
-    except Exception as e:
-        _log_step(f"Warning saat ffprobe video: {e}")
+        probe = subprocess.run([ffprobe, "-v", "error", "-show_streams", "-show_format", "-of", "json", str(p)],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=15)
+        if probe.returncode != 0:
+            detail = (probe.stderr or "").strip()[:240]
+            raise RuntimeError(f"ffprobe exit {probe.returncode}" + (f": {detail}" if detail else ""))
+        payload = json.loads(probe.stdout or "")
+        if not isinstance(payload, dict) or not isinstance(payload.get("streams"), list):
+            raise ValueError("Struktur JSON ffprobe tidak valid atau daftar stream hilang")
+        fmt = payload.get("format") or {}
+        if not isinstance(fmt, dict):
+            raise ValueError("Metadata format ffprobe tidak valid")
+    except Exception as exc:
+        base["issues"] = [f"Probe media gagal atau tidak dapat dipastikan: {str(exc)[:240]}"]
+        return base
 
-    # 2. Probe format (duration & bitrate)
+    base["ok"] = True
+    streams = payload["streams"]
+    videos = [x for x in streams if isinstance(x, dict) and x.get("codec_type") == "video"]
+    audios = [x for x in streams if isinstance(x, dict) and x.get("codec_type") == "audio"]
+    base["hasAudio"] = bool(audios)
+    primary = (audios[0] if is_audio and audios else (videos[0] if videos else {}))
     try:
-        cmd_f = [
-            ffprobe, "-v", "error",
-            "-show_entries", "format=duration,bit_rate",
-            "-of", "json",
-            str(p)
-        ]
-        res_f = subprocess.run(cmd_f, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10)
-        if res_f.returncode == 0 and res_f.stdout:
-            data_f = json.loads(res_f.stdout)
-            fmt = data_f.get("format", {})
-            if duration_sec <= 0 and fmt.get("duration"):
-                try:
-                    duration_sec = float(fmt.get("duration"))
-                except Exception:
-                    pass
-    except Exception as e:
-        _log_step(f"Warning saat ffprobe format: {e}")
-
-    # 3. Probe audio stream
+        base["width"] = int(primary.get("width") or 0) if not is_audio else 0
+        base["height"] = int(primary.get("height") or 0) if not is_audio else 0
+    except (TypeError, ValueError):
+        issues.append("Dimensi stream tidak valid")
+    base["codec"] = str(primary.get("codec_name") or "")
+    raw_duration = fmt.get("duration")
+    if raw_duration in (None, ""):
+        raw_duration = primary.get("duration")
     try:
-        cmd_a = [
-            ffprobe, "-v", "error",
-            "-select_streams", "a:0",
-            "-show_entries", "stream=codec_name",
-            "-of", "json",
-            str(p)
-        ]
-        res_a = subprocess.run(cmd_a, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10)
-        if res_a.returncode == 0 and res_a.stdout:
-            data_a = json.loads(res_a.stdout)
-            if data_a.get("streams"):
-                has_audio = True
-                if not codec:
-                    codec = data_a["streams"][0].get("codec_name", "")
-    except Exception as e:
-        _log_step(f"Warning saat ffprobe audio: {e}")
+        duration = float(raw_duration) if raw_duration not in (None, "") else 0.0
+        if not (duration >= 0 and duration < float("inf")):
+            raise ValueError("durasi bukan angka finite")
+        base["durationSec"] = round(duration, 2)
+    except (TypeError, ValueError, OverflowError):
+        issues.append("Metadata durasi tidak valid")
 
-    # 4. Orientation determination
-    if height > width and width > 0:
-        orientation = "vertical"
-    elif width > height and height > 0:
-        orientation = "horizontal"
-    elif width == height and width > 0:
-        orientation = "square"
+    width, height = base["width"], base["height"]
+    if is_audio:
+        if not audios:
+            issues.append("Audio stream wajib tidak ditemukan")
+        if base["durationSec"] <= 0:
+            issues.append("Durasi audio tidak valid")
+    elif is_image:
+        if not videos or width <= 0 or height <= 0:
+            issues.append("Image tidak memiliki stream/dimensi yang dapat dibaca")
     else:
-        orientation = "unknown"
-
-    # 5. Quality & spec evaluation
-    if width == 0 and height == 0 and duration_sec <= 0:
-        issues.append("File rusak atau tidak dapat dibaca oleh ffprobe")
-    elif width > 0 and height > 0 and min(width, height) < 480:
+        if not videos:
+            issues.append("Video stream wajib tidak ditemukan")
+        if width <= 0 or height <= 0:
+            issues.append("Dimensi video tidak valid")
+        if base["durationSec"] <= 0:
+            issues.append("Durasi video tidak valid")
+    if width > 0 and height > 0 and min(width, height) < 480:
         issues.append(f"Resolusi terlalu rendah: {width}x{height} (minimal 480p)")
+    if not is_image and base["durationSec"] > 0 and base["durationSec"] < 1.0:
+        issues.append(f"Durasi terlalu pendek: {base['durationSec']:.1f} detik (kurang dari 1 detik)")
+    if height > width > 0:
+        base["orientation"] = "vertical"
+    elif width > height > 0:
+        base["orientation"] = "horizontal"
+    elif width == height and width > 0:
+        base["orientation"] = "square"
+    if expected_ratio == "9:16" and base["orientation"] == "horizontal":
+        issues.append("Orientasi horizontal bertolak belakang dengan expected ratio 9:16")
+    elif expected_ratio == "16:9" and base["orientation"] == "vertical":
+        issues.append("Orientasi vertical bertolak belakang dengan expected ratio 16:9")
 
-    is_media_with_time = duration_sec > 0 or p.suffix.lower() in [".mp4", ".mov", ".mkv", ".webm", ".mp3", ".wav", ".aac", ".m4a"]
-    if is_media_with_time and 0 < duration_sec < 1.0:
-        issues.append(f"Durasi terlalu pendek: {duration_sec:.1f} detik (kurang dari 1 detik)")
-
-    if expected_ratio:
-        exp = expected_ratio.strip()
-        if exp == "9:16" and orientation == "horizontal":
-            issues.append("Orientasi horizontal bertolak belakang dengan expected ratio 9:16")
-        elif exp == "16:9" and orientation == "vertical":
-            issues.append("Orientasi vertical bertolak belakang dengan expected ratio 16:9")
-
-    # 6. Extract 3 keyframes
-    qa_frames = []
-    qa_dir = Path(os.getenv("HOME", "~")) / ".cache" / "qa_frames"
-    try:
-        qa_dir.mkdir(parents=True, exist_ok=True)
-        stem = re.sub(r"[^a-zA-Z0-9_-]", "_", p.stem)
-        if width > 0 and height > 0:
-            if duration_sec >= 1.0:
-                points = [0.10 * duration_sec, 0.50 * duration_sec, 0.85 * duration_sec]
-                for idx, t_sec in enumerate(points, start=1):
-                    frame_dest = qa_dir / f"{stem}_kf{idx}.png"
-                    cmd_kf = [
-                        ffmpeg, "-y",
-                        "-ss", f"{t_sec:.2f}",
-                        "-i", str(p),
-                        "-vframes", "1",
-                        "-vf", "scale='min(480,iw)':-1",
-                        str(frame_dest)
-                    ]
-                    subprocess.run(cmd_kf, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
-                    if frame_dest.exists() and frame_dest.stat().st_size > 0:
-                        qa_frames.append(str(frame_dest))
-            else:
-                frame_dest = qa_dir / f"{stem}_kf1.png"
-                cmd_kf = [
-                    ffmpeg, "-y",
-                    "-i", str(p),
-                    "-vframes", "1",
-                    "-vf", "scale='min(480,iw)':-1",
-                    str(frame_dest)
-                ]
-                subprocess.run(cmd_kf, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
-                if frame_dest.exists() and frame_dest.stat().st_size > 0:
-                    qa_frames.append(str(frame_dest))
-    except Exception as e:
-        _log_step(f"Warning saat ekstraksi QA keyframe: {e}")
-
-    passed = (len(issues) == 0)
-    result = {
-        "ok": True,
-        "passed": passed,
-        "width": width,
-        "height": height,
-        "durationSec": round(duration_sec, 2),
-        "orientation": orientation,
-        "codec": codec,
-        "hasAudio": has_audio,
-        "issues": issues,
-        "qaFrames": qa_frames
-    }
-    return result
+    frames = []
+    if not is_audio and not is_image and width > 0 and height > 0 and base["durationSec"] >= 1:
+        try:
+            qa_dir = Path(os.getenv("HOME", "~")) / ".cache" / "qa_frames"
+            qa_dir.mkdir(parents=True, exist_ok=True)
+            stem = re.sub(r"[^a-zA-Z0-9_-]", "_", p.stem)
+            for idx, point in enumerate((0.10, 0.50, 0.85), start=1):
+                dest = qa_dir / f"{stem}_{os.getpid()}_kf{idx}.png"
+                frame = subprocess.run([ffmpeg, "-y", "-ss", f"{base['durationSec'] * point:.2f}", "-i", str(p),
+                                        "-vframes", "1", "-vf", "scale='min(480,iw)':-1", str(dest)],
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+                if frame.returncode == 0 and dest.is_file() and dest.stat().st_size > 0:
+                    frames.append(str(dest))
+        except Exception as exc:
+            _log_step(f"Ekstraksi keyframe QA dilewati: {exc}")
+    base["qaFrames"], base["issues"] = frames, issues
+    base["passed"] = not issues
+    return base
 
 def qa(args):
     parser = argparse.ArgumentParser(prog="media_fetcher.py qa")
