@@ -3053,3 +3053,13 @@ Remediasi dan acceptance tests:
 5. Tambahkan tes paralel yang membuktikan total request/token tidak hilang, tes save failure yang mempertahankan file lama dan memberi error, malformed-ledger recovery, retry-after persistence, serta rollover harian/bulanan.
 
 Status: **OPEN — source-level finding**. Belum ada perubahan production, tes, fault injection, atau provider live call. Fase 0 tetap 84/100; Fase 1 NOT STARTED dan belum diotorisasi. PR #3 tidak mencakup file ini; jangan menganggap PR #3 menutup AUD-121.
+
+
+## 81. Revalidasi finding chat/session yang sudah ada — 2026-12-08
+
+Pemeriksaan ulang dilakukan terhadap code-bearing `main`; tidak membuat ID duplikat.
+
+- **AUD-54 masih OPEN.** Pada `android/app/src/main/assets/studio-bridge.js` (main blob `6ff7fd27cef1996a8b4deb08276536047c804fff`), handler `DELETE /sessions/:id` masih menghapus file session dan mengosongkan active_session_id tanpa menghentikan proses di `activeChatProcs` atau menandai session sebagai deleted. Handler `proc.on('exit')` masih menambahkan hasil assistant dan memanggil `saveSession(session)`. Race penghapusan-transkrip masih mungkin terjadi. Bukti source-level; belum direproduksi dengan proses berjalan.
+- **AUD-53 masih OPEN.** Pada `engine/operator.py` (main blob `d83ff989f826a1d57d614d35937ee6ffdf253d43`), `save_chat_history()` tetap menangkap semua exception, menghapus temp file bila ada, dan tidak mengembalikan status. Pemanggil agent tidak dapat membedakan history tersimpan atau gagal. Bukti source-level; belum ada storage fault injection.
+
+Tidak ada source production change atau test run pada revalidasi ini. Prioritas berikutnya adalah tes deterministik race delete-vs-process-exit dan persistence failure; remediasi hanya setelah ruang lingkup fase/otorisasi mengizinkan perubahan production.
