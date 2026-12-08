@@ -3213,3 +3213,27 @@ Status: **OPEN — source-level concurrency finding**. Belum ada patch atau race
 - AUD-125/AUD-126 berasal dari source review atas `main`; tidak mengubah production code.
 - Fase 0 tetap **84/100**. Tidak menaikkan persentase dari penemuan temuan baru; remediasi, regression tests, Android real-device checks, dan end-to-end acceptance masih menjadi gate.
 - Fase 1 tetap NOT STARTED/unauthorized. APK packaging tetap ditunda.
+## 88. Audit cakupan pengujian Android Runtime — 2026-12-08
+
+### AUD-127 — P1: lifecycle/runtime Android belum memiliki test source dan dependency test khusus
+
+Baseline: `main`, `android/app/build.gradle.kts`, `android/` tree pada commit `fa4faf9211162ad65a4bb843615347c53776873d`.
+
+Bukti:
+1. `android/app/build.gradle.kts` mendeklarasikan `testInstrumentationRunner`, tetapi dependencies hanya berisi `implementation(...)`; tidak ada dependency JUnit, AndroidX test runner/rules, atau Compose UI test.
+2. Tree repository Android tidak memuat `src/test/` atau `src/androidTest/` pada baseline yang diaudit.
+3. Workflow `engine-tests.yml` menguji engine Python/Node; tidak membuktikan Kotlin Android runtime, bootstrap extraction, service lifecycle, Bridge process management, permissions, MediaStore/Gallery, atau process-death recovery.
+4. Workflow `build-apk.yml` adalah packaging/build pipeline dan bukan pengganti automated runtime acceptance. Build yang berhasil tidak membuktikan perilaku runtime.
+
+Dampak:
+- Temuan AUD-125 dan AUD-126, serta startup/recovery, backup, foreground service, dan MediaStore behavior tidak memiliki regression guard Android yang dapat dijalankan di CI.
+- Perubahan Kotlin berisiko lolos tanpa pengujian perilaku; source review saja tidak cukup untuk klaim siap pakai.
+
+Acceptance/remediasi:
+1. Tambahkan unit-test source dan dependency yang sesuai untuk path validation, ZIP extraction, bootstrap validation, token storage/URL validation, lifecycle state transitions, and concurrency coordinator.
+2. Tambahkan instrumentation tests untuk app startup, permission denial/grant, foreground service start/stop, Bridge health/recovery, Gallery MediaStore publish, and process restart persistence.
+3. Sediakan fake Process/Bridge/HTTP seam agar lifecycle race/fault tests deterministic tanpa bergantung pada perangkat untuk setiap skenario.
+4. CI wajib menjalankan Android unit tests dan compile/test instrumentation artifacts; physical-device acceptance tetap gate terpisah.
+5. Jangan hitung APK build success sebagai Android runtime test pass.
+
+Status: **OPEN — test coverage/acceptance gap**. Belum ada Android test harness atau tests ditambahkan pada checkpoint ini.
