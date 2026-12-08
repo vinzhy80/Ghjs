@@ -361,3 +361,5 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Updated deletion to require server `status=ok` before cancelling/removing local session state. Failed deletion preserves local messages/jobs and surfaces an actionable error. On confirmed deletion, active UI flows are cleared before selecting a remaining session or creating a new one.
 - Updated rename to validate server `status=ok` and surface backend/network errors rather than silently refreshing.
 - Source candidate only; CI pending. No claim of device/runtime acceptance. Phase 0 remains 84/100; Phase 1 NOT STARTED/unauthorized; release APK deferred.
+
+- Follow-up review also identified an asynchronous selection race in `loadSession()`: a slower request for an earlier tapped session could finish after a newer selection and unexpectedly replace the active chat. Added a monotonically increasing load generation; stale fetches are discarded, and creating a new session invalidates pending loads. CI validation pending on updated head.
