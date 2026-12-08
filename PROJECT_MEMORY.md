@@ -354,3 +354,10 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - PR #9 candidate head `37a17f657f4f4040f77118becaeff5d2c2ca84f0` completed Engine Tests run `48006916881` with SUCCESS: Python compile + 54 tests PASS; Node syntax/authentication PASS; Android `:app:compileDebugKotlin` PASS. No APK packaging.
 - Compare current main `7cf1c8939a37344e0032bdefd912f359ebbd519a` to PR #9 branch: 7 ahead / 2 behind, diverged. The two main-only commits are documentation updates (`PROJECT_MEMORY.md`, `SESSION_HANDOFF.md`); the compared implementation diff is limited to `engine/task_router.py`, `engine/llm_hub.py`, and the new regression test. Reconcile the docs ancestry before merge and rerun required checks on the reconciled head.
 - PR #9 remains OPEN/DRAFT/unmerged. AUD-128 deterministic CI gate is green on the candidate; real provider/quota network behavior remains unverified. Phase 0 remains 84/100; Phase 1 NOT STARTED; no APK.
+
+
+## 2026-12-08 — PR #15 closeout candidate review
+- Revalidated `main@5eb3c75c0e42ec3d232be77fcf9c1acf5fa75951`. PR #15 head `de5abed88bc0fe9256f8d60f6b6653a8dd05a884` is OPEN/DRAFT, 57 ahead / 0 behind, with exact-head Engine Tests run `48026100203` SUCCESS. Candidate scope is AUD-129 + AUD-131; not merged.
+- Source review residuals: AUD-131 still has a TOCTOU window between lstat/realpath validation and later stream open/delete; AUD-129 sends termination signals but does not await child exit before workspace deletion. Candidate tests do not reproduce those races or prove child termination. Audit Section 93 records the evidence and acceptance work.
+- PR #9 AUD-128 head `b2f436f517566b054196093e1083ead82cfce6ee` has Engine Tests run `48030189081` SUCCESS; still OPEN/DRAFT and live free-provider/quota behavior remains unverified.
+- Phase 0 remains 84/100. No production changes to main, no device/E2E/provider-live acceptance, no PR merge, and no APK. Phase 1 remains unauthorized.
