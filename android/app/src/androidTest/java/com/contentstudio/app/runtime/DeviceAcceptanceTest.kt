@@ -1,6 +1,6 @@
 package com.contentstudio.app.runtime
 
-import android.os.Process
+import android.app.ActivityManager
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.contentstudio.app.MainActivity
@@ -30,6 +30,15 @@ class DeviceAcceptanceTest {
     private val projectId = "__device_qa_smoke__"
     private val outputName = "final-device-qa-smoke.mp4"
 
+
+    private fun targetAppPid(context: android.content.Context): Int {
+        val manager = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as ActivityManager
+        return manager.runningAppProcesses
+            ?.firstOrNull { it.processName == context.packageName }
+            ?.pid
+            ?: throw AssertionError("Content Studio app process was not found")
+    }
+
     private fun awaitRuntimeReady(context: android.content.Context) = runBlocking {
         withTimeout(35 * 60 * 1000L) {
             while (!LinuxRuntimeManager.isReady.value) {
@@ -51,6 +60,10 @@ class DeviceAcceptanceTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             val paths = awaitRuntimeReady(context)
             val projectDir = File(paths.homeDir, "ContentStudio/workspaces/$projectId")
+            // Remove artifacts from an earlier run so this smoke test cannot pass on stale output.
+            assertTrue("Could not reset previous QA workspace", !projectDir.exists() || projectDir.deleteRecursively())
+            val proof = File(context.filesDir, "device-qa-restart-proof.txt")
+            if (proof.exists()) assertTrue("Could not clear previous restart proof", proof.delete())
             val outputDir = File(projectDir, "output")
             assertTrue("Could not create QA output directory", outputDir.mkdirs() || outputDir.isDirectory)
             File(projectDir, "project.json").writeText("""{"id":"$projectId","title":"Device QA Smoke"}""")
@@ -68,6 +81,8 @@ class DeviceAcceptanceTest {
             assertTrue("FFprobe did not report a 320x240 video stream", metadata.readText().contains("320x240"))
 
             val gallery = runBlocking { StudioRepository.refreshGallery() }
+            val galleryState = StudioRepository.galleryRefreshState.value
+            assertTrue("Gallery refresh failed: ${galleryState.error}", galleryState.error == null && galleryState.hasLoaded)
             val project = gallery.projects.firstOrNull { it.projectId == projectId }
             assertNotNull("Bridge Gallery did not return the QA project", project)
             assertTrue(
@@ -75,8 +90,7 @@ class DeviceAcceptanceTest {
                 project!!.finished.any { it.name == outputName && it.size > 0 }
             )
 
-            File(context.filesDir, "device-qa-restart-proof.txt")
-                .writeText("${Process.myPid()}|${output.absolutePath}|${output.length()}")
+            proof.writeText("${targetAppPid(context)}|${output.absolutePath}|${output.length()}")
         }
     }
 
@@ -89,10 +103,11 @@ class DeviceAcceptanceTest {
             assertTrue("First test did not persist its restart proof", proof.isFile)
             val fields = proof.readText().split("|")
             assertEquals("Restart proof is malformed", 3, fields.size)
+            val currentAppPid = targetAppPid(context)
             assertNotEquals(
-                "Android Test Orchestrator did not restart the app process",
+                "Android Test Orchestrator did not restart the Content Studio app process",
                 fields[0].toInt(),
-                Process.myPid()
+                currentAppPid
             )
 
             val output = File(fields[1])
@@ -100,6 +115,8 @@ class DeviceAcceptanceTest {
             assertEquals("Rendered output size changed after restart", fields[2].toLong(), output.length())
 
             val gallery = runBlocking { StudioRepository.refreshGallery() }
+            val galleryState = StudioRepository.galleryRefreshState.value
+            assertTrue("Gallery refresh after restart failed: ${galleryState.error}", galleryState.error == null && galleryState.hasLoaded)
             val project = gallery.projects.firstOrNull { it.projectId == projectId }
             assertNotNull("Gallery could not recover the project after restart", project)
             assertTrue(
