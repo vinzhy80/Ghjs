@@ -2579,3 +2579,34 @@ File test pada `main` diperiksa ulang: `tests/test_provider_free_policy.py` (11 
 7. `llm_hub`: fallback harus mematuhi free eligibility, kuota, capability, dan tidak mengulang provider/model yang sama.
 
 Status: ini adalah analisis coverage dan source-level. Test tidak dijalankan, tidak ada provider live yang dipanggil, dan tidak ada source produksi diubah. Progres Fase 0 tetap 83% karena hasil test eksekusi dan penutupan acceptance criteria belum tersedia.
+
+## 56. Audit polling status render pada UI Android — 2026-12-08
+
+Baseline source: `main@4b8bbefb082f6623f086907cc5069f05e810edd9`.
+
+### AUD-114 — P1: kegagalan polling status render diabaikan sehingga UI dapat terkunci pada status berjalan
+
+Bukti:
+- `ProjectBoardScreen.kt` memulai polling di `LaunchedEffect(isRendering)` dan mengulang `while (isRendering)` dengan jeda satu detik (baris 533–537).
+- Setiap iterasi memanggil `LinuxRuntimeManager.getRenderStatus(workspaceName)`.
+- UI hanya menangani `res.onSuccess { ... }`; tidak ada `onFailure`, penghitung kegagalan, batas waktu, atau mekanisme keluar dari loop ketika request status gagal (baris 537–553).
+- Pada respons sukses dengan status `idle` atau status non-terminal yang tidak dikenal, kode hanya memperbarui progress/step dan tidak menghentikan polling. Ini juga berinteraksi dengan AUD-113: setelah Bridge restart, Map job kosong dan endpoint mengembalikan `idle`, sehingga UI dapat terus menampilkan proses render berjalan tanpa batas.
+- Status terminal yang ditangani eksplisit hanya `done` dan `error`.
+
+Dampak:
+- Jika Bridge berhenti/restart, koneksi sementara gagal, atau endpoint status tidak dapat dijangkau, UI dapat terus berada pada state render berjalan tanpa menjelaskan bahwa status tidak diketahui.
+- Pengguna tidak memperoleh tindakan pemulihan yang jelas (misalnya cek ulang, hentikan polling, atau mulai ulang job). Progress dapat tampak membeku dan tombol render tetap tidak tersedia selama `isRendering` true.
+- Ini adalah temuan pada UI Android utama, berbeda dari mismatch route CLI pada P0-062. Belum dilakukan simulasi Bridge mati/restart atau pengujian perangkat.
+
+Kriteria penerimaan:
+1. Tangani `Result.failure` dengan retry terbatas/backoff dan pesan status yang terlihat; jangan mengabaikan error polling.
+2. Tetapkan batas waktu/status stale dan state eksplisit seperti `unknown/interrupted`; jangan menganggap `idle` sebagai render yang masih berjalan.
+3. Saat job ID tersedia, polling harus mengikat status pada job ID yang sama agar job lama/baru tidak tertukar.
+4. Sediakan aksi pemulihan yang aman (refresh status/retry atau mulai ulang setelah memastikan tidak ada job aktif).
+5. Tambahkan tes UI/state untuk network error, Bridge restart, respons idle, status tidak dikenal, dan transisi done/error.
+
+### Batas verifikasi
+
+- Temuan berasal dari static review `ProjectBoardScreen.kt` dan kontrak `getRenderStatus()` pada `LinuxRuntimeManager.kt`.
+- Belum dilakukan instrumented UI test, simulasi jaringan, restart Bridge, atau E2E render.
+- Tidak ada kode produksi diubah. Progres Fase 0 tetap **84%**; Fase 1 tetap NOT STARTED.
