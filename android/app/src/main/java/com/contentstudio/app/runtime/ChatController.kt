@@ -426,8 +426,18 @@ object ChatController {
                             loadSession(list.first().id)
                         }
                     }
+                } else {
+                    reportSessionMutationError(
+                        _activeSessionId.value,
+                        res.optString("error").ifBlank { "Gagal memuat daftar sesi dari server." }
+                    )
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                reportSessionMutationError(
+                    _activeSessionId.value,
+                    e.message ?: "Koneksi gagal saat memuat daftar sesi."
+                )
+            }
         }
     }
 
@@ -485,9 +495,23 @@ object ChatController {
                             }
                             activateSession(sid)
                         }
+                    } else {
+                        reportSessionMutationError(id, "Server tidak mengirim data sesi yang valid.")
                     }
+                } else if (synchronized(sendLock) { requestGeneration == sessionLoadGeneration }) {
+                    reportSessionMutationError(
+                        id,
+                        res.optString("error").ifBlank { "Gagal memuat riwayat sesi." }
+                    )
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                if (synchronized(sendLock) { requestGeneration == sessionLoadGeneration }) {
+                    reportSessionMutationError(
+                        id,
+                        e.message ?: "Koneksi gagal saat memuat riwayat sesi."
+                    )
+                }
+            }
         }
     }
 
