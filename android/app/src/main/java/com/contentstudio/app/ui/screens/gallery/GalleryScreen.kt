@@ -223,7 +223,7 @@ fun GalleryScreen(modifier: Modifier = Modifier) {
                             .clip(RoundedCornerShape(12.dp))
                             .background(colors.surface)
                             .border(1.dp, colors.border, RoundedCornerShape(12.dp))
-                            .clickable { kotlinx.coroutines.MainScope().launch { StudioRepository.refreshGallery() } }
+                            .clickable { StudioRepository.requestGalleryRefresh() }
                             .padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
