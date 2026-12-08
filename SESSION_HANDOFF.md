@@ -466,3 +466,11 @@
 - PR #9 AUD-128 current head `b2f436f517566b054196093e1083ead82cfce6ee` has exact-head Engine Tests run `48030189081` SUCCESS; remains OPEN/DRAFT. Live provider/quota verification is still absent.
 - No production source changed, no PR merged, no physical Android test, no FFmpeg/FFprobe device test, no full UI→output E2E, and no APK build. Phase 0 remains **84/100**; Phase 1 remains unauthorized.
 - Next batch: add deterministic child-process termination/wait tests and close the media resolver TOCTOU design; then re-review exact-head CI. Keep hardware acceptance BLOCKED until a physical Android lane actually runs.
+
+
+### 2026-12-08 — AUD-129 implementation batch
+- Implemented asynchronous child process termination on `phase-0/fix-session-process-termination-wait` (PR #16 DRAFT, based on accelerated closeout branch). Exact head `2aada60a76d08a62a9e588be75732d7a34f9dd0a`.
+- `killChatProc` now sends SIGTERM, waits up to 1.5s, escalates SIGKILL, waits another 1.5s, and fails closed if no exit. Session DELETE and workspace DELETE await termination. New chat processes are rejected if the session tombstone exists.
+- Added two lifecycle regression tests. Exact-head Engine Tests run `48033305636`: Python compileall + 49 Python tests PASS; Bridge node checks PASS; 15/15 Node tests PASS. Kotlin compile still in progress at handoff; check run before claiming complete CI.
+- First test run failed because the test used a different reloaded Bridge module instance for registry vs termination; corrected to use one shared module instance. Current exact head is after that fix.
+- Audit Section 94, roadmap and memory updated. AUD-129 remains PARTIAL until Android/OS child-process behavior is validated. AUD-131 remains open. PR #16 not merged. Phase 0 remains 84%; no APK.
