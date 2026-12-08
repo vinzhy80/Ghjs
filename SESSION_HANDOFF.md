@@ -468,3 +468,6 @@
 - Remote physical matrix cannot be executed until repository secret `FIREBASE_SERVICE_ACCOUNT_JSON` and repository variable `FIREBASE_PROJECT_ID` are configured. These credentials must be entered through GitHub repository settings, never pasted into chat or committed.
 - Current validation: Python/Bridge job PASS on latest run `48012992069`; Android Kotlin + debug instrumentation APK compile still IN_PROGRESS at handoff. Physical device matrix NOT RUN. Do not claim FFmpeg/FFprobe/Gallery/restart device acceptance until Test Lab returns a fully passing physical-device matrix with retained logs/video.
 - Phase 0 remains 84/100. Phase 1 NOT STARTED/unauthorized. Release APK remains deferred.
+
+
+- IAM clarification: because the workflow uses the Firebase-created default Test Lab results bucket via gcloud, Google's IAM guide requires `roles/editor` for the CI principal. This role must be scoped only to a dedicated Firebase QA project on Spark, with no production data; do not grant it on the production project. The documentation links the official IAM reference.
