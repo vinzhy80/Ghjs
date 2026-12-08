@@ -3387,3 +3387,19 @@ Kandidat membuat tombstone durable di `SESSIONS_DIR/.deleted`, memblokir `saveSe
 Residual: `terminateChatSession()` memanggil `killChatProc(proc)` lalu langsung return; `killChatProc` mengirim SIGTERM dan menjadwalkan SIGKILL setelah 1,5 detik, tetapi tidak meng-await event exit. `deleteWorkspace()` kemudian melanjutkan unlink/rm workspace tanpa menunggu child benar-benar berhenti. Tombstone melindungi file sesi dari penulisan ulang, tetapi belum membuktikan tidak ada proses lama yang masih menulis aset/workspace atau memakai resource setelah operasi delete selesai. Tes saat ini tidak membuat child process aktif dan tidak membuktikan termination completion. AUD-129 tetap OPEN sampai deletion lifecycle menunggu exit/timeout terukur dan dites dengan child process nyata/fake yang deterministic.
 
 Status kandidat: **PARTIAL — CI green, source-level residuals remain**. Tidak ada perubahan production pada `main`; tidak ada Android physical-device, FFmpeg/FFprobe, Gallery/MediaStore, atau full production E2E test. Fase 0 tetap 84/100; Fase 1 belum diotorisasi; APK ditunda.
+
+
+## 94. Remediasi AUD-129 — tunggu exit child process sebelum penghapusan — 2026-12-08
+
+Branch: `phase-0/fix-session-process-termination-wait`; PR #16 (DRAFT, base `phase-0/accelerated-closeout-2026-12-08`); head `2aada60a76d08a62a9e588be75732d7a34f9dd0a`.
+
+Perubahan source:
+1. `killChatProc` menjadi asynchronous: kirim SIGTERM, tunggu event `exit` sampai 1,5 detik, eskalasi SIGKILL, lalu tunggu maksimal 1,5 detik lagi. Jika proses tidak exit, helper melempar error.
+2. `terminateChatSession` menulis tombstone terlebih dahulu, menunggu child process berhenti, dan mempertahankan map entry bila penghentian gagal. Handler DELETE session menunggu helper ini.
+3. `deleteWorkspace` menjadi async dan menunggu penghentian setiap chat yang terhubung sebelum unlink session dan menghapus workspace.
+4. Pendaftaran proses baru menggunakan `trackChatProcess`; sesi yang sudah memiliki tombstone tidak boleh memulai writer baru.
+5. Ditambahkan regression test untuk membuktikan DELETE session tetap pending sampai event exit dan file workspace tetap ada sampai child exit.
+
+Validasi exact head `2aada60a76d08a62a9e588be75732d7a34f9dd0a`: Python compileall PASS; 49 Python unit tests PASS; `node --check` Bridge PASS; 15/15 Node tests PASS (termasuk 2 test lifecycle baru). Run Engine Tests `48033305636`: job Python/JavaScript SUCCESS; job Android Kotlin compile masih berjalan pada checkpoint dokumentasi ini. CI penuh belum boleh dinyatakan PASS sebelum job Kotlin selesai.
+
+Batas penerimaan: tes memakai EventEmitter/fake child process dan membuktikan kontrak menunggu event exit; belum membuktikan proses OS Android nyata atau process-group descendant berhenti. Perlu uji perangkat/OS nyata. AUD-129 masih PARTIAL, bukan CLOSED. PR #16 belum merge. Fase 0 tetap 84/100 sampai acceptance lengkap.
