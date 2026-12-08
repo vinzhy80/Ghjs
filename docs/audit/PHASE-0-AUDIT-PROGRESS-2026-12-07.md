@@ -2909,3 +2909,12 @@ Skor Fase 0 tetap **84/100 (84%)**: kategori test inventory sudah memiliki kredi
 - CI sebelumnya `47963748859` menemukan syntax error pada regex assertion baru; regex diperbaiki pada commit `ed2bb2b1dd306e657c383b8fca1b3e421b5ebe9c` sebelum run terbaru.
 - Perubahan masih di PR draft, belum digabung ke `main`. Perbaikan ini tidak menggantikan real Android FFmpeg/FFprobe, device UI, alur UI→Bridge→engine→output, dan provider AI gratis live.
 - Fase 0 tetap **84/100**; Fase 1 NOT STARTED; APK tidak dibangun.
+
+
+## 68. Rekonsiliasi kandidat PR #3 dan CI Android — 2026-12-08
+
+- Revalidasi PR #3: masih OPEN dan DRAFT, belum merge. Branch kandidat `phase-0/fix-project-json-fail-closed` dibandingkan dengan `main` saat ini menunjukkan **46 ahead / 0 behind**; base/main SHA `1ba579a02ad683442176df652831f3cce68c464d`. Perubahan kandidat mencakup Bridge, Android StudioRepository, CLI, dan regression tests; bukan sekadar dokumentasi.
+- CI run `47963861347` pada source/test SHA `24d5c501352f1415c76a208167dc6df2c1f881b2` berstatus **SUCCESS**. Job Python compile + 56 unit tests PASS; Node syntax/regression suite 20 tests PASS; Android `:app:compileDebugKotlin` PASS. APK packaging tidak dijalankan.
+- PR head docs-sync yang tercantum pada metadata PR adalah `5e372fecaa100252a79dfff587f43ce214a075e6`; PR body menyatakan perubahan sejak source/test SHA teruji hanya `PROJECT_MEMORY.md` dan `SESSION_HANDOFF.md`. Dengan demikian CI berlaku untuk source/test tree yang sama, bukan bukti uji perangkat.
+- CI ini memperkuat validasi kandidat AUD-113/AUD-117/AUD-119/AUD-120, tetapi kandidat masih draft dan belum masuk main. Tidak menutup real Android FFmpeg/FFprobe, device/UI, full UI→Bridge→AI→scene→render→Gallery→restart E2E, atau provider gratis live. Tidak ada dasar menaikkan skor.
+- **Fase 0 tetap 84/100 (84%)**, IN PROGRESS; ini bobot deliverable audit, bukan skor kesiapan produk. Fase 1 NOT STARTED dan belum diotorisasi. Tidak ada merge atau APK build.
