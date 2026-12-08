@@ -196,3 +196,16 @@
 - Prior candidate `1a127b1c48a9daabf0b60c62fec8fc2c6cdea791` had full Engine Tests SUCCESS, including Kotlin compile, but it predates durable job persistence. Do not use that as proof for the newer head.
 - Phase 0 remains 84/100. PR #3 not merged. Phase 1 NOT STARTED. No APK packaging.
 - Next: verify Kotlin compile on `a641fe7`; update PR body; continue real Android render/device E2E and free-provider end-to-end verification.
+
+## 2026-12-08 — PR synchronized with latest main
+- PR #3 head is merge commit `f414ee8308b4c6d9bb894cc69a5ab127255e8fcd`; branch `phase-0/fix-project-json-fail-closed` is now 25 commits ahead and 0 behind main. PR remains DRAFT, not merged.
+- Prior source parent `a641fe70a83f4508cf5d9c4846f93fa66d703dda` had full Engine Tests SUCCESS in PR run `47959983171`. Fresh PR run `47960242574` on exact merge head: Python/Node job SUCCESS; Kotlin compile still IN_PROGRESS.
+- Phase 0 remains 84/100. Phase 1 NOT STARTED. No APK packaging.
+- Next: verify Kotlin result on exact merge head; keep PR draft; then continue device/full render E2E and live free-provider flow verification. Do not claim Phase 0 complete from CI alone.
+
+
+## 2026-12-08 — Phase 0 regression coverage: FFmpeg partial-output failure
+- Added deterministic Bridge regression test on branch `phase-0/fix-project-json-fail-closed`, commit `31cf8ca9c142c9e0c92c87ca8eb28d096289c8b7`: fake FFmpeg writes a partial temporary MP4 and exits non-zero; the test asserts job error, no final MP4 in `renders/`, and temporary render directory cleanup.
+- CI run `47960765727` on that exact commit: Python compile + 54 Python tests PASS; Node syntax + 16 Node tests PASS, including the new partial-output failure test. Android Kotlin compile was still IN_PROGRESS at this checkpoint; do not claim full CI success until it completes.
+- PR #3 remains DRAFT and unmerged. Latest compare against main: candidate 26 commits ahead / 2 behind; the two main-only commits are documentation updates to `PROJECT_MEMORY.md` and `SESSION_HANDOFF.md`, not product source changes. Reconcile before merge/review.
+- Phase 0 remains 84/100. This additional test strengthens AUD-118 coverage but does not close Android runtime/real FFmpeg, full UI→Bridge→engine→output E2E, or live free-provider acceptance. Phase 1 NOT STARTED. No APK packaging.
