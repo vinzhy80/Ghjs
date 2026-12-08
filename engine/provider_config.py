@@ -1219,7 +1219,8 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
     p_cli_login_status.add_argument("--provider", required=True)
     p_cli_login_code = sub.add_parser("cli-login-code", help="Kirim kode otorisasi ke sesi login CLI")
     p_cli_login_code.add_argument("--provider", required=True)
-    p_cli_login_code.add_argument("--code", required=True)
+    p_cli_login_code.add_argument("--code", default=None, help="Legacy code input; prefer --stdin-json")
+    p_cli_login_code.add_argument("--stdin-json", action="store_true", help="Read authorization code from stdin JSON")
     p_cli_login_code.add_argument("--wait", type=int, default=25)
 
     args = parser.parse_args(argv if argv is not None else sys.argv[1:])
@@ -1271,7 +1272,16 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
         print(json.dumps(res, ensure_ascii=False))
         return 0
     if args.cmd == "cli-login-code":
-        res = submit_cli_login_code(args.provider, args.code, wait_seconds=args.wait)
+        try:
+            request = _read_stdin_json_object() if args.stdin_json else {}
+        except Exception:
+            print(json.dumps({"ok": False, "error": "Payload kode otorisasi tidak valid"}))
+            return 1
+        code = str(request.get("code") or args.code or "").strip()
+        if not code:
+            print(json.dumps({"ok": False, "error": "Kode otorisasi kosong"}))
+            return 1
+        res = submit_cli_login_code(args.provider, code, wait_seconds=args.wait)
         print(json.dumps(res, ensure_ascii=False))
         return 0 if res.get("ok") else 1
 
