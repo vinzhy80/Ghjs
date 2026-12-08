@@ -3609,7 +3609,7 @@ const server = http.createServer(async (req, res) => {
       const result = await deleteWorkspace(wsName);
       return sendJson(res, 200, { status: 'ok', ...result });
     } catch (e) {
-      const statusCode = e.code === 'RENDER_IN_PROGRESS' ? 409 : 400;
+      const statusCode = ['RENDER_IN_PROGRESS', 'WORKSPACE_DELETING'].includes(e.code) ? 409 : 400;
       return sendJson(res, statusCode, { status: 'error', error: e.message || 'Gagal menghapus workspace' });
     }
   }
