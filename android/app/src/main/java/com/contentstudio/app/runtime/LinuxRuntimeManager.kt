@@ -845,10 +845,10 @@ object LinuxRuntimeManager {
 
     internal fun safeZipEntryTarget(root: File, entryName: String): File {
         require(entryName.isNotBlank()) { "ZIP entry path kosong" }
-        require(!entryName.startsWith("/") && !entryName.startsWith("\\\\") &&
+        require(!entryName.startsWith("/") &&
             !Regex("^[A-Za-z]:").containsMatchIn(entryName)
         ) { "ZIP entry path absolut ditolak" }
-        require(!entryName.contains('\\\\') && !entryName.contains('\\u0000')) {
+        require(!entryName.contains('\\') && !entryName.contains('\u0000')) {
             "ZIP entry path mengandung separator atau karakter tidak valid"
         }
 
