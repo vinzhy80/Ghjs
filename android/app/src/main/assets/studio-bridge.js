@@ -2647,8 +2647,13 @@ function requestRenderCancellation(workspaceName, jobs = renderJobs, processes =
   if (!job || job.status !== 'running') {
     return { ok: false, code: 'NO_ACTIVE_RENDER', job: job || null };
   }
-  job.cancel_requested = true;
-  job.step = 'Menghentikan proses render...';
+  try {
+    job.cancel_requested = true;
+    job.step = 'Menghentikan proses render...';
+  } catch (_) {
+    // Even if manifest persistence fails, stop the live writer immediately.
+    job.cancel_requested = true;
+  }
   const child = processes.get(job.id);
   if (child && child.exitCode === null && child.signalCode === null) {
     try {
