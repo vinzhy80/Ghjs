@@ -3029,3 +3029,27 @@ Skor Fase 0 tetap **84/100 (84%)**: kategori test inventory sudah memiliki kredi
 - Run #266's red Python result was caused by the download-concurrency test patching a shared global QA function from two worker threads; this race was corrected by applying the mock once around the concurrent test. Run #268 verifies all Python/Node tests pass after the correction.
 - Scope limit: this is CI evidence only. It does not prove real Android FFmpeg/FFprobe execution, network media download, full project→AI→scene→render→Gallery→restart E2E, or live free-provider availability.
 - PR #3 remains OPEN/DRAFT/unmerged. Phase 0 remains **84/100**; no increase until device/E2E and remaining audit acceptance gates are evidenced. Phase 1 NOT STARTED; no APK.
+
+
+## 80. Audit lanjutan integritas usage ledger — 2026-12-08
+
+### AUD-121 — P1: kegagalan dan konkurensi penyimpanan usage ledger tidak dipropagasikan
+
+Baseline: `main`, file `engine/usage_tracker.py` (blob `a12d435847506dab61f9b1fc2a733dbacdb0541e`). Source review dilakukan pada 2026-12-08; tidak ada runtime fault injection atau test execution pada sesi ini.
+
+Bukti source:
+- `save_ledger()` memakai satu nama temporary tetap (`usage_ledger.json.tmp`), tidak melakukan flush/fsync, lalu mengembalikan `False` pada semua exception tanpa menyampaikan detail kegagalan.
+- `record_usage()`, `update_from_headers()`, `mark_retry_after()`, dan akhir `refresh_live_catalog_and_limits()` memanggil `save_ledger()` tetapi mengabaikan nilai boolean. Pemanggil tetap mengembalikan entry/status seolah mutasi tersimpan.
+- Operasi read-modify-write tidak dilindungi lock/transaksi. Dua request paralel dapat membaca snapshot yang sama lalu saling menimpa; penggunaan temporary filename bersama juga membuka race pada write/replace.
+- `load_ledger()` mengubah JSON yang gagal diparse menjadi object kosong/default. Pemanggil berikutnya dapat menulis ledger baru di atas file yang rusak, tanpa error pemulihan yang eksplisit dan berpotensi menghilangkan riwayat kuota lokal.
+
+Dampak: penghitung request/token, batas live, dan retry-after dapat berbeda dari nilai durable. UI/router dapat membaca quota state yang stale atau kehilangan riwayat penggunaan; kegagalan disk dapat tampak seperti penyimpanan berhasil. Belum dibuktikan bahwa jalur ini selalu menyebabkan pemilihan provider berbayar/di luar kuota, sehingga dampak tersebut tidak diklaim.
+
+Remediasi dan acceptance tests:
+1. Bedakan file ledger benar-benar belum ada dari file existing yang malformed/non-object; jangan menimpa file rusak secara otomatis, simpan/pulihkan dengan error eksplisit.
+2. Gunakan update atomik dengan temporary file unik pada direktori yang sama, flush + fsync, replace, dan cleanup; pertimbangkan fsync direktori untuk durability.
+3. Serialisasi read-modify-write lintas thread/proses (lock yang sesuai untuk runtime Android) atau gunakan penyimpanan transaksional.
+4. Propagasikan kegagalan save ke caller dan UI/router; jangan mengembalikan status seolah quota update durable.
+5. Tambahkan tes paralel yang membuktikan total request/token tidak hilang, tes save failure yang mempertahankan file lama dan memberi error, malformed-ledger recovery, retry-after persistence, serta rollover harian/bulanan.
+
+Status: **OPEN — source-level finding**. Belum ada perubahan production, tes, fault injection, atau provider live call. Fase 0 tetap 84/100; Fase 1 NOT STARTED dan belum diotorisasi. PR #3 tidak mencakup file ini; jangan menganggap PR #3 menutup AUD-121.
