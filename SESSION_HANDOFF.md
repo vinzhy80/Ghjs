@@ -655,3 +655,12 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Hard gates: full UI E2E, real ARM64 bootstrap/runtime/Bridge/FFmpeg/FFprobe and restart acceptance, and at least one live zero-cost provider with verified zero input/output prices, quota and safe fallback. A numeric score cannot override these gates.
 - Updated roadmap ROADMAP.md on docs/content-studio-roadmap with authoritative 37/100 re-baseline; updated README, Branch Guide and Project Memory. Product source unchanged; no tests run; no APK built.
 - Phase 0 remains IN PROGRESS / NOT ACCEPTED. Phase 1 remains NOT STARTED and unauthorized. Release APK remains out of scope until readiness hard gates pass.
+
+
+### 2026-12-09 — Re-baseline consistency verification
+
+- Verified main at `323cb1e4563e7e641d1e340011175cee4185e314`. Compare from code-bearing CI SHA `07f8fc71a784058044f9cd818ef11f1e8db77848`: 21 commits ahead, 0 behind; all changed paths are documentation only (`PROJECT_MEMORY.md`, `README.md`, `SESSION_HANDOFF.md`, `docs/BRANCH-GUIDE.md`). Product source tree remains identical to the CI-tested code baseline.
+- Re-fetched all six current source-of-truth documents (README, Branch Guide, Project Memory, Session Handoff, roadmap branch, audit branch). All show the new **37/100 product readiness** and distinguish **84/100 audit deliverable completion**.
+- Arithmetic check: weights 25+15+15+15+10+10+10 = 100; credits 3+3+6+4+4+8+9 = 37.
+- Rechecked run `48111163763`: both CI jobs completed SUCCESS; Python/Node suites and Android compile/JVM/instrumentation-source steps succeeded. No physical device or provider-live test is implied.
+- No product code changed and no tests were run in this re-baseline session. Phase 0 remains IN PROGRESS / NOT ACCEPTED. Readiness remains **37/100 — NOT READY** until fresh runtime/E2E/provider evidence is delivered.
