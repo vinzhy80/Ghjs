@@ -1616,29 +1616,38 @@ function walkMedia(currentDir, baseDir, project, items) {
   }
 }
 
+function isPathInside(parent, candidate) {
+  const relative = path.relative(parent, candidate);
+  return relative !== '' && relative !== '..' &&
+    !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+}
+
 function resolveSafeMediaPath(relPath) {
-  if (!relPath) return null;
+  if (relPath == null || String(relPath).trim() === '') return null;
   let decoded;
-  try { decoded = decodeURIComponent(relPath); } catch (_) { decoded = relPath; }
-  // Normalize separators
-  decoded = decoded.replace(/\\/g, '/');
-  // Remove leading slashes
-  decoded = decoded.replace(/^\/+/, '');
-  // Prevent traversal
-  const parts = decoded.split('/');
-  if (parts.some(p => p === '..' || p === '' && false)) {
-    // allow single empty? no
+  try {
+    decoded = decodeURIComponent(String(relPath));
+  } catch (_) {
+    return null;
   }
-  if (decoded.includes('..')) return null;
-  // Candidate bases
-  const candidates = [CONTENT_STUDIO_DIR, HOME_DIR];
-  for (const base of candidates) {
-    const full = path.resolve(base, decoded);
-    const baseResolved = path.resolve(base);
-    if (full === baseResolved) continue;
-    if (!full.startsWith(baseResolved + path.sep)) continue;
-    if (!fs.existsSync(full) || !fs.statSync(full).isFile()) continue;
-    return full;
+  decoded = decoded.replace(/\\/g, '/').replace(/^\/+/, '');
+  if (!decoded || decoded.includes('\0') ||
+      decoded.split('/').some((part) => part === '..' || part === '.')) return null;
+
+  for (const base of [CONTENT_STUDIO_DIR, HOME_DIR]) {
+    try {
+      const baseReal = fs.realpathSync(base);
+      const candidate = path.resolve(base, decoded);
+      if (!isPathInside(path.resolve(base), candidate)) continue;
+      const targetReal = fs.realpathSync(candidate);
+      // Lexical containment is insufficient: stat/open follows symlinks.
+      if (!isPathInside(baseReal, targetReal)) continue;
+      const stat = fs.statSync(targetReal);
+      if (!stat.isFile()) continue;
+      return targetReal;
+    } catch (_) {
+      // Missing paths and broken symlinks are not valid media.
+    }
   }
   return null;
 }
@@ -2051,22 +2060,11 @@ function resolveDeletableMediaPath(relPath) {
   if (!relPath) return null;
   let decoded;
   try {
-    decoded = decodeURIComponent(String(relPath));
-  } catch (_) {
-    decoded = String(relPath);
-  }
-  decoded = decoded.replace(/\\/g, '/').replace(/^\/+/, '');
-  if (!decoded || decoded.includes('..') || decoded.includes('\0')) return null;
-
-  const baseResolved = path.resolve(CONTENT_STUDIO_DIR);
-  const full = path.resolve(baseResolved, decoded);
-  if (full === baseResolved || !full.startsWith(baseResolved + path.sep)) return null;
-
-  const topDir = decoded.split('/')[0];
-  if (!MEDIA_DELETE_ROOTS.includes(topDir)) return null;
-
-  try {
-    if (!fs.existsSync(full) || !fs.statSync(full).isFile()) return null;
+    const baseReal = fs.realpathSync(baseResolved);
+    const targetReal = fs.realpathSync(full);
+    if (!isPathInside(baseReal, targetReal)) return null;
+    const stat = fs.lstatSync(full);
+    if (stat.isSymbolicLink() || !stat.isFile()) return null;
   } catch (_) {
     return null;
   }
@@ -4134,6 +4132,8 @@ module.exports = {
   listMcpServers,
   getMediaConfig,
   saveMediaConfig,
+  resolveSafeMediaPath,
+  resolveDeletableMediaPath,
   searchMedia,
   downloadMedia,
   updateYtdlp,
