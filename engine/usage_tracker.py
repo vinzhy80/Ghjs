@@ -118,9 +118,30 @@ def load_ledger() -> Dict[str, Any]:
     ledger = default_ledger()
     ledger["providers"] = data["providers"]
     ledger["last_sync"] = str(data.get("last_sync") or "")
+    required_counters = (
+        "requests_today", "tokens_today", "requests_month", "tokens_month",
+        "retry_after_until",
+    )
+    optional_objects = ("models", "limits", "live_limits")
     for pid, val in list(ledger["providers"].items()):
-        if not isinstance(val, dict):
+        if not isinstance(pid, str) or not pid.strip() or not isinstance(val, dict):
             raise RuntimeError(f"Data kuota provider {pid} tidak valid; pemilihan provider dihentikan.")
+
+        # Do not fill missing usage counters with zero: a truncated record could
+        # otherwise restore a provider's free allowance. Accept only integral,
+        # non-negative JSON numbers (bool is an int subclass in Python).
+        for field in required_counters:
+            value = val.get(field)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise RuntimeError(
+                    f"Data kuota provider {pid} tidak valid pada {field}; pemilihan provider dihentikan."
+                )
+        for field in optional_objects:
+            if field in val and not isinstance(val[field], dict):
+                raise RuntimeError(
+                    f"Data kuota provider {pid} tidak valid pada {field}; pemilihan provider dihentikan."
+                )
+
         base = _empty_provider()
         base.update(val)
         ledger["providers"][pid] = base
