@@ -54,5 +54,17 @@ class ProjectMetadataPersistenceTests(unittest.TestCase):
         self.assertEqual(stored["aspect_ratio"], "16:9")
 
 
+    def test_mutator_does_not_report_success_when_project_write_fails(self):
+        initial = {"scenes": [{"title": "Forest", "prompt": "old"}]}
+        studio_cli.write_project_json("sample", initial)
+        before = self.project_file.read_text(encoding="utf-8")
+        with patch.object(studio_cli, "write_json_file", return_value=False):
+            with patch.object(studio_cli, "emit_ui_sync") as emit_sync:
+                with self.assertRaisesRegex(OSError, "Gagal menyimpan project metadata"):
+                    studio_cli.cmd_scene_set_prompt("sample", 0, "new prompt")
+                emit_sync.assert_not_called()
+        self.assertEqual(self.project_file.read_text(encoding="utf-8"), before)
+
+
 if __name__ == "__main__":
     unittest.main()
