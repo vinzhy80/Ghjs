@@ -211,8 +211,10 @@ def _quota_ok(provider: str, usage_tracker: Any) -> bool:
         if isinstance(usage_tracker, dict):
             row = (usage_tracker.get("providers") or {}).get(provider) or usage_tracker.get(provider)
             if isinstance(row, dict):
-                status = str(row.get("status") or "ok").lower()
-                return status in ("ok", "warning")
+                raw_status = row.get("status")
+                if not isinstance(raw_status, str) or not raw_status.strip():
+                    return False
+                return raw_status.strip().lower() in ("ok", "warning")
         # Tracker dengan bentuk/hasil yang tidak dikenal tidak boleh dianggap
         # sebagai bukti bahwa kuota tersedia.
         return False
