@@ -262,3 +262,10 @@
 - Android `:app:compileDebugKotlin` remained IN_PROGRESS at last check; overall workflow not yet successful for this commit. Do not overstate CI result.
 - PR #3 remains OPEN/DRAFT. Candidate comparison is 47 ahead / 4 behind main; reverse diff shows main-only changes limited to PROJECT_MEMORY.md and SESSION_HANDOFF.md. Reconcile before merge.
 - Phase 0 remains 84/100; no physical Android/device, real FFmpeg/FFprobe, full E2E/restart, or live provider acceptance yet. No APK packaging.
+
+
+## 2026-12-08 — Full CI success after Android test-discovery fix
+- Exact candidate commit `ddd6cda274d4100738db1972869cbf5e1aa2da6c` passed push run `47966396467` and PR run `47966405098`: Python compile + **58 tests PASS**, Node syntax/authentication + **20 tests PASS**, Android `:app:compileDebugKotlin` PASS. APK packaging NOT RUN.
+- The two previously undiscovered Android runtime/provider contract tests now execute and pass.
+- PR #3 remains OPEN/DRAFT/unmerged. Candidate is 47 ahead / 6 behind main; reverse comparison confirms main-only commits are docs-only (`PROJECT_MEMORY.md`, `SESSION_HANDOFF.md`). Reconcile docs ancestry before merge.
+- Phase 0 remains 84/100. Physical Android/device UI, real FFmpeg/FFprobe, full project→AI→scene→render→Gallery→restart E2E, and live free-provider verification remain open. Phase 1 NOT STARTED.
