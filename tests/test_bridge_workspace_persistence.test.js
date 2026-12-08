@@ -378,7 +378,7 @@ test('downloadMedia rejects non-JSON CLI output instead of reporting success', a
   fs.mkdirSync(engineDir, { recursive: true });
   fs.writeFileSync(path.join(engineDir, 'media_fetcher.py'), '# test fixture\\n', 'utf8');
   const pythonPath = path.join(binDir, 'python3');
-  fs.writeFileSync(pythonPath, '#!/bin/sh\\nprintf \'%s\' "$FAKE_DOWNLOAD_STDOUT"\\n', 'utf8');
+  fs.writeFileSync(pythonPath, `#!/bin/sh\nprintf '%s' "$FAKE_DOWNLOAD_STDOUT"\n`, 'utf8');
   fs.chmodSync(pythonPath, 0o755);
   const previous = process.env.FAKE_DOWNLOAD_STDOUT;
   process.env.FAKE_DOWNLOAD_STDOUT = 'unexpected output';
@@ -395,7 +395,7 @@ test('downloadMedia accepts only a structured result with a verified artifact an
   fs.mkdirSync(engineDir, { recursive: true });
   fs.writeFileSync(path.join(engineDir, 'media_fetcher.py'), '# test fixture\\n', 'utf8');
   const pythonPath = path.join(binDir, 'python3');
-  fs.writeFileSync(pythonPath, '#!/bin/sh\\nprintf \'%s\' "$FAKE_DOWNLOAD_STDOUT"\\n', 'utf8');
+  fs.writeFileSync(pythonPath, `#!/bin/sh\nprintf '%s' "$FAKE_DOWNLOAD_STDOUT"\n`, 'utf8');
   fs.chmodSync(pythonPath, 0o755);
   const previous = process.env.FAKE_DOWNLOAD_STDOUT;
   process.env.FAKE_DOWNLOAD_STDOUT = JSON.stringify({
@@ -416,7 +416,7 @@ test('downloadMedia rejects success-shaped JSON without a passing QA result', as
   fs.mkdirSync(engineDir, { recursive: true });
   fs.writeFileSync(path.join(engineDir, 'media_fetcher.py'), '# test fixture\\n', 'utf8');
   const pythonPath = path.join(binDir, 'python3');
-  fs.writeFileSync(pythonPath, '#!/bin/sh\\nprintf \'%s\' "$FAKE_DOWNLOAD_STDOUT"\\n', 'utf8');
+  fs.writeFileSync(pythonPath, `#!/bin/sh\nprintf '%s' "$FAKE_DOWNLOAD_STDOUT"\n`, 'utf8');
   fs.chmodSync(pythonPath, 0o755);
   const previous = process.env.FAKE_DOWNLOAD_STDOUT;
   process.env.FAKE_DOWNLOAD_STDOUT = JSON.stringify({
