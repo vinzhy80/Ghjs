@@ -417,3 +417,9 @@
 - Dicatat sebagai AUD-128 / Section 89 pada `phase-0/audit-progress`, commit `79d3135b525fedd439a72e551568b0e131833c56`. Source-level finding; belum ada patch atau regression test.
 - Audit lanjutan memeriksa Android lifecycle entry points dan AI routing. `MainActivity.onResume()` dapat memanggil `ensureServerRunning()` dari thread terpisah, sedangkan service start/stop juga mengendalikan runtime; ini memperkuat kebutuhan single lifecycle coordinator pada AUD-126. `StudioRepository.deleteWorkspace()` membentuk URL dengan nama workspace tanpa URL encoding; perlu validasi batas nama pada API sebelum diputuskan sebagai temuan terpisah.
 - Phase 0 tetap **84/100**. Phase 1 NOT STARTED/unauthorized. No production changes, no APK.
+ 
+
+### 2026-12-08 — AUD-129 workspace deletion while AI chat is active
+- Source review menemukan `deleteWorkspace()` menghapus file sesi yang terhubung workspace, tetapi tidak menghentikan child process di `activeChatProcs`. Handler child process masih dapat memanggil `saveSession()` setelah delete dan membuat kembali file JSON sesi; ini dapat menghasilkan sesi yatim dan callback chat terlambat.
+- Dicatat sebagai AUD-129 / Section 90 di `phase-0/audit-progress`, commit `b6239b5f684c2688c9315d9ae32ce1bbdb4599ee`. AUD-128 juga diperluas: execution loop `llm_hub.py` hanya melewati kandidat exhausted jika masih ada kandidat berikutnya; kandidat terakhir yang exhausted masih bisa dipanggil. Bukti tambahan ada di commit `71b38d549363d5e8f734d7f2de2c6e893728c0b0`.
+- Tidak ada production patch atau reproduksi test pada checkpoint ini. Phase 0 tetap 84/100; Phase 1 unauthorized; no APK.
