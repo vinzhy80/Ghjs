@@ -1066,3 +1066,7 @@ Run `47957563895` pada main commit `249da70c23a58d6528d88b9940d4d7cb9c164992` se
 
 | 2026-12-08 | AUD-126 PR #19 exact head 3efc938: lifecycle lock, bounded shutdown confirmation, process generation/identity guard against stale watchdog callbacks. Engine Tests 48036906662 SUCCESS including Python/Node, Kotlin compile and Android JVM unit tests. Device stress/process-count/port contention still open; AUD-126 PARTIAL. | Audit Section 100; PR #19. |
 | 2026-12-08 | AUD-122 PR #20: attachment preparation now fails explicitly on missing/empty/unsupported/oversized/unreadable files and missing FFmpeg; large images resized before 6 MiB payload cap; unique temp files; CLI fallback skipped when attachments exist. Exact-head 48037211867 Python 56 PASS, Node 20 PASS; Kotlin compile still running at update. Provider live + Android upload E2E remain open; AUD-122 PARTIAL. | Audit Section 101; PR #20. |
+
+
+| 2026-12-08 | AUD-122 PR #20 exact head b5b0598: attachment fail-closed/resize/FFmpeg/CLI fallback patch passed Engine Tests 48037211867 + 48037249394: Python 56, Node 20, Kotlin compile PASS. Live provider + Android upload E2E still open. | Audit Section 101 addendum; PR #20. |
+| 2026-12-08 | AUD-124 PR #21: workspace DELETE returns 409 during active render; deletion lock blocks render/create/delete races while async chat shutdown runs; duplicate render blocked. Exact-head 13f3891 CI in progress at update. FFmpeg runtime race acceptance remains open; AUD-123 durability/recovery remains separate. | Audit Section 102; PR #21. |
