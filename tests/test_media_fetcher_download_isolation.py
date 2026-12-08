@@ -35,8 +35,7 @@ class MediaDownloadIsolationTests(unittest.TestCase):
         (self.work / "library" / "media").mkdir(parents=True)
 
     def invoke(self, url):
-        with patch.object(media_fetcher, "_ensure_cache_bin", return_value=self.bin), \
-             patch.object(media_fetcher, "run_qa", return_value={"ok": True, "passed": True, "issues": []}):
+        with patch.object(media_fetcher, "_ensure_cache_bin", return_value=self.bin):
             media_fetcher.download(["--url", url])
 
     def test_success_creates_a_new_unique_artifact(self):
@@ -46,7 +45,8 @@ class MediaDownloadIsolationTests(unittest.TestCase):
             previous = os.getcwd()
             os.chdir(self.work)
             try:
-                with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink):
+                with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), \
+                     patch.object(media_fetcher, "run_qa", return_value={"ok": True, "passed": True, "issues": []}):
                     self.invoke("video-one")
             finally:
                 os.chdir(previous)
@@ -61,7 +61,8 @@ class MediaDownloadIsolationTests(unittest.TestCase):
         previous = os.getcwd()
         os.chdir(self.work)
         try:
-            with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink):
+            with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), \
+                 patch.object(media_fetcher, "run_qa", return_value={"ok": True, "passed": True, "issues": []}):
                 with self.assertRaisesRegex(RuntimeError, "tepat satu file media"):
                     self.invoke("no-file")
         finally:
@@ -73,7 +74,8 @@ class MediaDownloadIsolationTests(unittest.TestCase):
         previous = os.getcwd()
         os.chdir(self.work)
         try:
-            with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink):
+            with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), \
+                 patch.object(media_fetcher, "run_qa", return_value={"ok": True, "passed": True, "issues": []}):
                 with ThreadPoolExecutor(max_workers=2) as pool:
                     list(pool.map(self.invoke, ["parallel-a", "parallel-b"]))
         finally:
