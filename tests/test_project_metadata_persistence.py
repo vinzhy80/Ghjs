@@ -33,8 +33,22 @@ class ProjectMetadataPersistenceTests(unittest.TestCase):
             outside = Path(self.temp_dir.name) / "outside-workspace"
             outside.mkdir()
             (root / "linked").symlink_to(outside, target_is_directory=True)
-            with self.assertRaisesRegex(ValueError, "di luar"):
+            with self.assertRaisesRegex(ValueError, "symlink"):
                 studio_cli.get_workspace_dir("linked")
+
+            real_workspace = root / "real-workspace"
+            real_workspace.mkdir()
+            (root / "alias").symlink_to(real_workspace, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                studio_cli.get_workspace_dir("alias")
+
+        actual_root = Path(self.temp_dir.name) / "actual-workspaces"
+        actual_root.mkdir()
+        linked_root = Path(self.temp_dir.name) / "linked-workspaces"
+        linked_root.symlink_to(actual_root, target_is_directory=True)
+        with patch("engine.studio_cli.get_workspaces_dir", return_value=str(linked_root)):
+            with self.assertRaisesRegex(ValueError, "Root ContentStudio"):
+                studio_cli.get_workspace_dir("project")
 
     def test_project_create_does_not_continue_after_bridge_conflict(self):
         original = {"name": "sample", "scenes": [{"title": "preserve"}]}
