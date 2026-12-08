@@ -1591,55 +1591,90 @@ function createWorkspace(rawName, channelId = null) {
     .trim()
     .replace(/[^a-zA-Z0-9_-]/g, '_');
 
-  if (!cleanName) {
+  if (!cleanName || cleanName.length > 80) {
     throw new Error('Nama workspace tidak valid');
   }
   assertWorkspaceNotRendering(cleanName);
 
+  fs.mkdirSync(CONTENT_STUDIO_DIR, { recursive: true });
+  const contentRootStat = fs.lstatSync(CONTENT_STUDIO_DIR);
+  if (contentRootStat.isSymbolicLink() || !contentRootStat.isDirectory()) {
+    throw new Error('Root ContentStudio harus berupa direktori lokal');
+  }
+  fs.mkdirSync(WORKSPACES_DIR, { recursive: true });
+  const rootStat = fs.lstatSync(WORKSPACES_DIR);
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    throw new Error('Root workspace harus berupa direktori lokal');
+  }
+
   const wsPath = path.join(WORKSPACES_DIR, cleanName);
-  const subdirs = ['scripts', 'assets', 'audio', 'output'];
-
-  fs.mkdirSync(wsPath, { recursive: true });
-  for (const sub of subdirs) {
-    fs.mkdirSync(path.join(wsPath, sub), { recursive: true });
-  }
-
-  let aspectRatio = '9:16';
-  let matchedChannelId = null;
-  if (channelId) {
-    const channels = readChannels();
-    const chan = channels.find((c) => c.id === channelId);
-    if (chan) {
-      matchedChannelId = chan.id;
-      aspectRatio = chan.aspect_ratio || '9:16';
-    }
-  }
-
-  const proj = {
-    version: 1,
-    name: cleanName,
-    channel_id: matchedChannelId,
-    aspect_ratio: aspectRatio,
-    stage: 'script',
-    scenes: [],
-    audio: {
-      vo_file: null,
-      bgm_file: null,
-      bgm_volume: 0.18,
-    },
-    output_file: null,
-    updated_at: new Date().toISOString(),
-  };
   try {
-    fs.writeFileSync(path.join(wsPath, 'project.json'), JSON.stringify(proj, null, 2));
-  } catch (_) {}
+    fs.lstatSync(wsPath);
+    const conflict = new Error(`Workspace "${cleanName}" sudah ada; pembukaan workspace tidak boleh mereset project`);
+    conflict.code = 'WORKSPACE_EXISTS';
+    throw conflict;
+  } catch (error) {
+    if (error && error.code !== 'ENOENT') throw error;
+  }
 
-  return {
-    name: cleanName,
-    path: wsPath,
-    subdirs,
-    project: proj,
-  };
+  const subdirs = ['scripts', 'assets', 'audio', 'output'];
+  let created = false;
+  try {
+    fs.mkdirSync(wsPath);
+    created = true;
+    for (const sub of subdirs) {
+      const subPath = path.join(wsPath, sub);
+      try {
+        fs.mkdirSync(subPath);
+      } catch (error) {
+        if (!error || error.code !== 'EEXIST') throw error;
+        const stat = fs.lstatSync(subPath);
+        if (stat.isSymbolicLink() || !stat.isDirectory()) {
+          throw new Error(`Workspace subfolder "${sub}" harus berupa direktori lokal`);
+        }
+      }
+    }
+
+    let aspectRatio = '9:16';
+    let matchedChannelId = null;
+    if (channelId) {
+      const channels = readChannels();
+      const chan = channels.find((c) => c.id === channelId);
+      if (chan) {
+        matchedChannelId = chan.id;
+        aspectRatio = chan.aspect_ratio || '9:16';
+      }
+    }
+
+    const proj = {
+      version: 1,
+      name: cleanName,
+      channel_id: matchedChannelId,
+      aspect_ratio: aspectRatio,
+      stage: 'script',
+      scenes: [],
+      audio: {
+        vo_file: null,
+        bgm_file: null,
+        bgm_volume: 0.18,
+      },
+      output_file: null,
+      updated_at: new Date().toISOString(),
+    };
+    atomicWriteProjectMetadata(path.join(wsPath, 'project.json'), proj);
+
+    return {
+      name: cleanName,
+      path: wsPath,
+      subdirs,
+      project: proj,
+    };
+  } catch (error) {
+    if (created) {
+      try { fs.rmSync(wsPath, { recursive: true, force: true }); } catch (_) {}
+    }
+    throw error;
+  }
 }
 
 async function deleteWorkspace(rawName) {
@@ -4017,7 +4052,7 @@ const server = http.createServer(async (req, res) => {
       writeState(st);
       return sendJson(res, 200, { status: 'ok', workspace: created });
     } catch (e) {
-      const statusCode = ['RENDER_IN_PROGRESS', 'WORKSPACE_DELETING'].includes(e.code) ? 409 : 400;
+      const statusCode = ['RENDER_IN_PROGRESS', 'WORKSPACE_DELETING', 'WORKSPACE_EXISTS'].includes(e.code) ? 409 : 400;
       return sendJson(res, statusCode, { status: 'error', error: e.message || 'Gagal membuat workspace' });
     }
   }
