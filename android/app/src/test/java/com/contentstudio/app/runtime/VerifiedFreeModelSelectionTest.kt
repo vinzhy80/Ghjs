@@ -13,7 +13,7 @@ class VerifiedFreeModelSelectionTest {
             VerifiedModel("gemini", "gemini-4-flash", "Gemini Flash", free = true),
         )
 
-        val selected = StudioRepository.StudioRepository.findVerifiedFreeModel(" GEMINI ", models)
+        val selected = StudioRepository.findVerifiedFreeModel(" GEMINI ", models)
 
         assertEquals("gemini-4-flash", selected?.id)
         assertEquals(true, selected?.free)
