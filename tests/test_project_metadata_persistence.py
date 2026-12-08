@@ -37,6 +37,13 @@ class ProjectMetadataPersistenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "harus object JSON"):
             studio_cli.read_project_json("sample")
 
+    def test_inaccessible_metadata_is_not_treated_as_missing(self):
+        with patch("engine.studio_cli.os.stat", side_effect=PermissionError("permission denied")):
+            with self.assertRaisesRegex(ValueError, "tidak dapat diperiksa"):
+                studio_cli.read_project_json("sample")
+            with self.assertRaisesRegex(ValueError, "tidak dapat diperiksa"):
+                studio_cli.write_project_json("sample", {"scenes": []})
+
     def test_write_refuses_to_overwrite_corrupt_metadata(self):
         original = '{"title":"recover me",'
         self.project_file.write_text(original, encoding="utf-8")
