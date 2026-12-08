@@ -22,6 +22,7 @@ if _root_dir not in sys.path:
     sys.path.append(_root_dir)
 
 import json
+import hashlib
 import subprocess
 import shutil
 import argparse
@@ -102,17 +103,60 @@ def _download_file(url: str, dest: Path, timeout: int = 30,
 # yt‑dlp setup
 # ---------------------------------------------------------------------------
 
+def _get_ytdlp_release_asset() -> tuple[str, str, int]:
+    """Resolve the official release asset and GitHub-published SHA-256 digest."""
+    api_url = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
+    request = urllib.request.Request(
+        api_url,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "ContentStudio",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=20) as response:
+        release = json.loads(response.read().decode("utf-8"))
+    if not isinstance(release, dict) or not isinstance(release.get("assets"), list):
+        raise RuntimeError("GitHub yt-dlp release metadata is invalid")
+    asset = next(
+        (item for item in release["assets"]
+         if isinstance(item, dict) and item.get("name") == "yt-dlp"),
+        None,
+    )
+    if not asset:
+        raise RuntimeError("Official yt-dlp release asset is missing")
+    url = str(asset.get("browser_download_url") or "")
+    digest = str(asset.get("digest") or "")
+    try:
+        size = int(asset.get("size") or 0)
+    except (TypeError, ValueError):
+        size = 0
+    if not url.startswith("https://github.com/yt-dlp/yt-dlp/releases/download/"):
+        raise RuntimeError("Official yt-dlp asset URL is invalid")
+    if not re.fullmatch(r"sha256:[0-9a-fA-F]{64}", digest):
+        raise RuntimeError("GitHub release does not provide a valid SHA-256 digest")
+    if size < 100 * 1024 or size > 64 * 1024 * 1024:
+        raise RuntimeError("Official yt-dlp asset size is outside the allowed range")
+    return url, digest.split(":", 1)[1].lower(), size
+
+
 def update_ytdlp() -> None:
     cache_bin = _ensure_cache_bin()
     ytdlp_path = cache_bin / "yt-dlp"
-    url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
+    url, expected_digest, expected_size = _get_ytdlp_release_asset()
     fd, temp_name = tempfile.mkstemp(prefix=".yt-dlp-", suffix=".tmp", dir=str(cache_bin))
     os.close(fd)
     staged = Path(temp_name)
     try:
-        _download_file(url, staged, timeout=60, max_bytes=64 * 1024 * 1024)
-        if staged.stat().st_size < 100 * 1024:
-            raise RuntimeError("yt-dlp artifact is unexpectedly small")
+        _download_file(url, staged, timeout=60, max_bytes=expected_size)
+        actual_size = staged.stat().st_size
+        if actual_size != expected_size:
+            raise RuntimeError("yt-dlp artifact size does not match official release metadata")
+        digest = hashlib.sha256()
+        with staged.open("rb") as downloaded:
+            for chunk in iter(lambda: downloaded.read(1024 * 1024), b""):
+                digest.update(chunk)
+        if digest.hexdigest() != expected_digest:
+            raise RuntimeError("yt-dlp SHA-256 checksum does not match official release metadata")
         with staged.open("rb") as stream:
             header = stream.read(128)
         if not header.startswith(b"#!") or b"python" not in header.lower():
