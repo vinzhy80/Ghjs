@@ -16,6 +16,7 @@ fs.mkdirSync(binDir, { recursive: true });
 const ffmpegPath = path.join(binDir, 'ffmpeg');
 const ffprobePath = path.join(binDir, 'ffprobe');
 fs.writeFileSync(ffmpegPath, '#!/bin/sh\nfor arg in "$@"; do output="$arg"; done\nprintf "fake-mp4" > "$output"\n', 'utf8');
+fs.chmodSync(ffmpegPath, 0o755);
 function writeProbe(valid = true) {
   const data = valid
     ? { format: { duration: '1.0' }, streams: [{ codec_type: 'video', width: 720, height: 1280 }] }
