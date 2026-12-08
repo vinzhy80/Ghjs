@@ -1,0 +1,87 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'content-studio-project-metadata-'));
+process.env.HOME = home;
+const { readWorkspaceProject, writeWorkspaceProject } = require('../android/app/src/main/assets/studio-bridge');
+
+const workspaceName = 'metadata-regression';
+const workspaceDir = path.join(home, 'ContentStudio', 'workspaces', workspaceName);
+const projectFile = path.join(workspaceDir, 'project.json');
+
+test.beforeEach(() => {
+  fs.mkdirSync(workspaceDir, { recursive: true });
+  fs.rmSync(projectFile, { force: true });
+});
+
+test.afterEach(() => {
+  fs.rmSync(workspaceDir, { recursive: true, force: true });
+});
+
+test.after(() => {
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+test('missing project metadata receives defaults through atomic creation', () => {
+  const project = readWorkspaceProject(workspaceName);
+  assert.equal(project.name, workspaceName);
+  assert.equal(project.aspect_ratio, '9:16');
+  assert.deepEqual(project.scenes, []);
+  assert.deepEqual(JSON.parse(fs.readFileSync(projectFile, 'utf8')), project);
+  assert.equal(fs.readdirSync(workspaceDir).some(name => name.endsWith('.tmp')), false);
+});
+
+test('corrupt or non-object existing project metadata fails closed without replacement', () => {
+  for (const original of ['{"scenes":[', '[]', 'null']) {
+    fs.writeFileSync(projectFile, original);
+    assert.throws(() => readWorkspaceProject(workspaceName), /Project metadata|Format project metadata/);
+    assert.equal(fs.readFileSync(projectFile, 'utf8'), original);
+  }
+});
+
+test('project write refuses to overwrite corrupt existing metadata', () => {
+  const original = '{"title":"recover me",';
+  fs.writeFileSync(projectFile, original);
+  assert.throws(() => writeWorkspaceProject(workspaceName, { scenes: [] }), /Project metadata rusak/);
+  assert.equal(fs.readFileSync(projectFile, 'utf8'), original);
+});
+
+test('project metadata atomic replacement preserves last good file when rename fails', () => {
+  const previous = { name: workspaceName, scenes: [{ title: 'last good' }] };
+  fs.writeFileSync(projectFile, JSON.stringify(previous));
+  const originalRename = fs.renameSync;
+  fs.renameSync = function (source, destination) {
+    if (destination === projectFile) {
+      const error = new Error('simulated project metadata rename failure');
+      error.code = 'EIO';
+      throw error;
+    }
+    return originalRename.call(fs, source, destination);
+  };
+  try {
+    assert.throws(() => writeWorkspaceProject(workspaceName, { scenes: [{ title: 'new' }] }), /Gagal menyimpan project metadata secara atomik/);
+  } finally {
+    fs.renameSync = originalRename;
+  }
+  assert.deepEqual(JSON.parse(fs.readFileSync(projectFile, 'utf8')), previous);
+  assert.deepEqual(fs.readdirSync(workspaceDir), ['project.json']);
+});
+
+test('valid project metadata is merged and atomically persisted', () => {
+  const project = writeWorkspaceProject(workspaceName, {
+    aspect_ratio: '16:9',
+    scenes: [{ title: 'A clear scene' }],
+    audio: { vo_file: null, bgm_file: null, bgm_volume: 0.2 },
+  });
+  const saved = JSON.parse(fs.readFileSync(projectFile, 'utf8'));
+  assert.equal(saved.name, workspaceName);
+  assert.equal(saved.aspect_ratio, '16:9');
+  assert.equal(saved.scenes[0].title, 'A clear scene');
+  assert.equal(saved.version, 1);
+  assert.equal(project.updated_at, saved.updated_at);
+});
