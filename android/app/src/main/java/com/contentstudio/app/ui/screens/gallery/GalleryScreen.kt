@@ -334,7 +334,7 @@ fun GalleryScreen(modifier: Modifier = Modifier) {
                 StudioSectionTitle("TERBARU", modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
             }
 
-            if (latest.isEmpty()) {
+            if (latest.isEmpty() && galleryError == null && !galleryLoading) {
                 item {
                     Column(
                         modifier = Modifier
