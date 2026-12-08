@@ -2496,6 +2496,29 @@ function assertRenderNotCancelled(job) {
   if (job && job.cancel_requested) throw renderCancelledError();
 }
 
+function validateRenderProbe(stdout) {
+  let probe;
+  try { probe = JSON.parse(String(stdout || '{}')); } catch (_) {
+    throw new Error('FFprobe mengembalikan metadata video yang tidak valid');
+  }
+  const streams = Array.isArray(probe.streams) ? probe.streams : [];
+  const videoStream = streams.find(stream => stream.codec_type === 'video');
+  const audioStream = streams.find(stream => stream.codec_type === 'audio');
+  const duration = Number(probe.format && probe.format.duration);
+  if (!videoStream || !audioStream ||
+      !(Number(videoStream.width) > 0) || !(Number(videoStream.height) > 0) ||
+      !Number.isFinite(duration) || duration <= 0) {
+    throw new Error('Output render tidak valid: stream video/audio, resolusi, atau durasi tidak memenuhi syarat');
+  }
+  return {
+    video_codec: String(videoStream.codec_name || ''),
+    audio_codec: String(audioStream.codec_name || ''),
+    width: Number(videoStream.width),
+    height: Number(videoStream.height),
+    duration,
+  };
+}
+
 function runRenderCommand(job, command, args, options = {}) {
   assertRenderNotCancelled(job);
   return new Promise((resolve, reject) => {
@@ -2916,19 +2939,8 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
       '-of', 'json',
       finalOutPath,
     ], { cwd: wsPath });
-    let probe;
-    try { probe = JSON.parse(probeResult.stdout || '{}'); } catch (_) {
-      throw new Error('FFprobe mengembalikan metadata video yang tidak valid');
-    }
-    const streams = Array.isArray(probe.streams) ? probe.streams : [];
-    const videoStream = streams.find(stream => stream.codec_type === 'video');
-    const audioStream = streams.find(stream => stream.codec_type === 'audio');
-    const duration = Number(probe.format && probe.format.duration);
-    if (!videoStream || !audioStream ||
-        !(Number(videoStream.width) > 0) || !(Number(videoStream.height) > 0) ||
-        !Number.isFinite(duration) || duration <= 0) {
-      throw new Error('Output render tidak valid: stream video/audio, resolusi, atau durasi tidak memenuhi syarat');
-    }
+    const validatedOutput = validateRenderProbe(probeResult.stdout);
+    job.output_validation = validatedOutput;
     assertRenderNotCancelled(job);
     const st = fs.statSync(finalOutPath);
 
@@ -4410,6 +4422,7 @@ module.exports = {
   assertWorkspaceNotRendering,
   requestRenderCancellation,
   runRenderCommand,
+  validateRenderProbe,
   searchMedia,
   downloadMedia,
   updateYtdlp,
