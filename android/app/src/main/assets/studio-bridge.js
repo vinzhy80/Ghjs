@@ -3852,7 +3852,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, job);
   }
 
-  const wsRenderCancelMatch = pathname.match(/^\\/workspaces\\/([^\\/]+)\\/render\\/cancel$/);
+  const wsRenderCancelMatch = pathname.match(/^\/workspaces\/([^\/]+)\/render\/cancel$/);
   if (req.method === 'POST' && wsRenderCancelMatch) {
     const wsName = decodeURIComponent(wsRenderCancelMatch[1]);
     const cleanName = path.basename(wsName);
