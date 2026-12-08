@@ -8,7 +8,7 @@ const path = require('node:path');
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'content-studio-render-lifecycle-'));
 process.env.HOME = home;
-const { requestRenderCancellation, runRenderCommand } = require('../android/app/src/main/assets/studio-bridge');
+const { requestRenderCancellation, runRenderCommand, validateRenderProbe } = require('../android/app/src/main/assets/studio-bridge');
 
 test.after(() => {
   fs.rmSync(home, { recursive: true, force: true });
@@ -44,4 +44,27 @@ test('active render child receives TERM and command promise waits for exit', asy
     (error) => error.code === 'RENDER_CANCELLED',
   );
   assert.equal(job.cancel_requested, true);
+});
+
+
+test('render output probe requires video, audio, positive dimensions and duration', () => {
+  const valid = validateRenderProbe(JSON.stringify({
+    streams: [
+      { codec_type: 'video', codec_name: 'h264', width: 1280, height: 720 },
+      { codec_type: 'audio', codec_name: 'aac' },
+    ],
+    format: { duration: '12.5' },
+  }));
+  assert.equal(valid.video_codec, 'h264');
+  assert.equal(valid.audio_codec, 'aac');
+  assert.equal(valid.duration, 12.5);
+
+  for (const invalid of [
+    { streams: [{ codec_type: 'video', width: 1280, height: 720 }], format: { duration: '12' } },
+    { streams: [{ codec_type: 'audio' }], format: { duration: '12' } },
+    { streams: [{ codec_type: 'video', width: 0, height: 720 }, { codec_type: 'audio' }], format: { duration: '12' } },
+    { streams: [{ codec_type: 'video', width: 1280, height: 720 }, { codec_type: 'audio' }], format: { duration: '0' } },
+  ]) {
+    assert.throws(() => validateRenderProbe(JSON.stringify(invalid)), /Output render tidak valid/);
+  }
 });
