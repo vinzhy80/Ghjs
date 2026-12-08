@@ -391,3 +391,12 @@
 - AUD-122 branch head `dceebb76ddc20c9d94c507ee08832ae4b23bcc43`: Python 53/53 PASS and Node 4/4 PASS in run `47974272839`; Android Kotlin compile still IN_PROGRESS at last check. Run includes the corrected resize test fixture.
 - AUD-123 branch head `0f0a5ceb1ecd8ec6b7be3313721cd35d064c1b6d`: Python 49/49 PASS and Node 7/7 PASS in run `47974375225`; Android Kotlin compile still IN_PROGRESS at last check. Node checks include FFprobe validation ordering, failed-output cleanup, and durable render job recovery source contracts.
 - These results are candidate-branch CI only. No real Android FFprobe/render/restart run has been performed. Both PRs remain draft/open/unmerged; phase 0 stays 84%.
+
+
+### 2026-12-08 — AUD-124 workspace deletion/render lifecycle race
+- Continued Phase 0 source audit on current code-bearing `main` (`fa4faf9211162ad65a4bb843615347c53776873d`).
+- Found AUD-124 / Section 85: both `DELETE /workspaces/:name` and `DELETE /api/projects/:name` call `deleteWorkspace()` without checking or cancelling an active render. The deletion recursively removes the workspace while `executeRenderPipeline()` can still be running asynchronously against paths under that workspace; the render job remains in the in-memory Map. Recreating the same workspace name before the old process exits creates a path/identity race. Static source finding only; no race test/device reproduction.
+- Recorded finding on `phase-0/audit-progress`, commit `2b38f9635a6a08c9038727f434b9e64dcc23bd8e`. No production code changed.
+- Revalidated AUD-123 candidate PR #8 exact head `0f0a5ceb1ecd8ec6b7be3313721cd35d064c1b6d`: Engine Tests run `47974375225` completed SUCCESS (run #299); candidate CI evidence only. PR #8 remains draft/open/unmerged. PR #4–#8 remain separate draft candidates and must not be assumed present on main.
+- Fase 0 remains **84/100**. Open evidence gates include physical Android FFmpeg/FFprobe, full UI→Bridge→engine→output workflow, Gallery/restart, live free-provider behavior, and deterministic concurrency/fault-injection tests for persistence and lifecycle findings. Fase 1 NOT STARTED/unauthorized. No APK packaging.
+- Next: continue Phase 0 audit of Android startup/Bridge lifecycle and workspace/session cleanup interactions; prepare a single prioritized acceptance matrix. Do not modify production code or begin Phase 1 until explicitly authorized.
