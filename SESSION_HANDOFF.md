@@ -524,3 +524,8 @@
 
 
 - AUD-130 PR #25 exact head `908ac6c66da554a344e0a9df79283b90148ba796` passed Engine Tests run 48043556688: Python 76, Node 40, JS syntax/auth, Kotlin compile and JVM tests. Gallery scan now fails closed with HTTP 503 on permission/I/O errors instead of returning false empty state. Device Gallery/MediaStore/restart acceptance remains open. Audit Section 106, roadmap and branch guide updated.
+
+
+- PR #26 exact head 72b3a4a CI run 48044117689 SUCCESS (Python 76, Node 41, Kotlin compile + JVM tests); render cancellation now signals detached process group and Node test proves descendant receives SIGTERM.
+- PR #27 exact head 969ad53 CI run 48045049383 SUCCESS (Python 76, Node 45, Kotlin compile + JVM tests); session writes are atomic, failed user-message persistence returns 503 before AI spawn, assistant done is emitted only after durable history write. AUD-53/54 device acceptance remains open.
+- PR #28 branch `phase-0/fix-provider-capability-evidence`, head `ea685701da46c1ab2c90e9a1cdcac8ef4a481f23`, base PR #27. AUD-100/AUD-116: model capabilities require provider API evidence; live OpenRouter free catalog requires zero prompt+completion prices and :free ID. CI pending. Stack order extended through PR #28; keep DRAFT/unmerged.
