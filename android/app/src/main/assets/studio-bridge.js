@@ -2472,13 +2472,61 @@ async function handleAudioMaster(req, res) {
   if (!fs.existsSync(wsPath)) {
     return sendJson(res, 404, { status: 'error', error: `Workspace "${workspace}" tidak ditemukan` });
   }
-
-  let inputPath = path.resolve(wsPath, relOrFileName);
-  if (!fs.existsSync(inputPath)) {
-    inputPath = path.resolve(wsPath, 'audio', path.basename(relOrFileName));
+  if (path.isAbsolute(relOrFileName) || relOrFileName.indexOf(String.fromCharCode(0)) !== -1) {
+    return sendJson(res, 400, { status: 'error', error: 'Path audio harus relatif terhadap workspace' });
   }
-  if (!fs.existsSync(inputPath) || !fs.statSync(inputPath).isFile()) {
+
+  let realWorkspaceRoot;
+  let realWorkspacesRoot;
+  try {
+    realWorkspacesRoot = fs.realpathSync(WORKSPACES_DIR);
+    realWorkspaceRoot = fs.realpathSync(wsPath);
+  } catch (_) {
+    return sendJson(res, 400, { status: 'error', error: 'Workspace tidak dapat diverifikasi' });
+  }
+  const workspaceRelative = path.relative(realWorkspacesRoot, realWorkspaceRoot);
+  if (!workspaceRelative || workspaceRelative === '..' ||
+      workspaceRelative.startsWith('..' + path.sep) || path.isAbsolute(workspaceRelative)) {
+    return sendJson(res, 403, { status: 'error', error: 'Workspace berada di luar root workspaces' });
+  }
+
+  let candidatePath = path.resolve(realWorkspaceRoot, relOrFileName);
+  let relativeCandidate = path.relative(realWorkspaceRoot, candidatePath);
+  if (!relativeCandidate || relativeCandidate === '..' ||
+      relativeCandidate.startsWith('..' + path.sep) || path.isAbsolute(relativeCandidate)) {
+    return sendJson(res, 403, { status: 'error', error: 'Path audio keluar dari workspace' });
+  }
+  if (!fs.existsSync(candidatePath)) {
+    candidatePath = path.resolve(realWorkspaceRoot, 'audio', path.basename(relOrFileName));
+    relativeCandidate = path.relative(realWorkspaceRoot, candidatePath);
+    if (!relativeCandidate || relativeCandidate === '..' ||
+        relativeCandidate.startsWith('..' + path.sep) || path.isAbsolute(relativeCandidate)) {
+      return sendJson(res, 403, { status: 'error', error: 'Path audio keluar dari workspace' });
+    }
+  }
+  if (!fs.existsSync(candidatePath)) {
     return sendJson(res, 404, { status: 'error', error: `File audio input tidak ditemukan: ${relOrFileName}` });
+  }
+
+  let inputPath;
+  try {
+    inputPath = fs.realpathSync(candidatePath);
+  } catch (_) {
+    return sendJson(res, 400, { status: 'error', error: 'File audio tidak dapat diverifikasi' });
+  }
+  const relativeInput = path.relative(realWorkspaceRoot, inputPath);
+  if (!relativeInput || relativeInput === '..' ||
+      relativeInput.startsWith('..' + path.sep) || path.isAbsolute(relativeInput)) {
+    return sendJson(res, 403, { status: 'error', error: 'File audio berada di luar workspace' });
+  }
+  let inputStat;
+  try { inputStat = fs.statSync(inputPath); } catch (_) { inputStat = null; }
+  if (!inputStat || !inputStat.isFile()) {
+    return sendJson(res, 400, { status: 'error', error: 'Input audio bukan file regular' });
+  }
+  const allowedAudioExts = new Set(['.mp3', '.wav', '.aac', '.m4a', '.flac', '.ogg', '.opus']);
+  if (!allowedAudioExts.has(path.extname(inputPath).toLowerCase())) {
+    return sendJson(res, 415, { status: 'error', error: 'Format file audio tidak didukung' });
   }
 
   const ext = path.extname(inputPath);
