@@ -55,6 +55,7 @@ private val TYPE_FILTERS = listOf("Semua jenis", "Video", "Gambar", "Audio")
 fun GalleryScreen(modifier: Modifier = Modifier) {
     val colors = StudioPalette.current
     val tree by StudioRepository.galleryTree.collectAsState()
+    val galleryError by StudioRepository.galleryError.collectAsState()
 
     var filter by remember { mutableIntStateOf(0) }
     var typeFilter by remember { mutableStateOf(TYPE_FILTERS.first()) }
@@ -214,7 +215,43 @@ fun GalleryScreen(modifier: Modifier = Modifier) {
                 StudioSectionTitle("TERBARU", modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
             }
 
-            if (latest.isEmpty()) {
+            if (galleryError != null) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.surface)
+                            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                            .clickable { kotlinx.coroutines.MainScope().launch { StudioRepository.refreshGallery() } }
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = if (latest.isEmpty()) "Galeri gagal dimuat" else "Pembaruan galeri gagal",
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.textPrimary
+                        )
+                        Text(
+                            text = galleryError.orEmpty(),
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 12.sp,
+                            color = colors.textSecondary
+                        )
+                        Text(
+                            text = "Ketuk untuk mencoba lagi",
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary
+                        )
+                    }
+                }
+            }
+
+            if (latest.isEmpty() && galleryError == null) {
                 item {
                     Column(
                         modifier = Modifier
