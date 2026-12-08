@@ -34,6 +34,31 @@ class MediaDownloadIsolationTests(unittest.TestCase):
         self.work.mkdir()
         (self.work / "library" / "media").mkdir(parents=True)
 
+    def test_project_copy_rejects_traversal_and_symlinked_workspace_or_media_folder(self):
+        previous = os.getcwd()
+        os.chdir(self.work)
+        try:
+            with self.assertRaisesRegex(ValueError, "Nama project"):
+                media_fetcher._resolve_download_project_dir("../outside")
+
+            outside = self.root / "outside-project"
+            outside.mkdir()
+            (self.work / "workspaces").mkdir()
+            (self.work / "workspaces" / "linked").symlink_to(outside, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                media_fetcher._resolve_download_project_dir("linked")
+
+            workspace = self.work / "workspaces" / "normal"
+            workspace.mkdir()
+            external_assets = self.root / "external-assets"
+            external_assets.mkdir()
+            (workspace / "assets").symlink_to(external_assets, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "direktori lokal"):
+                media_fetcher._ensure_project_media_dir(workspace, "assets")
+            self.assertEqual(list(external_assets.iterdir()), [])
+        finally:
+            os.chdir(previous)
+
     def invoke(self, url):
         with patch.object(media_fetcher, "_ensure_cache_bin", return_value=self.bin):
             media_fetcher.download(["--url", url])
