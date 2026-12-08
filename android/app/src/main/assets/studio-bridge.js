@@ -4158,6 +4158,7 @@ module.exports = {
   stripAnsi,
   cleanStderr,
   resolveRenderDimensions,
+  executeRenderPipeline,
   listWorkspaces,
   createWorkspace,
   deleteWorkspace,
