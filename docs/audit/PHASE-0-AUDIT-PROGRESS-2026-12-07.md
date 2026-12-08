@@ -2798,3 +2798,29 @@ Kriteria perbaikan: render ke temporary file unik, validasi FFprobe sebelum atom
 **Batas verifikasi:** source-level saja; belum ada fault injection FFmpeg atau Gallery runtime. Tidak ada source produksi diubah atau tes dijalankan. Progres Fase 0 tetap **84%**; Fase 1 tetap NOT STARTED.
 
 Bukti tambahan: `docs/audit/PHASE-0-RENDER-ARTIFACT-ISOLATION-2026-12-08.md`, commit `1682558678fc3de49bf6cd94a569e41d10ad0997` pada `phase-0/audit-progress`.
+
+## 62. Rekonsiliasi kontrak baca/tulis metadata workspace dan status render — 2026-12-08
+
+Audit source pada `main` mengonfirmasi dan memperdalam tiga jalur yang saling terkait; tidak membuat ID temuan duplikat:
+
+### A. AUD-115 — pemulihan metadata rusak masih fail-open
+- `studio-bridge.js`, `readWorkspaceProject()` (sekitar baris 1099): parse `project.json` dibungkus catch kosong. Jika file tidak dapat dibaca/JSON rusak, fungsi membuat objek default dan mencoba menulisnya ke path yang sama; kegagalan write juga ditelan.
+- `listWorkspaces()` (sekitar baris 1263) menangkap parse error lalu mengembalikan metadata default dalam daftar workspace. UI dapat melihat project seolah-olah kosong tanpa indikator bahwa file aslinya rusak.
+- `writeWorkspaceProject()` (sekitar baris 1141) juga menangkap kegagalan parse file lama, menggabungkan data baru dengan default, lalu menulis ulang file. Mutasi berikutnya dapat mengganti metadata yang tidak berhasil dibaca, bukan mempertahankan file untuk recovery.
+- Ini bukti tambahan untuk AUD-115, bukan temuan baru. Dampak yang perlu diuji: hilangnya metadata project/scene/audio/output setelah file korup atau tidak terbaca.
+
+### B. AUD-117 — jalur CLI dan Bridge memiliki kontrak persistensi berbeda
+- CLI `engine/studio_cli.py` (`read_json_file()` sekitar baris 72, `read_project_json()` sekitar baris 98, `write_project_json()` sekitar baris 115) juga mengubah kegagalan parse menjadi default object; temuan false-success mutator tetap AUD-117.
+- Bridge `writeWorkspaceProject()` menggunakan `fs.writeFileSync()` langsung ke `project.json` (sekitar baris 1165), bukan temp-file + atomic replace. Kegagalan melempar exception ke handler, tetapi proses berhenti saat penulisan dapat meninggalkan file terpotong. Tidak ada read-back/validasi struktur setelah write.
+- Perbedaan kontrak ini perlu ditangani sebagai satu persyaratan integrasi: penulisan atomik, hasil persistensi eksplisit, validasi/read-back, dan larangan overwrite otomatis atas metadata yang korup.
+
+### C. AUD-118 dan AUD-113 — output render dan status job belum menjadi transaksi durable
+- `executeRenderPipeline()` (sekitar baris 2374) membuat `final_<timestamp>.mp4` langsung di `renders/` (sekitar baris 2629); pemeriksaan akhir hanya memastikan file ada dan ukurannya non-zero. Tidak ada FFprobe final untuk memverifikasi stream video, codec, dimensi, atau durasi.
+- Setelah itu `proj.output_file`/`stage` diperbarui dan `writeWorkspaceProject()` dipanggil (sekitar baris 2721). Jika metadata write gagal, catch menandai job error tetapi file final yang sudah terbentuk tidak dibersihkan; jika metadata write sukses, job ditandai done tanpa pemeriksaan media final. Ini memperdalam AUD-118.
+- `renderJobs` tetap disimpan dalam Map proses; endpoint status (sekitar baris 3543) mengembalikan idle bila entri tidak ada. Ini konsisten dengan AUD-113: status job hilang setelah Bridge restart dan tidak ada recovery durable yang ditunjukkan oleh jalur ini.
+
+### Batas verifikasi dan acceptance yang belum terpenuhi
+- Source baseline yang diperiksa: `engine/studio_cli.py` blob `5640dd7e0d43e2e7e4459e3b578a558b2fadba7a`; `studio-bridge.js` blob `6ff7fd27cef1996a8b4deb08276536047c804fff`.
+- Review statis saja. Tidak dilakukan crash/fault injection, corrupt-project fixture, FFprobe runtime, Bridge/device test, atau E2E; tidak ada production source change.
+- Test yang diperlukan: malformed/truncated project file harus dipertahankan dan dilaporkan; atomic-write interruption; write/read-back failure; render metadata write failure setelah file terbentuk; FFprobe reject file kosong/korup/tanpa video stream; restart Bridge saat render aktif dan setelah selesai.
+- Fase 0 tetap **84/100 (84%)**. Tidak ada kredit tambahan karena audit ini memperjelas bukti temuan yang sudah ada, bukan menutup acceptance gate. Fase 1 tetap NOT STARTED dan tidak diotorisasi. Tidak ada PR merge atau APK build.
