@@ -328,3 +328,9 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - `LinuxRuntimeManager.fetchGalleryTree()` converts HTTP/network/JSON errors into an empty GalleryTreeResult; `StudioRepository.refreshGallery()` writes that over the previous StateFlow value. GalleryScreen silently catches refresh errors and lacks a distinct error/retry state. Transient Bridge failure can make Gallery appear empty and erase the last in-memory list (not the media files themselves).
 - Recorded AUD-130 / audit Section 91, branch commit `82c47fce648634866cf3f70ede386c0312cafb5e`. Source-level only; no production patch/device test.
 - Phase 0 remains 84/100 and IN PROGRESS. Phase 1 NOT STARTED/unauthorized. APK deferred.
+
+
+## 2026-12-08 — AUD-131 and AUD-129 session deletion addendum
+- AUD-131: Bridge media resolver checks lexical path containment but not canonical realpath containment; `fs.statSync` follows symlinks. A symlink under an allowed media root may potentially expose an outside-root file through authenticated media stream/thumbnail endpoints. Source-level only; no exploit reproduction. Requires canonical-root enforcement and symlink/TOCTOU regression tests.
+- AUD-129 addendum: `DELETE /sessions/:id` unlinks session JSON without stopping an active child process; late process callback may recreate the session via `saveSession`.
+- Audit Section 92 saved on `phase-0/audit-progress`, commit `f8f9f0958537de09f2d95668a0ed9f4783658f9b`. Phase 0 remains 84/100; no production patch/device test. Phase 1 NOT STARTED/unauthorized; APK deferred.
