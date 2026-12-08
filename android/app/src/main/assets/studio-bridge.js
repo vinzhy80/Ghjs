@@ -164,13 +164,13 @@ function readProcessStartTime(pid, procRoot = '/proc') {
   }
 }
 
-function killOrphanRenderProcess(job) {
+function killOrphanRenderProcess(job, procRoot = '/proc', killFn = process.kill) {
   const pid = Number(job && job.process_pid);
   const expectedStart = String(job && job.process_start_time || '');
-  if (!pid || !expectedStart || readProcessStartTime(pid) !== expectedStart) return false;
+  if (!pid || !expectedStart || readProcessStartTime(pid, procRoot) !== expectedStart) return false;
   try {
-    if (process.platform === 'win32') process.kill(pid, 'SIGKILL');
-    else process.kill(-pid, 'SIGKILL');
+    if (process.platform === 'win32') killFn(pid, 'SIGKILL');
+    else killFn(-pid, 'SIGKILL');
     return true;
   } catch (_) {
     return false;
