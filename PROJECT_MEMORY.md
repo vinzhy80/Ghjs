@@ -269,3 +269,9 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Candidate commit `bb28ef4f2fda8095af33adf04b671b574b1625cf` makes CLI QA exit 1 unless `passed=true`; two tests cover failed and successful exit codes.
 - Latest candidate head `51ed5932ab82d6a0160974c2d57870b9fed43050`; workflow lookup returned no run. All recent AUD-103/AUD-104 changes remain not CI-verified.
 - Do not count the prior TTS CI as evidence for these commits. Phase 0 84%; PR #3 OPEN/DRAFT; no merge/APK.
+
+
+## 2026-12-08 — Media QA regression CI checkpoint
+- Candidate `a757e53c1375ee78295e7a82352ecb511546b098`: Engine Tests #250 Python 73 tests PASS; Node 26 tests PASS; Android Kotlin compile still running at checkpoint.
+- Prior run #246 on `51ed5932...` failed 4 QA assertions and 2 errors; test harness was isolated in the latest candidate and Python/Node suites now pass.
+- Overall CI is pending Kotlin. No real device/FFmpeg/FFprobe, full video E2E, Gallery/restart, or live provider evidence. Phase 0 remains 84%, PR #3 draft/unmerged, no APK.
