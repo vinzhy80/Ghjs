@@ -383,3 +383,10 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Media path policy tightened after regression evidence: all symlink components are now rejected for stream/thumb and deletion paths, including symlinks whose targets remain inside the allowed root. This matches Gallery indexing, which does not enumerate symlink entries, and avoids inconsistent serving behavior.
 
 - Refactored canonical media validation into the reusable `android/app/src/main/assets/media-path.js` module. `studio-bridge.js` delegates stream/thumb resolution to it; deletion uses the same canonical containment and symlink-component guard helpers. The module rejects all symlink path components, including links that remain inside the root.
+
+
+## 2026-12-08 — Branch inventory and cleanup policy
+- Added `docs/BRANCH-GUIDE.md` and linked it from README. It inventories PR #11–#15 candidates, stale/diverged PR branches #1–#10, audit/docs snapshots, and the quarantined Phase 1 branch with current ahead/behind evidence.
+- No active PR branch was deleted. The old `phase-0/remediate-aud-131-media-realpath` branch is 0 ahead / 5 behind and has no unique diff; deletion can be considered after automation-reference check. Diverged audit branches retain unique evidence and must not be deleted before migration.
+- PR #10's AUD-131 media-path module overlaps PR #15; PR #15 now contains a stricter reusable `media-path.js` implementation. Do not merge both. Mark PR #10 superseded only after PR #15 exact-head CI/review is complete.
+- At this checkpoint, PR #15 Python + all Node tests pass on candidate commit `c7028a014a3d2bf7575d2070974ae1f75f63c0e0`; Android Kotlin compile was still running. Subsequent documentation-only branch map commits require their own exact-head workflow result.
