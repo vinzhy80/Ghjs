@@ -592,3 +592,13 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Engine Tests run `48108926315` completed **SUCCESS** on main merge commit `980e02f47e933d3986ea29ff6d12c021153011ef`.
 - Python: **148/148 tests PASS**; Node: **64/64 tests PASS**; bootstrap downloader shell syntax PASS; Android Kotlin compile PASS; Android JVM unit tests PASS; Android instrumentation-source compile PASS.
 - Normal CI did not package any APK. The physical-device matrix, live provider validation, full UI-to-final-video E2E and Gallery/MediaStore/restart acceptance remain NOT RUN.
+
+
+### 2026-12-08 — PR #37 bootstrap symlink target confinement merged
+- PR #37 merged to main as `07f8fc71a784058044f9cd818ef11f1e8db77848`.
+- BootstrapInstaller now validates each SYMLINKS.txt target before recording and immediately before creation: relative paths must resolve within staging; absolute paths must remain inside the final app-private PREFIX. Legitimate internal relative targets remain supported.
+- Symlink creation is verified with `Os.readlink()` against the exact target. This avoids following an absolute link whose target is deliberately located in the final prefix before the staging directory is promoted.
+- Exact candidate head `d40a50fe193d3ad6f21217760fe2fb4cb5c54bbc`, Engine Tests run `48110428822` SUCCESS: 148 Python, 64 Node, bootstrap shell syntax, Kotlin compile, Android JVM unit tests and instrumentation-source compile passed.
+- Main post-merge Engine Tests run `48111163763` is IN_PROGRESS at this checkpoint; record its result after completion.
+- The real Termux ARM64 archive and real SYMLINKS.txt manifest have not been installed/tested on a physical device. This remains an explicit PR #33 acceptance gate.
+- PR #37 is merged. No open PRs remain at this checkpoint. No APK was packaged.
