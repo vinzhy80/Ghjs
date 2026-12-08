@@ -376,7 +376,12 @@ def summary(provider_ids: Optional[List[str]] = None) -> Dict[str, Any]:
 
 
 def is_available(provider: str) -> bool:
-    return quota_status(provider).get("status") != "exhausted"
+    """Return True only when quota state is explicitly usable; fail closed on errors."""
+    try:
+        status = quota_status(provider).get("status")
+        return isinstance(status, str) and status.lower() in ("ok", "warning")
+    except Exception:
+        return False
 
 
 def mark_retry_after(provider: str, seconds: int = 60) -> None:
