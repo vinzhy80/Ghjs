@@ -488,3 +488,9 @@
 - Media resolver policy: reject every symlink component (including internal-root symlinks) for stream/thumb and deletion paths. Gallery indexing already excludes symlink entries, so this aligns the serving boundary with the indexer.
 
 - Media path checks are now isolated in reusable `android/app/src/main/assets/media-path.js`; Bridge stream/thumb and deletion code share canonical containment and symlink-component guard logic. Internal and external symlinks are both rejected.
+
+
+### 2026-12-08 — Branch inventory
+- Added `docs/BRANCH-GUIDE.md`, linked from README. It records active Phase 0 PRs, stale/diverged candidates, audit snapshots, ahead/behind counts, and Phase 1 quarantine. No active PR branch deleted.
+- PR #10 duplicates the AUD-131 media-path scope now incorporated into PR #15 with stricter symlink denial. Do not merge both; close #10 as superseded only after #15 is fully validated.
+- PR #15 Python and all Node regression tests passed on candidate SHA `c7028a014a3d2bf7575d2070974ae1f75f63c0e0`; Android Kotlin compile remained in progress at that point. Check a workflow on the final current head before claiming CI green.
