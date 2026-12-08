@@ -23,6 +23,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
@@ -101,22 +102,49 @@ def _empty_provider() -> Dict[str, Any]:
 
 def load_ledger() -> Dict[str, Any]:
     path = get_ledger_path()
-    data: Any = {}
-    if os.path.exists(path):
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-        except Exception:
-            data = {}
+    if not os.path.exists(path):
+        return default_ledger()
+
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data: Any = json.load(f)
+    except Exception as exc:
+        # Never reset a damaged quota ledger to zero: doing so would silently
+        # make an exhausted provider appear to have its full free allowance.
+        raise RuntimeError("Usage ledger tidak dapat dibaca; pemilihan provider dihentikan.") from exc
+
+    if not isinstance(data, dict) or not isinstance(data.get("providers"), dict):
+        raise RuntimeError("Struktur usage ledger tidak valid; pemilihan provider dihentikan.")
+
     ledger = default_ledger()
-    if not isinstance(data, dict):
-        return ledger
-    ledger["providers"] = data.get("providers") if isinstance(data.get("providers"), dict) else {}
+    ledger["providers"] = data["providers"]
     ledger["last_sync"] = str(data.get("last_sync") or "")
+    required_counters = (
+        "requests_today", "tokens_today", "requests_month", "tokens_month",
+        "retry_after_until",
+    )
+    optional_objects = ("models", "limits", "live_limits")
     for pid, val in list(ledger["providers"].items()):
+        if not isinstance(pid, str) or not pid.strip() or not isinstance(val, dict):
+            raise RuntimeError(f"Data kuota provider {pid} tidak valid; pemilihan provider dihentikan.")
+
+        # Do not fill missing usage counters with zero: a truncated record could
+        # otherwise restore a provider's free allowance. Accept only integral,
+        # non-negative JSON numbers (bool is an int subclass in Python).
+        for field in required_counters:
+            value = val.get(field)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise RuntimeError(
+                    f"Data kuota provider {pid} tidak valid pada {field}; pemilihan provider dihentikan."
+                )
+        for field in optional_objects:
+            if field in val and not isinstance(val[field], dict):
+                raise RuntimeError(
+                    f"Data kuota provider {pid} tidak valid pada {field}; pemilihan provider dihentikan."
+                )
+
         base = _empty_provider()
-        if isinstance(val, dict):
-            base.update(val)
+        base.update(val)
         ledger["providers"][pid] = base
     if data.get("day") != _today():
         for p in ledger["providers"].values():
@@ -132,16 +160,44 @@ def load_ledger() -> Dict[str, Any]:
 
 
 def save_ledger(ledger: Dict[str, Any]) -> bool:
+    """Persist quota state atomically and fail without replacing damaged history."""
     path = get_ledger_path()
+    tmp = None
     try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(ledger, f, indent=2, ensure_ascii=False)
+        parent = os.path.dirname(path) or "."
+        os.makedirs(parent, exist_ok=True)
+
+        # Validate the current file before replacement. A write must never turn
+        # an unreadable/truncated history into a fresh-looking quota ledger.
+        if os.path.exists(path):
+            load_ledger()
+
+        fd, tmp = tempfile.mkstemp(prefix=".usage-ledger-", suffix=".tmp", dir=parent)
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(ledger, stream, indent=2, ensure_ascii=False)
+            stream.flush()
+            os.fsync(stream.fileno())
         os.replace(tmp, path)
+        tmp = None
+
+        # Best-effort directory sync makes the atomic rename durable on POSIX.
+        try:
+            dir_fd = os.open(parent, os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
+        except (AttributeError, OSError):
+            pass
         return True
-    except Exception:
+    except (OSError, TypeError, ValueError, RuntimeError):
         return False
+    finally:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
 
 
 def _provider_entry(ledger: Dict[str, Any], provider: str) -> Dict[str, Any]:
@@ -176,7 +232,8 @@ def record_usage(provider: str, model: str = "", tokens: int = 0, requests: int 
         m["last_used_at"] = entry["last_used_at"]
         models[model] = m
         entry["models"] = models
-    save_ledger(ledger)
+    if not save_ledger(ledger):
+        raise OSError("Usage ledger could not be persisted; existing data was preserved")
     return entry
 
 
@@ -278,7 +335,8 @@ def update_from_headers(provider: str, headers: Any, model: str = "") -> Dict[st
         entry["retry_after_until"] = reset_at if reset_at > now else now + 60
     entry["live_limits"] = live
     entry["synced_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-    save_ledger(ledger)
+    if not save_ledger(ledger):
+        raise OSError("Usage ledger could not be persisted; existing data was preserved")
     return entry
 
 
@@ -376,14 +434,20 @@ def summary(provider_ids: Optional[List[str]] = None) -> Dict[str, Any]:
 
 
 def is_available(provider: str) -> bool:
-    return quota_status(provider).get("status") != "exhausted"
+    """Return True only when quota state is explicitly usable; fail closed on errors."""
+    try:
+        status = quota_status(provider).get("status")
+        return isinstance(status, str) and status.lower() in ("ok", "warning")
+    except Exception:
+        return False
 
 
 def mark_retry_after(provider: str, seconds: int = 60) -> None:
     ledger = load_ledger()
     entry = _provider_entry(ledger, provider)
     entry["retry_after_until"] = int(time.time()) + max(1, int(seconds))
-    save_ledger(ledger)
+    if not save_ledger(ledger):
+        raise OSError("Usage ledger could not be persisted; existing data was preserved")
 
 
 LIVE_MODEL_ENDPOINTS: Dict[str, str] = {
@@ -494,7 +558,12 @@ def refresh_live_catalog_and_limits() -> Dict[str, Any]:
     cfg["updated_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     save_config(cfg)
     ledger["last_sync"] = cfg["updated_at"]
-    save_ledger(ledger)
+    if not save_ledger(ledger):
+        updates["failed"].append({
+            "provider": "usage_ledger",
+            "error": "Quota ledger could not be persisted; previous ledger was preserved",
+        })
+        return updates
     updates["last_sync"] = ledger["last_sync"]
     return updates
 
