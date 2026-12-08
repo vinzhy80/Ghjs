@@ -101,22 +101,28 @@ def _empty_provider() -> Dict[str, Any]:
 
 def load_ledger() -> Dict[str, Any]:
     path = get_ledger_path()
-    data: Any = {}
-    if os.path.exists(path):
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-        except Exception:
-            data = {}
+    if not os.path.exists(path):
+        return default_ledger()
+
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data: Any = json.load(f)
+    except Exception as exc:
+        # Never reset a damaged quota ledger to zero: doing so would silently
+        # make an exhausted provider appear to have its full free allowance.
+        raise RuntimeError("Usage ledger tidak dapat dibaca; pemilihan provider dihentikan.") from exc
+
+    if not isinstance(data, dict) or not isinstance(data.get("providers"), dict):
+        raise RuntimeError("Struktur usage ledger tidak valid; pemilihan provider dihentikan.")
+
     ledger = default_ledger()
-    if not isinstance(data, dict):
-        return ledger
-    ledger["providers"] = data.get("providers") if isinstance(data.get("providers"), dict) else {}
+    ledger["providers"] = data["providers"]
     ledger["last_sync"] = str(data.get("last_sync") or "")
     for pid, val in list(ledger["providers"].items()):
+        if not isinstance(val, dict):
+            raise RuntimeError(f"Data kuota provider {pid} tidak valid; pemilihan provider dihentikan.")
         base = _empty_provider()
-        if isinstance(val, dict):
-            base.update(val)
+        base.update(val)
         ledger["providers"][pid] = base
     if data.get("day") != _today():
         for p in ledger["providers"].values():
