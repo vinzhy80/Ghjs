@@ -450,3 +450,10 @@
 - CI run `48006812478` failed on the initial test syntax; the failure was corrected. Latest run `48006916881`: Python compile + 54 tests PASS and Node syntax/authentication PASS. Android Kotlin compile is still running as of this handoff; no final green status yet. Do not mark PR #9 complete until the Kotlin job finishes successfully.
 - No APK packaging, live provider test, or Android device test. Phase 0 remains 84%; Phase 1 NOT STARTED/unauthorized.
 - Next: verify the Kotlin job on run `48006916881`; then review PR #9 against the updated main docs ancestry and reconcile the candidate. Continue Phase 0 with AUD-131 canonical media-path hardening and AUD-129/AUD-130 lifecycle/Gallery fixes. Do not increase Phase 0 percentage based on source-only fixes.
+
+
+### 2026-12-08 — AUD-128 candidate CI green; docs ancestry pending
+- PR #9 candidate `37a17f657f4f4040f77118becaeff5d2c2ca84f0`: Engine Tests run `48006916881` SUCCESS (Python compile + 54 tests; Node syntax/authentication; Android Kotlin compile). No APK packaging.
+- Current main after progress docs: `7cf1c8939a37344e0032bdefd912f359ebbd519a`. Compare main...PR #9: 7 ahead / 2 behind, diverged. The 2 behind commits are documentation-only (`PROJECT_MEMORY.md`, `SESSION_HANDOFF.md`); implementation diff is limited to router/hub plus regression tests. Reconcile docs ancestry and rerun checks on the final candidate before merge.
+- PR #9 remains OPEN/DRAFT/unmerged. Do not merge yet. The automated candidate gate is green; live provider/quota behavior is still unverified. Phase 0 remains 84%; Phase 1 NOT STARTED/unauthorized; APK deferred.
+- Next: reconcile PR #9 docs ancestry, then continue Phase 0 remediation AUD-131 (canonical media resolver), AUD-129 (active chat/session deletion lifecycle), and AUD-130 (Gallery error/stale-data contract). Keep all source-only work separate from device acceptance claims.
