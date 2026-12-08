@@ -150,3 +150,7 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - PR #2 Quality Gates pass on stale head `359462d329720ab262c7825b908d7168f27c2657` (runs 47605371491 and 47605368582), but PR is DRAFT and diverged from current main 120 ahead / 153 behind. Main HEAD `311b2b40a08cac541e2e6d0dc0e7f7d5bc743032` has no detected CI run/status. Do not merge PR #2 or count its tests as main acceptance.
 - Remaining acceptance: fault injection for corrupt project JSON/atomic write; render partial-output, FFprobe and metadata failures; Android Kotlin compile on current candidate SHA; Android device/UI and full render E2E; provider live verification.
 - Phase 0 remains 84/100; no production source change, merge, or APK build. Phase 1 remains NOT STARTED.
+## Main baseline CI checkpoint — 2026-12-08
+- Audit Section 64 commit 51273ece312588d922a26ea2ebf1b77bc140984f on `phase-0/audit-progress`; roadmap commit 1bdb2fbf50ade46b54a35b446d2f98ff9ad9901b; handoff commit e86d6555f5faaf4a6398f6b1c4c2e3c4496216ab.
+- Main CI trigger commit `249da70c23a58d6528d88b9940d4d7cb9c164992`, run `47957563895`. Python compile/unit tests and Bridge/auth Node checks PASS. Android Kotlin compile remains IN_PROGRESS at checkpoint.
+- No APK packaging; Phase 0 remains 84/100; Phase 1 remains NOT STARTED.
