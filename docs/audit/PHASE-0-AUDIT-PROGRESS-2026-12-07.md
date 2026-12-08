@@ -3440,3 +3440,26 @@ Perubahan PR #17:
 4. Empty state hanya muncul setelah refresh sukses/idle, bukan saat loading atau error tanpa data.
 
 Exact-head PR #17 Engine Tests run `48035586203`: Python job SUCCESS; Android Kotlin compile masih berjalan pada checkpoint ini. Run sebelumnya `48035453232` juga Python SUCCESS dan Kotlin compile IN_PROGRESS. Belum menyatakan CI penuh PASS sampai job Kotlin pada exact head `3c384cd` selesai. Belum ada Compose UI test atau Android device/restart test; AUD-130 **PARTIAL**. Fase 0 tetap 84/100.
+
+
+## 97. AUD-130 exact-head CI completion — 2026-12-08
+
+PR #17 head `3c384cd09ee9c9c3024b614ca2a7b47a8ba7896e`; Engine Tests push run `48035574504` and pull_request run `48035586203` completed SUCCESS. Python unit/syntax checks PASS; Bridge Node tests PASS; Android Kotlin compile PASS (no APK packaging). AUD-130 UI retry/stale-state patch passes compile/CI. It remains PARTIAL until Compose UI behavior and Gallery after Bridge/app restart are tested on Android device. PR #17 DRAFT, base PR #16 branch, not merged.
+
+## 98. Remediasi AUD-125 — ZIP Slip bootstrap extraction — 2026-12-08
+
+Branch `phase-0/fix-bootstrap-zip-slip`; PR #18 DRAFT, base PR #17 branch; exact head `9ef62ecd19f5ea61f52ef5cf9a485e790ae8b624`.
+
+Perubahan: setiap ZIP entry divalidasi sebelum ditulis; menolak absolute/drive-prefixed paths, backslash, NUL, empty/dot/traversal segments; canonical target harus berada di dalam canonical extraction root; destination diperiksa kembali setelah pembuatan parent directory. Ditambahkan JUnit test untuk path normal, traversal, absolute/ambiguous paths, dan symlink parent escape. Workflow Engine Tests diperluas menjalankan ` :app:testDebugUnitTest` setelah compile.
+
+Validasi exact-head run `48036202375` SUCCESS: Python job PASS, Android Kotlin compile PASS, Android JVM unit tests PASS (`BUILD SUCCESSFUL` pada `:app:testDebugUnitTest`). Percobaan awal gagal akibat escape karakter Kotlin yang salah; failure dicatat, diperbaiki, dan exact-head berikutnya lulus. AUD-125 source-level path traversal gate PARTIAL sampai ekstraksi pada perangkat dan ukuran/rasio dekompresi archive juga diuji. Verifikasi signature/integrity ZIP adalah acceptance terpisah. PR #18 belum merge.
+
+## 99. Remediasi AUD-126 — serialisasi startup/shutdown Bridge — 2026-12-08
+
+Branch `phase-0/fix-bridge-startup-race`; PR #19 DRAFT, base PR #18 branch; latest head `2ab027bd684e7865d64d344863d5b9fb2b172670`.
+
+Perubahan source: satu lifecycle lock membungkus health-check → cleanup → spawn → readiness; shutdown memakai lock yang sama sehingga concurrent ensure tidak dapat spawn Bridge kedua. Shutdown kini menunggu exit secara bounded (250 ms graceful, lalu SIGKILL dan maksimal 1,5 s polling) dan mempertahankan process ownership/fail-closed jika proses lama belum berhenti. Polling exit dipakai agar kompatibel dengan minSdk 24 tanpa mengandalkan Process.waitFor(timeout) API yang berpotensi lebih baru.
+
+Regression test JUnit membuktikan operasi lifecycle yang menggunakan lock sama terserialisasi. Exact-head run `48036595208`: Python PASS, Android Kotlin compile/unit test masih berjalan saat update. AUD-126 PARTIAL sampai exact-head CI dan stress/process-count verification Android nyata. PR #19 belum merge.
+
+Fase 0 tetap **84/100**. PR #16/#17/#18/#19 adalah kandidat bertingkat dan belum ada yang digabung ke main; jangan menganggap code berada di main atau siap produksi.
