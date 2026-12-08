@@ -354,3 +354,10 @@
 - Added AUD-122 / Section 82 to `phase-0/audit-progress`, commit `de7c5ceb76cbf3a5bae962943bf637054e2a23ab`. OPEN, source-level only; no production patch/tests/device/provider run.
 - Phase 0 remains 84/100; no percentage change, no APK, no PR merge. Existing AUD-121, AUD-53, AUD-54 remain open.
 - Next: inspect generation/render orchestration for state transitions, cancellation, and restart recovery; then prepare a deterministic remediation/test sequence for open P1 findings.
+
+
+### 2026-12-08 — AUD-123 render lifecycle/recovery audit
+- Inspected `executeRenderPipeline()` and workspace render/status routes. Found job state only in process-memory `renderJobs Map`, no durable manifest/restart reconstruction, no render cancel route/process handle, and output acceptance checks only existence + nonzero size (no FFprobe stream/duration/resolution validation). Failure cleanup removes `.tmp_render` but may leave partial final output in `renders/`, where Gallery indexes by media extension.
+- Added AUD-123 / Section 83 to `phase-0/audit-progress`, commit `046dd60f0c4e765bf122befd02bbb13895a62f51`. OPEN source-level; no runtime/device render, FFprobe, restart or cancel tests.
+- Phase 0 remains 84/100. AUD-121, AUD-122, AUD-123, AUD-53, AUD-54 remain open. PR #3 still draft/unmerged; no APK.
+- Next: continue inspect Gallery indexing/reconciliation and project output metadata behavior, then audit app/bridge startup and lifecycle on Android-specific code. Prioritize testable remediation plan; do not close runtime gates by source review alone.
