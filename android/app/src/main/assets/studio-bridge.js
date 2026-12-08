@@ -1678,19 +1678,25 @@ function createWorkspace(rawName, channelId = null) {
 }
 
 async function deleteWorkspace(rawName) {
-  const cleanName = path.basename(String(rawName || '')).trim();
-  if (!cleanName || cleanName === '.' || cleanName === '..') {
-    throw new Error('Nama workspace tidak valid');
-  }
+  const cleanName = validateWorkspaceName(rawName).trim();
   assertWorkspaceNotRendering(cleanName);
-    deletingWorkspaces.add(cleanName);
-    try {
-    const wsPath = path.resolve(WORKSPACES_DIR, cleanName);
-    const baseWsDir = path.resolve(WORKSPACES_DIR);
+
+  const rootStat = fs.lstatSync(WORKSPACES_DIR);
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    throw new Error('Root workspace harus berupa direktori lokal');
+  }
+  const wsPath = path.join(WORKSPACES_DIR, cleanName);
+  let workspaceExists = false;
+  try {
+    requireWorkspaceDirectory(wsPath, cleanName);
+    workspaceExists = true;
+  } catch (error) {
+    if (!error || !/tidak ditemukan/.test(error.message || '')) throw error;
+  }
+
+  deletingWorkspaces.add(cleanName);
+  try {
     const removedSessionIds = new Set();
-    if (wsPath !== baseWsDir && !wsPath.startsWith(baseWsDir + path.sep)) {
-      throw new Error('Akses direktori di luar workspaces dilarang');
-    }
     // Bersihkan entri terkait di library/topic_history.json
     const topicPath = path.join(LIBRARY_DIR, 'topic_history.json');
     if (fs.existsSync(topicPath)) {
@@ -1730,7 +1736,7 @@ async function deleteWorkspace(rawName) {
     }
   
     // Stop workspace-linked chat writers before removing their files.
-    if (fs.existsSync(wsPath)) {
+    if (workspaceExists) {
       fs.rmSync(wsPath, { recursive: true, force: true });
     }
   
