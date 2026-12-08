@@ -28,6 +28,7 @@ const CONTENT_STUDIO_DIR = path.join(HOME_DIR, 'ContentStudio');
 const WORKSPACES_DIR = path.join(CONTENT_STUDIO_DIR, 'workspaces');
 const SESSIONS_DIR = path.join(HOME_DIR, '.contentstudio', 'sessions');
 const STATE_FILE = path.join(HOME_DIR, '.contentstudio', 'state.json');
+const RENDER_JOBS_FILE = path.join(HOME_DIR, '.contentstudio', 'render-jobs.json');
 const CHANNELS_FILE = path.join(CONTENT_STUDIO_DIR, 'channels.json');
 const PATTERNS_FILE = path.join(CONTENT_STUDIO_DIR, 'patterns.json');
 const LIBRARY_DIR = path.join(CONTENT_STUDIO_DIR, 'library');
@@ -79,6 +80,73 @@ function killChatProc(proc) {
   try { proc.once('exit', () => clearTimeout(timer)); } catch (_) {}
 }
 const renderJobs = new Map();
+
+function persistRenderJobs() {
+  const tempPath = `${RENDER_JOBS_FILE}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  let fd = null;
+  try {
+    const snapshot = {};
+    for (const [workspace, job] of renderJobs.entries()) snapshot[workspace] = { ...job };
+    fd = fs.openSync(tempPath, 'wx', 0o600);
+    fs.writeFileSync(fd, JSON.stringify(snapshot, null, 2), 'utf8');
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = null;
+    fs.renameSync(tempPath, RENDER_JOBS_FILE);
+    return true;
+  } catch (err) {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch (_) {}
+    }
+    try { fs.unlinkSync(tempPath); } catch (_) {}
+    console.error('[render-jobs] persist failed:', err.message);
+    return false;
+  }
+}
+
+function createTrackedRenderJob(job) {
+  return new Proxy(job, {
+    set(target, property, value) {
+      target[property] = value;
+      persistRenderJobs();
+      return true;
+    },
+  });
+}
+
+function recoverRenderJobs() {
+  renderJobs.clear();
+  if (!fs.existsSync(RENDER_JOBS_FILE)) return 0;
+  let saved;
+  try {
+    saved = JSON.parse(fs.readFileSync(RENDER_JOBS_FILE, 'utf8'));
+  } catch (err) {
+    console.error('[render-jobs] state file unreadable; preserving it:', err.message);
+    return 0;
+  }
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
+    console.error('[render-jobs] state file has invalid format; preserving it');
+    return 0;
+  }
+  let recovered = 0;
+  let interrupted = false;
+  for (const [workspace, value] of Object.entries(saved)) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+    const job = { ...value, workspace: String(value.workspace || workspace) };
+    if (job.status === 'running') {
+      job.status = 'interrupted';
+      job.error = 'Bridge dimulai ulang sebelum render selesai; jalankan render kembali';
+      job.step = 'Render terhenti saat Bridge dimulai ulang';
+      interrupted = true;
+    }
+    renderJobs.set(workspace, createTrackedRenderJob(job));
+    recovered += 1;
+  }
+  if (interrupted) persistRenderJobs();
+  return recovered;
+}
+
+recoverRenderJobs();
 
 function getAntigravityEnv(isAuthMode = false) {
   const env = {
