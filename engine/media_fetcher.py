@@ -543,7 +543,12 @@ def _resolve_download_project_dir(project_name: str) -> Optional[Path]:
             or Path(name).name != name):
         raise ValueError("Nama project tidak valid")
 
-    workspaces_root = Path("workspaces").resolve(strict=True)
+    workspaces_path = Path("workspaces")
+    if not workspaces_path.exists():
+        return None
+    if workspaces_path.is_symlink() or not workspaces_path.is_dir():
+        raise ValueError("Root workspace harus berupa direktori lokal, bukan symlink")
+    workspaces_root = workspaces_path.resolve(strict=True)
     candidate = workspaces_root / name
     try:
         metadata = candidate.lstat()
