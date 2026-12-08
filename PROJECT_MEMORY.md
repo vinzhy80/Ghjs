@@ -526,3 +526,24 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - This session made no product-source changes and executed no tests. A local clone was attempted but network DNS resolution for github.com was unavailable; tests were not run locally. No APK was built.
 - Phase 0 remains **84/100 historical audit-deliverable score, IN PROGRESS / NOT ACCEPTED**. This is not product readiness. Do not increase it. Phase 1 remains NOT STARTED and unauthorized; release APK remains out of scope.
 - Next exact gate: run the ARM64 physical-device workflow (or documented USB path) with repo credentials already configured by the owner; extend or execute evidence for real UI/provider/render/stream/delete/Bridge restart/recovery; verify one live zero-cost model's input/output price and quota; then rerun regressions on final main SHA. Do not repeat already-consolidated source audits absent a reproduced failure.
+
+
+## Authoritative product readiness re-baseline — 2026-12-09
+
+Do not report the historical audit score as product readiness:
+- **Audit deliverable completion: 84/100** — historical weighted progress for Phase 0 audit/documentation only.
+- **Product readiness: 37/100 — NOT READY** — current evidence-weighted readiness score, calculated in audit Section 104 and the official roadmap's 9 Dec re-baseline.
+
+Readiness scorecard (weights total 100):
+- Core user journey UI→provider→project/scenes/assets→render→validated output: 3/25.
+- Android ARM64 bootstrap/Linux runtime/Bridge: 3/15.
+- Media pipeline and FFmpeg/FFprobe integrity: 6/15.
+- Zero-cost AI provider, pricing/quota/fallback: 4/15.
+- Persistence/Gallery/lifecycle/recovery: 4/10.
+- Security/privacy/data integrity: 8/10.
+- Reproducible automated regression: 9/10.
+- Total: **37/100**.
+
+Scoring principles: partial credit requires concrete source implementation and automated-test evidence; source inspection or compilation never earns on-device, live-provider, or E2E acceptance credit. Full readiness requires executed user E2E, real ARM64 runtime, and a live zero-cost provider with verified prompt/completion price, quota and safe fallback. These are hard gates; a numeric score alone cannot override them. Score bands: 0–39 NOT READY; 40–59 INTERNAL ALPHA; 60–79 LIMITED BETA; 80–94 ACCEPTANCE CANDIDATE; 95–100 PRODUCTION READY only when all hard gates pass and no P0/P1 blockers remain.
+
+Current blockers are full UI E2E; physical ARM64 bootstrap/SYMLINKS/Bridge/FFmpeg/FFprobe/Bridge restart; media stream/playback/delete/recovery acceptance; and live free-provider response/pricing/quota/fallback. Keep Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 remains unauthorized. Do not package a release APK as a readiness proxy.
