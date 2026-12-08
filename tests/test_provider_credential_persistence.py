@@ -188,6 +188,32 @@ class ProviderCredentialPersistenceTests(unittest.TestCase):
         self.assertNotIn(secret, argv)
         self.assertEqual(json.loads(stdout.getvalue())["ok"], True)
 
+    def test_cli_login_code_reads_oauth_code_from_stdin_not_argv(self):
+        import io
+        import contextlib
+
+        secret_code = "oauth-authorization-code-secret"
+        captured = {}
+        argv = ["cli-login-code", "--provider", "antigravity", "--stdin-json"]
+
+        def fake_submit(provider, code, wait_seconds=25):
+            captured.update({"provider": provider, "code": code, "wait_seconds": wait_seconds})
+            return {"ok": True, "state": "authenticated"}
+
+        stdout = io.StringIO()
+        with (
+            patch("engine.provider_config.submit_cli_login_code", side_effect=fake_submit),
+            patch("sys.stdin", io.StringIO(json.dumps({"code": secret_code}))),
+            contextlib.redirect_stdout(stdout),
+        ):
+            result = pc.cli_main(argv)
+
+        self.assertEqual(result, 0)
+        self.assertEqual(captured["provider"], "antigravity")
+        self.assertEqual(captured["code"], secret_code)
+        self.assertNotIn(secret_code, argv)
+        self.assertEqual(json.loads(stdout.getvalue())["ok"], True)
+
     def test_model_verification_is_not_reported_successful_when_key_cannot_be_saved(self):
         cfg = pc.default_config()
         payload = {
