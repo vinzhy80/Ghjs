@@ -3302,3 +3302,35 @@ Status: **OPEN — source-level lifecycle/persistence race**. Belum ada reproduk
 ### AUD-128 — tambahan bukti eksekusi kandidat
 
 Pemeriksaan lanjutan pada `engine/llm_hub.py::run_agent_turn()` menemukan kondisi kedua: kandidat yang berstatus exhausted hanya dilewati bila `idx < len(candidates) - 1`. Jika provider exhausted berada di posisi terakhir, loop tetap memanggil provider tersebut. Jadi hardening perlu menolak kandidat exhausted tanpa bergantung pada posisi; bila semua kandidat exhausted, hasil harus berupa alasan kuota habis yang eksplisit. Ini tetap source-level finding, belum ada regression test.
+
+
+## 91. Audit Gallery refresh dan konsistensi state — 2026-12-08
+
+### AUD-130 — P1: kegagalan Bridge Gallery disamarkan sebagai Gallery kosong dan menimpa state terakhir
+
+Baseline: `main`, `LinuxRuntimeManager.kt`, `StudioRepository.kt`, `GalleryScreen.kt`; source review only.
+
+Bukti:
+1. `LinuxRuntimeManager.fetchGalleryTree()` mengembalikan `GalleryTreeResult()` kosong ketika HTTP response bukan 200 atau ketika parsing/network melempar exception. Error tidak diteruskan ke caller.
+2. `StudioRepository.refreshGallery()` selalu menetapkan hasil tersebut ke `_galleryTree.value`, sehingga kegagalan sementara Bridge/network menghapus daftar Gallery yang sebelumnya tampil di memori.
+3. `GalleryScreen` memanggil refresh saat screen dibuka melalui `LaunchedEffect(Unit)` dan membungkusnya dengan `runCatching`, tetapi tidak memiliki state loading/error/retry yang membedakan kegagalan dari hasil kosong yang sah.
+4. Data media sebenarnya dipindai dari direktori Bridge secara dinamis; tidak ditemukan mekanisme snapshot/cache persisten Gallery di Android. Persistensi file media berada di filesystem Bridge, bukan di state Gallery UI. Karena refresh error ditampilkan sebagai hasil kosong, pengguna tidak dapat membedakan media benar-benar tidak ada dengan Bridge yang gagal diakses.
+
+Dampak:
+- Gangguan Bridge sementara dapat terlihat seperti semua media hilang; state terakhir juga terhapus dari UI.
+- Pengguna tidak mendapat tindakan retry/error yang jelas dan berisiko mengambil keputusan destruktif berdasarkan daftar kosong.
+- Belum ada bukti bahwa file media terhapus oleh bug ini; masalah yang terkonfirmasi adalah kehilangan state tampilan dan kegagalan observabilitas.
+
+Acceptance/remediasi:
+1. Ubah fetch contract agar membedakan sukses-kosong dari kegagalan (Result/sealed state atau exception terstruktur); jangan mengembalikan empty tree untuk HTTP/network/parse failure.
+2. Pertahankan snapshot terakhir saat refresh gagal dan tampilkan stale-data + error/retry indicator.
+3. Tambahkan tes repository untuk HTTP non-200, timeout, JSON malformed, sukses tanpa media, dan sukses dengan media; assert error tidak menimpa cache terakhir.
+4. Tambahkan UI test untuk loading, empty state valid, stale data/error, retry sukses, dan reopen Gallery setelah process restart.
+5. Uji pada Android nyata bahwa file media masih tersedia setelah Bridge/app restart dan dapat dibuka/stream dari Gallery.
+
+Status: **OPEN — source-level error-state/data-presentation defect**. Belum ada Android UI/device test.
+
+### Rekonsiliasi batas bukti Gallery
+- Source review mendukung bahwa Gallery dibangun ulang dari file Bridge saat refresh; bukan bukti persistence/restart di perangkat.
+- Tidak ditemukan local durable Gallery index/cache Android dalam jalur yang diperiksa.
+- Fase 0 tetap **84/100**; temuan ini tidak dihitung sebagai pekerjaan selesai.
