@@ -51,5 +51,24 @@ class RetryAfterHeaderTests(unittest.TestCase):
                 self.assertEqual(int(entry.get("retry_after_until") or 0), 0)
 
 
+
+class AvailabilityFailClosedTests(unittest.TestCase):
+    def test_unavailable_quota_is_not_reported_as_available(self):
+        with patch("engine.usage_tracker.quota_status", return_value={"status": "unavailable"}):
+            self.assertFalse(usage_tracker.is_available("gemini"))
+
+    def test_missing_quota_status_is_not_reported_as_available(self):
+        with patch("engine.usage_tracker.quota_status", return_value={}):
+            self.assertFalse(usage_tracker.is_available("gemini"))
+
+    def test_quota_ledger_exception_is_not_reported_as_available(self):
+        with patch("engine.usage_tracker.quota_status", side_effect=OSError("ledger unreadable")):
+            self.assertFalse(usage_tracker.is_available("gemini"))
+
+    def test_warning_quota_remains_available(self):
+        with patch("engine.usage_tracker.quota_status", return_value={"status": "warning"}):
+            self.assertTrue(usage_tracker.is_available("gemini"))
+
+
 if __name__ == "__main__":
     unittest.main()
