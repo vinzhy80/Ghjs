@@ -2824,3 +2824,24 @@ Audit source pada `main` mengonfirmasi dan memperdalam tiga jalur yang saling te
 - Review statis saja. Tidak dilakukan crash/fault injection, corrupt-project fixture, FFprobe runtime, Bridge/device test, atau E2E; tidak ada production source change.
 - Test yang diperlukan: malformed/truncated project file harus dipertahankan dan dilaporkan; atomic-write interruption; write/read-back failure; render metadata write failure setelah file terbentuk; FFprobe reject file kosong/korup/tanpa video stream; restart Bridge saat render aktif dan setelah selesai.
 - Fase 0 tetap **84/100 (84%)**. Tidak ada kredit tambahan karena audit ini memperjelas bukti temuan yang sudah ada, bukan menutup acceptance gate. Fase 1 tetap NOT STARTED dan tidak diotorisasi. Tidak ada PR merge atau APK build.
+## 63. Validasi CI PR hardening dan status integrasi terhadap HEAD main — 2026-12-08
+
+### 63.1 Bukti CI yang benar-benar tersedia
+- PR #2 `audit/security-workspace-provider-fixes` berada pada head `359462d329720ab262c7825b908d7168f27c2657`, base `main` saat dibuat `404e4524ffd8dc156fd674bbe48ff3a2fc3c7d0e`, status OPEN dan DRAFT.
+- GitHub Actions Quality Gates pada head PR tersebut lulus: run `47605371491` (pull_request) dan `47605368582` (push). Kedua job yang tersedia — Python compile/unit tests dan Node bridge syntax/regression tests — berstatus SUCCESS.
+- Job-step detail mengonfirmasi `Compile Python sources`, `Run Python regression tests`, `Check bridge syntax`, dan `Run bridge regression tests` lulus. Ini bukti CI pada SHA PR #2, bukan validasi runtime Android atau provider live.
+- HEAD `main` saat audit adalah `311b2b40a08cac541e2e6d0dc0e7f7d5bc743032`. Tidak ditemukan workflow run pada SHA HEAD ini melalui query push; combined status juga kosong. Jadi hasil PR #2 tidak boleh dipindahkan sebagai status CI main.
+
+### 63.2 Temuan review integrasi PR #2
+- PR #2 memuat perbaikan yang ditujukan pada temuan audit: validasi `project.json` fail-closed dan atomic write; render output `.part` lalu FFprobe sebelum publish; persistensi render job dan recovery status interrupted; path/symlink containment; free-only provider routing; dan penolakan rencana scene/media yang tidak terverifikasi.
+- Test `tests/workspace-path-security.test.js` mencakup path traversal, absolute path, symlink escape, workspace duplicate/path, dimensi render, media roots, dan recovery job setelah Bridge restart.
+- Coverage PR tersebut belum membuktikan seluruh acceptance terkait: belum ada fault-injection test untuk project.json korup/truncated dan atomic-write failure; belum ada simulasi FFmpeg partial-output/FFprobe failure dan metadata write failure; belum ada full render E2E; belum ada Android UI/device test.
+- Quality Gates PR #2 hanya menjalankan Python dan Node. PR mengubah beberapa file Kotlin/UI Android, tetapi workflow PR tersebut tidak menjalankan Kotlin compile. Kotlin compile yang pernah lulus pada workflow lain bukan bukti untuk head PR ini.
+- PR #2 telah diverifikasi **diverged** terhadap HEAD main saat ini: compare `main=311b2b40a08cac541e2e6d0dc0e7f7d5bc743032` dengan `head=359462d329720ab262c7825b908d7168f27c2657` menunjukkan 120 commits ahead dan 153 commits behind. PR tidak mergeable dan tidak boleh di-merge langsung; perlu rebase/port selektif lalu CI ulang.
+- PR #1 juga masih OPEN/DRAFT dan menggunakan base `codex/stabilization-audit`, bukan `main`; tidak diperlakukan sebagai perubahan aktif pada main.
+
+### 63.3 Keputusan audit
+- CI PR #2 dicatat sebagai bukti validasi parsial untuk branch tersebut saja. Tidak ada acceptance gate Fase 0 yang ditutup karena source head yang diuji bukan HEAD main dan cakupan test belum mencakup Android/runtime/E2E/fault injection.
+- Tidak ada PR merge, perubahan source produksi, atau APK build. Branch PR yang tertinggal tidak dihapus karena masih menyimpan perubahan unik yang perlu ditinjau.
+- Fase 0 tetap **84/100 (84%)**. Ini bukan penilaian kesiapan produk; aplikasi belum dinyatakan siap.
+- Langkah berikut yang mengurangi risiko paling besar: buat baseline branch kerja yang benar-benar berasal dari HEAD main, port perubahan PR secara selektif setelah review konflik/semantik, tambahkan fault-injection untuk project persistence dan render publication, lalu jalankan Python/Node/Kotlin CI pada SHA yang sama. Setelah itu baru device/E2E dan provider live verification.
