@@ -168,3 +168,8 @@
 - HEAD main saat checkpoint `311b2b40a08cac541e2e6d0dc0e7f7d5bc743032`; tidak ada CI run/status terdeteksi pada SHA tersebut. PR #2 diverged terhadap main: 120 ahead/153 behind; tidak mergeable. PR #1 juga DRAFT dengan base `codex/stabilization-audit`, bukan main.
 - Jangan merge atau menghapus branch PR tersebut. Next: baseline branch dari HEAD main, review dan port selektif, tambahkan fault-injection tests, lalu CI Python/Node/Kotlin pada SHA yang sama. Setelah itu baru Android device/E2E dan provider live tests.
 - Fase 0 tetap 84/100; tidak ada source production change, PR merge, atau APK build. Fase 1 tetap NOT STARTED.
+### 2026-12-08 — Main baseline CI verification
+- Added non-production CI marker `tests/ci-trigger.md` on `main`; commit `249da70c23a58d6528d88b9940d4d7cb9c164992` triggered Engine Tests run `47957563895`.
+- Python compile, Python unittest discovery, Bridge/auth JS syntax, and Bridge auth Node tests PASS on that exact main SHA.
+- Android Kotlin compile job has completed SDK setup and is still IN_PROGRESS at checkpoint; do not mark it PASS until the workflow reports completed/success.
+- No APK packaging. Fase 0 remains 84/100. Fase 1 remains NOT STARTED.
