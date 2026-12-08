@@ -9,14 +9,14 @@ const path = require('node:path');
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'content-studio-bridge-test-'));
 process.env.HOME = home;
 process.env.PORT = '0';
-const bridge = require('../android/app/src/main/assets/studio-bridge.js');
 const prefix = path.join(home, 'prefix');
+process.env.PREFIX = prefix;
 const binDir = path.join(prefix, 'bin');
 fs.mkdirSync(binDir, { recursive: true });
 const ffmpegPath = path.join(binDir, 'ffmpeg');
 const ffprobePath = path.join(binDir, 'ffprobe');
 fs.writeFileSync(ffmpegPath, '#!/bin/sh\nfor arg in "$@"; do output="$arg"; done\nprintf "fake-mp4" > "$output"\n', 'utf8');
-fs.writeFileSync(ffprobePath, '#!/bin/sh\nprintf \'{"format":{"duration":"1.0"},"streams":[{"codec_type":"video","width":720,"height":1280}]}\\n\'\n', 'utf8');
+function writeProbe(valid = true) {\n  const data = valid\n    ? { format: { duration: '1.0' }, streams: [{ codec_type: 'video', width: 720, height: 1280 }] }\n    : { format: { duration: '0' }, streams: [] };\n  fs.writeFileSync(ffprobePath, `#!/bin/sh\\necho '${JSON.stringify(data)}'\\n`, 'utf8');\n  fs.chmodSync(ffprobePath, 0o755);\n}\nwriteProbe();\nconst bridge = require('../android/app/src/main/assets/studio-bridge.js');
 fs.chmodSync(ffmpegPath, 0o755);
 fs.chmodSync(ffprobePath, 0o755);
 process.env.PREFIX = prefix;
@@ -45,16 +45,14 @@ test('render publishes only after FFprobe validates the temporary artifact', asy
 test('FFprobe rejection leaves no published final MP4', async () => {
   const { dir } = makeWorkspace('render-probe-fail');
   fs.mkdirSync(path.join(dir, 'renders'), { recursive: true });
-  fs.writeFileSync(ffprobePath, '#!/bin/sh\\nprintf \'{"format":{"duration":"0"},"streams":[]}\\n\'\\n', 'utf8');
-  fs.chmodSync(ffprobePath, 0o755);
+  writeProbe(false);
   const job = { status: 'running', progress: 0 };
   await bridge.executeRenderPipeline('render-probe-fail', {
     aspect_ratio: '9:16', scenes: [{ duration: 1 }], audio: {},
   }, {}, job);
   assert.equal(job.status, 'error');
   assert.equal(fs.readdirSync(path.join(dir, 'renders')).filter((name) => /^final_.*\\.mp4$/.test(name)).length, 0);
-  fs.writeFileSync(ffprobePath, '#!/bin/sh\\nprintf \'{"format":{"duration":"1.0"},"streams":[{"codec_type":"video","width":720,"height":1280}]}\\n\'\\n', 'utf8');
-  fs.chmodSync(ffprobePath, 0o755);
+  writeProbe(true);
 });
 
 test('metadata persistence failure rolls back published render artifact', async () => {
