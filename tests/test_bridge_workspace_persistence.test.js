@@ -248,3 +248,43 @@ test('render job mutation rolls back when durable persistence fails', () => {
   const saved = JSON.parse(fs.readFileSync(path.join(home, '.contentstudio', 'render-jobs.json'), 'utf8'));
   assert.equal(saved['persist-fail'].progress, 20);
 });
+
+
+test('published render remains referenced when final job-state persistence fails', async () => {
+  const { dir, file } = makeWorkspace('render-state-fail-after-metadata');
+  fs.mkdirSync(path.join(dir, 'renders'), { recursive: true });
+  const project = {
+    name: 'render-state-fail-after-metadata',
+    scenes: [{ duration: 1, narration: 'Forest' }],
+    audio: {},
+  };
+  fs.writeFileSync(file, JSON.stringify(project), 'utf8');
+  const job = bridge.createTrackedRenderJob({
+    id: 'render-state-final-failure',
+    workspace: 'render-state-fail-after-metadata',
+    status: 'running',
+    progress: 0,
+    output_file: null,
+  });
+  bridge.renderJobs.set(job.workspace, job);
+  assert.equal(bridge.persistRenderJobs(), true);
+
+  const rename = fs.renameSync;
+  try {
+    fs.renameSync = (source, destination) => {
+      if (String(destination).endsWith(path.join('.contentstudio', 'render-jobs.json'))) {
+        throw new Error('simulated final job-state persistence failure');
+      }
+      return rename(source, destination);
+    };
+    await bridge.executeRenderPipeline(job.workspace, project, {}, job);
+  } finally {
+    fs.renameSync = rename;
+  }
+
+  const savedProject = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.match(savedProject.output_file, /^renders\\/final_.*\\.mp4$/);
+  assert.equal(fs.existsSync(path.join(dir, savedProject.output_file)), true);
+  assert.match(bridge.getRenderJobPersistenceError(job.workspace), /tidak dapat disimpan/);
+  assert.equal(job.status, 'error');
+});
