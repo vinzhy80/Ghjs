@@ -10,12 +10,12 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 - Peta semua branch dan keputusan retensi/pembersihan: [docs/BRANCH-GUIDE.md](docs/BRANCH-GUIDE.md).
 - Aturan kerja lintas sesi: PROJECT_MEMORY.md dan SESSION_HANDOFF.md.
 
-## Status terkini — 8 Desember 2026
+## Status terkini — 9 Desember 2026
 
-- main HEAD: 21aba2439c100b3cfe11792c55f0dec09326c29a.
-- Baseline kode terakhir yang diuji: 07f8fc71a784058044f9cd818ef11f1e8db77848; tujuh commit sesudahnya hanya mengubah dokumentasi, berdasarkan compare langsung terhadap main.
+- main HEAD sebelum pembaruan dokumen ini: 18a4e8b375fc4c8ecd9807ec8739ad792e2027e1.
+- Baseline kode terakhir yang diuji: 07f8fc71a784058044f9cd818ef11f1e8db77848; 13 commit sesudahnya hanya mengubah dokumentasi, berdasarkan compare langsung terhadap main.
 - Engine Tests run 48111163763: SUCCESS. Hasil: 148/148 Python, 64/64 Node, bootstrap shell syntax, Kotlin compile, Android JVM tests, dan instrumentation-source compile lulus.
-- 45 branch terdaftar; tidak ada PR terbuka dan tidak ada issue terbuka. PR #30–#37 telah terintegrasi ke main.
+- 46 branch terdaftar; tidak ada PR terbuka dan tidak ada issue terbuka. PR #30–#37 telah terintegrasi ke main.
 - Fase 0 tetap 84/100 pada scorecard audit, IN PROGRESS — NOT ACCEPTED. Nilai 84/100 bukan persentase kesiapan produk.
 
 ## Blocker Fase 0
@@ -35,3 +35,5 @@ Workflow perangkat ada di .github/workflows/android-device-acceptance.yml. Workf
 main adalah satu-satunya baseline produk. Jangan merge branch lama secara wholesale dan jangan hapus branch hanya karena PR sudah ditutup. Periksa patch unik, bukti tes, serta ketergantungan workflow terlebih dahulu; lihat peta lengkap di docs/BRANCH-GUIDE.md.
 
 APK bukan metrik kesiapan dan bukan prioritas selama blocker Fase 0 masih terbuka. Debug APK hanya boleh dipakai sebagai input workflow QA perangkat yang diotorisasi; jangan membuat release APK untuk menyamarkan kegagalan alur produk. Fase 1 tetap belum diotorisasi sampai Fase 0 diterima dan pengguna mengonfirmasi.
+
+Checkpoint acceptance 9 Desember 2026: audit Section 103 mencatat bahwa tes perangkat yang tersedia masih berupa smoke test, bukan E2E UI/provider/render dan belum membuktikan restart Bridge secara independen. Fase 0 tetap 84/100 pada skor deliverable audit historis dan NOT ACCEPTED; lihat handoff terbaru untuk gerbang yang belum diuji.
