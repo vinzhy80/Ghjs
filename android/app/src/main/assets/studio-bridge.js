@@ -3659,9 +3659,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     executeRenderPipeline(cleanName, proj, body, trackedJob).catch((err) => {
-      job.status = 'error';
-      job.error = err.message || 'Render error';
-      job.step = 'Gagal: ' + (err.message || 'Render error');
+      trackedJob.status = 'error';
+      trackedJob.error = err.message || 'Render error';
+      trackedJob.step = 'Gagal: ' + (err.message || 'Render error');
     });
 
     return sendJson(res, 200, { status: 'ok', job_id: job.id, message: 'Render job started' });
