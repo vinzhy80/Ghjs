@@ -1005,3 +1005,10 @@ Run `47957563895` pada main commit `249da70c23a58d6528d88b9940d4d7cb9c164992` se
 - PR #3 masih OPEN/DRAFT dan belum merge. Candidate branch dibandingkan dengan HEAD main `1ba579a02ad683442176df652831f3cce68c464d`: 46 ahead / 0 behind.
 - CI run `47963861347` pada source/test SHA `24d5c501352f1415c76a208167dc6df2c1f881b2` SUCCESS: Python compile + 56 tests, Node syntax + 20 tests, dan Android Kotlin compile PASS. Tidak ada APK packaging.
 - Hasil ini hanya validasi CI kandidat; bukan device/UI, real FFmpeg/FFprobe, full UI-to-output E2E, atau provider live. PR belum masuk main. Fase 0 tetap 84/100; Fase 1 NOT STARTED dan belum diotorisasi.
+
+
+## 2026-12-08 — Test discovery defect corrected in PR #3 candidate
+- Static inspection found two Android runtime/provider contract test methods placed after `unittest.main()` and nested in its direct-execution guard, so CI discovery did not register them.
+- Fixed test placement in candidate commit `ddd6cda274d4100738db1972869cbf5e1aa2da6c`; expected +2 discovered tests, pending CI confirmation. No successful run for this commit was visible at checkpoint.
+- PR #3 remains draft/unmerged. Candidate is 47 ahead / 2 behind main; reverse diff shows main-only changes are limited to `PROJECT_MEMORY.md` and `SESSION_HANDOFF.md`. Reconcile docs ancestry before merge.
+- Phase 0 remains 84/100. Physical Android/device/UI, real FFmpeg/FFprobe, full end-to-end workflow/restart, and live free-provider acceptance remain open. No APK packaging.
