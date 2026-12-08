@@ -4,18 +4,14 @@ Content Studio adalah aplikasi/studio pembuatan konten. Repository ini menggunak
 
 ## Navigasi branch
 
-| Branch | Fungsi | Status / aturan |
-|---|---|---|
-| `main` | Baseline utama repository | Satu-satunya baseline produk. Perubahan produksi hanya masuk setelah review dan verifikasi. |
-| `docs/content-studio-roadmap` | Roadmap resmi 8 fase | Branch dokumentasi terpisah; lihat `ROADMAP.md`. Persentase hanya berubah setelah deliverable terbukti selesai. |
-| `phase-0/audit-progress` | Laporan audit Fase 0 dan bukti source review | Aktif untuk dokumentasi audit. Tidak berisi persetujuan memulai Fase 1. |
-| `phase-0/remediate-aud-128-quota-fail-closed` | Candidate remediasi AUD-128, PR #9 | Draft; CI run 48006916881 SUCCESS (54 Python tests, Node syntax/auth, Kotlin compile). Belum merge; perlu rekonsiliasi docs-only commits dan review. |
-| `phase-1/security-data-integrity` | Kumpulan perubahan keamanan/integritas yang pernah dipersiapkan | Karantina/review saja. Nama branch bukan otorisasi memulai Fase 1; jangan merge langsung. |
-| `audit/security-workspace-provider-fixes` | Draft perbaikan workspace/provider, terkait PR #2 | Tetap draft sampai audit, konflik, dan tes diverifikasi. |
-| `codex/security-hardening` | Draft hardening keamanan, terkait PR #1 | Tetap draft sampai audit, konflik, dan tes diverifikasi. |
-| `codex/stabilization-audit` | Basis kerja/stabilisasi untuk PR #1 | Jangan dipakai sebagai baseline produk; perubahan harus direkonsiliasi dengan `main`. |
-| `audit/core-reliability-2026-12` | Snapshot audit reliabilitas dengan riwayat perubahan besar | Ditahan sementara: memiliki banyak commit/perubahan unik dan divergen dari `main`; perlu rekonsiliasi sebelum aman dihapus. |
-| `audit/quality-validation` | Snapshot quality gates dan tes tambahan | Ditahan sementara: memiliki commit/perubahan yang belum masuk `main`; perlu deduplikasi dan pemeriksaan dependensi sebelum aman dihapus. |
+Peta lengkap branch aktif, branch PR, branch audit lama, status divergensi, dan aturan pembersihan tersedia di [docs/BRANCH-GUIDE.md](docs/BRANCH-GUIDE.md).
+
+Ringkasan:
+- `main`: baseline produk.
+- PR #11–#15: kandidat Fase 0; semuanya masih draft dan belum boleh dianggap terintegrasi.
+- PR #3–#10: kandidat lama yang harus direkonsiliasi atau disupersede; jangan merge wholesale.
+- `phase-0/audit-progress` dan branch `audit/*` / `codex/*`: referensi audit historis, bukan basis kerja.
+- `phase-1/*`: karantina sampai Fase 0 diterima dan ada otorisasi pengguna.
 
 ## Aturan kerja branch
 
