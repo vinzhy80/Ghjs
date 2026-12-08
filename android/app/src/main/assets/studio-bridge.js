@@ -2088,8 +2088,24 @@ async function handleMediaThumb(req, res, urlObj) {
 }
 
 function resolveDeletableMediaPath(relPath) {
-  if (!relPath) return null;
+  if (relPath == null || String(relPath).trim() === '') return null;
   let decoded;
+  try {
+    decoded = decodeURIComponent(String(relPath));
+  } catch (_) {
+    return null;
+  }
+  decoded = decoded.replace(/\\/g, '/').replace(/^\/+/, '');
+  if (!decoded || decoded.includes('\0') ||
+      decoded.split('/').some((part) => part === '..' || part === '.')) return null;
+
+  const baseResolved = path.resolve(CONTENT_STUDIO_DIR);
+  const full = path.resolve(baseResolved, decoded);
+  if (!isPathInside(baseResolved, full)) return null;
+
+  const topDir = decoded.split('/')[0];
+  if (!MEDIA_DELETE_ROOTS.includes(topDir)) return null;
+
   try {
     const baseReal = fs.realpathSync(baseResolved);
     const targetReal = fs.realpathSync(full);
