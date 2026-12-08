@@ -1438,11 +1438,13 @@ def run_agent_turn(
             _emit_think(f"Lewati {pid} - {probe_error}")
             continue
         try:
-            quota = ut.quota_status(pid)
+            quota_result = ut.quota_status(pid)
+            quota = quota_result if isinstance(quota_result, dict) else {}
         except Exception as quota_error:
             quota = {"status": "unavailable", "error": str(quota_error)}
-        if quota.get("status") != "ok" and quota.get("status") not in ("warning",):
-            last_error = f"{pid} kuota tidak tersedia ({quota.get('status') or 'unknown'})"
+        quota_status = quota.get("status")
+        if not isinstance(quota_status, str) or quota_status.lower() not in ("ok", "warning"):
+            last_error = f"{pid} kuota tidak tersedia ({quota_status or 'unknown'})"
             failures.append(f"{pid}: {last_error}")
             next_pid = str((candidates[idx + 1] or {}).get("provider") or "") if idx + 1 < len(candidates) else ""
             switched_from = switched_from or pid
