@@ -64,4 +64,85 @@ function resolveSafeMediaPath(relPath, roots, fsImpl = fs, pathImpl = path) {
   return null;
 }
 
-module.exports = { resolveSafeMediaPath, isPathInside, hasSymlinkComponent };
+
+function decodeRelativeSegments(relPath) {
+  if (typeof relPath !== 'string' || !relPath || relPath.includes('\0')) return null;
+  let decoded;
+  try { decoded = decodeURIComponent(relPath); } catch (_) { return null; }
+  decoded = decoded.replace(/\\\\/g, '/').replace(/^\\/+/, '');
+  const segments = decoded.split('/');
+  if (!decoded || decoded.includes('\0') || segments.some((part) => !part || part === '.' || part === '..')) return null;
+  return segments;
+}
+
+function procFdPath(fd, child = '') {
+  if (process.platform !== 'linux' && process.platform !== 'android') {
+    throw new Error('Secure descriptor-relative media access is unavailable on this platform');
+  }
+  return child ? `/proc/self/fd/${fd}/${child}` : `/proc/self/fd/${fd}`;
+}
+
+/** Open a validated media file and return a pinned descriptor, not a path to reopen later. */
+function openContainedMediaFile(relPath, roots, fsImpl = fs, pathImpl = path) {
+  const full = resolveSafeMediaPath(relPath, roots, fsImpl, pathImpl);
+  if (!full) return null;
+  let fd;
+  try {
+    const noFollow = fsImpl.constants.O_NOFOLLOW;
+    if (!Number.isInteger(noFollow)) throw new Error('O_NOFOLLOW is unavailable');
+    fd = fsImpl.openSync(full, fsImpl.constants.O_RDONLY | noFollow);
+    const stat = fsImpl.fstatSync(fd);
+    if (!stat.isFile()) throw new Error('Media target is not a regular file');
+    const actual = fsImpl.realpathSync(procFdPath(fd));
+    const insideAllowedRoot = roots.some((root) => {
+      try { return isPathInside(fsImpl.realpathSync(root), actual, pathImpl); } catch (_) { return false; }
+    });
+    if (!insideAllowedRoot) throw new Error('Opened media descriptor escaped its allowed root');
+    return { fd, full: actual, stat };
+  } catch (_) {
+    if (fd !== undefined) { try { fsImpl.closeSync(fd); } catch (_) {} }
+    return null;
+  }
+}
+
+/**
+ * Remove a file relative to pinned directory descriptors. Parent components
+ * are opened one-by-one with O_NOFOLLOW; unlink operates on the final name
+ * under the pinned parent (unlink never follows a final symlink).
+ */
+function unlinkContainedMediaFile(relPath, root, allowedTopDirs, fsImpl = fs, pathImpl = path) {
+  const segments = decodeRelativeSegments(relPath);
+  if (!segments || !Array.isArray(allowedTopDirs) || !allowedTopDirs.includes(segments[0])) return false;
+  const flags = fsImpl.constants.O_RDONLY | fsImpl.constants.O_DIRECTORY | fsImpl.constants.O_NOFOLLOW;
+  if (!Number.isInteger(fsImpl.constants.O_DIRECTORY) || !Number.isInteger(fsImpl.constants.O_NOFOLLOW)) {
+    throw new Error('Secure directory-relative deletion is unavailable');
+  }
+  let dirFd;
+  try {
+    const canonicalRoot = fsImpl.realpathSync(root);
+    dirFd = fsImpl.openSync(canonicalRoot, flags);
+    const openedRoot = fsImpl.realpathSync(procFdPath(dirFd));
+    if (openedRoot !== canonicalRoot) throw new Error('Media root changed during open');
+    for (const segment of segments.slice(0, -1)) {
+      const nextFd = fsImpl.openSync(procFdPath(dirFd, segment), flags);
+      const actualDir = fsImpl.realpathSync(procFdPath(nextFd));
+      if (!isPathInside(canonicalRoot, actualDir, pathImpl)) {
+        fsImpl.closeSync(nextFd);
+        throw new Error('Media parent escaped its allowed root');
+      }
+      fsImpl.closeSync(dirFd);
+      dirFd = nextFd;
+    }
+    const targetPath = procFdPath(dirFd, segments[segments.length - 1]);
+    const targetStat = fsImpl.lstatSync(targetPath);
+    if (targetStat.isSymbolicLink() || !targetStat.isFile()) return false;
+    fsImpl.unlinkSync(targetPath);
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    if (dirFd !== undefined) { try { fsImpl.closeSync(dirFd); } catch (_) {} }
+  }
+}
+
+module.exports = { resolveSafeMediaPath, isPathInside, hasSymlinkComponent, openContainedMediaFile, unlinkContainedMediaFile };
