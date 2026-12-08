@@ -128,6 +128,16 @@ function trackChatProcess(sessionId, proc) {
 }
 const renderJobs = new Map();
 
+function assertWorkspaceNotRendering(workspaceName, jobs = renderJobs) {
+  const job = jobs.get(String(workspaceName || ''));
+  if (job && job.status === 'running') {
+    const error = new Error('Workspace sedang dirender. Tunggu render selesai sebelum menghapus proyek.');
+    error.code = 'RENDER_IN_PROGRESS';
+    throw error;
+  }
+  return true;
+}
+
 function getAntigravityEnv(isAuthMode = false) {
   const env = {
     ...process.env,
@@ -1438,6 +1448,7 @@ async function deleteWorkspace(rawName) {
   if (!cleanName || cleanName === '.' || cleanName === '..') {
     throw new Error('Nama workspace tidak valid');
   }
+  assertWorkspaceNotRendering(cleanName);
   const wsPath = path.resolve(WORKSPACES_DIR, cleanName);
   const baseWsDir = path.resolve(WORKSPACES_DIR);
   const removedSessionIds = new Set();
@@ -3586,7 +3597,8 @@ const server = http.createServer(async (req, res) => {
       const result = await deleteWorkspace(wsName);
       return sendJson(res, 200, { status: 'ok', ...result });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal menghapus workspace' });
+      const statusCode = e.code === 'RENDER_IN_PROGRESS' ? 409 : 400;
+      return sendJson(res, statusCode, { status: 'error', error: e.message || 'Gagal menghapus workspace' });
     }
   }
 
@@ -3597,6 +3609,11 @@ const server = http.createServer(async (req, res) => {
     const wsPath = path.join(WORKSPACES_DIR, cleanName);
     if (!fs.existsSync(wsPath)) {
       return sendJson(res, 404, { status: 'error', error: `Workspace "${cleanName}" tidak ditemukan` });
+    }
+    try {
+      assertWorkspaceNotRendering(cleanName);
+    } catch (error) {
+      return sendJson(res, 409, { status: 'error', error: error.message });
     }
 
     let proj;
@@ -4172,7 +4189,8 @@ const server = http.createServer(async (req, res) => {
       const result = await deleteWorkspace(wsName);
       return sendJson(res, 200, { status: 'ok', ...result });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal menghapus proyek' });
+      const statusCode = e.code === 'RENDER_IN_PROGRESS' ? 409 : 400;
+      return sendJson(res, statusCode, { status: 'error', error: e.message || 'Gagal menghapus proyek' });
     }
   }
 
@@ -4243,6 +4261,7 @@ module.exports = {
   trackChatProcess,
   killChatProc,
   saveSession,
+  assertWorkspaceNotRendering,
   searchMedia,
   downloadMedia,
   updateYtdlp,
