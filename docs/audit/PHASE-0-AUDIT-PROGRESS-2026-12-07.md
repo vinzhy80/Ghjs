@@ -3265,3 +3265,35 @@ Status: **OPEN — source-level routing defect**. Belum dipatch atau direproduks
 ### Catatan batas bukti dan progres
 - AUD-128 adalah temuan source-level di `main`; belum ada perubahan kode produksi atau regression test.
 - Fase 0 tetap **84/100**. Fase 1 tetap NOT STARTED/unauthorized. Tidak ada APK build.
+
+
+## 90. Audit penghapusan workspace saat sesi AI aktif — 2026-12-08
+
+### AUD-129 — P1: penghapusan workspace menghapus file sesi tanpa menghentikan proses chat aktif
+
+Baseline: `main`, `android/app/src/main/assets/studio-bridge.js`; source review only.
+
+Bukti:
+1. `deleteWorkspace()` menghapus direktori workspace, lalu mengiterasi `SESSIONS_DIR` dan menghapus file sesi JSON jika `sess.workspace === cleanName`.
+2. Fungsi tersebut tidak memeriksa atau menghentikan child process pada `activeChatProcs` untuk session ID yang terkait workspace.
+3. Jalur chat menjalankan child process dan menyimpan referensi pada `activeChatProcs.set(session.id, proc)`. Ketika child process mengirim hasil/error, handler menambahkan pesan ke objek sesi lalu memanggil `saveSession(session)`, yang menulis kembali file sesi ke `SESSIONS_DIR`.
+4. Karena delete dan handler child-process berjalan asynchronous/event-driven, sesi yang file-nya sudah dihapus dapat dibuat kembali oleh `saveSession()` setelah penghapusan workspace selesai. Ini menghasilkan sesi yatim yang masih menunjuk workspace yang sudah tidak ada. Proses juga tetap mengonsumsi resource dan dapat mengirim event ke klien setelah proyek dihapus.
+5. Endpoint DELETE workspace dan alias DELETE project sama-sama memanggil `deleteWorkspace()`; tidak ada guard/cancel untuk sesi aktif.
+
+Dampak:
+- Riwayat sesi dapat muncul kembali setelah pengguna menghapus workspace.
+- Chat aktif dapat terus berjalan terhadap konteks/path workspace yang telah dihapus dan menghasilkan state yang tidak konsisten.
+- UI dapat menerima event chat yang terlambat untuk workspace yang sudah tidak tersedia.
+
+Acceptance/remediasi:
+1. Buat operasi penghapusan terkoordinasi: tandai workspace sebagai deleting agar request baru ditolak, identifikasi sesi terkait, hentikan seluruh child process sesi dan tunggu exit/cleanup.
+2. Setelah semua proses selesai, hapus sesi dan workspace; lindungi `saveSession()` agar tidak menulis sesi milik workspace deleting/deleted.
+3. Gunakan identity/generation token atau status tombstone untuk mencegah callback child process lama menulis state setelah delete/recreate workspace bernama sama.
+4. Hapus/validasi active_session_id jika mengarah ke sesi terkait dan pastikan state aktif tidak merujuk workspace yang dihapus.
+5. Tambahkan deterministic Node regression tests: delete saat chat berjalan, late child close/error setelah delete, recreate workspace dengan nama sama, dan delete saat sesi tidak aktif. Acceptance: tidak ada proses chat aktif, file sesi yatim, atau callback yang mengubah state setelah delete selesai.
+
+Status: **OPEN — source-level lifecycle/persistence race**. Belum ada reproduksi test atau patch.
+
+### Catatan batas bukti dan progres
+- AUD-129 adalah source-level finding di `main`; belum ada perubahan produksi.
+- Fase 0 tetap **84/100**. Fase 1 tetap NOT STARTED/unauthorized. APK tetap ditunda.
