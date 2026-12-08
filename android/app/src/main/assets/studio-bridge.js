@@ -1318,15 +1318,29 @@ function projectMetadataExists(projPath) {
   }
 }
 
+function validateWorkspaceName(wsName) {
+  const name = String(wsName || '');
+  if (!name || name === '.' || name === '..' || name.includes('/') || name.includes('\\\\') ||
+      /[\\u0000-\\u001f\\u007f]/.test(name) || path.basename(name) !== name) {
+    throw new Error(`Workspace "${wsName}" tidak valid`);
+  }
+  return name;
+}
+
 function requireWorkspaceDirectory(wsPath, wsName) {
   let stat;
   try {
-    stat = fs.statSync(wsPath);
+    stat = fs.lstatSync(wsPath);
   } catch (error) {
     if (error && error.code === 'ENOENT') throw new Error(`Workspace "${wsName}" tidak ditemukan`);
     throw new Error(`Workspace "${wsName}" tidak dapat diakses: ${error.message || error}`);
   }
-  if (!stat.isDirectory()) throw new Error(`Workspace "${wsName}" bukan direktori`);
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    throw new Error(`Workspace "${wsName}" harus berupa direktori lokal, bukan symlink`);
+  }
+  const root = fs.realpathSync(WORKSPACES_DIR);
+  const actual = fs.realpathSync(wsPath);
+  if (path.dirname(actual) !== root) throw new Error(`Workspace "${wsName}" berada di luar direktori workspace`);
 }
 
 function readProjectMetadataFile(projPath) {
@@ -1363,11 +1377,8 @@ function atomicWriteProjectMetadata(projPath, data) {
 }
 
 function readWorkspaceProject(wsName) {
-  const cleanName = path.basename(String(wsName || ''));
+  const cleanName = validateWorkspaceName(wsName);
   const wsPath = path.join(WORKSPACES_DIR, cleanName);
-  if (!cleanName || cleanName !== String(wsName || '')) {
-    throw new Error(`Workspace "${wsName}" tidak valid`);
-  }
   requireWorkspaceDirectory(wsPath, wsName);
   const projPath = path.join(wsPath, 'project.json');
   if (projectMetadataExists(projPath)) {
@@ -1396,11 +1407,8 @@ function readWorkspaceProject(wsName) {
 }
 
 function writeWorkspaceProject(wsName, projectData) {
-  const cleanName = path.basename(String(wsName || ''));
+  const cleanName = validateWorkspaceName(wsName);
   const wsPath = path.join(WORKSPACES_DIR, cleanName);
-  if (!cleanName || cleanName !== String(wsName || '')) {
-    throw new Error(`Workspace "${wsName}" tidak valid`);
-  }
   requireWorkspaceDirectory(wsPath, wsName);
   if (!projectData || typeof projectData !== 'object' || Array.isArray(projectData)) {
     throw new TypeError('Project metadata harus berupa object JSON');
