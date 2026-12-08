@@ -8,12 +8,12 @@ on:
       device_model:
         description: Firebase Test Lab physical device model ID
         required: true
-        default: redfin
+        default: akita
         type: string
       os_version:
         description: Android OS version ID supported by the selected device
         required: true
-        default: "33"
+        default: "35"
         type: string
 
 permissions:
