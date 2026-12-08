@@ -319,6 +319,12 @@ object LinuxRuntimeManager {
     private var isIntentionalShutdown = false
     private val restartTimestamps = mutableListOf<Long>()
 
+    private val runtimeLifecycleLock = Any()
+
+    internal fun <T> withRuntimeLifecycleLock(action: () -> T): T =
+        synchronized(runtimeLifecycleLock) { action() }
+
+
     fun setApplicationContext(context: Context) {
         if (appContext == null) {
             appContext = context.applicationContext
@@ -1135,7 +1141,7 @@ object LinuxRuntimeManager {
         }
     }
 
-    fun shutdownServerCleanly() {
+    fun shutdownServerCleanly() = withRuntimeLifecycleLock {
         isIntentionalShutdown = true
         try {
             bridgeProcess?.let { proc ->
@@ -1154,35 +1160,34 @@ object LinuxRuntimeManager {
         appendLog("[runtime] Bridge server dihentikan dengan aman.")
     }
 
-    fun ensureServerRunning(context: Context? = null): Boolean {
-        val ctx = context ?: appContext ?: return false
+    fun ensureServerRunning(context: Context? = null): Boolean = withRuntimeLifecycleLock {
+        val ctx = context ?: appContext ?: return@withRuntimeLifecycleLock false
         setApplicationContext(ctx)
         isIntentionalShutdown = false
 
-        // 1. Cek apakah bridge sudah hidup dan merespons /health
+        // The entire health-check / cleanup / spawn / readiness sequence is
+        // one critical section. Concurrent callers cannot spawn duplicate Bridges.
         val currentHealth = refreshHealth()
         if (currentHealth != null && currentHealth.optString("status") == "ok") {
             _isServerRunning.value = true
-            return true
+            return@withRuntimeLifecycleLock true
         }
 
-        // 2. Jika belum hidup atau mati, pastikan proses lama dibersihkan
         shutdownServerCleanly()
         isIntentionalShutdown = false
 
         val paths = BootstrapInstaller.getPaths(ctx)
         startBackgroundNodeServers(ctx, paths)
 
-        // 3. Polling health hingga 15 kali (~4.5 detik)
         for (i in 1..15) {
             Thread.sleep(300)
-            val h = refreshHealth()
-            if (h != null && h.optString("status") == "ok") {
+            val health = refreshHealth()
+            if (health != null && health.optString("status") == "ok") {
                 _isServerRunning.value = true
-                return true
+                return@withRuntimeLifecycleLock true
             }
         }
-        return false
+        false
     }
 
     fun restartServer(context: Context? = null) {
