@@ -44,6 +44,13 @@ data class RuntimeStatus(
     val lastError: String? = null,
 )
 
+data class GalleryRefreshState(
+    val loading: Boolean = false,
+    val error: String? = null,
+    val hasLoaded: Boolean = false,
+    val lastSuccessAt: Long = 0L,
+)
+
 /**
  * SSOT data studio. Setiap mutasi memperbarui StateFlow lebih dulu (optimistic),
  * lalu menyegarkan ulang dari server agar UI tidak pernah menampilkan data zombie.
@@ -57,6 +64,9 @@ object StudioRepository {
 
     private val _galleryTree = MutableStateFlow(GalleryTreeResult())
     val galleryTree: StateFlow<GalleryTreeResult> = _galleryTree.asStateFlow()
+
+    private val _galleryRefreshState = MutableStateFlow(GalleryRefreshState())
+    val galleryRefreshState: StateFlow<GalleryRefreshState> = _galleryRefreshState.asStateFlow()
 
     private val _modelsState = MutableStateFlow(ModelsState())
     val modelsState: StateFlow<ModelsState> = _modelsState.asStateFlow()
@@ -78,9 +88,25 @@ object StudioRepository {
     }
 
     suspend fun refreshGallery(): GalleryTreeResult = withContext(Dispatchers.IO) {
-        val tree = LinuxRuntimeManager.fetchGalleryTree()
-        _galleryTree.value = tree
-        tree
+        _galleryRefreshState.value = _galleryRefreshState.value.copy(loading = true, error = null)
+        try {
+            val tree = LinuxRuntimeManager.fetchGalleryTree()
+            _galleryTree.value = tree
+            _galleryRefreshState.value = GalleryRefreshState(
+                loading = false,
+                hasLoaded = true,
+                lastSuccessAt = System.currentTimeMillis(),
+            )
+            tree
+        } catch (error: Exception) {
+            // Keep the last known-good snapshot. An outage must never look like
+            // a successful empty Gallery and must not erase previously shown media.
+            _galleryRefreshState.value = _galleryRefreshState.value.copy(
+                loading = false,
+                error = error.message ?: "Gallery tidak dapat diperbarui",
+            )
+            _galleryTree.value
+        }
     }
 
     suspend fun refreshRuntime(): RuntimeStatus = withContext(Dispatchers.IO) {
