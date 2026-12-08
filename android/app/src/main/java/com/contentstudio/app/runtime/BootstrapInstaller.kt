@@ -247,8 +247,10 @@ object BootstrapInstaller {
                 deleteRecursive(linkFile)
             }
             Os.symlink(target, linkPath)
-            require(File(linkPath).exists() || File(linkPath).canonicalFile.exists()) {
-                "Symlink bootstrap gagal dibuat: $linkPath"
+            // Verify the link itself, not its target: absolute links to the final
+            // prefix are intentionally dangling until staging is renamed into place.
+            require(Os.readlink(linkPath) == target) {
+                "Symlink bootstrap gagal dibuat sesuai target: $linkPath"
             }
         }
 
