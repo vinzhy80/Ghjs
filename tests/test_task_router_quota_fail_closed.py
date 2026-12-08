@@ -1,4 +1,5 @@
 import unittest
+from contextlib import ExitStack
 from unittest.mock import patch
 
 from engine import llm_hub
@@ -81,14 +82,15 @@ class QuotaFailClosedTests(unittest.TestCase):
             "configured": True,
             "profile": _profile(),
         }
-        with patch.object(llm_hub.pc, "load_config", return_value={"auto_fallback": True}), \\
-             patch.object(llm_hub, "_sync_working_memory"), \\
-             patch.object(llm_hub, "_prefetch_url_context", return_value=("", [])), \\
-             patch.object(llm_hub, "_resolve_route", return_value=route), \\
-             patch.object(llm_hub, "_fallback_chain_for", return_value=[]), \\
-             patch.object(llm_hub, "_probe_candidate", return_value=(True, "")), \\
-             patch.object(llm_hub.ut, "quota_status", return_value={"status": "exhausted"}), \\
-             patch.object(llm_hub, "direct_chat") as direct_chat:
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(llm_hub.pc, "load_config", return_value={"auto_fallback": True}))
+            stack.enter_context(patch.object(llm_hub, "_sync_working_memory"))
+            stack.enter_context(patch.object(llm_hub, "_prefetch_url_context", return_value=("", [])))
+            stack.enter_context(patch.object(llm_hub, "_resolve_route", return_value=route))
+            stack.enter_context(patch.object(llm_hub, "_fallback_chain_for", return_value=[]))
+            stack.enter_context(patch.object(llm_hub, "_probe_candidate", return_value=(True, "")))
+            stack.enter_context(patch.object(llm_hub.ut, "quota_status", return_value={"status": "exhausted"}))
+            direct_chat = stack.enter_context(patch.object(llm_hub, "direct_chat"))
             with self.assertRaises(llm_hub.HubError):
                 llm_hub.run_agent_turn("hello", provider="auto")
             direct_chat.assert_not_called()
