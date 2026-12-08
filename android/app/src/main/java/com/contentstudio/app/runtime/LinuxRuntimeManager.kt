@@ -1141,23 +1141,33 @@ object LinuxRuntimeManager {
         }
     }
 
-    fun shutdownServerCleanly() = withRuntimeLifecycleLock {
+    fun shutdownServerCleanly(): Boolean = withRuntimeLifecycleLock {
         isIntentionalShutdown = true
-        try {
-            bridgeProcess?.let { proc ->
-                if (isProcessAlive(proc)) {
-                    proc.destroy()
-                    Thread.sleep(250)
-                    if (isProcessAlive(proc)) {
-                        proc.destroyForcibly()
-                    }
+        var stopped = true
+        val proc = bridgeProcess
+        if (proc != null && isProcessAlive(proc)) {
+            try {
+                proc.destroy()
+                if (!proc.waitFor(250, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                    proc.destroyForcibly()
+                    proc.waitFor(1500, java.util.concurrent.TimeUnit.MILLISECONDS)
                 }
+                stopped = !isProcessAlive(proc)
+            } catch (e: Exception) {
+                stopped = !isProcessAlive(proc)
+                appendLog("[runtime] Gagal memastikan Bridge berhenti: ${e.message}")
             }
-        } catch (_: Exception) {}
-        bridgeProcess = null
-
-        _isServerRunning.value = false
-        appendLog("[runtime] Bridge server dihentikan dengan aman.")
+        }
+        if (stopped) {
+            bridgeProcess = null
+            _isServerRunning.value = false
+            appendLog("[runtime] Bridge server dihentikan dan exit terkonfirmasi.")
+        } else {
+            // Keep ownership and fail closed: startup must not spawn a second
+            // listener while the previous Bridge process is still alive.
+            appendLog("[runtime] Bridge belum berhenti; startup baru diblokir.")
+        }
+        stopped
     }
 
     fun ensureServerRunning(context: Context? = null): Boolean = withRuntimeLifecycleLock {
@@ -1173,7 +1183,9 @@ object LinuxRuntimeManager {
             return@withRuntimeLifecycleLock true
         }
 
-        shutdownServerCleanly()
+        if (!shutdownServerCleanly()) {
+            return@withRuntimeLifecycleLock false
+        }
         isIntentionalShutdown = false
 
         val paths = BootstrapInstaller.getPaths(ctx)
