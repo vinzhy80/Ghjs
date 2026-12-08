@@ -483,3 +483,10 @@
 - PR #16 exact head `22b501669ab57f317e205a8aff061a5c44887511` has full Engine Tests SUCCESS (run 48035093774): 49 Python, 20 Node, Kotlin compile PASS. It includes AUD-129 async termination and AUD-131 descriptor-pinned media reads/FFmpeg fd inheritance/descriptor-relative deletion. AUD-131 remains PARTIAL pending real Android procfs/O_NOFOLLOW/FFmpeg tests. PR #16 remains DRAFT/unmerged.
 - PR #17 DRAFT created at `https://github.com/vinzhy80/Ghjs/pull/17`, base branch PR #16. Latest head `3c384cd09ee9c9c3024b614ca2a7b47a8ba7896e` improves Gallery UI loading/error/retry and avoids showing false empty state when refresh fails or is pending. Source fetch already propagates HTTP/parse errors; repository publishes only on successful fetch, preserving last good snapshot. Exact-head run 48035586203 Python PASS, Kotlin compile IN_PROGRESS. Check completion before claiming CI green.
 - Audit Sections 95–96 and roadmap synchronized. AUD-130 PARTIAL until exact-head Kotlin compile and Compose/device/restart acceptance. Phase 0 stays 84%; no APK.
+
+
+### 2026-12-08 — AUD-130/125/126 batch
+- PR #17 exact head 3c384cd CI SUCCESS (48035574504 + 48035586203): Python/Node/Kotlin. Gallery UI now displays loading/error/retry, retains stale snapshot, and suppresses false empty state. Device/Compose/restart acceptance remains.
+- PR #18 exact head 9ef62ec CI SUCCESS (48036202375), including `:app:testDebugUnitTest`. ZIP extraction validates canonical entry paths and rejects traversal/absolute/backslash/NUL/symlink escapes. First compile attempt failed on malformed Kotlin escape; fixed and exact-head CI passed. PR #18 remains DRAFT; device extraction and archive size/integrity remain.
+- PR #19 latest head 2ab027b: shared lifecycle lock serializes Bridge startup/shutdown; bounded process exit wait blocks respawn if old process remains; JUnit concurrency test added. Exact-head CI 48036595208 Python PASS, Kotlin/unit test still IN_PROGRESS at handoff. Verify completion before reporting green. Device process-count stress test remains.
+- Audit Sections 97–99 and roadmap updated. Phase 0 still 84%; PR #16–#19 are stacked DRAFTs and none merged to main. No APK.
