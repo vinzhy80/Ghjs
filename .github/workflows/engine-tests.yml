@@ -44,7 +44,7 @@ jobs:
           node --test tests/test_bridge_auth.test.js
 
   android-kotlin-compile:
-    name: Android Kotlin compile (no APK packaging)
+    name: Android compile and instrumentation test compilation (debug QA only)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -68,7 +68,7 @@ jobs:
           yes | "$SDKMANAGER" --licenses
           "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Compile Android Kotlin sources only
+      - name: Compile Kotlin and compile debug instrumentation APK (QA only)
         working-directory: android
         run: |
           chmod +x ./gradlew
