@@ -64,4 +64,4 @@ function resolveSafeMediaPath(relPath, roots, fsImpl = fs, pathImpl = path) {
   return null;
 }
 
-module.exports = { resolveSafeMediaPath };
+module.exports = { resolveSafeMediaPath, isPathInside, hasSymlinkComponent };
