@@ -125,3 +125,8 @@
 - Latest main checkpoint commit at recheck: `9177c26f70bed71eebc33f4ada087814437bf38e`; it changes documentation only. Latest code-bearing source baseline remains `a3c24864851aad70155d4c580ac560daf840bb52`; CI run `47639290315` passed on that tree.
 - Phase 0 remains IN PROGRESS at 84%. No source implementation, runtime/device tests, provider live tests, PR merge, branch deletion, or APK build. Phase 1 remains NOT STARTED and unauthorized.
 - Next: complete one reconciled Phase 0 acceptance checklist and ensure finding/route inventories agree across audit report, roadmap, and handoff. Then identify which tests can be safely executed without leaving audit-only scope. Do not start Phase 1 without owner approval.
+### 2026-12-08 — Roadmap synchronized to latest Phase 0 report
+- Updated official roadmap branch to include Sections 58–59 and latest audit branch head `c759e08b56fc2dcbf4372e2e8feebad423035a50`; roadmap commit `3cbda9f10a44436bf838dac7274ba483b4cfe908` on `docs/content-studio-roadmap`.
+- The roadmap now records the P0-065/P0-066 final media validation gaps and eight missing test groups from Section 59. Weighted Phase 0 remains 84%; no acceptance gate is declared complete by CI success alone.
+- Canonical memory checkpoint before this handoff update: `cc04479be35b7ad30f8f7870708699a86f906ea1` on `main`.
+- No production source changes, test reruns, provider live calls, PR merge, or APK packaging. Phase 1 remains unauthorized.
