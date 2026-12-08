@@ -1310,7 +1310,10 @@ Kembalikan HANYA JSON murni tanpa markdown:
 
 function projectMetadataExists(projPath) {
   try {
-    fs.statSync(projPath);
+    const stat = fs.lstatSync(projPath);
+    if (stat.isSymbolicLink() || !stat.isFile()) {
+      throw new Error('Project metadata harus berupa file reguler, bukan symlink atau direktori');
+    }
     return true;
   } catch (error) {
     if (error && error.code === 'ENOENT') return false;
@@ -1345,10 +1348,21 @@ function requireWorkspaceDirectory(wsPath, wsName) {
 
 function readProjectMetadataFile(projPath) {
   let parsed;
+  let fd = null;
   try {
-    parsed = JSON.parse(fs.readFileSync(projPath, 'utf8'));
+    if (typeof fs.constants.O_NOFOLLOW !== 'number') {
+      throw new Error('Platform tidak mendukung pembukaan metadata tanpa mengikuti symlink');
+    }
+    fd = fs.openSync(projPath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) throw new Error('Project metadata bukan file reguler');
+    parsed = JSON.parse(fs.readFileSync(fd, 'utf8'));
   } catch (err) {
     throw new Error(`Project metadata rusak/tidak dapat dibaca: ${projPath} (${err.message})`);
+  } finally {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch (_) {}
+    }
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error(`Format project metadata tidak valid (harus object JSON): ${projPath}`);
