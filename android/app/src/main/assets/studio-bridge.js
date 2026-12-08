@@ -2378,6 +2378,7 @@ async function handleTts(req, res) {
     responded = true;
     try { fs.unlinkSync(tmpTxt); } catch (_) {}
     try { fs.unlinkSync(tmpMp3); } catch (_) {}
+    try { fs.unlinkSync(outMp3); } catch (_) {}
     return sendJson(res, statusCode, { status: 'error', error: message });
   };
   proc.stderr.on('data', (d) => { procErr += d.toString('utf8'); });
