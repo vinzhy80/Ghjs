@@ -69,7 +69,7 @@ function decodeRelativeSegments(relPath) {
   if (typeof relPath !== 'string' || !relPath || relPath.includes('\0')) return null;
   let decoded;
   try { decoded = decodeURIComponent(relPath); } catch (_) { return null; }
-  decoded = decoded.replace(/\\\\/g, '/').replace(/^\\/+/, '');
+  decoded = decoded.replace(/\\/g, '/').replace(/^\/+/, '');
   const segments = decoded.split('/');
   if (!decoded || decoded.includes('\0') || segments.some((part) => !part || part === '.' || part === '..')) return null;
   return segments;
