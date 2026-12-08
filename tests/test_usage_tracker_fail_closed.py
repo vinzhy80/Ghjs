@@ -43,6 +43,54 @@ class CorruptQuotaLedgerTests(unittest.TestCase):
 
         self._with_ledger({"providers": {"gemini": "exhausted"}}, check)
 
+    def test_truncated_provider_record_does_not_default_missing_usage_to_zero(self):
+        payload = {
+            "version": 1,
+            "day": usage_tracker._today(),
+            "month": usage_tracker._month(),
+            "providers": {
+                "gemini": {
+                    "requests_today": 240,
+                    "tokens_today": 1000,
+                    "requests_month": 240,
+                    # Missing tokens_month and retry_after_until must fail closed.
+                }
+            },
+        }
+
+        def check():
+            with self.assertRaisesRegex(RuntimeError, "tokens_month"):
+                usage_tracker.quota_status("gemini")
+            self.assertFalse(usage_tracker.is_available("gemini"))
+
+        self._with_ledger(payload, check)
+
+    def test_invalid_counter_and_nested_objects_are_rejected(self):
+        complete = {
+            "requests_today": 240,
+            "tokens_today": 1000,
+            "requests_month": 240,
+            "tokens_month": 1000,
+            "retry_after_until": 0,
+        }
+        for field, value in (
+            ("requests_today", True),
+            ("tokens_today", -1),
+            ("retry_after_until", "later"),
+            ("models", []),
+            ("live_limits", None),
+        ):
+            with self.subTest(field=field, value=value):
+                record = dict(complete)
+                record[field] = value
+
+                def check():
+                    with self.assertRaisesRegex(RuntimeError, "Data kuota provider"):
+                        usage_tracker.quota_status("gemini")
+                    self.assertFalse(usage_tracker.is_available("gemini"))
+
+                self._with_ledger({"providers": {"gemini": record}}, check)
+
     def test_missing_ledger_still_uses_fresh_default(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = str(Path(tmp) / "missing.json")
