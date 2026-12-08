@@ -21,6 +21,7 @@ import re
 import json
 import time
 import shutil
+import tempfile
 import argparse
 from datetime import datetime
 from typing import Dict, Any, List, Optional, Tuple, Callable
@@ -122,18 +123,37 @@ def load_chat_history(workspace: str) -> List[Dict[str, Any]]:
             pass
     return []
 
-def save_chat_history(workspace: str, history: List[Dict[str, Any]]) -> None:
-    """Menyimpan riwayat percakapan untuk workspace aktif."""
+def save_chat_history(workspace: str, history: List[Dict[str, Any]]) -> bool:
+    """Simpan riwayat secara atomik; False berarti riwayat belum durable."""
     p = get_workspace_session_path(workspace)
-    tmp = p + ".tmp"
+    tmp = None
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
+        parent = os.path.dirname(p) or "."
+        os.makedirs(parent, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".chat-history-", suffix=".tmp", dir=parent)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(history[-20:], f, indent=2, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(tmp, p)
-    except Exception:
-        if os.path.exists(tmp):
-            try: os.remove(tmp)
-            except Exception: pass
+        tmp = None
+        try:
+            dir_fd = os.open(parent, os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
+        except (AttributeError, OSError):
+            pass
+        return True
+    except (OSError, TypeError, ValueError):
+        return False
+    finally:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
 
 def clear_chat_history(workspace: str) -> None:
     """Menghapus riwayat percakapan workspace."""
@@ -908,12 +928,14 @@ PERILAKU & ATURAN KERAS EKSEKUTOR (KONSTITUSI AGENTS.MD V3.6):
             c = m.get("content")
             if c:
                 filtered_history.append({"role": m["role"], "content": str(c)})
-    save_chat_history(active_ws, filtered_history)
+    history_persisted = save_chat_history(active_ws, filtered_history)
 
     return {
         "status": "ok",
         "mode": "agent",
         "active_workspace": active_ws,
+        "history_persisted": history_persisted,
+        "warning": None if history_persisted else "Balasan berhasil dibuat, tetapi riwayat chat gagal disimpan.",
         "reply": final_reply or "Instruksi telah diproses sepenuhnya.",
         "steps": steps_recorded,
         "action_cards": action_cards,

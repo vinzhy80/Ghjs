@@ -4,10 +4,8 @@ import android.content.Context
 import android.os.Build
 import android.system.Os
 import android.util.Log
-import java.io.BufferedReader
 import java.io.File
 import java.io.FileOutputStream
-import java.io.InputStreamReader
 import java.util.zip.ZipInputStream
 
 /**
@@ -40,6 +38,37 @@ object BootstrapInstaller {
         val paths = getPaths(context)
         return File(paths.prefixDir).isDirectory && File(paths.prefixDir, "bin/sh").exists()
     }
+
+    /**
+     * Resolve an archive member without allowing absolute paths, traversal, or
+     * canonical-path escape from the fresh staging directory.
+     */
+    internal fun resolveArchiveEntryPath(stagingRoot: File, entryName: String): File {
+        require(entryName.isNotBlank()) { "Nama entry bootstrap kosong" }
+        require(!entryName.startsWith("/") && !entryName.startsWith("\\")) {
+            "Path absolut ditolak dalam arsip bootstrap: $entryName"
+        }
+        require(!entryName.matches(Regex("^[A-Za-z]:.*"))) {
+            "Path berawalan drive ditolak dalam arsip bootstrap: $entryName"
+        }
+        require(!entryName.any { it.code == 0 } && !entryName.contains("\\")) {
+            "Path entry bootstrap mengandung karakter tidak valid"
+        }
+        require(entryName.split('/').none { it == ".." || it == "." }) {
+            "Segmen traversal ditolak dalam arsip bootstrap: $entryName"
+        }
+
+        val root = stagingRoot.canonicalFile
+        val candidate = File(root, entryName).canonicalFile
+        val rootPrefix = root.path.trimEnd(File.separatorChar) + File.separator
+        require(candidate.path.startsWith(rootPrefix)) {
+            "Entry bootstrap keluar dari staging directory: $entryName"
+        }
+        return candidate
+    }
+
+    private fun resolveSymlinkPath(stagingRoot: File, relativeLinkPath: String): File =
+        resolveArchiveEntryPath(stagingRoot, relativeLinkPath)
 
     fun install(
         context: Context,
@@ -78,26 +107,33 @@ object BootstrapInstaller {
                 var entry = zip.nextEntry
                 while (entry != null) {
                     if (entry.name == "SYMLINKS.txt") {
-                        val reader = BufferedReader(InputStreamReader(zip))
-                        var line = reader.readLine()
-                        while (line != null) {
-                            val parts = line.split("\u2190")
-                            if (parts.size == 2) {
-                                var target = parts[0]
-                                if (target.startsWith(termuxPrefix)) {
-                                    target = target.replace(termuxPrefix, paths.prefixDir)
-                                }
-                                val linkPath = "$stagingPath/${parts[1]}"
-                                symlinks.add(target to linkPath)
-                                val parentFile = File(linkPath).parentFile
-                                if (parentFile != null) {
-                                    ensureParentDir(parentFile)
-                                }
+                        // Read only the current ZIP entry. A BufferedReader directly over
+                        // ZipInputStream may prefetch bytes belonging to the next entry.
+                        val manifest = String(zip.readBytes(), Charsets.UTF_8).trimEnd('\r', '\n')
+                        val seenLinkPaths = mutableSetOf<String>()
+                        manifest.lineSequence().forEach { rawLine ->
+                            val separator = rawLine.indexOf('\u2190')
+                            require(separator > 0 && separator == rawLine.lastIndexOf('\u2190') &&
+                                separator < rawLine.lastIndex) {
+                                "Baris SYMLINKS.txt tidak valid: $rawLine"
                             }
-                            line = reader.readLine()
+                            var target = rawLine.substring(0, separator).trim()
+                            val relativeLinkPath = rawLine.substring(separator + 1).trim()
+                            require(target.isNotEmpty() && !target.any { it.code == 0 }) {
+                                "Target symlink bootstrap tidak valid"
+                            }
+                            val linkFile = resolveSymlinkPath(stagingFile, relativeLinkPath)
+                            require(seenLinkPaths.add(linkFile.path)) {
+                                "Path symlink duplikat dalam SYMLINKS.txt: $relativeLinkPath"
+                            }
+                            if (target.startsWith(termuxPrefix)) {
+                                target = paths.prefixDir + target.removePrefix(termuxPrefix)
+                            }
+                            symlinks.add(target to linkFile.absolutePath)
+                            linkFile.parentFile?.let(::ensureParentDir)
                         }
                     } else {
-                        val targetFile = File(stagingPath, entry.name)
+                        val targetFile = resolveArchiveEntryPath(stagingFile, entry.name)
                         val isDir = entry.isDirectory
 
                         ensureParentDir(if (isDir) targetFile else targetFile.parentFile!!)
@@ -127,14 +163,18 @@ object BootstrapInstaller {
 
         onProgress("Membangun symlink sistem...")
         for ((target, linkPath) in symlinks) {
-            try {
-                val linkFile = File(linkPath)
-                if (linkFile.exists() || linkFile.isDirectory) {
-                    deleteRecursive(linkFile)
-                }
-                Os.symlink(target, linkPath)
-            } catch (e: Exception) {
-                Log.w(TAG, "Gagal membuat symlink $linkPath -> $target: ${e.message}")
+            val linkFile = File(linkPath)
+            // Re-check immediately before mutation; do not silently continue with a
+            // partially installed bootstrap if a symlink cannot be created.
+            require(resolveSymlinkPath(stagingFile, linkFile.relativeTo(stagingFile).path) == linkFile.canonicalFile) {
+                "Path symlink bootstrap tidak aman: $linkPath"
+            }
+            if (linkFile.exists() || linkFile.isDirectory) {
+                deleteRecursive(linkFile)
+            }
+            Os.symlink(target, linkPath)
+            require(File(linkPath).exists() || File(linkPath).canonicalFile.exists()) {
+                "Symlink bootstrap gagal dibuat: $linkPath"
             }
         }
 
