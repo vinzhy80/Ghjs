@@ -129,6 +129,7 @@ function trackChatProcess(sessionId, proc) {
   return true;
 }
 function cleanupInterruptedRenderOutput(job) {
+  killOrphanRenderProcess(job);
   const workspaceRoot = path.resolve(WORKSPACES_DIR, job.workspace);
   const pending = String(job.pending_output_file || '');
   if (!pending || path.isAbsolute(pending)) return;
@@ -148,7 +149,45 @@ function cleanupInterruptedRenderOutput(job) {
 
 const renderJobs = recoverRenderJobs(RENDER_JOBS_DIR, cleanupInterruptedRenderOutput);
 const renderProcesses = new Map();
+
+function readProcessStartTime(pid, procRoot = '/proc') {
+  const numericPid = Number(pid);
+  if (!Number.isInteger(numericPid) || numericPid <= 1) return null;
+  try {
+    const stat = fs.readFileSync(path.join(procRoot, String(numericPid), 'stat'), 'utf8');
+    const closeParen = stat.lastIndexOf(')');
+    if (closeParen < 0) return null;
+    const fields = stat.slice(closeParen + 1).trim().split(/\\s+/);
+    return fields[19] || null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function killOrphanRenderProcess(job) {
+  const pid = Number(job && job.process_pid);
+  const expectedStart = String(job && job.process_start_time || '');
+  if (!pid || !expectedStart || readProcessStartTime(pid) !== expectedStart) return false;
+  try {
+    if (process.platform === 'win32') process.kill(pid, 'SIGKILL');
+    else process.kill(-pid, 'SIGKILL');
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 const deletingWorkspaces = new Set();
+
+process.on('exit', () => {
+  for (const child of renderProcesses.values()) {
+    if (!child || !child.pid) continue;
+    try {
+      if (process.platform === 'win32') child.kill('SIGKILL');
+      else process.kill(-child.pid, 'SIGKILL');
+    } catch (_) {}
+  }
+});
 
 function assertWorkspaceNotRendering(workspaceName, jobs = renderJobs, deleting = deletingWorkspaces) {
   const name = String(workspaceName || '');
@@ -2545,6 +2584,7 @@ function runRenderCommand(job, command, args, options = {}) {
       child = spawn(command, args, {
         cwd: options.cwd,
         env: options.env,
+        detached: process.platform !== 'win32',
         stdio: ['ignore', 'pipe', 'pipe'],
       });
     } catch (error) {
@@ -2552,6 +2592,8 @@ function runRenderCommand(job, command, args, options = {}) {
       return;
     }
     renderProcesses.set(job.id, child);
+    job.process_pid = child.pid || null;
+    job.process_start_time = child.pid ? readProcessStartTime(child.pid) : null;
     let stdout = '';
     let stderr = '';
     let settled = false;
@@ -2559,6 +2601,8 @@ function runRenderCommand(job, command, args, options = {}) {
       if (settled) return;
       settled = true;
       if (renderProcesses.get(job.id) === child) renderProcesses.delete(job.id);
+      job.process_pid = null;
+      job.process_start_time = null;
       if (error) reject(error);
       else resolve(result);
     };
@@ -4462,6 +4506,8 @@ module.exports = {
   requestRenderCancellation,
   runRenderCommand,
   validateRenderProbe,
+  readProcessStartTime,
+  killOrphanRenderProcess,
   searchMedia,
   downloadMedia,
   updateYtdlp,
