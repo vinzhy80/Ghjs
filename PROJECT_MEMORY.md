@@ -228,3 +228,9 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Candidate branch commit `ddd6cda274d4100738db1972869cbf5e1aa2da6c` fixes two Android runtime/provider regression methods accidentally nested after `unittest.main()`, making them discoverable by CI's `unittest discover`. Expected +2 Python tests; CI confirmation pending (no run visible for exact commit at checkpoint).
 - PR #3 remains OPEN/DRAFT/unmerged. Candidate 47 ahead / 2 behind main; reverse comparison shows the two main-only changes are docs-only (`PROJECT_MEMORY.md`, `SESSION_HANDOFF.md`). Reconcile docs before any merge.
 - Phase 0 remains 84/100. This does not close real Android device/FFmpeg, full E2E/restart, or live free-provider gates. Phase 1 NOT STARTED; no APK build.
+
+
+## 2026-12-08 — CI partial result for test-discovery correction
+- Commit `ddd6cda274d4100738db1972869cbf5e1aa2da6c`: Python compile + 58 tests PASS; Node syntax/authentication + 20 tests PASS. CI run `47966396467` logs verified exact counts.
+- Android Kotlin compile was still IN_PROGRESS at checkpoint; overall workflow success is pending. No runtime/device or E2E claim.
+- PR #3 remains OPEN/DRAFT/unmerged; candidate 47 ahead / 4 behind main (main-only diff docs-only). Phase 0 remains 84/100; Phase 1 NOT STARTED; no APK packaging.
