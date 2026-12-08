@@ -15,6 +15,7 @@ data class VerifiedModel(
     val provider: String,
     val id: String,
     val label: String,
+    val free: Boolean = false,
 )
 
 data class ModelsState(
@@ -149,6 +150,7 @@ object StudioRepository {
                             provider = provider.id,
                             id = m.id,
                             label = m.label.ifBlank { m.id },
+                            free = m.free,
                         ),
                     )
                 }
