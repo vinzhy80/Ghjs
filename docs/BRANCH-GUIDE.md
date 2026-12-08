@@ -164,3 +164,9 @@ The source-code/CI consolidation has moved forward, but Phase 0 is NOT ACCEPTED.
 - final CI rerun against the post-merge main SHA after run `48108926315` completes.
 
 No release APK was built. Normal CI compiles instrumentation sources without packaging APKs. Manual device QA packages debug-only APKs as an explicit test input; this does not count as a release build or product readiness. Phase 1 remains unauthorized / NOT STARTED.
+
+
+### Addendum — post-merge main CI completed (2026-12-08)
+- Engine Tests run `48108926315` completed **SUCCESS** on main merge commit `980e02f47e933d3986ea29ff6d12c021153011ef`.
+- Python: **148/148 tests PASS**; Node: **64/64 tests PASS**; bootstrap downloader shell syntax PASS; Android Kotlin compile PASS; Android JVM unit tests PASS; Android instrumentation-source compile PASS.
+- Normal CI did not package any APK. The physical-device matrix, live provider validation, full UI-to-final-video E2E and Gallery/MediaStore/restart acceptance remain NOT RUN.
