@@ -22,6 +22,7 @@ class ProjectMetadataPersistenceTests(unittest.TestCase):
         self.addCleanup(self.workspace_patch.stop)
 
     def test_workspace_path_rejects_traversal_and_symlink_escape(self):
+        self.workspace_patch.stop()
         root = Path(self.temp_dir.name) / "workspace-root"
         root.mkdir()
         with patch("engine.studio_cli.get_workspaces_dir", return_value=str(root)):
