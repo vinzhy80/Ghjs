@@ -58,6 +58,7 @@ test('allows a symlink whose canonical target remains inside ContentStudio', () 
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.mkdirSync(path.dirname(link), { recursive: true });
   fs.writeFileSync(target, 'video');
+  if (fs.existsSync(link)) fs.unlinkSync(link);
   fs.symlinkSync(target, link);
   assert.equal(resolveSafeMediaPath('workspaces/demo/output/linked.mp4'), target);
 });
