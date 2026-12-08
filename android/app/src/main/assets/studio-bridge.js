@@ -2577,7 +2577,11 @@ function validateRenderProbe(stdout) {
 }
 
 function runRenderCommand(job, command, args, options = {}) {
-  assertRenderNotCancelled(job);
+  try {
+    assertRenderNotCancelled(job);
+  } catch (error) {
+    return Promise.reject(error);
+  }
   return new Promise((resolve, reject) => {
     let child;
     try {
