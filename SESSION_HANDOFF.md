@@ -331,3 +331,11 @@
 - Candidate covers fail-closed media QA, isolated concurrent media download, canonical workspace/library copy containment, and audio mastering path containment. Audit Section 79 records details.
 - CI does not prove physical Android FFmpeg/FFprobe, real network download, full production E2E, Gallery/restart, or live free provider behavior.
 - PR #3 remains OPEN/DRAFT/unmerged. Phase 0 remains 84%; Phase 1 NOT STARTED; no APK.
+
+
+### 2026-12-08 — AUD-121 usage ledger persistence audit
+- Revalidated PR #3 #268 through GitHub job details: run `47969999102` completed SUCCESS; Python compile + 73 tests PASS, Node syntax/auth + 36 tests PASS, Android `:app:compileDebugKotlin` PASS. PR #3 remains OPEN/DRAFT/unmerged. This is candidate CI evidence only; no physical device/runtime/E2E/provider-live evidence.
+- Continued Phase 0 source audit on code-bearing `main`. Found AUD-121 in `engine/usage_tracker.py`: ledger write failures are silently ignored by callers; fixed `.tmp` path and unlocked read-modify-write permit races/lost updates; malformed existing ledger is treated as empty/default and can be overwritten on subsequent mutation.
+- Added Section 80 / AUD-121 to `phase-0/audit-progress`, commit `07b0406079a0c32d7ce337ff0b1fca36f52ca924`. Finding remains OPEN and source-level; no production code changed, no tests/fault injection/provider live calls run.
+- Phase 0 remains 84/100; Phase 1 NOT STARTED/unauthorized. No merge, APK packaging, or roadmap percentage change.
+- Next: continue code-evidenced audit of chat/session lifecycle and generation state; verify whether existing AUD-51–AUD-54 remain present on current main, then consolidate acceptance tests and close findings only with evidence. Keep PR #3 draft until required gates and ancestry review are complete.
