@@ -2794,6 +2794,11 @@ object LinuxRuntimeManager {
             if (conn.responseCode == 200) {
                 val txt = conn.inputStream.bufferedReader().use { it.readText() }
                 val root = JSONObject(txt)
+                if (!root.has("projects") || root.optJSONArray("projects") == null ||
+                    !root.has("general") || root.optJSONObject("general") == null
+                ) {
+                    throw java.io.IOException("Struktur respons Gallery dari Bridge tidak valid")
+                }
                 val projectsArr = root.optJSONArray("projects")
                 val projectsList = mutableListOf<GalleryProjectFolder>()
                 if (projectsArr != null) {
@@ -2885,10 +2890,13 @@ object LinuxRuntimeManager {
                     )
                 )
             } else {
-                GalleryTreeResult()
+                throw java.io.IOException("Bridge Gallery merespons HTTP ${conn.responseCode}")
             }
         } catch (e: Exception) {
-            GalleryTreeResult()
+            throw java.io.IOException(
+                "Gagal memuat Gallery: ${e.message ?: "respons tidak valid"}",
+                e,
+            )
         }
     }
 
