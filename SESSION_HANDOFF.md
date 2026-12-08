@@ -248,3 +248,10 @@
 - CI is not evidence for physical Android device/UI, real FFmpeg/FFprobe integration, full project→AI→scene→render→Gallery→restart E2E, or live free-provider availability. No device/runtime/E2E/provider test was run in this continuation; no product source was changed; no PR merged.
 - Audit report Section 68 committed on `phase-0/audit-progress`: `14cc1fa091e1b4bc4e05a3740ffba3a5127e5c49`. Roadmap update committed on `docs/content-studio-roadmap`: `680f036289dd86d113cd13c4b0035696af35b0f7`.
 - Phase 0 remains **84/100**, IN PROGRESS; Phase 1 NOT STARTED and unauthorized. Next: continue closing remaining Phase 0 acceptance evidence—real Android runtime/device workflow and full UI-to-output persistence/restart E2E, then verify free-provider AI end-to-end. Do not merge PR #3 or raise the percentage until gates are met.
+
+
+## 2026-12-08 — Android test-discovery defect correction
+- Found two methods in `tests/test_android_runtime_security.py` were nested after `unittest.main()`; unittest discovery did not register them. Moved both methods into the test class and moved the main guard to EOF.
+- Candidate commit: `ddd6cda274d4100738db1972869cbf5e1aa2da6c`. Expected Python test count +2 relative to the prior 56; CI for this exact commit was not visible yet. Do not claim pass until verified.
+- PR #3 remains OPEN/DRAFT and unmerged. Candidate compare: 47 ahead / 2 behind. Reverse diff confirms main-only commits touch only `PROJECT_MEMORY.md` and `SESSION_HANDOFF.md`; source/test files have no main-only changes. Keep docs ancestry reconciliation as a pre-merge task.
+- Phase 0 stays 84/100; this is test harness correction, not proof of runtime acceptance. Real Android FFmpeg/FFprobe, physical device/UI, complete project→AI→scene→render→Gallery→restart E2E, and live free-provider verification remain open. Phase 1 NOT STARTED. No APK packaging.
