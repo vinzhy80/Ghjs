@@ -496,3 +496,5 @@
 - PR #15 Python and all Node regression tests passed on candidate SHA `c7028a014a3d2bf7575d2070974ae1f75f63c0e0`; Android Kotlin compile remained in progress at that point. Check a workflow on the final current head before claiming CI green.
 
 - PR #10 has been closed (not merged) as superseded by PR #15 after the canonical media module and stricter symlink policy were consolidated there. The branch itself is retained for now; no branch deletion API was available in this session.
+
+- AUD-129: workspace deletion now also clears `active_session_id` when it removes that session. Regression test covers durable tombstone, session/workspace removal, and state reset.
