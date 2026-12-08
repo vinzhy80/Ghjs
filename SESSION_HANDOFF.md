@@ -130,3 +130,11 @@
 - The roadmap now records the P0-065/P0-066 final media validation gaps and eight missing test groups from Section 59. Weighted Phase 0 remains 84%; no acceptance gate is declared complete by CI success alone.
 - Canonical memory checkpoint before this handoff update: `cc04479be35b7ad30f8f7870708699a86f906ea1` on `main`.
 - No production source changes, test reruns, provider live calls, PR merge, or APK packaging. Phase 1 remains unauthorized.
+
+## 2026-12-08 — Continuation note: CLI persistence contract audit
+
+- Fase 0 remains **84%** (audit deliverable completion, not product readiness); Fase 1–7 remain NOT STARTED.
+- Added source-level finding **AUD-117 (P1)**: `engine/studio_cli.py` exposes boolean persistence result from `write_project_json()`, but multiple mutating commands ignore it and still return `status: ok` / emit UI sync. Failed metadata writes can therefore be presented as saved. Related malformed JSON fallback is documented separately from Bridge AUD-115.
+- Evidence document: `docs/audit/PHASE-0-PERSISTENCE-RENDER-CONTRACT-2026-12-08.md` on `phase-0/audit-progress`, commit `15f1423c44861726aa0528c24195e75b5f759dc5`.
+- Roadmap log updated on `docs/content-studio-roadmap`, commit `c4cff48c4df5fe7b04c14d73b2e274898664b00c`.
+- No production source changed; no tests run or fault injection performed; no provider live call; no PR merge; no APK build. Continue Phase 0 audit only. Next: inspect remaining route→engine→artifact→persistence contracts, then reconcile the acceptance checklist and repeatable test matrix. Do not begin Phase 1 without explicit approval.
