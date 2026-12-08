@@ -462,6 +462,8 @@ def probe_audio_duration(audio_path: str) -> float:
         metadata = json.loads(probe.stdout or "{}")
     except (TypeError, ValueError) as exc:
         raise RuntimeError("FFprobe mengembalikan metadata audio yang tidak valid") from exc
+    if not isinstance(metadata, dict):
+        raise RuntimeError("FFprobe mengembalikan metadata audio yang tidak valid")
 
     streams = metadata.get("streams", [])
     audio = next(
