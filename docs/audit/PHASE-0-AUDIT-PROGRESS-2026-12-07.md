@@ -3539,3 +3539,12 @@ Fase 0 remains **84/100**. PR #22–#24 remain DRAFT/unmerged and stacked after 
 ### AUD-131 exact-head CI completion — 2026-12-08
 
 PR #24 exact head `263a5137245be83c50f6fb11991225116a06d024`; Engine Tests run `48042494355` SUCCESS. Python 76 PASS, Node 37 PASS (including deterministic pinned-FD/path-swap byte-range regression), Bridge JavaScript syntax/auth contract PASS, Android Kotlin compile PASS, Android JVM unit tests PASS. This confirms the code/test/compile gate for the stacked candidate. AUD-131 remains PARTIAL pending Android device/MediaStore runtime acceptance and final review of all media file access/deletion call sites. PR #24 remains DRAFT/unmerged.
+
+
+### AUD-130 — Gallery scan fail-closed (PR #25)
+
+- Bridge previously swallowed `readdirSync`/file stat failures in workspace and library scans, potentially returning a partial or empty tree with HTTP 200. That prevented Android from distinguishing a real empty Gallery from storage/permission failure.
+- Gallery enumeration now tolerates only `ENOENT` for paths removed concurrently; permission/I/O/other scan errors propagate. Project metadata I/O errors also propagate (malformed JSON still falls back to the directory title). Gallery index catches scan errors and returns HTTP 503 `GALLERY_SCAN_FAILED`.
+- Added deterministic tests for EACCES propagation, genuinely missing optional library paths, and HTTP 503 response.
+- PR #25 exact head `908ac6c66da554a344e0a9df79283b90148ba796`; Engine Tests run `48043556688` SUCCESS: Python 76, Node 40, JS syntax/auth contract, Android Kotlin compile and Android JVM unit tests PASS.
+- AUD-130 remains PARTIAL pending UI/Compose behavior, Android Gallery/MediaStore refresh after create/delete/render, offline/reconnect, and restart tests on physical devices. PR #25 DRAFT/unmerged.
