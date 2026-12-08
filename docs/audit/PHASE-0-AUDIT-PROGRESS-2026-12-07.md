@@ -3463,3 +3463,26 @@ Perubahan source: satu lifecycle lock membungkus health-check → cleanup → sp
 Regression test JUnit membuktikan operasi lifecycle yang menggunakan lock sama terserialisasi. Exact-head run `48036595208`: Python PASS, Android Kotlin compile/unit test masih berjalan saat update. AUD-126 PARTIAL sampai exact-head CI dan stress/process-count verification Android nyata. PR #19 belum merge.
 
 Fase 0 tetap **84/100**. PR #16/#17/#18/#19 adalah kandidat bertingkat dan belum ada yang digabung ke main; jangan menganggap code berada di main atau siap produksi.
+
+
+## 100. AUD-126 exact-head CI completion and watchdog generation guard — 2026-12-08
+
+PR #19 latest validated head `3efc938fd16ae1db3291e4515a690ae3cf342f78`; Engine Tests run `48036906662` SUCCESS. Python/Node checks PASS; Android Kotlin compile PASS; `:app:testDebugUnitTest` PASS (Gradle BUILD SUCCESSFUL). Changes serialize health-check/cleanup/spawn/readiness and shutdown under one lifecycle lock; shutdown waits boundedly for process exit and blocks new spawn if old process remains alive. A process generation + identity guard prevents stale watchdog exit callbacks or intentional shutdowns from restarting/overwriting a newer Bridge owner. Unit tests cover lock serialization and stale/intentional watchdog exit decisions.
+
+AUD-126 is **PARTIAL**: deterministic JVM tests and CI pass, but concurrent calls/process count, port contention, start-vs-stop and stale watcher behavior have not been stress-tested on Android device/Termux runtime. PR #19 remains DRAFT/unmerged.
+
+## 101. Remediasi AUD-122 — fail-closed multimodal attachment contract — 2026-12-08
+
+Branch `phase-0/fix-multimodal-attachment-contract`; PR #20 DRAFT, base PR #19 branch; exact head `b5b0598cf426c43e377eef3c3ba327406eae39b2`.
+
+Perubahan:
+1. `encode_attachment()` tidak lagi mengembalikan `None` atau record kosong saat file hilang, kosong, format tidak didukung, file tidak dapat dibaca, FFmpeg/contact-sheet gagal, atau ukuran tetap di atas limit. Kondisi tersebut menghasilkan `HubError` eksplisit sehingga user tidak menerima jawaban seolah lampiran dianalisis.
+2. Gambar di-resize sebelum batas payload 6 MiB diterapkan; batas upload 25 MiB diperiksa lagi di engine.
+3. Video gagal secara eksplisit jika FFmpeg tidak tersedia/gagal membuat contact sheet.
+4. Nama temporary resize/contact-sheet dibuat unik untuk menghindari collision dua lampiran dengan basename sama.
+5. Kandidat provider CLI dilewati ketika ada attachment karena jalur CLI tidak menerima konten multimodal. Bila tidak ada provider yang dapat menganalisis, giliran AI berakhir dengan error eksplisit, bukan jawaban teks palsu.
+6. Regression tests mencakup file hilang, format PDF yang belum didukung, FFmpeg tidak tersedia, resize sebelum limit, ukuran masih berlebih, kegagalan salah satu dari beberapa lampiran, dan CLI fallback tidak dipanggil.
+
+Exact-head Engine Tests run `48037211867`: Python 56 tests PASS; Node 20 tests PASS; Android Kotlin compile masih berjalan pada checkpoint ini. Belum ada klaim provider live/Android upload E2E. AUD-122 **PARTIAL** sampai exact-head CI penuh, provider multimodal live, dan alur Android upload→AI→hasil diverifikasi. PR #20 belum merge.
+
+Fase 0 tetap **84/100**; tidak dinaikkan dari test suite yang hanya mencakup subset temuan.
