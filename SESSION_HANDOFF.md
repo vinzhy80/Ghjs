@@ -474,3 +474,6 @@
 - Added two lifecycle regression tests. Exact-head Engine Tests run `48033305636`: Python compileall + 49 Python tests PASS; Bridge node checks PASS; 15/15 Node tests PASS. Kotlin compile still in progress at handoff; check run before claiming complete CI.
 - First test run failed because the test used a different reloaded Bridge module instance for registry vs termination; corrected to use one shared module instance. Current exact head is after that fix.
 - Audit Section 94, roadmap and memory updated. AUD-129 remains PARTIAL until Android/OS child-process behavior is validated. AUD-131 remains open. PR #16 not merged. Phase 0 remains 84%; no APK.
+
+
+- AUD-129 follow-up: fixed disconnect race in `7160bbde712845d7905189d0596228c5b527b12f` by retaining active process map entry until exit and adding a tombstone check immediately before spawn. Exact-head CI run 48033620376: Python/JS PASS; Android Kotlin compile still running at handoff. Previous exact head 2aada60 passed full CI, but this latest patch needs complete CI confirmation. PR #16 remains DRAFT/unmerged; audit Section 94 follow-up, roadmap and memory synchronized.
