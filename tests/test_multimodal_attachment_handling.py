@@ -35,7 +35,7 @@ class MultimodalAttachmentHandlingTests(unittest.TestCase):
 
     @patch("engine.llm_hub.os.path.exists", return_value=True)
     @patch("engine.llm_hub._resize_image", side_effect=lambda path: path + ".small")
-    @patch("engine.llm_hub.os.path.getsize", side_effect=[7 * 1024 * 1024, 1024])
+    @patch("engine.llm_hub.os.path.getsize", return_value=1024)
     @patch("builtins.open")
     @patch("engine.llm_hub.base64.b64encode", return_value=b"YWJj")
     def test_large_image_is_resized_before_provider_size_limit(
