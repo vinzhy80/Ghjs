@@ -43,6 +43,113 @@ class BootstrapInstallerPathTest {
     }
 
     @Test
+    fun acceptsRelativeSymlinkTargetsThatRemainInsideStaging() {
+        val root = Files.createTempDirectory("bootstrap-root").toFile()
+        val link = File(root, "bin/tool")
+        val prefix = File(root.parentFile, "final-prefix")
+        try {
+            val result = BootstrapInstaller.validateSymlinkTarget(
+                root,
+                link,
+                "../lib/tool-real",
+                prefix,
+            )
+            assertEquals("../lib/tool-real", result)
+        } finally {
+            root.deleteRecursively()
+            prefix.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun acceptsAbsoluteSymlinkTargetsInsideFinalAppPrefix() {
+        val root = Files.createTempDirectory("bootstrap-root").toFile()
+        val prefix = Files.createTempDirectory("bootstrap-final-prefix").toFile()
+        try {
+            val target = File(prefix, "lib/libc.so").absolutePath
+            val result = BootstrapInstaller.validateSymlinkTarget(
+                root,
+                File(root, "bin/libc.so"),
+                target,
+                prefix,
+            )
+            assertEquals(target, result)
+        } finally {
+            root.deleteRecursively()
+            prefix.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsRelativeSymlinkTargetThatEscapesStaging() {
+        val root = Files.createTempDirectory("bootstrap-root").toFile()
+        val prefix = Files.createTempDirectory("bootstrap-final-prefix").toFile()
+        try {
+            assertThrows(IllegalArgumentException::class.java) {
+                BootstrapInstaller.validateSymlinkTarget(
+                    root,
+                    File(root, "bin/tool"),
+                    "../../../../../../etc/passwd",
+                    prefix,
+                )
+            }
+        } finally {
+            root.deleteRecursively()
+            prefix.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsAbsoluteSymlinkTargetsOutsideFinalPrefixAndSiblingPrefixNames() {
+        val root = Files.createTempDirectory("bootstrap-root").toFile()
+        val prefix = Files.createTempDirectory("bootstrap-prefix").toFile()
+        val sibling = File(prefix.parentFile, prefix.name + "-escape")
+        try {
+            assertThrows(IllegalArgumentException::class.java) {
+                BootstrapInstaller.validateSymlinkTarget(
+                    root,
+                    File(root, "bin/tool"),
+                    "/etc/passwd",
+                    prefix,
+                )
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                BootstrapInstaller.validateSymlinkTarget(
+                    root,
+                    File(root, "bin/tool"),
+                    File(sibling, "payload").absolutePath,
+                    prefix,
+                )
+            }
+        } finally {
+            root.deleteRecursively()
+            prefix.deleteRecursively()
+            sibling.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsMalformedSymlinkTargets() {
+        val root = Files.createTempDirectory("bootstrap-root").toFile()
+        val prefix = Files.createTempDirectory("bootstrap-final-prefix").toFile()
+        try {
+            listOf("", "bad\\u0000target", "bad\\\\target").forEach { target ->
+                assertThrows(IllegalArgumentException::class.java) {
+                    BootstrapInstaller.validateSymlinkTarget(
+                        root,
+                        File(root, "bin/tool"),
+                        target,
+                        prefix,
+                    )
+                }
+            }
+        } finally {
+            root.deleteRecursively()
+            prefix.deleteRecursively()
+        }
+    }
+
+    @Test
     fun rejectsTraversalThroughExistingSymlink() {
         val root = Files.createTempDirectory("bootstrap-root").toFile()
         val outside = Files.createTempDirectory("bootstrap-outside").toFile()
