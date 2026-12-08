@@ -300,3 +300,9 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Main handoff checkpoint commit: `645901a53224239e02f3b7f41ff2e83153b659ec`.
 - AUD-123 candidate CI run #299 (`47974375225`) is SUCCESS on exact PR #8 head `0f0a5ceb1ecd8ec6b7be3313721cd35d064c1b6d`; this does not establish Android runtime/E2E acceptance.
 - Phase 0 remains 84/100; Phase 1 NOT STARTED/unauthorized; PR candidates remain draft/unmerged; no APK.
+
+## 2026-12-08 — AUD-125/AUD-126 Android runtime audit
+- AUD-125: `BootstrapInstaller.install()` and `LinuxRuntimeManager.extractStudioCore()` lack ZIP entry canonical-path containment checks; bootstrap symlink metadata lacks safe path/target validation; download script does not pin archive checksum. Source-level only, no exploit reproduction.
+- AUD-126: Bridge startup is not serialized across health-check, shutdown, spawn, and process-handle publication; concurrent Activity/watchdog/HTTP recovery callers can race into duplicate Node Bridge processes. Source-level only, no Android race test.
+- Audit progress branch commit: `484b720756272ce0e38562a444979a5a6fa0ba9d`. Main handoff commit: `45dd75fd36675a08a1a60a2d283f3ec6657762ef`.
+- Phase 0 remains 84/100. No production patch, Phase 1 work, or APK packaging.
