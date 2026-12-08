@@ -41,7 +41,7 @@ jobs:
         run: |
           node --check android/app/src/main/assets/studio-bridge.js
           node --check android/app/src/main/assets/bridge-auth.js
-          node --test tests/test_bridge_auth.test.js
+          node --test tests/*.test.js
 
   android-kotlin-compile:
     name: Android Kotlin compile (no APK packaging)
