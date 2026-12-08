@@ -363,3 +363,5 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Source candidate only; CI pending. No claim of device/runtime acceptance. Phase 0 remains 84/100; Phase 1 NOT STARTED/unauthorized; release APK deferred.
 
 - Follow-up review also identified an asynchronous selection race in `loadSession()`: a slower request for an earlier tapped session could finish after a newer selection and unexpectedly replace the active chat. Added a monotonically increasing load generation; stale fetches are discarded, and creating a new session invalidates pending loads. CI validation pending on updated head.
+
+- Further hardened history restoration: `loadSession()` now reports current-request backend/network/malformed-session failures rather than silently swallowing them; stale request failures are ignored using the generation guard. `refreshSessions()` now retains the last good list when the response is failed or malformed instead of replacing it with an empty list.
