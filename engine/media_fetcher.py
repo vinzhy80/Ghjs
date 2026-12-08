@@ -437,6 +437,7 @@ def qa(args):
     json.dump(res, sys.stdout, indent=2, ensure_ascii=False)
     sys.stdout.write("\n")
     sys.stdout.flush()
+    sys.exit(0 if res.get("passed") is True else 1)
 
 # ---------------------------------------------------------------------------
 # Download implementation
