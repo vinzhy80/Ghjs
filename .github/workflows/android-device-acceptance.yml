@@ -28,6 +28,23 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v6
 
+      - name: Validate Firebase credentials and target
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          DEVICE_MODEL: ${{ inputs.device_model }}
+          OS_VERSION: ${{ inputs.os_version }}
+        run: |
+          test -n "$FIREBASE_SERVICE_ACCOUNT_JSON" || {
+            echo "::error::Add repository secret FIREBASE_SERVICE_ACCOUNT_JSON."
+            exit 1
+          }
+          test -n "$FIREBASE_PROJECT_ID" || {
+            echo "::error::Add repository variable FIREBASE_PROJECT_ID."
+            exit 1
+          }
+          test -n "$DEVICE_MODEL" && test -n "$OS_VERSION"
+
       - name: Set up Java 17
         uses: actions/setup-java@v5
         with:
@@ -51,23 +68,6 @@ jobs:
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
-
-      - name: Validate Firebase credentials and target
-        env:
-          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
-          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
-          DEVICE_MODEL: ${{ inputs.device_model }}
-          OS_VERSION: ${{ inputs.os_version }}
-        run: |
-          test -n "$FIREBASE_SERVICE_ACCOUNT_JSON" || {
-            echo "::error::Add repository secret FIREBASE_SERVICE_ACCOUNT_JSON."
-            exit 1
-          }
-          test -n "$FIREBASE_PROJECT_ID" || {
-            echo "::error::Add repository variable FIREBASE_PROJECT_ID."
-            exit 1
-          }
-          test -n "$DEVICE_MODEL" && test -n "$OS_VERSION"
 
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2
