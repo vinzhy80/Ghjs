@@ -20,6 +20,7 @@ const execFileAsync = util.promisify(execFile);
 const PORT = parseInt(process.env.PORT || '18950', 10);
 const HOST = '127.0.0.1';
 const { BRIDGE_AUTH_TOKEN, isBridgeRequestAuthorized } = require('./bridge-auth');
+const { resolveSafeMediaPath: resolveCanonicalMediaPath } = require('./media-path');
 
 const HOME_DIR = process.env.HOME || '/tmp';
 const PREFIX_DIR = process.env.PREFIX || '/usr';
@@ -1617,30 +1618,7 @@ function walkMedia(currentDir, baseDir, project, items) {
 }
 
 function resolveSafeMediaPath(relPath) {
-  if (!relPath) return null;
-  let decoded;
-  try { decoded = decodeURIComponent(relPath); } catch (_) { decoded = relPath; }
-  // Normalize separators
-  decoded = decoded.replace(/\\/g, '/');
-  // Remove leading slashes
-  decoded = decoded.replace(/^\/+/, '');
-  // Prevent traversal
-  const parts = decoded.split('/');
-  if (parts.some(p => p === '..' || p === '' && false)) {
-    // allow single empty? no
-  }
-  if (decoded.includes('..')) return null;
-  // Candidate bases
-  const candidates = [CONTENT_STUDIO_DIR, HOME_DIR];
-  for (const base of candidates) {
-    const full = path.resolve(base, decoded);
-    const baseResolved = path.resolve(base);
-    if (full === baseResolved) continue;
-    if (!full.startsWith(baseResolved + path.sep)) continue;
-    if (!fs.existsSync(full) || !fs.statSync(full).isFile()) continue;
-    return full;
-  }
-  return null;
+  return resolveCanonicalMediaPath(relPath, [CONTENT_STUDIO_DIR, HOME_DIR]);
 }
 
 function buildGalleryTree() {
