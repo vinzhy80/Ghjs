@@ -176,6 +176,10 @@ class FreeProviderPolicyTests(unittest.TestCase):
         self.assertNotIn("secret-gemini-key", request.full_url)
         headers = {key.lower(): value for key, value in request.header_items()}
         self.assertEqual(headers.get("x-goog-api-key"), "secret-gemini-key")
+        self.assertTrue(all(
+            model["capabilities"] == pc._caps()
+            for model in result["models"]
+        ), "generateContent alone must not be treated as image or tool capability evidence")
 
     @patch("engine.llm_hub.pc.resolve_key", return_value="secret-gemini-key")
     @patch("engine.llm_hub.pc.resolve_base_url",
@@ -192,3 +196,85 @@ class FreeProviderPolicyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_cached_capability_flags_without_evidence_are_forced_off(self):
+        cfg = {
+            "verified_models": {
+                "gemini": [{
+                    "id": "gemini-3.8-flash", "free": True,
+                    "capabilities": {"multimodal": True, "tools": True, "reasoning": True},
+                }],
+                "groq": [{
+                    "id": "groq-model", "free": True,
+                    "capabilities": {"multimodal": True, "tools": True, "reasoning": True},
+                }],
+                "cerebras": [{
+                    "id": "cerebras-model", "free": True,
+                    "capabilities": {"multimodal": True, "tools": True, "reasoning": True},
+                }],
+                "openrouter": [{
+                    "id": "vendor/legacy:free", "free": True,
+                    "capabilities": {"multimodal": True, "tools": True, "reasoning": True},
+                }],
+            },
+            "custom": {"model_id": "custom", "base_url": "https://example.invalid", "multimodal": True},
+        }
+        for provider in ("gemini", "groq", "cerebras", "openrouter"):
+            models = pc.provider_models(provider, cfg)
+            self.assertTrue(models)
+            self.assertTrue(all(model["capabilities"] == pc._caps() for model in models))
+        self.assertFalse(pc.provider_models("custom", cfg)[0]["capabilities"]["tools"])
+
+    def test_openrouter_capabilities_require_explicit_model_catalog_evidence(self):
+        cfg = pc.default_config()
+        payload = {
+            "data": [
+                {
+                    "id": "vendor/vision:free",
+                    "name": "Vision Free",
+                    "pricing": {"prompt": "0", "completion": "0"},
+                    "architecture": {"modality": "text+image->text"},
+                    "supported_parameters": ["tools", "tool_choice", "reasoning"],
+                    "context_length": 64000,
+                },
+                {
+                    "id": "vendor/text:free",
+                    "name": "Text Free",
+                    "pricing": {"prompt": "0", "completion": "0"},
+                    "architecture": {"modality": "text->text"},
+                    "supported_parameters": ["response_format"],
+                    "context_length": 32000,
+                },
+                {
+                    "id": "vendor/paid:free",
+                    "name": "Not Free",
+                    "pricing": {"prompt": "0", "completion": "0.1"},
+                    "architecture": {"modality": "text+image->text"},
+                    "supported_parameters": ["tools"],
+                },
+            ]
+        }
+        requests = []
+
+        def fake_urlopen(request, timeout=15):
+            requests.append(request.full_url)
+            if request.full_url.endswith("/auth/key"):
+                return _FakeResponse({"data": {}})
+            return _FakeResponse(payload)
+
+        with patch("engine.provider_config.load_config", return_value=cfg), \\
+             patch("engine.provider_config.save_config", return_value=True), \\
+             patch("engine.provider_config.urllib.request.urlopen", side_effect=fake_urlopen):
+            result = pc.verify_and_fetch_models("openrouter", api_key="secret-openrouter-key")
+
+        self.assertTrue(result["ok"])
+        by_id = {model["id"]: model for model in result["models"]}
+        self.assertEqual(set(by_id), {"vendor/vision:free", "vendor/text:free", "openrouter/free"})
+        self.assertTrue(by_id["vendor/vision:free"]["capabilities"]["multimodal"])
+        self.assertTrue(by_id["vendor/vision:free"]["capabilities"]["tools"])
+        self.assertTrue(by_id["vendor/vision:free"]["capabilities"]["reasoning"])
+        self.assertFalse(by_id["vendor/text:free"]["capabilities"]["multimodal"])
+        self.assertFalse(by_id["vendor/text:free"]["capabilities"]["tools"])
+        self.assertEqual(by_id["openrouter/free"]["capabilities"], pc._caps())
+        self.assertNotIn("secret-openrouter-key", " ".join(requests))
