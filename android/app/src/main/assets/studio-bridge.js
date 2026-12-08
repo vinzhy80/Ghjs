@@ -112,7 +112,8 @@ function createTrackedRenderJob(job) {
       target[property] = value;
       const workspace = String(target.workspace || '');
       if (persistRenderJobs()) {
-        renderJobsPersistenceErrors.delete(workspace);
+        // One successful atomic snapshot contains every tracked workspace job.
+        renderJobsPersistenceErrors.clear();
       } else {
         renderJobsPersistenceErrors.set(workspace, 'Status render tidak dapat disimpan secara persisten');
       }
