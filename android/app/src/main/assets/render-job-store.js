@@ -17,6 +17,8 @@ const RENDER_JOB_FIELDS = [
   'updated_at',
   'cancel_requested',
   'output_validation',
+  'pending_output_file',
+  'previous_output_file',
 ];
 
 function safeWorkspaceKey(value) {
@@ -75,7 +77,7 @@ function createTrackedRenderJob(job, directory) {
   return proxy;
 }
 
-function recoverRenderJobs(directory) {
+function recoverRenderJobs(directory, onInterrupted = null) {
   const jobs = new Map();
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
   for (const entry of fs.readdirSync(directory)) {
@@ -86,6 +88,9 @@ function recoverRenderJobs(directory) {
       const workspace = safeWorkspaceKey(job.workspace);
       if (entry !== workspace + '.json' || !job.id || !job.status) continue;
       if (job.status === 'running') {
+        if (typeof onInterrupted === 'function') {
+          try { onInterrupted(job); } catch (_) {}
+        }
         job.status = 'interrupted';
         job.progress = Math.min(Number(job.progress) || 0, 99);
         job.step = 'Render terhenti karena Bridge dimulai ulang';
