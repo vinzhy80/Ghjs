@@ -347,3 +347,10 @@
 - Added audit Section 81 revalidation (no duplicate finding IDs), commit `09b209d05929bbd52668f034ef4789241b0b7461` on `phase-0/audit-progress`. AUD-121 was recorded in Section 80, commit `07b0406079a0c32d7ce337ff0b1fca36f52ca924`.
 - No production source changes or tests/fault injection run. Phase 0 remains 84/100; Phase 1 NOT STARTED/unauthorized; PR #3 remains draft/unmerged; no APK.
 - Next: continue Phase 0 audit by reconciling attachment upload/consumption and generation state/cancellation against current main, then update acceptance evidence. Do not claim runtime closure without Android device access.
+
+
+### 2026-12-08 — AUD-122 multimodal attachment delivery
+- Traced Android upload → Bridge `--file` → operator `run_agent_turn(attachments=...)` → `llm_hub.build_vision_content/encode_attachment`. Found a source-level functional gap: uploads accept up to 25 MiB, but multimodal encoding rejects source files >6 MiB before resize; video is silently omitted when FFmpeg/contact-sheet extraction is unavailable; absent/invalid attachment encoding can still proceed as text-only; CLI fallback ignores attachments entirely. This can make UI look as though an attachment was analyzed when it was not.
+- Added AUD-122 / Section 82 to `phase-0/audit-progress`, commit `de7c5ceb76cbf3a5bae962943bf637054e2a23ab`. OPEN, source-level only; no production patch/tests/device/provider run.
+- Phase 0 remains 84/100; no percentage change, no APK, no PR merge. Existing AUD-121, AUD-53, AUD-54 remain open.
+- Next: inspect generation/render orchestration for state transitions, cancellation, and restart recovery; then prepare a deterministic remediation/test sequence for open P1 findings.
