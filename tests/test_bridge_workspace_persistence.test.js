@@ -16,10 +16,15 @@ fs.mkdirSync(binDir, { recursive: true });
 const ffmpegPath = path.join(binDir, 'ffmpeg');
 const ffprobePath = path.join(binDir, 'ffprobe');
 fs.writeFileSync(ffmpegPath, '#!/bin/sh\nfor arg in "$@"; do output="$arg"; done\nprintf "fake-mp4" > "$output"\n', 'utf8');
-function writeProbe(valid = true) {\n  const data = valid\n    ? { format: { duration: '1.0' }, streams: [{ codec_type: 'video', width: 720, height: 1280 }] }\n    : { format: { duration: '0' }, streams: [] };\n  fs.writeFileSync(ffprobePath, `#!/bin/sh\\necho '${JSON.stringify(data)}'\\n`, 'utf8');\n  fs.chmodSync(ffprobePath, 0o755);\n}\nwriteProbe();\nconst bridge = require('../android/app/src/main/assets/studio-bridge.js');
-fs.chmodSync(ffmpegPath, 0o755);
-fs.chmodSync(ffprobePath, 0o755);
-process.env.PREFIX = prefix;
+function writeProbe(valid = true) {
+  const data = valid
+    ? { format: { duration: '1.0' }, streams: [{ codec_type: 'video', width: 720, height: 1280 }] }
+    : { format: { duration: '0' }, streams: [] };
+  fs.writeFileSync(ffprobePath, `#!/bin/sh\necho '${JSON.stringify(data)}'\n`, 'utf8');
+  fs.chmodSync(ffprobePath, 0o755);
+}
+writeProbe();
+const bridge = require('../android/app/src/main/assets/studio-bridge.js');
 const workspaces = path.join(home, 'ContentStudio', 'workspaces');
 
 function makeWorkspace(name = 'sample') {
