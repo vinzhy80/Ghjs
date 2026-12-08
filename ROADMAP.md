@@ -1142,3 +1142,7 @@ Blockers still open: configure/use PR #33 physical-device workflow or local USB;
 The Firebase QA lane requires repository secret `FIREBASE_SERVICE_ACCOUNT_JSON` and repository variable `FIREBASE_PROJECT_ID`. No credential is to be shared in chat or committed. The Firebase matrix is not claimed to have run.
 
 No release APK packaging is authorized as a readiness proxy. The debug APK generation inside a manually dispatched physical-device test is QA tooling only. Phase 1–7 remain NOT STARTED; Phase 1 is not authorized.
+
+
+### Post-merge verification addendum — 2026-12-08
+Engine Tests run `48108926315` on `main@980e02f47e933d3986ea29ff6d12c021153011ef` completed **SUCCESS**: 148 Python, 64 Node, bootstrap shell syntax, Android Kotlin compile, Android JVM unit tests and instrumentation-source compile all passed. No APK packaging was run. This does not complete physical Android, real FFmpeg/FFprobe, live provider, Gallery/MediaStore/restart or full UI-to-final-video acceptance; Phase 0 stays **IN PROGRESS — NOT ACCEPTED**.
