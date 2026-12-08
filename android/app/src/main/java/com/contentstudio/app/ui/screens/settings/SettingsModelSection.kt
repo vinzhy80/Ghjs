@@ -176,13 +176,16 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
         scope.launch {
             val result = runCatching { StudioRepository.testAndSaveProvider(provider, key) }.getOrNull()
             busy = false
-            apiKey = ""
-            status = when {
-                result == null -> "Gagal menguji. Pastikan mesin lokal aktif."
-                result.optBoolean("ok") -> "Tersimpan & terverifikasi"
-                else -> result.optString("error").ifBlank { "API Key tidak valid" }
+            if (result?.optBoolean("ok") == true) {
+                apiKey = ""
+                status = "Tersimpan & terverifikasi"
+                runCatching { StudioRepository.refreshModels() }
+            } else {
+                // Preserve the entered key on failure so the user can correct/retry it.
+                status = result?.optString("error")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "Gagal menguji atau menyimpan API Key. Periksa koneksi dan coba lagi."
             }
-            runCatching { StudioRepository.refreshModels() }
         }
     }
 
