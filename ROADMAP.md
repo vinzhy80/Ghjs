@@ -894,7 +894,7 @@ Bukti, dampak, kriteria penerimaan, dan batas PoC ada di laporan audit Section 5
 
 Section 47 pada laporan audit memetakan coverage aktual 5 test file provider/routing: test free-policy, pemilihan model, retry-after, explicit routing, dan legacy router. Coverage legacy router tidak boleh dianggap sebagai bukti untuk `engine.task_router` yang dipakai alur Auto saat ini. Test penting yang belum ada mencakup quota fail-open/fallback terakhir, reasoning hard-lock, direct live probe, dynamic catalog versus selector, ledger concurrent writes, dan kegagalan persistence.
 
-Dua temuan tambahan: AUD-96 (kapabilitas multimodal/tools pada katalog model diisi dengan asumsi statis, bukan bukti per-model) dan AUD-97 (live refresh OpenRouter hanya memeriksa harga prompt, tidak memeriksa completion, berbeda dengan validator free yang memeriksa keduanya). Tidak ada test dijalankan pada saat penulisan Section 47 dan tidak ada source produksi diubah. Setelah rekonsiliasi source mapping UI 12/12 dan bukti CI baseline pada Section 48, skor Fase 0 yang konsisten adalah **84%**.
+Bukti capability tambahan memperkuat AUD-100 (metadata multimodal/tools/reasoning pada Gemini dan OpenRouter Free Router tidak diverifikasi per model). Temuan baru AUD-116: live refresh OpenRouter hanya memeriksa harga prompt, tidak memeriksa completion, berbeda dengan validator free yang memeriksa keduanya. Tidak ada test dijalankan pada saat penulisan Section 47 dan tidak ada source produksi diubah. Setelah rekonsiliasi source mapping UI 12/12 dan bukti CI baseline pada Section 48, skor Fase 0 yang konsisten adalah **84%**.
 
 Audit report commit terbaru: `fda8c0ddf702d131b05690b71d93e03cf8f3d15a` pada branch `phase-0/audit-progress`.
 
