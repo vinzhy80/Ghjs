@@ -49,7 +49,10 @@ test('running render jobs persist and recover as interrupted after Bridge restar
   bridge.renderJobs.set('recovery', job);
   assert.equal(bridge.persistRenderJobs(), true);
   const stateFile = path.join(home, '.contentstudio', 'render-jobs.json');
-  assert.equal(JSON.parse(fs.readFileSync(stateFile, 'utf8')).recovery.status, 'running');
+  job.progress = 47;
+  let saved = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+  assert.equal(saved.recovery.status, 'running');
+  assert.equal(saved.recovery.progress, 47);
 
   assert.equal(bridge.recoverRenderJobs(), 1);
   const recovered = bridge.renderJobs.get('recovery');
