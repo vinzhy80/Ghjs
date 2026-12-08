@@ -2391,6 +2391,8 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
   const wsPath = path.join(WORKSPACES_DIR, cleanWs);
   const ffmpegBin = fs.existsSync(path.join(PREFIX_DIR, 'bin', 'ffmpeg')) ? path.join(PREFIX_DIR, 'bin', 'ffmpeg') : 'ffmpeg';
   const tmpDir = path.join(wsPath, '.tmp_render');
+  let renderTempPath = null;
+  let publishedOutputPath = null;
 
   try {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -2644,6 +2646,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
     const timestamp = Date.now();
     const finalName = `final_${timestamp}.mp4`;
     const finalOutPath = path.join(rendersDir, finalName);
+    renderTempPath = path.join(tmpDir, finalName);
 
     if (voPath && bgmPath) {
       const filterComplex = autoDuck
@@ -2664,7 +2667,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
           '-c:a', 'aac',
           '-b:a', '192k',
           '-shortest',
-          finalOutPath,
+          renderTempPath,
         ], { cwd: wsPath });
       } catch (_) {
         const fallbackFilter = `[2:a]volume=${bgmVol}[bgm];[1:a][bgm]amix=inputs=2:duration=first:dropout_transition=2[aout]`;
@@ -2681,7 +2684,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
           '-c:a', 'aac',
           '-b:a', '192k',
           '-shortest',
-          finalOutPath,
+          renderTempPath,
         ], { cwd: wsPath });
       }
     } else if (voPath) {
@@ -2695,7 +2698,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         '-c:a', 'aac',
         '-b:a', '192k',
         '-shortest',
-        finalOutPath,
+        renderTempPath,
       ], { cwd: wsPath });
     } else if (bgmPath) {
       await execFileAsync(ffmpegBin, [
@@ -2710,7 +2713,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         '-c:a', 'aac',
         '-b:a', '192k',
         '-shortest',
-        finalOutPath,
+        renderTempPath,
       ], { cwd: wsPath });
     } else {
       await execFileAsync(ffmpegBin, [
@@ -2724,21 +2727,50 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
         '-c:a', 'aac',
         '-b:a', '192k',
         '-shortest',
-        finalOutPath,
+        renderTempPath,
       ], { cwd: wsPath });
     }
 
-    if (!fs.existsSync(finalOutPath) || fs.statSync(finalOutPath).size === 0) {
-      throw new Error('File output video akhir tidak terbuat');
+    if (!fs.existsSync(renderTempPath) || fs.statSync(renderTempPath).size === 0) {
+      throw new Error('File output video sementara tidak terbuat atau kosong');
     }
 
+    const ffprobeBin = fs.existsSync(path.join(PREFIX_DIR, 'bin', 'ffprobe'))
+      ? path.join(PREFIX_DIR, 'bin', 'ffprobe') : 'ffprobe';
+    const probeResult = await execFileAsync(ffprobeBin, [
+      '-v', 'error',
+      '-show_entries', 'format=duration:stream=codec_type,width,height',
+      '-of', 'json',
+      renderTempPath,
+    ], { cwd: wsPath });
+    let probe;
+    try {
+      probe = JSON.parse(probeResult.stdout || '{}');
+    } catch (_) {
+      throw new Error('FFprobe mengembalikan metadata video yang tidak valid');
+    }
+    const videoStream = Array.isArray(probe.streams)
+      ? probe.streams.find((stream) => stream.codec_type === 'video') : null;
+    const duration = Number(probe.format && probe.format.duration);
+    if (!videoStream || !(duration > 0)) {
+      throw new Error('Validasi FFprobe gagal: stream video atau durasi tidak valid');
+    }
+    if (Number(videoStream.width) !== targetW || Number(videoStream.height) !== targetH) {
+      throw new Error(`Resolusi output tidak sesuai: diharapkan ${targetW}x${targetH}, diterima ${videoStream.width}x${videoStream.height}`);
+    }
+
+    fs.mkdirSync(rendersDir, { recursive: true });
+    fs.renameSync(renderTempPath, finalOutPath);
+    publishedOutputPath = finalOutPath;
     const st = fs.statSync(finalOutPath);
+
+    // Clean intermediates before committing project metadata. If cleanup or
+    // metadata persistence fails, catch removes the unpublished final artifact.
+    fs.rmSync(tmpDir, { recursive: true, force: true });
 
     proj.output_file = `renders/${finalName}`;
     proj.stage = 'render';
     writeWorkspaceProject(cleanWs, proj);
-
-    fs.rmSync(tmpDir, { recursive: true, force: true });
 
     job.status = 'done';
     job.progress = 100;
@@ -2748,6 +2780,12 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
     job.error = null;
   } catch (err) {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+    if (publishedOutputPath) {
+      try { fs.unlinkSync(publishedOutputPath); } catch (_) {}
+    }
+    if (renderTempPath) {
+      try { fs.unlinkSync(renderTempPath); } catch (_) {}
+    }
     job.status = 'error';
     job.error = err.message || 'Render gagal';
     job.step = 'Gagal: ' + (err.message || 'Render error');
