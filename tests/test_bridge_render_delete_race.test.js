@@ -28,3 +28,11 @@ test('workspace deletion guard allows completed, failed and absent render jobs',
   }
   assert.equal(assertWorkspaceNotRendering('demo', new Map()), true);
 });
+
+test('render start guard rejects a workspace while deletion is in progress', () => {
+  const deleting = new Set(['demo']);
+  assert.throws(
+    () => assertWorkspaceNotRendering('demo', new Map(), deleting),
+    (error) => error.code === 'WORKSPACE_DELETING' && /sedang dihapus/.test(error.message),
+  );
+});
