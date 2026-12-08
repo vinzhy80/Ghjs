@@ -109,15 +109,11 @@ function persistRenderJobs() {
 function createTrackedRenderJob(job) {
   return new Proxy(job, {
     set(target, property, value) {
-      const hadProperty = Object.prototype.hasOwnProperty.call(target, property);
-      const previousValue = target[property];
       target[property] = value;
       const workspace = String(target.workspace || '');
       if (persistRenderJobs()) {
         renderJobsPersistenceErrors.delete(workspace);
       } else {
-        if (hadProperty) target[property] = previousValue;
-        else delete target[property];
         renderJobsPersistenceErrors.set(workspace, 'Status render tidak dapat disimpan secara persisten');
       }
       return true;
@@ -2498,6 +2494,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
   const tmpDir = path.join(wsPath, '.tmp_render');
   let renderTempPath = null;
   let publishedOutputPath = null;
+  let projectMetadataCommitted = false;
 
   try {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -2876,6 +2873,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
     proj.output_file = `renders/${finalName}`;
     proj.stage = 'render';
     writeWorkspaceProject(cleanWs, proj);
+    projectMetadataCommitted = true;
 
     job.status = 'done';
     job.progress = 100;
@@ -2886,7 +2884,7 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
     assertRenderJobPersistence(job);
   } catch (err) {
     fs.rmSync(tmpDir, { recursive: true, force: true });
-    if (publishedOutputPath) {
+    if (publishedOutputPath && !projectMetadataCommitted) {
       try { fs.unlinkSync(publishedOutputPath); } catch (_) {}
     }
     if (renderTempPath) {
