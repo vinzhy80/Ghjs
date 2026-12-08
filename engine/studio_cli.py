@@ -22,6 +22,7 @@ import json
 import math
 import shutil
 import tempfile
+import stat
 import argparse
 import subprocess
 import urllib.request
