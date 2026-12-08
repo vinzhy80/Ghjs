@@ -999,3 +999,9 @@ Run `47957563895` pada main commit `249da70c23a58d6528d88b9940d4d7cb9c164992` se
 - Regression coverage added for Android runtime/provider contracts, render state persistence failure/retry, and published-output consistency when final job-state persistence fails.
 - CI run `47963852895` SUCCESS on exact candidate head: Python compile + 56 tests PASS; Node syntax + 20 tests PASS; Android `:app:compileDebugKotlin` PASS. No APK packaging.
 - PR #3 remains DRAFT/unmerged. Main comparison: 45 ahead / 0 behind at this checkpoint. Phase 0 remains 84/100 because real Android FFmpeg/FFprobe, physical device/UI, complete UI→Bridge→engine→output E2E, and live free-provider verification remain open. Phase 1 NOT STARTED.
+
+
+## 2026-12-08 — Rekonsiliasi CI kandidat PR #3 (run 47963861347)
+- PR #3 masih OPEN/DRAFT dan belum merge. Candidate branch dibandingkan dengan HEAD main `1ba579a02ad683442176df652831f3cce68c464d`: 46 ahead / 0 behind.
+- CI run `47963861347` pada source/test SHA `24d5c501352f1415c76a208167dc6df2c1f881b2` SUCCESS: Python compile + 56 tests, Node syntax + 20 tests, dan Android Kotlin compile PASS. Tidak ada APK packaging.
+- Hasil ini hanya validasi CI kandidat; bukan device/UI, real FFmpeg/FFprobe, full UI-to-output E2E, atau provider live. PR belum masuk main. Fase 0 tetap 84/100; Fase 1 NOT STARTED dan belum diotorisasi.
