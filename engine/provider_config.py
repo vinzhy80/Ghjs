@@ -723,38 +723,58 @@ def provider_models(provider: str, config: Optional[Dict[str, Any]] = None) -> L
         custom = cfg.get("custom") or {}
         mid = str(custom.get("model_id") or custom.get("model") or "").strip()
         if mid and resolve_base_url(provider, cfg):
-            return [_model(mid, mid, _caps(bool(custom.get("multimodal")), True, False, "fast"), free=False)]
+            # Multimodal is an explicit user-configured override; tool calling is
+            # unknown for arbitrary OpenAI-compatible endpoints and stays disabled.
+            return [_model(mid, mid, _caps(bool(custom.get("multimodal")), False, False, "fast"), free=False)]
         return []
     verified = (cfg.get("verified_models") or {}).get(provider)
     if not isinstance(verified, list) or not verified:
         return []
 
     if provider == "gemini":
+        # The Gemini models endpoint exposes generateContent but does not
+        # establish image-input or function-calling support. Old cached flags
+        # are not trusted as capability evidence.
         return [
-            dict(m, free=True)
+            dict(m, free=True, capabilities=_caps(), multimodal=False)
             for m in verified
             if isinstance(m, dict) and str(m.get("id") or "") in GEMINI_FREE_CHAT_MODELS
         ]
     if provider == "openrouter":
-        # Jangan percaya flag free lama di cache: hanya varian :free dan
-        # router resmi OpenRouter yang bebas kredit yang boleh masuk Auto.
-        free_models = [
-            dict(m, free=True)
-            for m in verified
-            if isinstance(m, dict) and str(m.get("id") or "").lower().endswith(":free")
-        ]
+        # OpenRouter exposes modality and supported_parameters in its model
+        # catalogue. Recompute capabilities from that evidence; never trust
+        # capability booleans from older cached model records.
+        free_models = []
+        for item in verified:
+            if not isinstance(item, dict) or not str(item.get("id") or "").lower().endswith(":free"):
+                continue
+            evidence = item.get("capability_evidence")
+            evidence = evidence if isinstance(evidence, dict) and evidence.get("source") == "openrouter_models_api" else {}
+            modality = str(evidence.get("modality") or "")
+            supported = set(evidence.get("supported_parameters") or [])
+            model = dict(item, free=True)
+            model["multimodal"] = "image" in modality
+            model["capabilities"] = _caps(
+                multimodal="image" in modality,
+                tools=bool({"tools", "tool_choice"} & supported),
+                reasoning="reasoning" in supported,
+                speed="fast",
+            )
+            free_models.append(model)
         if not any(m.get("id") == "openrouter/free" for m in free_models):
             free_models.append(_model(
                 "openrouter/free", "OpenRouter Free Router",
-                _caps(multimodal=True, tools=True, reasoning=True, speed="fast"),
-                200000, free=True
+                _caps(), None, free=True
             ))
         return free_models
 
-    # Groq/Cerebras punya paket Free, tetapi API tidak mengungkap tier billing
-    # akun pemilik key. Custom endpoint juga tidak dapat diverifikasi biayanya.
-    # Tetap tersedia untuk pemilihan eksplisit, tetapi tidak dianggap gratis.
-    return [dict(m, free=False) for m in verified if isinstance(m, dict)]
+    # Groq/Cerebras catalogues do not provide model-level capability evidence.
+    # Keep them selectable for text chat, but never infer tools/multimodal from
+    # provider membership or stale cached flags.
+    return [
+        dict(m, free=False, multimodal=False, capabilities=_caps())
+        for m in verified if isinstance(m, dict)
+    ]
 
 def get_model(provider: str, model_id: Optional[str], config: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
     models = provider_models(provider, config)
@@ -991,7 +1011,7 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                     # melihatnya. Katalog auto hanya berisi model Free Tier terverifikasi.
                     if is_deprecated_model(mid) or mid not in GEMINI_FREE_CHAT_MODELS:
                         continue
-                    caps = _caps(multimodal=True, tools=True, reasoning=mid == "gemini-4-hydrogen", speed="fast")
+                    caps = _caps(multimodal=False, tools=False, reasoning=False, speed="fast")
                     models.append(_model(mid, display, caps, m.get("inputTokenLimit") or 1000000, free=True))
 
         elif provider == "groq":
@@ -1011,7 +1031,7 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                 mid = str(m.get("id") or "")
                 if not mid or any(d in mid.lower() for d in discard):
                     continue
-                caps = _caps(multimodal=False, tools=True, reasoning=False, speed="ultra")
+                caps = _caps(multimodal=False, tools=False, reasoning=False, speed="ultra")
                 models.append(_model(mid, mid, caps, m.get("context_window") or 131072))
 
         elif provider == "cerebras":
@@ -1060,15 +1080,30 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                 # Hanya varian :free dengan harga input DAN output nol.
                 if _is_openrouter_free_model(m):
                     name = str(m.get("name") or mid)
-                    modality = str((m.get("architecture") or {}).get("modality") or "")
-                    caps = _caps(multimodal="image" in modality, tools=True,
-                                 reasoning=False, speed="fast")
-                    models.append(_model(mid, name, caps, m.get("context_length") or 128000, free=True))
+                    architecture = m.get("architecture") or {}
+                    modality = str(architecture.get("modality") or "")
+                    supported_parameters = sorted({
+                        str(value) for value in (m.get("supported_parameters") or [])
+                        if isinstance(value, str)
+                    })
+                    caps = _caps(
+                        multimodal="image" in modality,
+                        tools=bool({"tools", "tool_choice"} & set(supported_parameters)),
+                        reasoning="reasoning" in supported_parameters,
+                        speed="fast",
+                    )
+                    model = _model(mid, name, caps, m.get("context_length") or 128000, free=True)
+                    model["multimodal"] = "image" in modality
+                    model["capability_evidence"] = {
+                        "source": "openrouter_models_api",
+                        "modality": modality,
+                        "supported_parameters": supported_parameters,
+                    }
+                    models.append(model)
             if not any(m.get("id") == "openrouter/free" for m in models):
                 models.append(_model(
                     "openrouter/free", "OpenRouter Free Router",
-                    _caps(multimodal=True, tools=True, reasoning=True, speed="fast"),
-                    200000, free=True
+                    _caps(), None, free=True
                 ))
 
         elif provider == "custom":
@@ -1091,7 +1126,7 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                 # Bila 404 (beberapa provider tidak sediakan /models), coba options/head
                 if he.code not in (200, 404, 405):
                     raise Exception(f"HTTP Error {he.code}: {he.reason}")
-            caps = _caps(multimodal=bool((cfg.get("custom") or {}).get("multimodal")), tools=True, reasoning=False, speed="fast")
+            caps = _caps(multimodal=bool((cfg.get("custom") or {}).get("multimodal")), tools=False, reasoning=False, speed="fast")
             models.append(_model(m_id, m_id, caps, 128000))
 
         if not models:
