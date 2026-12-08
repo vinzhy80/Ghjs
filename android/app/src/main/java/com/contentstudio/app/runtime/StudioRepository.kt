@@ -18,12 +18,6 @@ data class VerifiedModel(
     val free: Boolean = false,
 )
 
-internal fun findVerifiedFreeModel(providerId: String, models: List<VerifiedModel>): VerifiedModel? {
-    val requestedProvider = providerId.trim().lowercase()
-    if (requestedProvider.isBlank()) return null
-    return models.firstOrNull { it.provider == requestedProvider && it.free }
-}
-
 data class ModelsState(
     val activeProvider: String = "auto",
     val activeModel: String = "smart-auto",
@@ -63,6 +57,15 @@ data class GalleryRefreshState(
  * lalu menyegarkan ulang dari server agar UI tidak pernah menampilkan data zombie.
  */
 object StudioRepository {
+
+    internal fun findVerifiedFreeModel(
+        providerId: String,
+        models: List<VerifiedModel>,
+    ): VerifiedModel? {
+        val requestedProvider = providerId.trim().lowercase()
+        if (requestedProvider.isBlank()) return null
+        return models.firstOrNull { it.provider == requestedProvider && it.free }
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
