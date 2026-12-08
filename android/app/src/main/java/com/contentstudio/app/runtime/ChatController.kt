@@ -517,17 +517,42 @@ object ChatController {
         }
     }
 
+    private fun reportSessionMutationError(id: String, message: String) {
+        val clean = message.ifBlank { "Operasi sesi gagal. Silakan coba lagi." }
+        if (id.isNotBlank()) {
+            updateSession(id) { it.copy(error = clean) }
+        }
+        _lastError.value = clean
+        if (_activeSessionId.value == id || id.isBlank()) _errorMessage.value = clean
+    }
+
     fun deleteSession(id: String) {
         if (id.isBlank()) return
         scope.launch {
             try {
-                LinuxRuntimeManager.deleteSession(id)
+                val result = LinuxRuntimeManager.deleteSession(id)
+                if (result.optString("status") != "ok") {
+                    reportSessionMutationError(
+                        id,
+                        result.optString("error").ifBlank { "Server menolak penghapusan sesi." }
+                    )
+                    return@launch
+                }
+
+                // Local state/jobs are removed only after the server confirms deletion.
                 removeSessionLocals(id)
-                if (_activeSessionId.value == id) {
+                val wasActive = _activeSessionId.value == id
+                _sessions.value = _sessions.value.filter { it.id != id }
+                if (wasActive) {
                     _activeSessionId.value = ""
-                    publishToActiveFlow("")
-                    val remaining = _sessions.value.filter { it.id != id }
-                    _sessions.value = remaining
+                    _messages.value = emptyList()
+                    _isStreaming.value = false
+                    _liveStatus.value = ""
+                    _thinkingStartTimeMs.value = null
+                    _thinkingSteps.value = emptyList()
+                    _thinkingEntries.value = emptyList()
+                    _errorMessage.value = null
+                    val remaining = _sessions.value
                     if (remaining.isNotEmpty()) {
                         loadSession(remaining.first().id)
                     } else {
@@ -535,17 +560,35 @@ object ChatController {
                     }
                 }
                 refreshSessions()
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                reportSessionMutationError(
+                    id,
+                    e.message ?: "Gagal menghapus sesi. Data lokal dipertahankan."
+                )
+            }
         }
     }
 
     fun renameSession(id: String, newTitle: String) {
-        if (id.isBlank() || newTitle.isBlank()) return
+        val cleanTitle = newTitle.trim()
+        if (id.isBlank() || cleanTitle.isBlank()) return
         scope.launch {
             try {
-                LinuxRuntimeManager.renameSession(id, newTitle)
+                val result = LinuxRuntimeManager.renameSession(id, cleanTitle)
+                if (result.optString("status") != "ok") {
+                    reportSessionMutationError(
+                        id,
+                        result.optString("error").ifBlank { "Server menolak perubahan nama sesi." }
+                    )
+                    return@launch
+                }
                 refreshSessions()
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                reportSessionMutationError(
+                    id,
+                    e.message ?: "Gagal mengubah nama sesi."
+                )
+            }
         }
     }
 
