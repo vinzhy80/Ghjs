@@ -26,19 +26,19 @@ class MediaQaFailClosedTests(unittest.TestCase):
 
     def test_ffprobe_nonzero_is_not_a_pass(self):
         result = self.run_qa(SimpleNamespace(returncode=1, stdout="", stderr="invalid data"))
-        self.assertFalse(result["ok"])
-        self.assertFalse(result["passed"])
+        self.assertFalse(result["ok"], repr(result))
+        self.assertFalse(result["passed"], repr(result))
         self.assertIn("Probe media gagal", result["issues"][0])
 
     def test_empty_or_missing_stream_json_is_not_a_pass(self):
         result = self.run_qa(self.probe({"format": {"duration": "12"}}))
-        self.assertFalse(result["passed"])
+        self.assertFalse(result["passed"], repr(result))
         self.assertIn("Probe media gagal", result["issues"][0])
 
     def test_format_duration_without_video_stream_is_not_a_video(self):
         result = self.run_qa(self.probe({"streams": [], "format": {"duration": "12"}}))
-        self.assertTrue(result["ok"])
-        self.assertFalse(result["passed"])
+        self.assertTrue(result["ok"], repr(result))
+        self.assertFalse(result["passed"], repr(result))
         self.assertIn("Video stream wajib tidak ditemukan", result["issues"])
 
     def test_valid_audio_only_file_passes_without_video_stream(self):
@@ -52,8 +52,9 @@ class MediaQaFailClosedTests(unittest.TestCase):
              patch.object(media_fetcher, "_get_ffmpeg_bin", return_value="ffmpeg"), \
              patch.object(media_fetcher.subprocess, "run", return_value=self.probe(payload)):
             result = media_fetcher.run_qa(str(audio))
-        self.assertTrue(result["ok"])
-        self.assertTrue(result["passed"])
+        self.assertIn("hasAudio", result, repr(result))
+        self.assertTrue(result["ok"], repr(result))
+        self.assertTrue(result["passed"], repr(result))
         self.assertTrue(result["hasAudio"])
         self.assertEqual(result["durationSec"], 5.25)
 
@@ -66,15 +67,16 @@ class MediaQaFailClosedTests(unittest.TestCase):
              patch.object(media_fetcher, "_get_ffmpeg_bin", return_value="ffmpeg"), \
              patch.object(media_fetcher.subprocess, "run", return_value=self.probe(payload)):
             result = media_fetcher.run_qa(str(self.video))
-        self.assertTrue(result["ok"])
-        self.assertTrue(result["passed"])
+        self.assertIn("hasAudio", result, repr(result))
+        self.assertTrue(result["ok"], repr(result))
+        self.assertTrue(result["passed"], repr(result))
         self.assertFalse(result["hasAudio"])
 
     def test_malformed_json_is_not_a_pass(self):
         malformed = SimpleNamespace(returncode=0, stdout="{not-json", stderr="")
         result = self.run_qa(malformed)
-        self.assertFalse(result["ok"])
-        self.assertFalse(result["passed"])
+        self.assertFalse(result["ok"], repr(result))
+        self.assertFalse(result["passed"], repr(result))
 
 
     def test_qa_cli_returns_nonzero_when_media_is_rejected(self):
