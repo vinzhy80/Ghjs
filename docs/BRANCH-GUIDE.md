@@ -94,3 +94,6 @@ All exact heads above have passing Engine Tests at the recorded checkpoints, inc
 | #24 | `phase-0/fix-media-stream-fd-reopen` | #23 | AUD-131 pinned-FD Gallery streaming and byte-range fix | `263a513` — 76 Python + 37 Node PASS; Kotlin/JVM still running at update |
 
 Stack order is #15 → #16 → #17 → #18 → #19 → #20 → #21 → #22 → #23 → #24. These remain DRAFT and none is merged. Never merge a downstream branch before integrating its base. CI success is not Android device acceptance. Phase 0 remains 84%; no APK packaging.
+
+
+PR #24 exact-head CI is now fully green: run 48042494355, 76 Python + 37 Node tests, JS syntax/auth contract, Kotlin compile and Android JVM tests. PR remains DRAFT and stacked; device-level Gallery/media acceptance remains outstanding.
