@@ -42,7 +42,7 @@ test('render publishes only after FFprobe validates the temporary artifact', asy
     scenes: [{ duration: 1, narration: 'Forest' }],
     audio: {},
   }, {}, job);
-  assert.equal(job.status, 'done');
+  assert.equal(job.status, 'done', job.error || job.step);
   assert.match(job.output_file, /^renders\/final_.*\.mp4$/);
   assert.ok(fs.statSync(path.join(dir, job.output_file)).size > 0);
 });
