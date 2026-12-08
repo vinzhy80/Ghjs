@@ -1818,11 +1818,28 @@ function buildGalleryTree() {
     return false;
   }
 
+  function readGalleryDir(dir) {
+    try {
+      return fs.readdirSync(dir, { withFileTypes: true });
+    } catch (error) {
+      if (error && error.code === 'ENOENT') return [];
+      throw new Error(`Gallery scan failed for ${dir}: ${error.message || error}`);
+    }
+  }
+
+  function statGalleryFile(file) {
+    try {
+      return fs.statSync(file);
+    } catch (error) {
+      if (error && error.code === 'ENOENT') return null;
+      throw new Error(`Gallery metadata failed for ${file}: ${error.message || error}`);
+    }
+  }
+
   const projects = [];
 
-  if (fs.existsSync(WORKSPACES_DIR)) {
-    let wsEntries = [];
-    try { wsEntries = fs.readdirSync(WORKSPACES_DIR, { withFileTypes: true }); } catch (_) {}
+  {
+    const wsEntries = readGalleryDir(WORKSPACES_DIR);
     for (const we of wsEntries) {
       if (!we.isDirectory()) continue;
       if (we.name.startsWith('.') || we.name === '_attachments') continue;
@@ -1832,24 +1849,32 @@ function buildGalleryTree() {
       let projTitle = projFolder;
       const projJsonPath = path.join(projDir, 'project.json');
       let updatedAt = 0;
-      if (fs.existsSync(projJsonPath)) {
+      let projectJson;
+      try {
+        projectJson = fs.readFileSync(projJsonPath, 'utf8');
+      } catch (error) {
+        if (!error || error.code !== 'ENOENT') {
+          throw new Error(`Gallery project metadata read failed for ${projJsonPath}: ${error.message || error}`);
+        }
+      }
+      if (projectJson !== undefined) {
         try {
-          const pj = JSON.parse(fs.readFileSync(projJsonPath, 'utf8'));
+          const pj = JSON.parse(projectJson);
           projTitle = pj.title || pj.name || projFolder;
           updatedAt = pj.updated_at || pj.updatedAt || 0;
-        } catch (_) {}
+        } catch (_) {
+          // A malformed project title falls back to the directory name; media scanning continues.
+        }
       }
-      try {
-        const stat = fs.statSync(projDir);
-        if (!updatedAt) updatedAt = stat.mtimeMs;
-      } catch (_) {}
+      const projectStat = statGalleryFile(projDir);
+      if (!projectStat) continue;
+      if (!updatedAt) updatedAt = projectStat.mtimeMs;
 
       const finished = [];
       const raw = [];
 
       function scanDir(dir, relPath) {
-        let entries = [];
-        try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+        const entries = readGalleryDir(dir);
         for (const ent of entries) {
           if (ent.name.startsWith('.')) continue;
           const full = path.join(dir, ent.name);
@@ -1863,8 +1888,8 @@ function buildGalleryTree() {
             const ext = path.extname(ent.name).toLowerCase();
             const type = getMediaType(ext);
             if (!type) continue;
-            let stat;
-            try { stat = fs.statSync(full); } catch (_) { continue; }
+            const stat = statGalleryFile(full);
+            if (!stat) continue;
             const relToStudio = path.relative(CONTENT_STUDIO_DIR, full).replace(/\\/g, '/');
             const streamUrl = `/api/media/stream?path=${encodeURIComponent(relToStudio)}`;
             const thumbUrl = type === 'video'
@@ -1923,11 +1948,17 @@ function buildGalleryTree() {
 
   const general = [];
   const libMediaDir = path.join(LIBRARY_DIR, 'media');
-  const targetLib = fs.existsSync(libMediaDir) ? libMediaDir : LIBRARY_DIR;
-  if (fs.existsSync(targetLib)) {
+  let targetLib = LIBRARY_DIR;
+  try {
+    if (fs.statSync(libMediaDir).isDirectory()) targetLib = libMediaDir;
+  } catch (error) {
+    if (!error || error.code !== 'ENOENT') {
+      throw new Error(`Gallery library metadata failed for ${libMediaDir}: ${error.message || error}`);
+    }
+  }
+  {
     function scanLib(dir) {
-      let entries = [];
-      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+      const entries = readGalleryDir(dir);
       for (const ent of entries) {
         if (ent.name.startsWith('.')) continue;
         const full = path.join(dir, ent.name);
@@ -1939,8 +1970,8 @@ function buildGalleryTree() {
           const ext = path.extname(ent.name).toLowerCase();
           const type = getMediaType(ext);
           if (!type) continue;
-          let stat;
-          try { stat = fs.statSync(full); } catch (_) { continue; }
+          const stat = statGalleryFile(full);
+          if (!stat) continue;
           const relToStudio = path.relative(CONTENT_STUDIO_DIR, full).replace(/\\/g, '/');
           const streamUrl = `/api/media/stream?path=${encodeURIComponent(relToStudio)}`;
           const thumbUrl = type === 'video'
@@ -4529,6 +4560,7 @@ module.exports = {
   saveMediaConfig,
   resolveSafeMediaPath,
   resolveDeletableMediaPath,
+  buildGalleryTree,
   createPinnedMediaReadStream,
   handleMediaStream,
   terminateChatSession,
