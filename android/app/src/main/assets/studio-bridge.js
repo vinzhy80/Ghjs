@@ -57,6 +57,7 @@ try {
 // Proses chat AKTIF per sesi (sessionId -> ChildProcess). Satu sesi tidak
 // pernah mematikan proses sesi lain; /chat/stop wajib menyertakan session_id.
 const activeChatProcs = new Map();
+const deletedChatSessionIds = new Set();
 
 /** Matikan satu proses chat beserta child process group miliknya saja. */
 function killChatProc(proc) {
@@ -251,8 +252,22 @@ function loadSession(id) {
 
 function saveSession(session) {
   const safeId = path.basename(String(session.id));
+  if (!safeId || deletedChatSessionIds.has(safeId)) return false;
   const filePath = path.join(SESSIONS_DIR, `${safeId}.json`);
   fs.writeFileSync(filePath, JSON.stringify(session, null, 2));
+  return true;
+}
+
+function terminateChatSession(id) {
+  const safeId = path.basename(String(id || ''));
+  if (!safeId) return false;
+  deletedChatSessionIds.add(safeId);
+  const proc = activeChatProcs.get(safeId);
+  if (proc) {
+    activeChatProcs.delete(safeId);
+    killChatProc(proc);
+  }
+  return true;
 }
 
 function createSession(title, workspace = '') {
@@ -1391,7 +1406,7 @@ function deleteWorkspace(rawName) {
     } catch (_) {}
   }
 
-  // Bersihkan sessions yang merujuk workspace ini di library/sessions/
+  // Tombstone and stop workspace-linked chats before deleting their history.
   if (fs.existsSync(SESSIONS_DIR)) {
     try {
       const sessionFiles = fs.readdirSync(SESSIONS_DIR);
@@ -1401,6 +1416,7 @@ function deleteWorkspace(rawName) {
         try {
           const sess = JSON.parse(fs.readFileSync(sfPath, 'utf8'));
           if (sess.workspace === cleanName) {
+            terminateChatSession(sess.id || path.basename(sf, '.json'));
             fs.unlinkSync(sfPath);
           }
         } catch (_) {}
@@ -3045,6 +3061,10 @@ async function handleHubChat(req, res, body, userMsg) {
   proc.on('exit', (code) => {
     finished = true;
     cleanup();
+    if (deletedChatSessionIds.has(session.id)) {
+      if (!res.writableEnded) res.end();
+      return;
+    }
     if (stallErrorEmitted) {
       // Error hang sudah dikirim; jangan tampilkan jawaban sukses palsu.
       if (!res.writableEnded) res.end();
@@ -3720,6 +3740,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'DELETE' && pathname.startsWith('/sessions/')) {
     const id = path.basename(pathname.slice('/sessions/'.length));
+    terminateChatSession(id);
     const filePath = path.join(SESSIONS_DIR, `${id}.json`);
     if (fs.existsSync(filePath)) {
       fs.unlinkSync(filePath);
@@ -4134,6 +4155,8 @@ module.exports = {
   saveMediaConfig,
   resolveSafeMediaPath,
   resolveDeletableMediaPath,
+  terminateChatSession,
+  saveSession,
   searchMedia,
   downloadMedia,
   updateYtdlp,
