@@ -248,3 +248,9 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Bridge tests cover valid/invalid/probe-failure TTS; CLI tests cover valid duration, probe failure preserving prior VO, missing audio stream and malformed metadata.
 - CI run 47966937864 SUCCESS on Bridge TTS commit (Python 58, Node 23, Kotlin compile). Latest CLI head run 47967153371: Python 62 and Node 23 PASS; Android Kotlin compile pending at checkpoint.
 - Candidate 54 ahead / 8 behind main; main-only commits are docs-only. PR #3 stays OPEN/DRAFT/unmerged. Phase 0 remains 84/100; live Edge TTS, Android device/UI and full E2E gates remain open. No APK packaging.
+
+
+## 2026-12-08 — TTS validation CI completion
+- Candidate head d40ed1bbcd4d4422dd8bdb1366f978b227527f7e: run 47967153371 SUCCESS; Python compile + 62 tests, Node syntax/auth + 23 tests, Android Kotlin compile all PASS. No APK packaging.
+- P0-066 Bridge/CLI source and deterministic test gates are closed on candidate branch: FFprobe validates MP3 before atomic publication; CLI fails closed and preserves prior VO rather than defaulting to 10 seconds.
+- Live Edge TTS, Android device/UI and full workflow E2E remain open. PR #3 OPEN/DRAFT/unmerged. Candidate 54 ahead / 10 behind main (main-only commits docs-only). Phase 0 84/100; Phase 1 NOT STARTED.
