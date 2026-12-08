@@ -74,3 +74,11 @@ The phase remains **84/100 IN PROGRESS** until these gates are closed. This chec
 ## Immediate source recheck — AUD-131 remains open
 - Re-fetched `android/app/src/main/assets/studio-bridge.js` from both current `main` and the branch named `phase-0/remediate-aud-131-media-realpath`. Both resolve to the same blob SHA `6ff7fd27cef1996a8b4deb08276536047c804fff`; the resolver still uses lexical `path.resolve` containment and `fs.statSync` without canonical `realpath` containment. The branch name is not evidence of a fix; no code delta exists there for this file.
 - Therefore AUD-131 remains OPEN. Do not close it or cite the branch as remediation. Next step is a focused implementation branch from current main with canonical root/target validation, symlink policy, and regression tests, followed by CI.
+
+
+## Batch B execution — AUD-131 candidate added
+- Replaced lexical-only media path validation with canonical realpath containment for stream/thumb lookup. Malformed encodings and explicit dot segments are rejected; symlink escapes outside canonical roots are rejected; returned path is canonical.
+- Deletion resolver now checks canonical containment and refuses final symlink entries.
+- Added deterministic Node tests for regular files, encoded traversal, malformed encoding, direct/nested symlink escape, internal symlink targets, and deletion symlink rejection.
+- Exact-head CI is pending. This is a remediation candidate, not a closed finding. Review must still assess filesystem TOCTOU between validation and open/delete, and device-level media behavior.
+- Next batch: inspect/repair active chat child-process deletion race (AUD-129), then reconcile the focused Android PRs and their exact-head CI. Phase 0 remains 84/100; physical device acceptance remains blocked; Phase 1 unauthorized; APK deferred.
