@@ -255,3 +255,10 @@
 - Candidate commit: `ddd6cda274d4100738db1972869cbf5e1aa2da6c`. Expected Python test count +2 relative to the prior 56; CI for this exact commit was not visible yet. Do not claim pass until verified.
 - PR #3 remains OPEN/DRAFT and unmerged. Candidate compare: 47 ahead / 2 behind. Reverse diff confirms main-only commits touch only `PROJECT_MEMORY.md` and `SESSION_HANDOFF.md`; source/test files have no main-only changes. Keep docs ancestry reconciliation as a pre-merge task.
 - Phase 0 stays 84/100; this is test harness correction, not proof of runtime acceptance. Real Android FFmpeg/FFprobe, physical device/UI, complete project→AI→scene→render→Gallery→restart E2E, and live free-provider verification remain open. Phase 1 NOT STARTED. No APK packaging.
+
+
+## 2026-12-08 — CI result for test-discovery correction
+- Candidate commit `ddd6cda274d4100738db1972869cbf5e1aa2da6c`: Python compile + **58 tests PASS**; Node syntax/authentication checks + **20 tests PASS**. Verified from run `47966396467` logs.
+- Android `:app:compileDebugKotlin` remained IN_PROGRESS at last check; overall workflow not yet successful for this commit. Do not overstate CI result.
+- PR #3 remains OPEN/DRAFT. Candidate comparison is 47 ahead / 4 behind main; reverse diff shows main-only changes limited to PROJECT_MEMORY.md and SESSION_HANDOFF.md. Reconcile before merge.
+- Phase 0 remains 84/100; no physical Android/device, real FFmpeg/FFprobe, full E2E/restart, or live provider acceptance yet. No APK packaging.
