@@ -1031,3 +1031,10 @@ Run `47957563895` pada main commit `249da70c23a58d6528d88b9940d4d7cb9c164992` se
 - Candidate PR #3 fixes P0-066: Bridge and CLI TTS validate MP3 with FFprobe (audio stream, codec, sample rate, channels, finite positive duration) before publication/reference update. CLI no longer uses a fallback 10-second duration when FFprobe fails; outputs are staged and atomically published.
 - Tests cover valid audio, missing audio stream, FFprobe failure, malformed metadata, and preservation of prior VO. CI run 47966937864 SUCCESS: Python 58, Node 23, Kotlin compile PASS. Latest CLI head run 47967153371: Python 62 and Node 23 PASS; Android Kotlin compile still IN_PROGRESS at checkpoint.
 - Candidate 54 ahead / 8 behind main; main-only changes are docs-only. PR #3 remains draft/unmerged. Phase 0 stays 84/100; live TTS, device UI and full workflow E2E remain unproven.
+
+
+## 2026-12-08 — TTS validation hardening fully CI-verified
+- Candidate head d40ed1bbcd4d4422dd8bdb1366f978b227527f7e passed Engine Tests run 47967153371: Python compile + 62 tests, Node syntax/auth + 23 tests, Android Kotlin compile all SUCCESS. No APK packaging.
+- Bridge and CLI TTS now fail closed on invalid MP3/FFprobe errors and only publish after audio stream/codec/sample-rate/channel/duration checks. CLI preserves existing VO and no longer substitutes a fake 10-second duration.
+- P0-066 source-level and deterministic CI gates are closed on the candidate branch. Live Edge TTS, device/UI, and complete E2E remain unverified.
+- Candidate 54 ahead / 10 behind main; main-only changes are documentation-only. PR #3 remains draft/unmerged. Phase 0 stays 84/100.
