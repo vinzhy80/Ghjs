@@ -28,9 +28,18 @@ test('a terminated session cannot be recreated by a late process completion', ()
 
   assert.equal(terminateChatSession(id), true);
   fs.unlinkSync(file);
+  assert.equal(fs.existsSync(path.join(sessionsDir, '.deleted', id)), true);
 
   session.messages.push({ role: 'assistant', content: 'late completion' });
   assert.equal(saveSession(session), false);
+  assert.equal(fs.existsSync(file), false);
+
+  // Simulate a Bridge process restart: a fresh module instance must still
+  // respect the durable tombstone, not only its in-memory Set.
+  const bridgePath = require.resolve('../android/app/src/main/assets/studio-bridge');
+  delete require.cache[bridgePath];
+  const restartedBridge = require('../android/app/src/main/assets/studio-bridge');
+  assert.equal(restartedBridge.saveSession(session), false);
   assert.equal(fs.existsSync(file), false);
 });
 
