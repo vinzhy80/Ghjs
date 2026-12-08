@@ -3026,10 +3026,10 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
     job.output_file = `renders/${finalName}`;
     job.size = st.size;
     job.error = null;
+    // Publish terminal status only after the validated file and project are durable.
+    job.status = 'done';
     job.pending_output_file = null;
     job.previous_output_file = null;
-    // Persist terminal status last so recovery never treats a half-published job as done.
-    job.status = 'done';
   } catch (err) {
     fs.rmSync(tmpDir, { recursive: true, force: true });
     if (finalOutPath && fs.existsSync(finalOutPath)) {
