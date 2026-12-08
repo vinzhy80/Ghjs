@@ -2501,3 +2501,51 @@ Kriteria penerimaan:
 3. Gunakan penulisan atomik dan verifikasi file project dapat dibaca kembali dengan seluruh referensi visual yang diharapkan.
 4. Tambahkan tes project.json valid, scenes tidak valid, JSON rusak, permission denied, atomic replace gagal, serta sumber plan.json yang memang tidak memerlukan write-back.
 
+
+
+## 55. Rekonsiliasi CLI render dan persistensi status job — 2026-12-08
+
+Baseline source: `main@4b8bbefb082f6623f086907cc5069f05e810edd9`.
+
+### Penguatan bukti P0-062 — endpoint CLI render tidak cocok dengan route Bridge
+
+Pemeriksaan ulang menemukan penyebab konkret yang memperkuat P0-062:
+- `engine/studio_cli.py::cmd_render_start()` mengirim `POST /render/{project}` (baris 561–580).
+- Pada `android/app/src/main/assets/studio-bridge.js`, satu-satunya route POST untuk memulai render yang terdaftar adalah `POST /workspaces/{name}/render` (baris 3493 dan seterusnya). Route status yang tersedia adalah `GET /workspaces/{name}/render/status` (baris 3543 dan seterusnya); tidak ditemukan handler `POST /render/{project}` pada file Bridge.
+- Karena route CLI tidak cocok dengan handler Bridge, pemanggilan tersebut akan masuk jalur exception/response kosong pada `call_bridge()`; `cmd_render_start()` lalu menjalankan fallback yang hanya mengubah `project.stage = "render"` dan mengembalikan `status: ok` tanpa job ID atau bukti bahwa render berjalan.
+
+Dampak dan klasifikasi:
+- Ini bukan sekadar kemungkinan Bridge sedang mati: pada baseline yang diperiksa, path CLI memang tidak cocok dengan route Bridge yang tersedia.
+- Pengguna CLI dapat menerima status sukses palsu dan mengira render telah dimulai padahal tidak ada job render yang dibuat.
+- Temuan ini merupakan penguatan bukti untuk **P0-062**, bukan finding baru, agar tidak menggandakan ID. Belum dilakukan uji runtime HTTP/CLI; kesimpulan berasal dari pencocokan route source.
+
+Kriteria penerimaan tambahan:
+1. Samakan kontrak endpoint CLI dan Bridge, gunakan satu route canonical dan tes kontrak route.
+2. Hilangkan fallback yang mengembalikan sukses ketika job tidak terkonfirmasi; kegagalan komunikasi/route harus menghasilkan status error yang eksplisit.
+3. Tes integrasi harus memastikan CLI menerima job ID yang benar dan status job dapat dipoll hingga terminal state.
+
+### AUD-113 — P2: status render job hanya hidup di memori Bridge dan hilang saat proses restart
+
+Bukti:
+- `studio-bridge.js` membuat `const renderJobs = new Map()` pada baris 81.
+- Saat POST `/workspaces/{name}/render`, job baru hanya disimpan melalui `renderJobs.set(cleanName, job)` (baris 3532).
+- GET `/workspaces/{name}/render/status` mengambil status hanya dari `renderJobs.get(cleanName)`; jika tidak ditemukan, endpoint mengembalikan status `idle` (baris 3543–3558).
+- Metadata job (ID, progress, step, status, error, waktu dibuat) tidak terlihat ditulis ke penyimpanan durable. Pipeline hanya menulis `output_file` dan `stage` ke `project.json` setelah render selesai (baris 2721–2730).
+
+Dampak:
+- Ketika Bridge/Android process berhenti atau restart saat render berjalan, status dan identitas job hilang. Setelah Bridge hidup kembali, polling mengembalikan `idle` walaupun job sebelumnya pernah berjalan atau mungkin meninggalkan artefak sementara.
+- UI tidak memiliki sumber status durable untuk membedakan job yang terputus, gagal, selesai, atau belum pernah dimulai. Pengguna dapat kehilangan progres dan tidak memperoleh mekanisme recovery yang dapat dipercaya.
+- Belum dilakukan uji restart saat render aktif; dampak runtime masih perlu direproduksi.
+
+Kriteria penerimaan:
+1. Simpan job state secara durable (misalnya record job per workspace dengan ID unik dan updated timestamp), bukan hanya Map proses.
+2. Saat Bridge startup, rekonsiliasi job berstatus running dengan proses/artefak aktual; tandai interrupted/failed secara eksplisit dan sediakan retry yang aman.
+3. Persist status terminal, error, output path, ukuran, serta waktu mulai/selesai.
+4. Tambahkan tes restart/recovery untuk job queued/running/done/error dan pastikan status tidak berubah menjadi idle secara diam-diam.
+
+### Batas verifikasi
+
+- Review dilakukan terhadap source pada `main@4b8bbefb082f6623f086907cc5069f05e810edd9`.
+- Ini adalah static source review. Tidak ada HTTP integration test, render runtime, Bridge restart/fault injection, perangkat Android, atau E2E yang dijalankan.
+- P0-062 diperkuat dengan ketidakcocokan route yang teramati; AUD-113 adalah finding terpisah tentang hilangnya status job saat restart.
+- Tidak ada kode produksi yang diubah. Progres Fase 0 tetap **84%**; Fase 1 tetap NOT STARTED.
