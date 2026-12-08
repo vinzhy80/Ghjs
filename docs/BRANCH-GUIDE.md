@@ -97,3 +97,6 @@ Stack order is #15 → #16 → #17 → #18 → #19 → #20 → #21 → #22 → #
 
 
 PR #24 exact-head CI is now fully green: run 48042494355, 76 Python + 37 Node tests, JS syntax/auth contract, Kotlin compile and Android JVM tests. PR remains DRAFT and stacked; device-level Gallery/media acceptance remains outstanding.
+
+
+| #25 | `phase-0/fix-gallery-scan-fail-closed` | #24 | AUD-130 fail-closed Gallery scan and explicit HTTP 503 on scan failure | `908ac6c` — Engine Tests SUCCESS: Python 76, Node 40, Kotlin + JVM PASS |
