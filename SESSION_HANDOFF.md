@@ -56,3 +56,11 @@
 - The earlier attachment trace (AUD-110) remains source-only; no device or E2E test was run.
 - No production source code changed. Roadmap and phase percentage unchanged (84% checkpoint); Phase 1 remains NOT STARTED.
 - Next: inspect generation/render job state transitions and output validation; then consolidate findings and test gaps before considering Phase 0 review readiness.
+
+
+### 2026-12-08 — Phase 0 generation/render pipeline trace
+- Added AUD-112 (P1): asset router can return `status: ok` when generated assets are not written back to `project.json`, because `_write_back_visuals()` swallows read/write failures and returns no status.
+- AUD-112 is in audit report commit `58b488eff84a8c8038363640b89f8d0270f6ade5` on `phase-0/audit-progress`.
+- Reconfirmed earlier known render risks in `studio_cli.py::cmd_render_start()` (local fallback marks stage render and returns ok when Bridge is unavailable; overlaps P0-062) and voiceover duration fallback (overlaps P0-066); these were not assigned duplicate finding IDs.
+- No production source changes, runtime fault injection, or E2E tests. Roadmap percentage remains unchanged at 84%; Phase 1 remains NOT STARTED.
+- Next: continue tracing final render job API/state, artifact validation, and project persistence; reconcile known P0-062/P0-065/P0-066 against current main before final Phase 0 closure.
