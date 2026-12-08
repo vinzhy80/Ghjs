@@ -29,6 +29,8 @@ import urllib.request
 import urllib.parse
 import time
 import re
+import tempfile
+import uuid
 from pathlib import Path
 
 def _get_ffmpeg_bin() -> str:
@@ -453,64 +455,82 @@ def download(args):
     cache_bin = _ensure_cache_bin()
     ytdlp = cache_bin / "yt-dlp"
     if not ytdlp.exists():
-        _log_step("yt‑dlp not found – updating first")
+        _log_step("yt-dlp not found – updating first")
         update_ytdlp()
 
-    # Destination directory
     lib_media_dir = Path("library/media")
     lib_media_dir.mkdir(parents=True, exist_ok=True)
-    before_files = set(lib_media_dir.iterdir()) if lib_media_dir.exists() else set()
+    safe_name = Path(opts.filename).name if opts.filename else "%(title)s.%(ext)s"
+    if safe_name in ("", ".", ".."):
+        raise ValueError("Nama file unduhan tidak valid")
 
-    # Determine output template
-    out_template = "%(title)s.%(ext)s" if not opts.filename else opts.filename
-    cmd = [str(ytdlp), opts.url, "-o", str(lib_media_dir / out_template)]
-    if opts.audio_only:
-        cmd.extend(["-x", "--audio-format", "mp3"])
-    if opts.start and opts.end:
-        cmd.append(f"--download-sections=\"*{opts.start}-{opts.end}\"")
-    # Ensure ffmpeg location when needed
-    ffmpeg_dir = str(cache_bin)
-    cmd.append(f"--ffmpeg-location={ffmpeg_dir}")
-    _log_step(f"Running yt‑dlp download: {' '.join(cmd)}")
-    subprocess.run(cmd, check=True)
+    # Isolasi setiap unduhan: tidak ada snapshot directory bersama atau fallback
+    # ke file dengan mtime terbaru yang mungkin berasal dari job lain.
+    with tempfile.TemporaryDirectory(prefix=".download-", dir=str(lib_media_dir)) as staging:
+        out_template = str(Path(staging) / safe_name)
+        cmd = [str(ytdlp), opts.url, "--no-playlist", "-o", out_template]
+        if opts.audio_only:
+            cmd.extend(["-x", "--audio-format", "mp3"])
+        if opts.start and opts.end:
+            cmd.extend(["--download-sections", f"*{opts.start}-{opts.end}"])
+        cmd.append(f"--ffmpeg-location={cache_bin}")
+        _log_step("Menjalankan yt-dlp pada staging terisolasi")
+        try:
+            subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=600)
+        except subprocess.CalledProcessError as exc:
+            detail = (exc.stderr or str(exc)).strip()[:300]
+            raise RuntimeError("Unduhan yt-dlp gagal: " + detail) from exc
 
-    after_files = set(lib_media_dir.iterdir()) if lib_media_dir.exists() else set()
-    new_files = list(after_files - before_files)
-    downloaded_file = new_files[0] if new_files else None
-    if not downloaded_file and lib_media_dir.exists():
-        files_by_mtime = sorted(lib_media_dir.iterdir(), key=lambda f: f.stat().st_mtime, reverse=True)
-        if files_by_mtime:
-            downloaded_file = files_by_mtime[0]
+        allowed_exts = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".mp3", ".wav",
+                        ".aac", ".m4a", ".flac", ".ogg", ".opus", ".jpg", ".jpeg",
+                        ".png", ".webp", ".bmp", ".gif"}
+        artifacts = []
+        for candidate in Path(staging).rglob("*"):
+            if not candidate.is_file() or candidate.suffix.lower() not in allowed_exts:
+                continue
+            try:
+                if candidate.stat().st_size > 0:
+                    artifacts.append(candidate)
+            except OSError:
+                continue
+        if len(artifacts) != 1:
+            raise RuntimeError("Unduhan tidak menghasilkan tepat satu file media baru yang valid")
+        staged_file = artifacts[0]
+        qa_res = run_qa(str(staged_file))
+        if not isinstance(qa_res, dict) or qa_res.get("passed") is not True:
+            issues = qa_res.get("issues", []) if isinstance(qa_res, dict) else []
+            raise RuntimeError("Media hasil unduhan gagal QA: " + "; ".join(map(str, issues))[:300])
 
-    # If a project was supplied, copy to appropriate workspace folder
+        final_file = lib_media_dir / ("download-" + uuid.uuid4().hex + staged_file.suffix.lower())
+        os.replace(str(staged_file), str(final_file))
+
     project_saved_path = None
-    if opts.project and downloaded_file:
-        ws_dir = Path("workspaces") / opts.project
+    if opts.project:
+        project_name = Path(opts.project).name
+        if not project_name or project_name in (".", ".."):
+            raise ValueError("Nama project tidak valid")
+        ws_dir = Path("workspaces") / project_name
         if ws_dir.is_dir():
-            assets_dir = ws_dir / "assets"
-            audio_dir = ws_dir / "audio"
-            assets_dir.mkdir(parents=True, exist_ok=True)
-            audio_dir.mkdir(parents=True, exist_ok=True)
-            dest = audio_dir / downloaded_file.name if (opts.audio_only or downloaded_file.suffix.lower() in [".mp3", ".wav", ".aac"]) else assets_dir / downloaded_file.name
-            shutil.copy2(downloaded_file, dest)
-            project_saved_path = str(dest)
-            _log_step(f"Copied media into project '{opts.project}' -> {dest.name}")
+            target_dir = ws_dir / ("audio" if opts.audio_only or final_file.suffix.lower() in audio_exts else "assets")
+            target_dir.mkdir(parents=True, exist_ok=True)
+            dest = target_dir / final_file.name
+            tmp_dest = dest.with_name(dest.name + "." + uuid.uuid4().hex + ".part")
+            try:
+                shutil.copy2(final_file, tmp_dest)
+                if not tmp_dest.is_file() or tmp_dest.stat().st_size != final_file.stat().st_size:
+                    raise RuntimeError("Salinan media project tidak lengkap")
+                os.replace(str(tmp_dest), str(dest))
+                project_saved_path = str(dest)
+            finally:
+                try:
+                    if tmp_dest.exists():
+                        tmp_dest.unlink()
+                except OSError:
+                    pass
+            _log_step(f"Media disalin ke project '{project_name}'")
 
-    _log_step("Download completed")
-
-    # Run Auto-QA
-    qa_res = None
-    if downloaded_file:
-        target_check = project_saved_path if project_saved_path else str(downloaded_file)
-        qa_res = run_qa(target_check)
-
-    res_out = {
-        "status": "ok",
-        "file": str(downloaded_file) if downloaded_file else None,
-        "projectFile": project_saved_path,
-        "project": opts.project,
-        "qa": qa_res
-    }
+    res_out = {"status": "ok", "file": str(final_file), "projectFile": project_saved_path,
+               "project": opts.project, "qa": qa_res}
     json.dump(res_out, sys.stdout, indent=2, ensure_ascii=False)
     sys.stdout.write("\n")
     sys.stdout.flush()
