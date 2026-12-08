@@ -3505,3 +3505,8 @@ Perubahan:
 Exact-head CI `13f3891` sedang berjalan pada checkpoint ini. Belum ada bukti runtime FFmpeg/Android race. AUD-124 PARTIAL sampai CI dan race tests dengan child FFmpeg nyata/fake yang dikendalikan selesai. AUD-123 render durability/cancellation/recovery tetap OPEN dan terpisah. PR #21 belum merge.
 
 Fase 0 tetap **84/100**.
+
+
+### AUD-124 exact-head CI completion — 2026-12-08
+
+PR #21 exact head `8860f725bab5c367dab760912382c16c585403c4`; Engine Tests run `48038083517` SUCCESS. Python 56 tests PASS; Node 24 tests PASS; Android Kotlin compile PASS; Android JVM `:app:testDebugUnitTest` PASS. The additional lifecycle test holds a fake chat child process open during workspace deletion and verifies that render/create attempts are rejected while the deletion lock is held; after child exit and deletion completion, the lock is released. AUD-124 candidate CI gate is green. It remains PARTIAL until real FFmpeg process races, Android runtime and workspace recreate behavior are validated on device. PR #21 DRAFT/unmerged. AUD-123 render job durability/cancellation/output validation remains OPEN.
