@@ -484,3 +484,5 @@
 - Added Node regression tests for late-save resurrection and tombstone isolation. CI pending exact candidate head; AUD-129 remains open pending code review and runtime validation.
 
 - AUD-129 follow-up: tombstones persist under `SESSIONS_DIR/.deleted` so late/orphaned child processes cannot recreate a deleted session after Bridge restart. Session deletion fails closed if marker creation fails; workspace deletion aborts on the same failure. Restart behavior is covered in the regression test.
+
+- Media resolver policy: reject every symlink component (including internal-root symlinks) for stream/thumb and deletion paths. Gallery indexing already excludes symlink entries, so this aligns the serving boundary with the indexer.
