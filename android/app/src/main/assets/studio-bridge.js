@@ -21,6 +21,7 @@ const PORT = parseInt(process.env.PORT || '18950', 10);
 const HOST = '127.0.0.1';
 const { BRIDGE_AUTH_TOKEN, isBridgeRequestAuthorized } = require('./bridge-auth');
 const { resolveSafeMediaPath: resolveCanonicalMediaPath, hasSymlinkComponent, openContainedMediaFile, unlinkContainedMediaFile } = require('./media-path');
+const { createTrackedRenderJob, recoverRenderJobs } = require('./render-job-store');
 
 const HOME_DIR = process.env.HOME || '/tmp';
 const PREFIX_DIR = process.env.PREFIX || '/usr';
@@ -30,6 +31,7 @@ const WORKSPACES_DIR = path.join(CONTENT_STUDIO_DIR, 'workspaces');
 const SESSIONS_DIR = path.join(HOME_DIR, '.contentstudio', 'sessions');
 const DELETED_SESSIONS_DIR = path.join(SESSIONS_DIR, '.deleted');
 const STATE_FILE = path.join(HOME_DIR, '.contentstudio', 'state.json');
+const RENDER_JOBS_DIR = path.join(HOME_DIR, '.contentstudio', 'render-jobs');
 const CHANNELS_FILE = path.join(CONTENT_STUDIO_DIR, 'channels.json');
 const PATTERNS_FILE = path.join(CONTENT_STUDIO_DIR, 'patterns.json');
 const LIBRARY_DIR = path.join(CONTENT_STUDIO_DIR, 'library');
@@ -126,7 +128,8 @@ function trackChatProcess(sessionId, proc) {
   activeChatProcs.set(safeId, proc);
   return true;
 }
-const renderJobs = new Map();
+const renderJobs = recoverRenderJobs(RENDER_JOBS_DIR);
+const renderProcesses = new Map();
 const deletingWorkspaces = new Set();
 
 function assertWorkspaceNotRendering(workspaceName, jobs = renderJobs, deleting = deletingWorkspaces) {
@@ -3649,7 +3652,7 @@ const server = http.createServer(async (req, res) => {
     let body = {};
     try { body = await readJsonBody(req); } catch (_) {}
 
-    const job = {
+    const job = createTrackedRenderJob({
       id: `render_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       workspace: cleanName,
       status: 'running',
@@ -3658,8 +3661,9 @@ const server = http.createServer(async (req, res) => {
       output_file: null,
       size: 0,
       error: null,
+      cancel_requested: false,
       created_at: new Date().toISOString(),
-    };
+    }, RENDER_JOBS_DIR);
     renderJobs.set(cleanName, job);
 
     executeRenderPipeline(cleanName, proj, body, job).catch((err) => {
