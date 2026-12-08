@@ -136,3 +136,21 @@ Gunakan selalu perintah Python Master CLI untuk memanipulasi dapur produksi:
 4. **HYBRID ASSET CONTRACT PER SCENE:** Setiap scene di `plan.json`/`project.json` wajib punya `source_type` (`clip`, `generate`, `graphic`, `stock`, `local`), `visual_goal`, `keywords`, `style_anchor`, `duration`, `seed`, dan `chapter` bila long-form. Matriks fallback ketat: `clip` -> klip alternatif -> still sumber -> graphic (TANPA stock generik); `generate` -> prompt ringkas -> ganti provider (TANPA stok orang lain); `stock` -> query alternatif -> generate; `graphic` -> render lokal; `local` -> error jelas (TANPA internet). Semua output wajib lolos `qa_gate`.
 5. **CHECKPOINT & RENDER AMAN RAM:** `resolve-assets` melanjutkan dari scene yang sudah valid (kecuali `--force`). Render proyek panjang dilakukan per-segmen lalu digabung FFmpeg concat demuxer, bukan satu filtergraph raksasa.
 6. **TRAIT-DRIVEN, BUKAN NICHE:** DILARANG menanam logika `if niche == ...`. Semua keputusan berasal dari sifat produksi universal (rasio, format, kontinuitas, pacing, modalitas audio, sifat visual scene).
+
+
+---
+
+## 12. CROSS-SESSION SOURCE OF TRUTH (MANDATORY)
+
+Before any work in a new or continuing session, read these repository documents from the current GitHub branch heads:
+1. `PROJECT_MEMORY.md` — canonical project goals, constraints, authorization, and working rules.
+2. `SESSION_HANDOFF.md` — latest continuation point and dated session log.
+3. `README.md` — branch governance and baseline rules.
+4. `ROADMAP.md` from branch `docs/content-studio-roadmap`.
+5. Latest Phase 0 audit report from branch `phase-0/audit-progress`.
+
+Then inspect the current GitHub refs, PRs, and workflow/test evidence. Treat SHAs in handoff notes as pointers to verify, not immutable current state.
+
+**Precedence and scope clarification:** for repository maintenance, auditing, stabilization, and product-readiness work, the owner-approved phase authorization and the canonical memory/roadmap take precedence over generic content-production CLI instructions elsewhere in this file. Do not initiate content production, render, APK packaging, Phase 1, or production-code modifications unless the current user request and phase authorization permit it. The owner has authorized Phase 0 audit only until explicitly changed.
+
+At the end of each meaningful work session, append a dated entry to `SESSION_HANDOFF.md` with exact branch/commit, verified work, findings, tests actually run, limitations, and next action. Push the update to GitHub. Never record planned or unverified work as complete.
