@@ -1,36 +1,37 @@
 # Content Studio
 
-Content Studio adalah aplikasi/studio pembuatan konten. Repository ini menggunakan `main` sebagai baseline utama. Jangan menganggap branch eksperimen atau audit sebagai versi siap pakai.
+Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran proyek adalah alur kerja lengkap yang dapat diandalkan—bukan sekadar UI atau APK yang berhasil dibangun.
 
-## Navigasi branch — checkpoint 2026-12-08
+## Sumber kebenaran proyek
 
-| Branch | Fungsi | Status |
-|---|---|---|
-| `main` | Baseline produk tunggal | Source of truth. Perubahan produksi wajib melewati review dan CI. |
-| `docs/content-studio-roadmap` | Roadmap resmi 8 fase | Dokumentasi roadmap; Phase 0 masih IN PROGRESS / NOT ACCEPTED. |
-| `phase-0/audit-progress` | Arsip laporan audit dan temuan source-level | Dokumentasi historis; bukan branch implementasi dan bukan otorisasi Phase 1. |
-| `phase-1/security-data-integrity` | Snapshot lama perubahan keamanan/integritas | Karantina. Tidak boleh di-merge atau dianggap sebagai awal Phase 1. |
-| Semua branch `phase-0/*`, `audit/*`, dan `codex/*` lain | Candidate remediasi, eksperimen, atau snapshot lama | PR terkait telah ditutup/superseded atau dikarantina. Jangan lanjutkan atau merge branch ini; gunakan `main` sebagai satu-satunya baseline. |
+- Baseline produk: branch main.
+- Roadmap resmi 8 fase: [ROADMAP.md](https://github.com/vinzhy80/Ghjs/blob/docs/content-studio-roadmap/ROADMAP.md).
+- Audit dan bukti Fase 0: [laporan audit](https://github.com/vinzhy80/Ghjs/blob/phase-0/audit-progress/docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md).
+- Peta semua branch dan keputusan retensi/pembersihan: [docs/BRANCH-GUIDE.md](docs/BRANCH-GUIDE.md).
+- Aturan kerja lintas sesi: PROJECT_MEMORY.md dan SESSION_HANDOFF.md.
 
-## Konsolidasi PR dan branch lama
+## Status terkini — 8 Desember 2026
 
-- PR #30–#37 telah merged ke `main`; fix media descriptor, reliability, chat/bootstrap, device QA lane, renderer/media security, provider transport/config, free-tier/provider selection, dan bootstrap symlink confinement sudah berada di baseline.
-- PR lama yang superseded ditutup. PR #1 dan #2 ditutup sebagai karantina tanpa bulk merge karena riwayatnya divergen dan menyimpan perubahan unik yang belum direview. PR #11 ditutup karena device QA lane telah dipindahkan ke PR #33.
-- Tidak ada PR terbuka pada checkpoint ini.
-- Branch refs lama masih terlihat di GitHub. Perbandingan dengan `main` menunjukkan branch lama umumnya divergen (bukan fast-forward); beberapa memiliki puluhan hingga ratusan commit unik. Branch refs tersebut tidak dihapus karena konektor GitHub yang tersedia tidak menyediakan operasi delete-branch. Jangan menghapusnya secara paksa atau merge wholesale. Penghapusan final harus dilakukan setelah owner memverifikasi branch archive/retention dan melalui GitHub UI/API yang berwenang.
-- Tidak ada branch perbaikan baru yang perlu dibuat untuk pekerjaan yang sudah tercakup. Perubahan lanjutan harus berupa fix kecil berbasis kegagalan yang benar-benar direproduksi, langsung dari `main`, dan tidak membuat stack PR paralel.
+- main HEAD: 21aba2439c100b3cfe11792c55f0dec09326c29a.
+- Baseline kode terakhir yang diuji: 07f8fc71a784058044f9cd818ef11f1e8db77848; tujuh commit sesudahnya hanya mengubah dokumentasi, berdasarkan compare langsung terhadap main.
+- Engine Tests run 48111163763: SUCCESS. Hasil: 148/148 Python, 64/64 Node, bootstrap shell syntax, Kotlin compile, Android JVM tests, dan instrumentation-source compile lulus.
+- 45 branch terdaftar; tidak ada PR terbuka dan tidak ada issue terbuka. PR #30–#37 telah terintegrasi ke main.
+- Fase 0 tetap 84/100 pada scorecard audit, IN PROGRESS — NOT ACCEPTED. Nilai 84/100 bukan persentase kesiapan produk.
 
-## Aturan kerja branch
+## Blocker Fase 0
 
-1. `main` adalah satu-satunya baseline source.
-2. Jangan membuka PR/branch baru untuk mengulang perbaikan yang sudah merged.
-3. Sebelum perubahan baru, cek apakah finding sudah ditangani di `main`; bila ya, jangan buat ulang.
-4. Branch historis yang divergen tidak boleh di-merge wholesale.
-5. Hapus branch hanya setelah seluruh commit unik, bukti audit, PR, dan automation reference direkonsiliasi.
-6. Phase 1 belum dimulai dan belum diotorisasi. APK release tetap bukan ukuran kesiapan produk.
+1. Uji bundled Termux ARM64 dan manifest SYMLINKS.txt pada perangkat Android nyata.
+2. Buktikan Linux runtime dan Bridge berjalan di Android serta akses loopback sesuai kebijakan jaringan.
+3. Jalankan FFmpeg encode dan FFprobe inspect nyata, lalu simpan exit code, ukuran, codec/stream, dimensi, dan durasi.
+4. Jalankan alur penuh UI: project → provider AI → scenes/assets → render → validasi output → Gallery.
+5. Verifikasi Gallery/MediaStore, refresh/retry, delete, playback, dan last-known-good state.
+6. Force-stop/restart aplikasi dan Bridge; buktikan chat, metadata proyek, render job/output, dan Gallery pulih dengan benar.
+7. Buktikan minimal satu provider zero-cost secara live, termasuk respons, harga input/output nol, kuota, dan fallback.
 
-## Status kesiapan
+Workflow perangkat ada di .github/workflows/android-device-acceptance.yml. Workflow ini manual dan memerlukan secret FIREBASE_SERVICE_ACCOUNT_JSON serta variable FIREBASE_PROJECT_ID, atau jalur local USB yang terdokumentasi. Tidak ada klaim penerimaan perangkat atau provider live sebelum bukti tersebut tersimpan.
 
-Build APK bukan ukuran kesiapan produk. Prioritasnya adalah menyelesaikan audit, memperbaiki alur inti, membuktikan integrasi UI → Bridge/API → engine → output → persistence, dan menjalankan tes regresi/E2E yang relevan. Jangan menyatakan siap digunakan jika masih ada blocker kritis atau alur inti yang belum diverifikasi.
+## Tata kelola branch dan build
 
-Lihat [ROADMAP.md](https://github.com/vinzhy80/Ghjs/blob/docs/content-studio-roadmap/ROADMAP.md) dan [laporan progres audit Fase 0](https://github.com/vinzhy80/Ghjs/blob/phase-0/audit-progress/docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md).
+main adalah satu-satunya baseline produk. Jangan merge branch lama secara wholesale dan jangan hapus branch hanya karena PR sudah ditutup. Periksa patch unik, bukti tes, serta ketergantungan workflow terlebih dahulu; lihat peta lengkap di docs/BRANCH-GUIDE.md.
+
+APK bukan metrik kesiapan dan bukan prioritas selama blocker Fase 0 masih terbuka. Debug APK hanya boleh dipakai sebagai input workflow QA perangkat yang diotorisasi; jangan membuat release APK untuk menyamarkan kegagalan alur produk. Fase 1 tetap belum diotorisasi sampai Fase 0 diterima dan pengguna mengonfirmasi.
