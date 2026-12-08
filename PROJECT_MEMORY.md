@@ -113,3 +113,7 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Provider audit: unique new finding AUD-116 concerns OpenRouter refresh checking prompt price but not completion price. OpenRouter Free Router capability evidence is part of existing AUD-100; do not duplicate it. Extensions AUD-96 and AUD-97 are separate UI error-state findings.
 - CI run `47639290315` on source tree `a3c24864851aad70155d4c580ac560daf840bb52` passed the configured Python/unit, Bridge/auth JavaScript, and Kotlin compile jobs. It does not prove device runtime, provider live, media validation, or E2E.
 - Phase 0 remains **84% weighted audit deliverables**, IN PROGRESS. Phase 1–7 remain NOT STARTED; Phase 1 unauthorized. No source code changed, no test was executed by this session, no provider credential/live call was used, no PR merged, and no APK built.
+### Final cross-reference refresh — 2026-12-08
+- Latest official roadmap commit: `3cbda9f10a44436bf838dac7274ba483b4cfe908` on `docs/content-studio-roadmap`; it now references the latest audit Sections 58–59 and report commit `c759e08b56fc2dcbf4372e2e8feebad423035a50`.
+- Latest handoff commit: `a2d776871e41a75f2f6f6c48377374da9e165e6e` on `main`.
+- Phase 0 remains 84%, IN PROGRESS; Phase 1 remains NOT STARTED and unauthorized. CI run `47639290315` is the latest verified baseline evidence recorded here; it does not close runtime/device/provider/E2E gaps.
