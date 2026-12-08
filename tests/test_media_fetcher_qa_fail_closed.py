@@ -18,11 +18,16 @@ class MediaQaFailClosedTests(unittest.TestCase):
     def probe(self, payload, returncode=0, stderr=""):
         return SimpleNamespace(returncode=returncode, stdout=json.dumps(payload), stderr=stderr)
 
-    def run_qa(self, result):
+    def run_qa(self, result, file_path=None):
+        fake_subprocess = SimpleNamespace(
+            PIPE=-1,
+            DEVNULL=-3,
+            run=lambda *args, **kwargs: result,
+        )
         with patch.object(media_fetcher, "_get_ffprobe_bin", return_value="ffprobe"), \
              patch.object(media_fetcher, "_get_ffmpeg_bin", return_value="ffmpeg"), \
-             patch.object(media_fetcher.subprocess, "run", return_value=result):
-            return media_fetcher.run_qa(str(self.video))
+             patch.object(media_fetcher, "subprocess", fake_subprocess):
+            return media_fetcher.run_qa(str(file_path or self.video))
 
     def test_ffprobe_nonzero_is_not_a_pass(self):
         result = self.run_qa(SimpleNamespace(returncode=1, stdout="", stderr="invalid data"))
@@ -48,10 +53,7 @@ class MediaQaFailClosedTests(unittest.TestCase):
             "streams": [{"codec_type": "audio", "codec_name": "mp3", "sample_rate": "24000", "channels": 1}],
             "format": {"duration": "5.25"}
         }
-        with patch.object(media_fetcher, "_get_ffprobe_bin", return_value="ffprobe"), \
-             patch.object(media_fetcher, "_get_ffmpeg_bin", return_value="ffmpeg"), \
-             patch.object(media_fetcher.subprocess, "run", return_value=self.probe(payload)):
-            result = media_fetcher.run_qa(str(audio))
+        result = self.run_qa(self.probe(payload), audio)
         self.assertIn("hasAudio", result, repr(result))
         self.assertTrue(result["ok"], repr(result))
         self.assertTrue(result["passed"], repr(result))
@@ -63,10 +65,7 @@ class MediaQaFailClosedTests(unittest.TestCase):
             "streams": [{"codec_type": "video", "codec_name": "h264", "width": 1280, "height": 720}],
             "format": {"duration": "5.0"}
         }
-        with patch.object(media_fetcher, "_get_ffprobe_bin", return_value="ffprobe"), \
-             patch.object(media_fetcher, "_get_ffmpeg_bin", return_value="ffmpeg"), \
-             patch.object(media_fetcher.subprocess, "run", return_value=self.probe(payload)):
-            result = media_fetcher.run_qa(str(self.video))
+        result = self.run_qa(self.probe(payload), self.video)
         self.assertIn("hasAudio", result, repr(result))
         self.assertTrue(result["ok"], repr(result))
         self.assertTrue(result["passed"], repr(result))
