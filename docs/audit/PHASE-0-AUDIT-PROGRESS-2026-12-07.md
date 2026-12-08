@@ -3006,3 +3006,14 @@ Skor Fase 0 tetap **84/100 (84%)**: kategori test inventory sudah memiliki kredi
 - Candidate head `307c2d6c2c85beb0b1f6053a7740e535f6d07261`. CI run #262 `47969624201`: Python compile + **73 tests PASS**; Node syntax/auth + **32/32 tests PASS**. Android Kotlin compile masih IN_PROGRESS pada checkpoint ini.
 - AUD-103/AUD-104 test coverage juga berada pada source/test tree yang sama. Tidak ada real Android device, real network download, FFmpeg runtime, atau full UI-to-video E2E yang dijalankan.
 - Phase 0 tetap **84/100**; PR #3 OPEN/DRAFT/unmerged. Fase 1 NOT STARTED dan APK tidak dibangun.
+
+
+## 78. Remediasi AUD-106 — audio mastering workspace containment — 2026-12-08
+
+- Candidate Bridge commit `727dcca0f5f08c41d9d151147ba93312e827edc1` mengubah `handleAudioMaster()` agar menolak absolute path dan NUL, memverifikasi canonical workspace root di bawah `WORKSPACES_DIR`, membatasi path input secara lexical dan realpath, menolak file/symlink yang keluar dari workspace, dan mengizinkan hanya ekstensi audio yang didukung.
+- Input harus regular file. Output dibuat pada direktori input yang sudah diverifikasi di dalam workspace; jalur tidak lagi dapat menulis output mastering ke lokasi di luar workspace.
+- Empat Node regression tests ditambahkan: relative traversal, absolute path, symlink escape, dan file audio valid yang berhasil dimaster ke lokasi workspace.
+- CI run #268 `47969999102` pada candidate SHA `9d62689abc7e8f1878ea687106d45f26294d1b04`: Python compile + **73 tests PASS**; Node syntax/auth + **36/36 tests PASS**. Android Kotlin compile masih IN_PROGRESS pada checkpoint ini.
+- Run #266 `47969916996` pada SHA sebelumnya gagal akibat race test harness: dua worker paralel memasang/menghapus patch global `run_qa` bersamaan, sehingga QA tests menerima mock yang salah dan satu worker menjalankan ffprobe nyata yang tidak tersedia. Commit `9d62689a` memindahkan patch QA ke scope tunggal di luar thread pool; run #268 membuktikan Python/Node suites kembali PASS.
+- AUD-105 sudah mendapat CI penuh pada run #262 `47969624201`: Python 73, Node 32, Android Kotlin compile seluruhnya PASS. AUD-106 masih menunggu Kotlin run #268.
+- Fase 0 tetap **84/100**. PR #3 OPEN/DRAFT/unmerged. Device Android nyata, FFmpeg/FFprobe runtime, full production E2E, Gallery/restart, dan live provider masih belum diverifikasi. Fase 1 NOT STARTED; APK tidak dibangun.
