@@ -12,6 +12,7 @@ const {
   saveSession,
   terminateChatSession,
   trackChatProcess,
+  killChatProc,
   deleteWorkspace,
 } = require('../android/app/src/main/assets/studio-bridge');
 
@@ -121,3 +122,23 @@ test('workspace files remain until linked child process exits', async () => {
   assert.equal(result.deleted, workspace); assert.equal(fs.existsSync(dir), false);
 });
 
+
+
+test('chat termination waits for detached process-group descendants', async (t) => {
+  if (process.platform === 'win32') return t.skip('POSIX process groups are required');
+  const { spawn } = require('node:child_process');
+  const script = [
+    "const { spawn } = require('node:child_process');",
+    "spawn(process.execPath, ['-e', \"process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);\"], { stdio: 'ignore' });",
+    "setInterval(() => {}, 1000);",
+  ].join('');
+  const proc = spawn(process.execPath, ['-e', script], { detached: true, stdio: 'ignore' });
+  await new Promise((resolve, reject) => {
+    proc.once('spawn', resolve);
+    proc.once('error', reject);
+  });
+  const started = Date.now();
+  await killChatProc(proc);
+  assert.ok(Date.now() - started >= 1300, 'must wait for SIGKILL escalation while descendant ignores SIGTERM');
+  assert.throws(() => process.kill(-proc.pid, 0), (error) => error && error.code === 'ESRCH');
+});
