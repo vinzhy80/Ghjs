@@ -2944,3 +2944,14 @@ Skor Fase 0 tetap **84/100 (84%)**: kategori test inventory sudah memiliki kredi
 - Candidate vs main is 47 ahead / 6 behind at this checkpoint. Reverse comparison shows all six main-only commits touch only `PROJECT_MEMORY.md` and `SESSION_HANDOFF.md`; candidate source/test tree has no main-only changes. Documentation ancestry still needs reconciliation before any merge.
 - CI does not validate physical Android device/UI, actual Android FFmpeg/FFprobe runtime, full project→AI→scene→render→Gallery→restart workflow, or live free-provider availability. Those Phase 0 gates remain open.
 - PR #3 remains OPEN/DRAFT/unmerged. **Phase 0 remains 84/100**; Phase 1 NOT STARTED. No APK packaging.
+
+
+## 72. Hardening validasi TTS Bridge dan CLI — 2026-12-08
+
+- Bridge TTS kini menulis ke MP3 sementara, memvalidasi dengan FFprobe sebelum atomic rename/publish, dan mensyaratkan audio stream, codec MP3, durasi finite positif, sample rate valid, serta jumlah channel valid. File sementara/final dibersihkan saat gagal; instalasi edge-tts yang gagal mengembalikan HTTP 503.
+- CLI TTS kini menghasilkan ke file sementara, memvalidasi metadata MP3 sebelum mengganti audio/vo.mp3, dan menghapus fallback durasi 10 detik yang sebelumnya menyamarkan kegagalan FFprobe. Kegagalan FFprobe, metadata malformed, audio stream hilang, codec/sample rate/channel invalid, atau durasi tidak valid menggagalkan generasi tanpa merusak VO lama.
+- Regression tests Bridge: MP3 valid, file non-empty tanpa audio stream, dan FFprobe gagal. Regression tests CLI: valid + durasi aktual, FFprobe gagal dengan VO lama tetap utuh, tanpa audio stream, dan metadata JSON non-object.
+- Candidate commits: Bridge 45f4c6904682847d3305ff985d5367db2acff076; Bridge tests 13c547ffbffa5de77b7280cbaa8ccfd712235ccb; CLI 136cab4458a40aceb00dabba88d0644c7d59130e; latest CLI tests d40ed1bbcd4d4422dd8bdb1366f978b227527f7e.
+- CI run 47966937864 completed SUCCESS for Bridge TTS changes: Python 58 tests, Node 23 tests, Android Kotlin compile PASS. Latest CLI head run 47967153371: Python compile + 62 tests PASS; Node syntax/auth + 23/23 PASS; Android Kotlin compile still IN_PROGRESS at checkpoint.
+- This addresses the P0-066 source-level false-success path and adds deterministic regression coverage. It does not prove live Edge TTS/provider network availability, physical Android runtime, or UI-to-TTS-to-render E2E.
+- Candidate compare: 54 ahead / 8 behind main; reverse compare shows main-only commits touch only PROJECT_MEMORY.md and SESSION_HANDOFF.md. PR #3 remains OPEN/DRAFT/unmerged. Phase 0 remains 84/100; Phase 1 NOT STARTED; no APK.
