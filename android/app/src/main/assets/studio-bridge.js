@@ -2022,9 +2022,14 @@ function handleMediaIndex(req, res, urlObj) {
   });
 }
 
-function handleMediaStream(req, res, urlObj) {
+function createPinnedMediaReadStream(fd, options = {}) {
+  if (!Number.isInteger(fd) || fd < 0) throw new Error('Invalid pinned media descriptor');
+  return fs.createReadStream(null, { ...options, fd, autoClose: true });
+}
+
+function handleMediaStream(req, res, urlObj, openedOverride = null) {
   const relPath = urlObj.searchParams.get('path');
-  const opened = openContainedMediaFile(relPath, [CONTENT_STUDIO_DIR, HOME_DIR]);
+  const opened = openedOverride || openContainedMediaFile(relPath, [CONTENT_STUDIO_DIR, HOME_DIR]);
   if (!opened) {
     res.statusCode = 403;
     res.end('Forbidden');
@@ -2044,7 +2049,7 @@ function handleMediaStream(req, res, urlObj) {
   const range = req.headers.range;
   let options = { fd, autoClose: true };
   if (range) {
-    const match = range.match(/bytes=(\\d+)-(\\d*)/);
+    const match = range.match(/^bytes=(\d+)-(\d*)$/);
     if (match) {
       const startByte = parseInt(match[1], 10);
       const endByte = match[2] ? parseInt(match[2], 10) : total - 1;
@@ -2067,7 +2072,7 @@ function handleMediaStream(req, res, urlObj) {
   }
   res.setHeader('Content-Type', contentType);
   res.setHeader('Accept-Ranges', 'bytes');
-  const stream = fs.createReadStream(full, options);
+  const stream = createPinnedMediaReadStream(fd, options);
   stream.on('error', () => { if (!res.headersSent) res.statusCode = 404; res.end(); });
   stream.pipe(res);
 }
@@ -2172,8 +2177,7 @@ async function handleMediaThumb(req, res, urlObj) {
   const { fd, full, stat } = opened;
   const type = mediaTypeForExt(path.extname(full).toLowerCase());
   if (type === 'image') {
-    fs.closeSync(fd);
-    return handleMediaStream(req, res, urlObj);
+    return handleMediaStream(req, res, urlObj, opened);
   }
   if (type !== 'video') {
     fs.closeSync(fd);
@@ -4525,6 +4529,8 @@ module.exports = {
   saveMediaConfig,
   resolveSafeMediaPath,
   resolveDeletableMediaPath,
+  createPinnedMediaReadStream,
+  handleMediaStream,
   terminateChatSession,
   trackChatProcess,
   killChatProc,
