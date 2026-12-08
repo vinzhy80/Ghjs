@@ -911,7 +911,8 @@ def apply_settings(payload: Dict[str, Any]) -> Dict[str, Any]:
         cfg["custom"] = base
 
     cfg["updated_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-    save_config(cfg)
+    if not save_config(cfg):
+        raise OSError("Konfigurasi provider gagal disimpan; perubahan tidak dikonfirmasi ke UI")
     return sanitized_settings(cfg)
 
 def sanitized_settings(cfg: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -987,7 +988,11 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
 
     if not key and provider != "custom":
         cfg.setdefault("verified_models", {})[provider] = []
-        save_config(cfg)
+        if not save_config(cfg):
+            return {
+                "ok": False,
+                "error": "API Key kosong; katalog model lama gagal dihapus dari penyimpanan",
+            }
         return {"ok": False, "error": "API Key kosong"}
 
     try:
@@ -1146,15 +1151,21 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                     cfg["custom"]["model_id"] = model_id
             else:
                 cfg.setdefault("keys", {})[provider] = api_key
-        save_config(cfg)
+        if not save_config(cfg):
+            return {
+                "ok": False,
+                "error": "Provider berhasil diuji, tetapi konfigurasi/kredensial gagal disimpan. Perubahan belum berlaku.",
+            }
 
         return {"ok": True, "count": len(models), "models": models}
 
     except Exception as e:
-        # Bersihkan verified_models jika gagal
+        # Bersihkan verified_models jika gagal; laporkan jika invalidasi juga tidak durable.
         cfg.setdefault("verified_models", {})[provider] = []
-        save_config(cfg)
+        persisted = save_config(cfg)
         err_msg = str(e)
+        if not persisted:
+            err_msg = f"{err_msg}; katalog model lama gagal diinvalidasi dari penyimpanan"
         if "HTTP Error 401" in err_msg or "401" in err_msg:
             err_msg = "API Key tidak valid atau kedaluwarsa"
         elif "HTTP Error 403" in err_msg:

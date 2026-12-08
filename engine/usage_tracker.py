@@ -461,9 +461,35 @@ LIVE_MODEL_ENDPOINTS: Dict[str, str] = {
 
 
 def _http_get_json(url: str, headers: Dict[str, str], timeout: float = 8.0) -> Any:
+    """Fetch a known provider endpoint without forwarding credentials off-origin."""
+    import urllib.parse
     import urllib.request
+
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("Provider catalog URL must be a valid HTTPS origin")
+
+    class _SameOriginHTTPSRedirectHandler(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, response_headers, newurl):
+            target = urllib.parse.urlsplit(newurl)
+            source_port = parsed.port or 443
+            target_port = target.port or (443 if target.scheme == "https" else 80)
+            if (
+                target.scheme != "https"
+                or target.hostname != parsed.hostname
+                or target_port != source_port
+                or target.username
+                or target.password
+            ):
+                raise ValueError("Cross-origin or insecure provider redirect was blocked")
+            return super().redirect_request(req, fp, code, msg, response_headers, newurl)
+
     req = urllib.request.Request(url, headers=headers, method="GET")
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
+        _SameOriginHTTPSRedirectHandler(),
+    )
+    with opener.open(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8", errors="replace"))
 
 
@@ -481,12 +507,10 @@ def refresh_live_catalog_and_limits() -> Dict[str, Any]:
             continue
         headers = {"Authorization": f"Bearer {key}", "Accept": "application/json"}
         if provider == "gemini":
-            url_with_key = f"{url}?key={key}"
-            headers = {"Accept": "application/json"}
-        else:
-            url_with_key = url
+            # Gemini API credentials must never be placed in the URL/query string.
+            headers = {"x-goog-api-key": key, "Accept": "application/json"}
         try:
-            data = _http_get_json(url_with_key, headers)
+            data = _http_get_json(url, headers)
             models: List[Dict[str, Any]] = []
             if provider == "gemini":
                 for item in (data.get("models") or []):
@@ -570,7 +594,12 @@ def refresh_live_catalog_and_limits() -> Dict[str, Any]:
             pass
 
     cfg["updated_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-    save_config(cfg)
+    if not save_config(cfg):
+        updates["failed"].append({
+            "provider": "provider_config",
+            "error": "Live model catalog could not be persisted; previous provider settings were preserved",
+        })
+        return updates
     ledger["last_sync"] = cfg["updated_at"]
     if not save_ledger(ledger):
         updates["failed"].append({
