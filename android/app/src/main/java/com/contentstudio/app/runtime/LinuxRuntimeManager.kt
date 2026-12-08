@@ -2885,10 +2885,13 @@ object LinuxRuntimeManager {
                     )
                 )
             } else {
-                GalleryTreeResult()
+                throw IllegalStateException("Server galeri mengembalikan HTTP ${conn.responseCode}")
             }
         } catch (e: Exception) {
-            GalleryTreeResult()
+            throw IllegalStateException(
+                "Gagal memuat galeri: ${e.message ?: e.javaClass.simpleName}",
+                e
+            )
         }
     }
 
