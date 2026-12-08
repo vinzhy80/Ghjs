@@ -177,10 +177,12 @@ def encode_attachment(path: str) -> Optional[Dict[str, Any]]:
                         "data_url": "", "skipped": "ffmpeg tidak tersedia", "frames": []}
             source = sheet
             frames = [sheet]
-        if os.path.getsize(source) > MAX_IMAGE_BYTES:
-            return {"path": path, "kind": "image", "skipped": "file terlalu besar", "base64": "",
-                    "data_url": "", "mime": "", "frames": frames}
+        # Resize first: the previous order rejected large camera images before
+        # Pillow had a chance to bring them under the provider payload limit.
         source = _resize_image(source)
+        if os.path.getsize(source) > MAX_IMAGE_BYTES:
+            return {"path": path, "kind": "image", "skipped": "file terlalu besar setelah kompresi", "base64": "",
+                    "data_url": "", "mime": "", "frames": frames}
         mime = mimetypes.guess_type(source)[0] or ("image/jpeg" if ext in IMAGE_EXTENSIONS else "application/octet-stream")
         if not mime.startswith("image/"):
             mime = "image/jpeg"
@@ -204,15 +206,28 @@ def prepare_attachments(paths: Optional[List[str]]) -> List[Dict[str, Any]]:
     out = []
     for p in paths or []:
         item = encode_attachment(p)
-        if item:
-            out.append(item)
+        if item is None:
+            item = {"path": p, "kind": "unknown", "base64": "", "skipped": "lampiran tidak dapat dibaca"}
+        out.append(item)
     return out
 
 
 def build_vision_content(provider: str, text: str, attachments: Optional[List[str]]) -> Dict[str, Any]:
-    """Payload visual siap pakai: Gemini inlineData atau OpenAI image_url."""
+    """Payload visual siap pakai: Gemini inlineData atau OpenAI image_url.
+
+    Lampiran yang diminta pengguna tidak boleh diam-diam dibuang lalu request
+    diteruskan seolah-olah model telah melihatnya.
+    """
     prepared = prepare_attachments(attachments)
     images = [p for p in prepared if p.get("base64")]
+    failed = [p for p in prepared if not p.get("base64")]
+    if failed:
+        details = "; ".join(
+            f"{os.path.basename(str(item.get('path') or 'lampiran'))}: "
+            f"{item.get('skipped') or 'gagal diproses'}"
+            for item in failed
+        )
+        raise HubError(422, f"Lampiran tidak berhasil diproses; permintaan dibatalkan agar tidak menjadi analisis teks saja. {details}")
     if (provider or "").lower() == "gemini":
         parts: List[Dict[str, Any]] = [{"text": text}]
         for item in images:
@@ -1449,6 +1464,11 @@ def run_agent_turn(
             handoff = cm.build_handoff_payload(
                 session_id, pid, mid, workspace, extra_system=_base_system_prompt(mode)
             )
+            if pid in pc.CLI_PROVIDERS and attachments:
+                failures.append(f"{pid}: provider CLI tidak mendukung pengiriman lampiran multimodal")
+                last_error = "Provider CLI tidak mendukung lampiran. Pilih provider Direct API yang mendukung gambar."
+                _emit_think(f"Lewati {pid} - lampiran multimodal tidak didukung")
+                continue
             if pid in pc.CLI_PROVIDERS:
                 result = run_cli_agent(pid, mid, handoff.get("handoff_block", ""),
                                        user_prompt, effort,
