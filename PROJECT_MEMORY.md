@@ -369,3 +369,6 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Added deterministic lifecycle tests: deletion remains pending while fake child is alive; workspace file remains until exit event. First CI attempt exposed test harness module-cache split; corrected to use the same Bridge instance for process registry and terminator.
 - Exact-head Engine Tests run `48033305636`: 49 Python unit tests PASS; Node syntax checks PASS; 15/15 Node tests PASS. Android Kotlin compile job was still running when this entry was written. Do not label full CI green until run completes.
 - AUD-129 remains PARTIAL: fake ChildProcess tests do not prove real Android OS process-group/descendant termination. PR #16 not merged. AUD-131 TOCTOU remains open. Phase 0 remains 84/100; no Android device E2E or APK.
+
+
+- AUD-129 follow-up commit `7160bbde712845d7905189d0596228c5b527b12f` keeps active child registry until exit after client disconnect and adds a pre-spawn tombstone guard. Exact-head run `48033620376`: Python/JS job SUCCESS; Kotlin compile still IN_PROGRESS at update. Previous head `2aada60` passed full CI, but latest follow-up still needs its own full CI result. AUD-129 remains PARTIAL; physical Android process behavior unverified.
