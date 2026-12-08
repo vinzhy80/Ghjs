@@ -11,6 +11,7 @@ process.env.HOME = home;
 const {
   saveSession,
   appendSessionMessage,
+  handleHubChat,
   terminateChatSession,
   trackChatProcess,
   killChatProc,
@@ -215,4 +216,59 @@ test('successful session message append persists message and title atomically', 
   assert.equal(saved.messages.length, 1);
   assert.equal(saved.messages[0].content, 'Halo Content Studio');
   assert.equal(fs.readdirSync(path.dirname(file)).some(name => name.includes(session.id) && name.endsWith('.tmp')), false);
+});
+
+
+test('chat request returns 503 and does not enter AI streaming when user history cannot be saved', async () => {
+  const id = 'ses_chat_persist_failure_test';
+  const session = {
+    id,
+    title: 'Sesi Baru',
+    workspace: '',
+    created_at: Date.now(),
+    updated_at: Date.now(),
+    messages: [],
+  };
+  assert.equal(saveSession(session), true);
+
+  const originalWrite = fs.writeFileSync;
+  fs.writeFileSync = function (target, ...args) {
+    if (typeof target === 'number') {
+      const error = new Error('simulated history storage failure');
+      error.code = 'ENOSPC';
+      throw error;
+    }
+    return originalWrite.call(fs, target, ...args);
+  };
+  const response = {
+    statusCode: null,
+    headers: null,
+    body: null,
+    writableEnded: false,
+    writeHead(statusCode, headers) {
+      this.statusCode = statusCode;
+      this.headers = headers;
+    },
+    end(body) {
+      this.body = body;
+      this.writableEnded = true;
+    },
+  };
+  try {
+    await handleHubChat(
+      {},
+      response,
+      { session_id: id, mode: 'director', provider: 'auto' },
+      'jangan hilangkan pesan ini',
+    );
+  } finally {
+    fs.writeFileSync = originalWrite;
+  }
+
+  assert.equal(response.statusCode, 503);
+  const body = JSON.parse(response.body);
+  assert.equal(body.code, 'SESSION_PERSIST_FAILED');
+  assert.match(body.error, /tidak dikirim/);
+  const persisted = JSON.parse(fs.readFileSync(path.join(home, '.contentstudio', 'sessions', id + '.json'), 'utf8'));
+  assert.equal(persisted.messages.length, 0);
 });
