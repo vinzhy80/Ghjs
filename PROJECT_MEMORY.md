@@ -354,3 +354,11 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - PR #9 candidate head `37a17f657f4f4040f77118becaeff5d2c2ca84f0` completed Engine Tests run `48006916881` with SUCCESS: Python compile + 54 tests PASS; Node syntax/authentication PASS; Android `:app:compileDebugKotlin` PASS. No APK packaging.
 - Compare current main `7cf1c8939a37344e0032bdefd912f359ebbd519a` to PR #9 branch: 7 ahead / 2 behind, diverged. The two main-only commits are documentation updates (`PROJECT_MEMORY.md`, `SESSION_HANDOFF.md`); the compared implementation diff is limited to `engine/task_router.py`, `engine/llm_hub.py`, and the new regression test. Reconcile the docs ancestry before merge and rerun required checks on the reconciled head.
 - PR #9 remains OPEN/DRAFT/unmerged. AUD-128 deterministic CI gate is green on the candidate; real provider/quota network behavior remains unverified. Phase 0 remains 84/100; Phase 1 NOT STARTED; no APK.
+
+
+## 2026-12-08 — Accelerated Phase 0 closeout
+- Current main baseline: `5eb3c75c0e42ec3d232be77fcf9c1acf5fa75951`.
+- New clean working branch: `phase-0/accelerated-closeout-2026-12-08`; do not use heavily diverged `phase-0/audit-progress` (114 ahead / 103 behind) as a base.
+- PRs #3–#8 need scoped rebase/port and fresh CI because they are diverged from current main. PR #9 is 8 ahead / 0 behind; exact current head CI run `48007338604` passed Python/unit and Android Kotlin compile. It remains draft pending review and live quota/provider verification.
+- Phase 0 stays 84/100. Device-level FFmpeg/FFprobe, Gallery/restart, and full production E2E are blocked until a physical Android test environment is available. Phase 1 is not authorized; no APK packaging.
+- Detailed execution batches and acceptance gates: `docs/audit/PHASE-0-ACCELERATED-CLOSEOUT-2026-12-08.md`.
