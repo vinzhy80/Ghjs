@@ -28,6 +28,15 @@ class BootstrapInstallerPathTest {
             assertThrows(IllegalArgumentException::class.java) {
                 BootstrapInstaller.resolveArchiveEntryPath(root, "/tmp/outside.txt")
             }
+            assertThrows(IllegalArgumentException::class.java) {
+                BootstrapInstaller.resolveArchiveEntryPath(root, "nested/../outside.txt")
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                BootstrapInstaller.resolveArchiveEntryPath(root, "C:/outside.txt")
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                BootstrapInstaller.resolveArchiveEntryPath(root, "nested\\\\outside.txt")
+            }
         } finally {
             root.deleteRecursively()
         }
