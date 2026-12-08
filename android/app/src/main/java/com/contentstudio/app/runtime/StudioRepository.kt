@@ -80,6 +80,10 @@ object StudioRepository {
         parsed
     }
 
+    fun requestGalleryRefresh() {
+        scope.launch { refreshGallery() }
+    }
+
     suspend fun refreshGallery(): GalleryTreeResult = withContext(Dispatchers.IO) {
         try {
             val tree = LinuxRuntimeManager.fetchGalleryTree()
