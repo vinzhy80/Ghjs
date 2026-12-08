@@ -27,7 +27,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.contentstudio.app.data.StudioSettings
-import com.contentstudio.app.runtime.ChatController
 import com.contentstudio.app.runtime.StudioRepository
 import com.contentstudio.app.ui.components.StudioProviderLoginDialog
 import com.contentstudio.app.ui.theme.StudioPalette
