@@ -465,3 +465,12 @@
 - Added regression coverage: missing/unavailable status, ledger exception, malformed quota return, warning state, and last-candidate no-call behavior. Check exact-head CI; live provider quota behavior remains unverified.
 
 - Additional AUD-128 root cause: `load_ledger()` silently replaced unreadable/invalid existing quota JSON with an empty ledger. That reset recorded usage to zero and could make an exhausted free provider look available. Existing but corrupt ledger files now raise a controlled error; missing ledger files still initialize a fresh default. Invalid root/provider-map/provider-record structures fail closed. Added dedicated regression tests for malformed JSON, invalid schema, malformed provider records, and the valid first-run no-file case.
+
+
+### 2026-12-08 — AUD-128 partial-ledger validation hardening
+- Follow-up review found that an existing provider record with a dictionary shape but missing usage counters was still merged with zero-valued defaults. This could make a truncated quota record appear unused. `engine/usage_tracker.py` now requires non-negative integer values for requests/tokens daily and monthly plus `retry_after_until`; malformed optional `models`, `limits`, or `live_limits` containers are rejected. Missing ledger file still creates a fresh default; missing fields in an existing provider record do not.
+- Added regression cases for a truncated record, boolean/negative/string counters, and malformed nested containers in `tests/test_usage_tracker_fail_closed.py`.
+- Commits: source `6c239b2d6ece05a364f74370cbc13c0fe4808901`; tests `5f4e631501d606626de740986e9c13b8a5b94294`.
+- Exact-head PR #9 run `48029553395`: Python syntax/unit tests **66/66 PASS**; Bridge syntax/auth checks **4/4 PASS**. Android Kotlin compile was still IN_PROGRESS at handoff update; poll before claiming full CI green. No APK packaging.
+- No live provider API/quota check, Android physical-device test, or full production E2E was performed. PR #9 remains draft/open/unmerged. Phase 0 remains 84%; Phase 1 remains NOT STARTED/unauthorized; APK remains deferred.
+- Next: confirm Kotlin compile on exact head `5f4e631501d606626de740986e9c13b8a5b94294`; then continue Phase 0 lifecycle/restart audit and physical-device acceptance planning.
