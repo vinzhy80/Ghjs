@@ -162,3 +162,9 @@
 - Audit report commit: `3dc1196df16ce95a0ace624f3c07335890696ed7` pada `phase-0/audit-progress`. Roadmap commit: `7a6029343518b42dc9b3e178a071c92d94300696` pada `docs/content-studio-roadmap`.
 - Verifikasi statis saja; tidak ada fault injection, test run, device/E2E, provider live request, perubahan production source, PR merge, atau APK build. Fase 0 tetap 84/100; Fase 1 tetap NOT STARTED dan tidak diotorisasi.
 - Berikutnya: konsolidasikan checklist acceptance Fase 0 dan lakukan test deterministik audit-only yang sudah tersedia tanpa mengubah production behavior. Jangan menaikkan persentase sebelum ada bukti gate yang benar-benar lulus.
+### 2026-12-08 — PR hardening CI dan integrasi
+- PR #2 head `359462d329720ab262c7825b908d7168f27c2657`, base SHA lama `404e4524ffd8dc156fd674bbe48ff3a2fc3c7d0e`, OPEN/DRAFT. Quality Gates run `47605371491` (PR) dan `47605368582` (push) SUCCESS: Python compile/unit tests + Node syntax/regression tests.
+- PR #2 memuat perbaikan project JSON fail-closed/atomic write, FFprobe + atomic render publication, render-job persistence/recovery, workspace path security, free-only routing, dan fail-closed director/media. Regression test yang ada belum menguji fault injection project corrupt/write failure, FFmpeg partial output/FFprobe failure/metadata failure, full render E2E, atau Android runtime.
+- HEAD main saat checkpoint `311b2b40a08cac541e2e6d0dc0e7f7d5bc743032`; tidak ada CI run/status terdeteksi pada SHA tersebut. PR #2 diverged terhadap main: 120 ahead/153 behind; tidak mergeable. PR #1 juga DRAFT dengan base `codex/stabilization-audit`, bukan main.
+- Jangan merge atau menghapus branch PR tersebut. Next: baseline branch dari HEAD main, review dan port selektif, tambahkan fault-injection tests, lalu CI Python/Node/Kotlin pada SHA yang sama. Setelah itu baru Android device/E2E dan provider live tests.
+- Fase 0 tetap 84/100; tidak ada source production change, PR merge, atau APK build. Fase 1 tetap NOT STARTED.
