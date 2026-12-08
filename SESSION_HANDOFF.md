@@ -521,3 +521,6 @@
 
 
 - PR #24 exact-head CI completion: run 48042494355 SUCCESS, Python 76, Node 37, JS syntax/auth contract, Android Kotlin compile and JVM unit tests PASS. PR #24 remains DRAFT/unmerged; AUD-131 still needs Android device/MediaStore runtime acceptance and full call-site review. Audit Section 105 and roadmap updated.
+
+
+- AUD-130 PR #25 exact head `908ac6c66da554a344e0a9df79283b90148ba796` passed Engine Tests run 48043556688: Python 76, Node 40, JS syntax/auth, Kotlin compile and JVM tests. Gallery scan now fails closed with HTTP 503 on permission/I/O errors instead of returning false empty state. Device Gallery/MediaStore/restart acceptance remains open. Audit Section 106, roadmap and branch guide updated.
