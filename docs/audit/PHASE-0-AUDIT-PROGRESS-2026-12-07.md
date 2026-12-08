@@ -3510,3 +3510,27 @@ Fase 0 tetap **84/100**.
 ### AUD-124 exact-head CI completion — 2026-12-08
 
 PR #21 exact head `8860f725bab5c367dab760912382c16c585403c4`; Engine Tests run `48038083517` SUCCESS. Python 56 tests PASS; Node 24 tests PASS; Android Kotlin compile PASS; Android JVM `:app:testDebugUnitTest` PASS. The additional lifecycle test holds a fake chat child process open during workspace deletion and verifies that render/create attempts are rejected while the deletion lock is held; after child exit and deletion completion, the lock is released. AUD-124 candidate CI gate is green. It remains PARTIAL until real FFmpeg process races, Android runtime and workspace recreate behavior are validated on device. PR #21 DRAFT/unmerged. AUD-123 render job durability/cancellation/output validation remains OPEN.
+
+
+### AUD-123 — Render job durability, cancellation and validated publication (PR #22)
+
+- Render jobs now have atomic JSON manifests with fsync/rename, a constrained field allowlist and restart recovery. A running job recovered after Bridge restart is marked `interrupted`, not silently shown as idle. Abandoned manifest temp files are cleaned.
+- FFmpeg/FFprobe child processes are tracked; render cancellation is exposed through Bridge and Android UI. Process identity (PID + start-time) is persisted for guarded orphan cleanup. Final output is produced in a temporary location, checked with FFprobe for video/audio streams, positive dimensions and duration, and only then atomically published. Interrupted partial output is reconciled and prior output metadata restored.
+- PR #22 exact head `0ab62fe`; Engine Tests run `48040972742` SUCCESS, including Python/Node, JS syntax/auth contract, Kotlin compile and Android JVM unit tests.
+- AUD-123 remains PARTIAL: real Android FFmpeg/FFprobe behavior, process group cancellation under load, force-stop/restart recovery, MediaStore/Gallery publication and end-to-end output playback are not device-verified.
+
+### AUD-128 — Quota ledger and provider routing fail-closed (PR #23)
+
+- Corrupt/truncated ledger state is rejected rather than reset to zero; writes use unique temp files, fsync and atomic replace; persistence errors propagate.
+- Provider quota status accepts only explicit healthy/warning states. Unknown/error/missing status and quota lookup exceptions fail closed, including the final fallback candidate. Retry-After HTTP-date and relative duration behavior have regression coverage.
+- PR #23 exact head `ec1aaef`; Engine Tests run `48042092754` SUCCESS: 76 Python tests, 37 Node tests, JS syntax/auth contract, Kotlin compile and Android JVM unit tests.
+- AUD-128 remains PARTIAL until live provider headers, real exhaustion/fallback, network failure and free-tier behavior are verified against supported provider environments. Unit tests establish deterministic policy only.
+
+### AUD-131 — Close Gallery stream path-reopen TOCTOU (PR #24)
+
+- Found that `handleMediaStream` obtained a validated pinned FD but passed both the path and FD to `createReadStream`, allowing the path to be reopened. Image thumbnail handling also closed its validated FD and reopened the path.
+- Streaming now consumes the already-open descriptor only; image thumbnail streaming reuses the same descriptor. Byte-range parser corrected and regression test swaps the pathname to an outside symlink at stream creation, then asserts the response still contains bytes from the pinned trusted inode and outside file remains unchanged.
+- PR #24 exact head `263a513`; Engine Tests run `48042494355`: 76 Python PASS, 37 Node PASS, JavaScript syntax PASS; Android Kotlin compile/JVM unit tests were IN_PROGRESS at this update.
+- AUD-131 remains PARTIAL until the exact-head Android job completes, all media access/deletion call sites are re-reviewed, and Android runtime/MediaStore tests pass. Do not mark closed based only on this regression test.
+
+Fase 0 remains **84/100**. PR #22–#24 remain DRAFT/unmerged and stacked after #21. No APK packaging.
