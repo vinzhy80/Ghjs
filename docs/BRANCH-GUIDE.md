@@ -186,3 +186,14 @@ No release APK was built. Normal CI compiles instrumentation sources without pac
 - Engine Tests run `48111163763` completed **SUCCESS** on main merge commit `07f8fc71a784058044f9cd818ef11f1e8db77848`.
 - Python: **148/148 tests PASS**; Node: **64/64 tests PASS**; bootstrap downloader shell syntax PASS; Android Kotlin compile PASS; Android JVM unit tests PASS; instrumentation-source compile PASS.
 - Normal CI did not package an APK. Physical device/Termux manifest, live provider and full workflow acceptance remain open.
+
+
+### 2026-12-08 — Branch/PR consolidation verification after PR #37
+- Current repository branch inventory: 45 refs total (44 non-main refs, including the roadmap docs branch); no open PRs were returned by the GitHub PR inventory.
+- PR #30–#37 are merged to main. PR #11 is closed as superseded by PR #33. PR #1/#2 are closed as quarantined without wholesale merge. Other old PRs are closed/superseded.
+- Compared 43 non-main/non-roadmap refs against main. The legacy remediation/audit refs are predominantly diverged, with some carrying 100–287 unique commits and 57–251 commits behind main; a few are already behind-only. Do not merge these refs wholesale.
+- Remote branch refs were not deleted. The available GitHub connector exposes branch search/compare but no branch-delete operation. README.md now records this honestly and designates main as the only product baseline. Final deletion requires an authorized GitHub UI/API action after archive/retention review.
+- PR #37 post-merge Engine Tests run 48111163763 SUCCESS on main@07f8fc71a784058044f9cd818ef11f1e8db77848: Python 148/148, Node 64/64, bootstrap shell syntax, Kotlin compile, Android JVM tests, and Android instrumentation-source compilation PASS. No APK packaging occurred. Later main commits in this checkpoint are documentation-only.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED. Historical 84/100 is the audit deliverable score, not product readiness. Real device/Termux SYMLINKS manifest, loopback Bridge, on-device FFmpeg/FFprobe, UI-driven production E2E, Gallery/MediaStore/restart, and live zero-cost provider acceptance remain unproven.
+- The PR #33 Firebase Test Lab workflow exists but has not been dispatched. Repository secret FIREBASE_SERVICE_ACCOUNT_JSON and variable FIREBASE_PROJECT_ID must be configured by the repository owner; credentials must not be sent in chat. The workflow's debug APK is QA input only, not release packaging.
+- No further broad audit or overlapping remediation branch should be opened. Next work must execute the existing physical-device lane when repository credentials are configured, or use a documented local USB run; fix only failures reproduced by that acceptance run. Phase 1 remains unauthorized.
