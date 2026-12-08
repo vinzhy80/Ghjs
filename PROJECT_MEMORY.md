@@ -390,3 +390,5 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - No active PR branch was deleted. The old `phase-0/remediate-aud-131-media-realpath` branch is 0 ahead / 5 behind and has no unique diff; deletion can be considered after automation-reference check. Diverged audit branches retain unique evidence and must not be deleted before migration.
 - PR #10's AUD-131 media-path module overlaps PR #15; PR #15 now contains a stricter reusable `media-path.js` implementation. Do not merge both. Mark PR #10 superseded only after PR #15 exact-head CI/review is complete.
 - At this checkpoint, PR #15 Python + all Node tests pass on candidate commit `c7028a014a3d2bf7575d2070974ae1f75f63c0e0`; Android Kotlin compile was still running. Subsequent documentation-only branch map commits require their own exact-head workflow result.
+
+- PR #10 has been closed (not merged) as superseded by PR #15 after the canonical media module and stricter symlink policy were consolidated there. The branch itself is retained for now; no branch deletion API was available in this session.
