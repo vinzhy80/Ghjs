@@ -2651,8 +2651,7 @@ function requestRenderCancellation(workspaceName, jobs = renderJobs, processes =
     job.cancel_requested = true;
     job.step = 'Menghentikan proses render...';
   } catch (_) {
-    // Even if manifest persistence fails, stop the live writer immediately.
-    job.cancel_requested = true;
+    // The proxy updates in-memory state before persistence; still stop the live writer.
   }
   const child = processes.get(job.id);
   if (child && child.exitCode === null && child.signalCode === null) {
