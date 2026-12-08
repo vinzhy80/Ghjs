@@ -239,3 +239,12 @@
 - Regression coverage added for Android runtime/provider contracts, render state persistence failure/retry, and published-output consistency when final job-state persistence fails.
 - CI run `47963852895` SUCCESS on exact candidate head: Python compile + 56 tests PASS; Node syntax + 20 tests PASS; Android `:app:compileDebugKotlin` PASS. No APK packaging.
 - PR #3 remains DRAFT/unmerged. Main comparison: 45 ahead / 0 behind at this checkpoint. Phase 0 remains 84/100 because real Android FFmpeg/FFprobe, physical device/UI, complete UI→Bridge→engine→output E2E, and live free-provider verification remain open. Phase 1 NOT STARTED.
+
+
+## 2026-12-08 — Phase 0 continuation: PR #3 CI and branch reconciliation
+- Current main HEAD at review: `1ba579a02ad683442176df652831f3cce68c464d`. PR #3 remains OPEN/DRAFT, unmerged. Candidate branch `phase-0/fix-project-json-fail-closed` compares 46 ahead / 0 behind main.
+- Candidate source/test SHA `24d5c501352f1415c76a208167dc6df2c1f881b2`: GitHub Actions run `47963861347` completed SUCCESS. Python compile + 56 tests PASS; Node syntax + 20 tests PASS; Android `:app:compileDebugKotlin` PASS. APK packaging NOT RUN.
+- Candidate implementation includes fail-closed project metadata, atomic persistence, render-job durable state/recovery, render failure publication protections, Bridge health/provider UI contract checks, and regression tests. All remain on the unmerged candidate branch.
+- CI is not evidence for physical Android device/UI, real FFmpeg/FFprobe integration, full project→AI→scene→render→Gallery→restart E2E, or live free-provider availability. No device/runtime/E2E/provider test was run in this continuation; no product source was changed; no PR merged.
+- Audit report Section 68 committed on `phase-0/audit-progress`: `14cc1fa091e1b4bc4e05a3740ffba3a5127e5c49`. Roadmap update committed on `docs/content-studio-roadmap`: `680f036289dd86d113cd13c4b0035696af35b0f7`.
+- Phase 0 remains **84/100**, IN PROGRESS; Phase 1 NOT STARTED and unauthorized. Next: continue closing remaining Phase 0 acceptance evidence—real Android runtime/device workflow and full UI-to-output persistence/restart E2E, then verify free-provider AI end-to-end. Do not merge PR #3 or raise the percentage until gates are met.
