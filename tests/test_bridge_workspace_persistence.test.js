@@ -429,3 +429,57 @@ test('downloadMedia rejects success-shaped JSON without a passing QA result', as
     else process.env.FAKE_DOWNLOAD_STDOUT = previous;
   }
 });
+
+
+test('library copy rejects traversal outside the workspace', () => {
+  const { dir } = makeWorkspace('copy-traversal');
+  const categoryDir = path.join(home, 'ContentStudio', 'library', 'video');
+  fs.mkdirSync(categoryDir, { recursive: true });
+  fs.writeFileSync(path.join(categoryDir, 'safe.mp4'), 'safe-media');
+  assert.throws(
+    () => bridge.copyLibraryAssetToWorkspace('video', 'safe.mp4', 'copy-traversal', '../../outside'),
+    /harus berada di dalam workspace/
+  );
+  assert.equal(fs.existsSync(path.join(home, 'ContentStudio', 'outside', 'safe.mp4')), false);
+  assert.equal(fs.existsSync(path.join(dir, 'assets', 'safe.mp4')), false);
+});
+
+test('library copy rejects a workspace target symlink that escapes the workspace', () => {
+  const { dir } = makeWorkspace('copy-symlink-escape');
+  const categoryDir = path.join(home, 'ContentStudio', 'library', 'video');
+  const outsideDir = path.join(home, 'outside-library-target');
+  fs.mkdirSync(categoryDir, { recursive: true });
+  fs.mkdirSync(outsideDir, { recursive: true });
+  fs.writeFileSync(path.join(categoryDir, 'safe.mp4'), 'safe-media');
+  fs.symlinkSync(outsideDir, path.join(dir, 'escape'), 'dir');
+  assert.throws(
+    () => bridge.copyLibraryAssetToWorkspace('video', 'safe.mp4', 'copy-symlink-escape', 'escape'),
+    /Symlink direktori tujuan keluar dari workspace/
+  );
+  assert.equal(fs.existsSync(path.join(outsideDir, 'safe.mp4')), false);
+});
+
+test('library copy rejects a source symlink outside its library category', () => {
+  makeWorkspace('copy-source-symlink');
+  const categoryDir = path.join(home, 'ContentStudio', 'library', 'video');
+  const outsideDir = path.join(home, 'outside-library-source');
+  fs.mkdirSync(categoryDir, { recursive: true });
+  fs.mkdirSync(outsideDir, { recursive: true });
+  fs.writeFileSync(path.join(outsideDir, 'secret.mp4'), 'outside-secret');
+  fs.symlinkSync(path.join(outsideDir, 'secret.mp4'), path.join(categoryDir, 'linked.mp4'));
+  assert.throws(
+    () => bridge.copyLibraryAssetToWorkspace('video', 'linked.mp4', 'copy-source-symlink'),
+    /Sumber library berada di luar kategori yang diizinkan/
+  );
+});
+
+test('library copy atomically copies a valid asset into its workspace folder', () => {
+  const { dir } = makeWorkspace('copy-valid');
+  const categoryDir = path.join(home, 'ContentStudio', 'library', 'video');
+  fs.mkdirSync(categoryDir, { recursive: true });
+  fs.writeFileSync(path.join(categoryDir, 'valid.mp4'), 'valid-media');
+  const result = bridge.copyLibraryAssetToWorkspace('video', 'valid.mp4', 'copy-valid');
+  assert.equal(result.rel_path, 'assets/valid.mp4');
+  assert.equal(fs.readFileSync(path.join(dir, 'assets', 'valid.mp4'), 'utf8'), 'valid-media');
+  assert.equal(fs.readdirSync(path.join(dir, 'assets')).some((name) => name.endsWith('.part')), false);
+});
