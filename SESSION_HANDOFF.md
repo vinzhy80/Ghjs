@@ -457,3 +457,12 @@
 - Current main after progress docs: `7cf1c8939a37344e0032bdefd912f359ebbd519a`. Compare main...PR #9: 7 ahead / 2 behind, diverged. The 2 behind commits are documentation-only (`PROJECT_MEMORY.md`, `SESSION_HANDOFF.md`); implementation diff is limited to router/hub plus regression tests. Reconcile docs ancestry and rerun checks on the final candidate before merge.
 - PR #9 remains OPEN/DRAFT/unmerged. Do not merge yet. The automated candidate gate is green; live provider/quota behavior is still unverified. Phase 0 remains 84%; Phase 1 NOT STARTED/unauthorized; APK deferred.
 - Next: reconcile PR #9 docs ancestry, then continue Phase 0 remediation AUD-131 (canonical media resolver), AUD-129 (active chat/session deletion lifecycle), and AUD-130 (Gallery error/stale-data contract). Keep all source-only work separate from device acceptance claims.
+
+
+### 2026-12-08 — Batch review: AUD-129/AUD-131 candidate residuals
+- Revalidated `main` HEAD `5eb3c75c0e42ec3d232be77fcf9c1acf5fa75951`. PR #15 (`phase-0/accelerated-closeout-2026-12-08`) is OPEN/DRAFT at `de5abed88bc0fe9256f8d60f6b6653a8dd05a884`, compare 57 ahead / 0 behind. Exact-head Engine Tests run `48026100203` SUCCESS. No merge.
+- Reviewed candidate `media-path.js`, `studio-bridge.js`, and regression tests. AUD-131 remains open due TOCTOU between path validation and later stream open/delete; no race PoC/test. AUD-129 tombstones block session resurrection, but `killChatProc` sends signals asynchronously and deletion does not await process exit; current tests do not prove a running child has terminated before workspace removal.
+- Added audit Section 93 on `phase-0/audit-progress`, commit `fd322e4dd7fede503eb2220d2c1527360a3a878f`; synchronized roadmap log on `docs/content-studio-roadmap`, commit `73f4a0ed60d2337b9a08a2f89e62b550efe1d157`. Shared memory updated on main in commit `a98a679615b54c9c1c982c5120848c219c3b3333`.
+- PR #9 AUD-128 current head `b2f436f517566b054196093e1083ead82cfce6ee` has exact-head Engine Tests run `48030189081` SUCCESS; remains OPEN/DRAFT. Live provider/quota verification is still absent.
+- No production source changed, no PR merged, no physical Android test, no FFmpeg/FFprobe device test, no full UI→output E2E, and no APK build. Phase 0 remains **84/100**; Phase 1 remains unauthorized.
+- Next batch: add deterministic child-process termination/wait tests and close the media resolver TOCTOU design; then re-review exact-head CI. Keep hardware acceptance BLOCKED until a physical Android lane actually runs.
