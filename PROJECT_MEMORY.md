@@ -377,3 +377,5 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - The child-process exit handler suppresses late completion/error persistence and SSE output after session deletion.
 - Added Node regression tests for late save after delete and isolation between deleted/active session IDs.
 - Candidate remains unverified until exact-head CI and race review. AUD-129 remains OPEN; process termination and filesystem races require further scrutiny.
+
+- AUD-129 follow-up hardening: deletion tombstones are now persisted under `~/.contentstudio/sessions/.deleted/`; a fresh Bridge process checks the marker before writing session JSON. Session deletion fails closed if it cannot create the marker. Workspace deletion also aborts rather than deleting associated history/workspace when a tombstone cannot be secured. Restart behavior is covered by reloading the Bridge module in the Node test.
