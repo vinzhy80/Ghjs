@@ -3651,9 +3651,14 @@ const server = http.createServer(async (req, res) => {
       error: null,
       created_at: new Date().toISOString(),
     };
-    renderJobs.set(cleanName, job);
+    const trackedJob = createTrackedRenderJob(job);
+    renderJobs.set(cleanName, trackedJob);
+    if (!persistRenderJobs()) {
+      renderJobs.delete(cleanName);
+      return sendJson(res, 500, { status: 'error', error: 'Gagal menyimpan status render job secara persisten' });
+    }
 
-    executeRenderPipeline(cleanName, proj, body, job).catch((err) => {
+    executeRenderPipeline(cleanName, proj, body, trackedJob).catch((err) => {
       job.status = 'error';
       job.error = err.message || 'Render error';
       job.step = 'Gagal: ' + (err.message || 'Render error');
