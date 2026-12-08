@@ -361,3 +361,11 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Source review residuals: AUD-131 still has a TOCTOU window between lstat/realpath validation and later stream open/delete; AUD-129 sends termination signals but does not await child exit before workspace deletion. Candidate tests do not reproduce those races or prove child termination. Audit Section 93 records the evidence and acceptance work.
 - PR #9 AUD-128 head `b2f436f517566b054196093e1083ead82cfce6ee` has Engine Tests run `48030189081` SUCCESS; still OPEN/DRAFT and live free-provider/quota behavior remains unverified.
 - Phase 0 remains 84/100. No production changes to main, no device/E2E/provider-live acceptance, no PR merge, and no APK. Phase 1 remains unauthorized.
+
+
+## 2026-12-08 — AUD-129 code remediation batch
+- Created `phase-0/fix-session-process-termination-wait` and PR #16 DRAFT targeting the accelerated closeout branch (4 commits, 2 files at PR creation). Current exact head `2aada60a76d08a62a9e588be75732d7a34f9dd0a`.
+- Changed `killChatProc` to await exit after SIGTERM, escalate to SIGKILL after 1.5s, and fail closed if still alive after another 1.5s. `terminateChatSession` and `deleteWorkspace` are async; workspace files are removed only after linked session process termination resolves. New chat process registration rejects tombstoned sessions.
+- Added deterministic lifecycle tests: deletion remains pending while fake child is alive; workspace file remains until exit event. First CI attempt exposed test harness module-cache split; corrected to use the same Bridge instance for process registry and terminator.
+- Exact-head Engine Tests run `48033305636`: 49 Python unit tests PASS; Node syntax checks PASS; 15/15 Node tests PASS. Android Kotlin compile job was still running when this entry was written. Do not label full CI green until run completes.
+- AUD-129 remains PARTIAL: fake ChildProcess tests do not prove real Android OS process-group/descendant termination. PR #16 not merged. AUD-131 TOCTOU remains open. Phase 0 remains 84/100; no Android device E2E or APK.
