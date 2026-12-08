@@ -937,3 +937,6 @@ Tidak ada merge, source production change, atau APK build. Fase 0 tetap 84/100; 
 ## 2026-12-08 — CI baseline HEAD main
 
 Commit `249da70c23a58d6528d88b9940d4d7cb9c164992` (`tests/ci-trigger.md`, non-production marker) triggered Engine Tests run `47957563895` on current `main`. Python compile, Python unittest discovery, Bridge/auth JavaScript syntax, and Bridge auth tests passed. Android Kotlin compile is still in progress at checkpoint; not counted as pass. No APK packaging. Phase 0 remains 84/100; Fase 1 remains NOT STARTED.
+## 2026-12-08 — CI baseline main selesai
+
+Run `47957563895` pada main commit `249da70c23a58d6528d88b9940d4d7cb9c164992` selesai **SUCCESS**. Python compile, seluruh Python unit tests, Bridge JS syntax/auth tests, dan Android `:app:compileDebugKotlin` lulus. APK packaging tidak dijalankan. Ini menutup rerun CI baseline terkini, tetapi bukan Android device/UI, FFmpeg E2E, persistence fault injection, atau provider live verification. Fase 0 tetap 84/100; Fase 1 tetap NOT STARTED.
