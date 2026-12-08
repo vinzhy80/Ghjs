@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { openContainedMediaFile, unlinkContainedMediaFile } = require('../android/app/src/main/assets/media-path');
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'content-studio-media-test-'));
 process.env.HOME = home;
@@ -71,4 +72,49 @@ test('deletion resolver refuses symlinks and paths outside allowed media roots',
   assert.equal(resolveDeletableMediaPath('library/video/source.mp4').full, target);
   assert.equal(resolveDeletableMediaPath('library/video/linked.mp4'), null);
   assert.equal(resolveDeletableMediaPath('../private.mp4'), null);
+});
+
+
+test('opened media descriptor remains pinned when the pathname is replaced', () => {
+  const dir = path.join(contentRoot, 'workspaces', 'pin-test');
+  const file = path.join(dir, 'source.mp4');
+  const moved = path.join(dir, 'opened-inode.mp4');
+  const outside = path.join(home, 'outside.mp4');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(file, 'trusted-media');
+  fs.writeFileSync(outside, 'private-outside');
+  const opened = openContainedMediaFile('workspaces/pin-test/source.mp4', [contentRoot]);
+  assert.ok(opened);
+  try {
+    fs.renameSync(file, moved);
+    fs.symlinkSync(outside, file);
+    assert.equal(fs.readFileSync(opened.fd, 'utf8'), 'trusted-media');
+    assert.equal(opened.stat.isFile(), true);
+    assert.equal(fs.readFileSync(outside, 'utf8'), 'private-outside');
+  } finally {
+    fs.closeSync(opened.fd);
+  }
+});
+
+test('descriptor-relative deletion rejects a swapped symlink parent', () => {
+  const parent = path.join(contentRoot, 'workspaces', 'swap-parent');
+  const moved = path.join(contentRoot, 'workspaces', 'swap-parent-moved');
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'content-studio-delete-outside-'));
+  fs.mkdirSync(parent, { recursive: true });
+  fs.writeFileSync(path.join(parent, 'target.mp4'), 'inside');
+  fs.writeFileSync(path.join(outside, 'target.mp4'), 'outside');
+  fs.renameSync(parent, moved);
+  fs.symlinkSync(outside, parent, 'dir');
+  assert.equal(unlinkContainedMediaFile('workspaces/swap-parent/target.mp4', contentRoot, ['workspaces']), false);
+  assert.equal(fs.readFileSync(path.join(outside, 'target.mp4'), 'utf8'), 'outside');
+  assert.equal(fs.readFileSync(path.join(moved, 'target.mp4'), 'utf8'), 'inside');
+  fs.rmSync(outside, { recursive: true, force: true });
+});
+
+test('descriptor-relative deletion removes only the file under its pinned parent', () => {
+  const dir = path.join(contentRoot, 'workspaces', 'safe-delete');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'target.mp4'), 'video');
+  assert.equal(unlinkContainedMediaFile('workspaces/safe-delete/target.mp4', contentRoot, ['workspaces']), true);
+  assert.equal(fs.existsSync(path.join(dir, 'target.mp4')), false);
 });
