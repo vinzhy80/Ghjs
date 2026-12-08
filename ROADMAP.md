@@ -7,6 +7,7 @@
 - Baseline terbaru yang diperiksa: branch `main`, commit `a3c24864851aad70155d4c580ac560daf840bb52` (2026-12-06 10:35:45 UTC).
 - Dokumen dibuat pada: 2026-12-06
 - Status keseluruhan: **IN PROGRESS — belum siap digunakan**
+- Product readiness terakhir (9 Desember 2026): **37/100 — NOT READY**. Ini metrik kesiapan produk; bukan skor kelengkapan audit.
 - Urutan fase: 0 → 1 → 2 → 3 → 4 → 5 → 6 → 7
 - Aturan kendali: **fase berikutnya tidak boleh dimulai tanpa persetujuan pemilik proyek.**
 
@@ -1174,3 +1175,33 @@ Engine Tests run `48111163763` on `main@07f8fc71a784058044f9cd818ef11f1e8db77848
 - Audit Section 103 memperjelas bahwa DeviceAcceptanceTest saat ini adalah smoke test: bootstrap/Bridge, FFmpeg/FFprobe sintetis, indeks Gallery Bridge, serta PID aplikasi setelah process restart. Tes tidak menjalankan alur UI/provider/render-job lengkap dan tidak menguji restart Bridge secara independen atau Android MediaStore.
 - Workflow fisik masih manual dan belum dijalankan. Tidak ada bukti Firebase Test Lab/local USB maupun provider live pada checkpoint ini. Persyaratan kredensial Firebase tidak boleh dikirim melalui chat.
 - Phase 0 tetap **84/100 (skor deliverable audit historis), IN PROGRESS — NOT ACCEPTED**. Skor tidak dinaikkan. Phase 1 tetap NOT STARTED dan belum diotorisasi; release APK tetap bukan prioritas.
+
+
+## Re-baseline resmi kesiapan produk — 2026-12-09
+
+Bagian ini menggantikan penggunaan angka historis 84/100 sebagai indikasi kesiapan produk. Scorecard 84/100 di Section 22 dan pembaruan historis setelahnya tetap menjadi **audit deliverable completion**, bukan readiness.
+
+**Product readiness saat ini: 37/100 — NOT READY.** Rubrik lengkap, bukti, dan alasan kredit berada di audit report Section 104.
+
+| Area | Bobot | Kredit |
+|---|---:|---:|
+| Alur inti UI → provider → project/scenes/assets → render → output tervalidasi | 25 | 3 |
+| Runtime Android, bootstrap ARM64, Bridge/loopback | 15 | 3 |
+| Pipeline media dan FFmpeg/FFprobe | 15 | 6 |
+| AI gratis, pricing, quota, fallback | 15 | 4 |
+| Persistensi, Gallery, lifecycle/recovery | 10 | 4 |
+| Keamanan, privasi, integritas data | 10 | 8 |
+| Regresi otomatis dan keterulangan | 10 | 9 |
+| **Total** | **100** | **37** |
+
+Status band: 0–39 NOT READY; 40–59 INTERNAL ALPHA; 60–79 LIMITED BETA; 80–94 ACCEPTANCE CANDIDATE; 95–100 PRODUCTION READY hanya jika seluruh hard gate dan blocker P0/P1 lulus.
+
+Hard gate yang belum lulus: (1) full UI-driven end-to-end workflow; (2) runtime ARM64 Android nyata termasuk bootstrap, Bridge, FFmpeg/FFprobe, Gallery dan restart; (3) minimal satu provider zero-cost live dengan bukti respons, harga input/output, kuota dan fallback. Nilai tinggi tidak dapat menggantikan gerbang ini.
+
+**Pembaruan skor hanya berdasarkan bukti baru yang berhasil dijalankan** dan ditautkan ke source SHA serta workflow/test report. Source review, instrumentation compile, dan workflow manual yang belum dijalankan tidak dihitung sebagai runtime acceptance.
+
+Dengan demikian dua angka harus selalu dilaporkan terpisah:
+- Audit deliverable completion: 84/100 (historis, IN PROGRESS).
+- Product readiness: 37/100 (re-baseline 9 Desember 2026, NOT READY).
+
+Phase 0 tetap IN PROGRESS / NOT ACCEPTED. Phase 1 tetap NOT STARTED dan belum diotorisasi. Release APK tidak diprioritaskan sebelum hard gate kesiapan produk lulus.
