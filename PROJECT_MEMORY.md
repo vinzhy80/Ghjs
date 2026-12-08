@@ -372,3 +372,9 @@ Do not overwrite history: append dated entries to the session log section of `SE
 
 
 - AUD-129 follow-up commit `7160bbde712845d7905189d0596228c5b527b12f` keeps active child registry until exit after client disconnect and adds a pre-spawn tombstone guard. Exact-head run `48033620376`: Python/JS job SUCCESS; Kotlin compile still IN_PROGRESS at update. Previous head `2aada60` passed full CI, but latest follow-up still needs its own full CI result. AUD-129 remains PARTIAL; physical Android process behavior unverified.
+
+
+## 2026-12-08 — AUD-131 and AUD-130 batches
+- PR #16 latest candidate head `22b501669ab57f317e205a8aff061a5c44887511` (branch `phase-0/fix-session-process-termination-wait`) includes descriptor-pinned media access: O_NOFOLLOW open + fstat + /proc/self/fd canonical containment, stream uses pinned fd, FFmpeg receives fd 3, deletion opens parent directories sequentially with O_DIRECTORY|O_NOFOLLOW and unlinks through pinned parent. Tests cover pathname replacement, symlink parent, safe deletion and parent swap after open. Exact-head Engine Tests run 48035093774 SUCCESS: 49 Python, 20 Node, Android Kotlin compile PASS. Device/procfs/FFmpeg behavior remains unverified. AUD-131 PARTIAL; PR #16 DRAFT/unmerged.
+- PR #17 branch `phase-0/fix-gallery-stale-state` depends on PR #16 and targets its branch. UI replaces silent refresh catch with loading/error/retry and suppresses false empty state while loading/error; repository preserves last successful tree because it only publishes after fetch success. Exact head `3c384cd09ee9c9c3024b614ca2a7b47a8ba7896e` run 48035586203 Python PASS, Kotlin compile still IN_PROGRESS at update. No Android Compose/device/restart tests yet; AUD-130 PARTIAL.
+- Audit Sections 95–96 and roadmap updated. Phase 0 stays 84%; no percentage bump until device/E2E and all other findings meet acceptance.
