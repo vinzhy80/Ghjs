@@ -316,3 +316,9 @@ Do not overwrite history: append dated entries to the session log section of `SE
 - Recorded as AUD-128, audit Section 89, branch `phase-0/audit-progress`, commit `79d3135b525fedd439a72e551568b0e131833c56`. Source-level only; no production patch or regression test yet.
 - Android lifecycle review confirms Activity resume invokes runtime recovery from a new thread while service lifecycle can stop/start runtime; coordinate with AUD-126. Workspace deletion client concatenates raw workspace name into URL path; inspect server-side name constraints before classifying.
 - Phase 0 remains 84/100. Phase 1 NOT STARTED/unauthorized. No APK packaging.
+
+
+## 2026-12-08 — AUD-129 active-chat deletion race; AUD-128 evidence extension
+- AUD-129: `studio-bridge.js::deleteWorkspace()` deletes workspace-linked session JSON files but does not terminate child processes tracked in `activeChatProcs`. A late chat process handler can call `saveSession()` and recreate the deleted session file. This is a source-level persistence/lifecycle race; audit Section 90, branch commit `b6239b5f684c2688c9315d9ae32ce1bbdb4599ee`.
+- AUD-128 extended: `task_router.py` final fallback ignores quota, and `llm_hub.py::run_agent_turn()` skips an exhausted provider only when another candidate follows. An exhausted last candidate can still be called. Evidence addendum commit `71b38d549363d5e8f734d7f2de2c6e893728c0b0`.
+- No production changes or regression tests. Phase 0 remains 84/100; Phase 1 NOT STARTED/unauthorized; no APK.
