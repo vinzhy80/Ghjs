@@ -385,3 +385,9 @@
 - AUD-122 current candidate branch head `dceebb76ddc20c9d94c507ee08832ae4b23bcc43`: Python 53 tests PASS and Node 4 tests PASS in run `47974272839`; Android Kotlin compile was still IN_PROGRESS at last check. Earlier attempts exposed fixture mocking defects; those were corrected. Do not use earlier failing runs as final candidate result.
 - AUD-123 candidate branch head `0f0a5ceb1ecd8ec6b7be3313721cd35d064c1b6d`: Python tests PASS; Node/Kotlin jobs are still running at last check. Earlier source-only candidate run before durable snapshot extension had Python 49 tests PASS and Node 6 tests PASS; not final head.
 - PR #7 and #8 remain draft/open/unmerged. No Android device runtime validation has been performed; FFprobe manifest persistence is CI/source-contract evidence only. Phase 0 remains 84%; no APK.
+
+
+### 2026-12-08 — CI update AUD-122/AUD-123
+- AUD-122 branch head `dceebb76ddc20c9d94c507ee08832ae4b23bcc43`: Python 53/53 PASS and Node 4/4 PASS in run `47974272839`; Android Kotlin compile still IN_PROGRESS at last check. Run includes the corrected resize test fixture.
+- AUD-123 branch head `0f0a5ceb1ecd8ec6b7be3313721cd35d064c1b6d`: Python 49/49 PASS and Node 7/7 PASS in run `47974375225`; Android Kotlin compile still IN_PROGRESS at last check. Node checks include FFprobe validation ordering, failed-output cleanup, and durable render job recovery source contracts.
+- These results are candidate-branch CI only. No real Android FFprobe/render/restart run has been performed. Both PRs remain draft/open/unmerged; phase 0 stays 84%.
