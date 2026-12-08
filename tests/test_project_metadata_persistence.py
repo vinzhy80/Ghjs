@@ -116,6 +116,13 @@ class ProjectMetadataPersistenceTests(unittest.TestCase):
         self.assertFalse(output.exists())
         self.assertEqual(list(audio_dir.iterdir()), [])
 
+    def test_voice_generation_rejects_non_object_ffprobe_json(self):
+        result, output, audio_dir = self._run_voice_generation(probe_payload=["invalid-shape"])
+        self.assertEqual(result["status"], "error")
+        self.assertIn("metadata audio", result["message"])
+        self.assertFalse(output.exists())
+        self.assertEqual(list(audio_dir.iterdir()), [])
+
     def test_atomic_write_failure_preserves_existing_metadata_and_cleans_temp(self):
         original = {"name": "sample", "scenes": [{"title": "Keep"}]}
         self.project_file.write_text(json.dumps(original), encoding="utf-8")
