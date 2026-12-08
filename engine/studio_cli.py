@@ -230,7 +230,11 @@ def cmd_project_create(name: str, ratio: str = "9:16", channel: Optional[str] = 
     clean_name = os.path.basename(name.strip())
     emit_step(f"Membuat proyek baru '{clean_name}' (rasio {ratio})...")
     res = call_bridge("POST", "/workspaces", {"name": clean_name})
+    if isinstance(res, dict) and res.get("status") != "ok":
+        raise RuntimeError(res.get("error") or "Bridge menolak pembuatan workspace")
     ws_dir = get_workspace_dir(clean_name)
+    if res is None and os.path.lexists(ws_dir):
+        raise FileExistsError(f"Workspace '{clean_name}' sudah ada; tidak akan direset")
     os.makedirs(os.path.join(ws_dir, "scripts"), exist_ok=True)
     os.makedirs(os.path.join(ws_dir, "assets"), exist_ok=True)
     os.makedirs(os.path.join(ws_dir, "audio"), exist_ok=True)
@@ -252,6 +256,8 @@ def cmd_project_delete(name: str) -> Dict[str, Any]:
     clean_name = os.path.basename(name.strip())
     emit_step(f"Menghapus proyek '{clean_name}'...")
     res = call_bridge("DELETE", f"/workspaces/{clean_name}")
+    if isinstance(res, dict) and res.get("status") != "ok":
+        raise RuntimeError(res.get("error") or "Bridge menolak penghapusan workspace")
     ws_dir = get_workspace_dir(clean_name)
     if os.path.exists(ws_dir):
         shutil.rmtree(ws_dir, ignore_errors=True)
