@@ -2845,3 +2845,11 @@ Audit source pada `main` mengonfirmasi dan memperdalam tiga jalur yang saling te
 - Tidak ada PR merge, perubahan source produksi, atau APK build. Branch PR yang tertinggal tidak dihapus karena masih menyimpan perubahan unik yang perlu ditinjau.
 - Fase 0 tetap **84/100 (84%)**. Ini bukan penilaian kesiapan produk; aplikasi belum dinyatakan siap.
 - Langkah berikut yang mengurangi risiko paling besar: buat baseline branch kerja yang benar-benar berasal dari HEAD main, port perubahan PR secara selektif setelah review konflik/semantik, tambahkan fault-injection untuk project persistence dan render publication, lalu jalankan Python/Node/Kotlin CI pada SHA yang sama. Setelah itu baru device/E2E dan provider live verification.
+## 64. CI baseline HEAD main — run 47957563895 (2026-12-08)
+
+- Untuk memverifikasi source baseline terbaru, dibuat commit marker non-production `249da70c23a58d6528d88b9940d4d7cb9c164992` pada `main` melalui `tests/ci-trigger.md`. File ini hanya memicu workflow Engine Tests; tidak mengubah kode aplikasi.
+- GitHub Actions run: `47957563895` — https://github.com/vinzhy80/Ghjs/actions/runs/47957563895 — pada SHA yang sama.
+- Hasil yang sudah selesai: `python -m compileall -q engine` PASS; `python -m unittest discover -s tests -v` PASS; `node --check` untuk Bridge/auth PASS; `node --test tests/test_bridge_auth.test.js` PASS.
+- Job `Android Kotlin compile (no APK packaging)` sudah melewati setup Java/Python dan instalasi Android SDK; langkah `:app:compileDebugKotlin` masih IN_PROGRESS saat checkpoint ini. Belum boleh dinyatakan lulus atau gagal.
+- Ini adalah pengujian pada baseline main yang sebelumnya tidak memiliki CI run terdeteksi. Hasil Python/Node dapat dihitung sebagai bukti deterministik pada SHA ini; Kotlin dan runtime/device masih terbuka.
+- Tidak ada APK packaging. Fase 0 tetap 84/100 sampai Kotlin compile selesai dan gap runtime/E2E/persistence/provider tetap ditutup dengan bukti. Fase 1 tetap NOT STARTED.
