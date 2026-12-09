@@ -951,9 +951,13 @@ def sanitized_settings(cfg: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     }
 
 def _price_is_zero(value: Any) -> bool:
+    # bool is an int subclass in Python; False must not masquerade as an
+    # explicit numeric price supplied by the provider catalogue.
+    if value is None or isinstance(value, bool):
+        return False
     try:
         return float(value) == 0.0
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return False
 
 
