@@ -2560,12 +2560,10 @@ object LinuxRuntimeManager {
                     }
                     line = reader.readLine()
                 }
-                if (!finished) {
-                    // EOF is not a successful completion signal. Without an
-                    // explicit terminal SSE event, treat the response as
-                    // truncated so partial AI output is never marked "done".
-                    onError(ChatStreamTerminalContract.incompleteEofError)
-                }
+                // EOF is not a successful completion signal. Without an
+                // explicit terminal SSE event, treat the response as truncated
+                // so partial AI output is never marked "done".
+                ChatStreamTerminalContract.errorAtEof(terminalEventReceived = finished)?.let(onError)
             }
         } catch (e: Exception) {
             onError(e.message ?: "Koneksi ke bridge terputus")
