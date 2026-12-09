@@ -3929,4 +3929,7 @@ PR #52 pada `fix/openrouter-cached-price-evidence-20261209`:
 - Python compile/unit tests pada exact head: **189 tests PASS** (push run `48207500351`).
 - Android Kotlin/JVM/instrumentation-source job masih berjalan saat catatan ini dibuat; PR belum boleh digabung sebelum push dan pull-request checks exact-head seluruhnya sukses.
 - Tidak ada live request provider atau penggunaan API key; tidak ada Android device/E2E test. Perubahan ini memperkuat bukti cache, tetapi tidak membuktikan bahwa harga provider tidak berubah setelah katalog diverifikasi. Live price/quota verification tetap hard gate.
+
+- PR #52 exact head `696d9481d7bbae3394e1ec34c674a1893233759b`: push run `48207500351` **SUCCESS**, pull-request run `48207506569` **SUCCESS**. Python: 189 tests; Android Kotlin compile, JVM unit tests, dan instrumentation-source compile: PASS.
+- PR #52 merged ke main sebagai `40dea2e7f19b2f03aa065ae4e19eee5bb9d27f0a`. Post-merge main CI belum tersedia pada saat pembaruan ini; verifikasi post-merge tetap wajib.
 - Product readiness tetap **37/100 — NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 tidak dimulai dan APK tidak dipaketkan.
