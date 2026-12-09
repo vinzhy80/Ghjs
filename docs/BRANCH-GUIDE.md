@@ -146,3 +146,17 @@ Audit deliverable completion tetap 84/100 sebagai metrik historis terpisah. Hard
 - No open PRs at checkpoint. 57 branches remain; no refs were deleted. Do not prune stacked historical branches without checking unique diff/PR/workflow dependencies.
 - Product readiness **37/100 — NOT READY**; historical audit deliverable completion 84/100 is not product readiness. Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical ARM64, full user E2E, and live zero-cost provider gates remain open. No APK release or distribution.
 - Next action: verify post-merge run `48203900428`, then pick the next confirmed mainline blocker with tests; keep one consolidated remediation stream.
+
+
+## Mainline branch and remediation status — 9 December 2026 (after PR #51)
+
+- Main: `ab7506c3dbac55bf4c0d05c1af8d2beffbfc81c0`; there are no open pull requests.
+- PR #48 merged `16e2848`: media API key path, JSON request body bound, fail-closed workspace index metadata; post-merge CI `48205119683` SUCCESS.
+- PR #49 merged `b904ae5`: render start requires a valid job ID; post-merge CI `48205241434` SUCCESS.
+- PR #50 merged `8dcea1d`: stop render status polling when `isRendering` becomes false; post-merge CI `48206063948` SUCCESS.
+- PR #51 merged `ab7506c`: usage ledger is thread- and process-serialized to prevent provider quota lost updates; post-merge CI `48206380121` SUCCESS, 188 Python / 78 Node and Android source/JVM/instrumentation checks passed.
+- PRs #42–#47 and provider SSE terminal validation remain merged. PR #46 was a duplicate and is closed.
+- Branch inventory currently has 61 refs. This checkpoint deleted no refs. Before pruning, classify which refs are merged/stale/active and ensure no unique commits or open workflow dependency is lost. Do not describe branch cleanup as completed.
+- Product readiness **37/100 — NOT READY**. Historical audit deliverable score 84/100 is separate. Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized.
+- Outstanding gates: physical ARM64 Android/Termux bootstrap, Bridge/restart, FFmpeg/FFprobe, Gallery/media behavior, full UI-driven production E2E, live zero-cost provider billing/price/quota/fallback. CI is not device acceptance. No APK release.
+- Next target: inspect provider free-tier allowlists against current authoritative provider plan/quota facts and real runtime fallback behavior; maintain explicit UNKNOWN/verified status until live validation. Continue with consolidated changes and exact-head CI.

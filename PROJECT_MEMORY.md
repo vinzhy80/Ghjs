@@ -690,3 +690,29 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Post-merge main run `48203900428` completed SUCCESS on exact SHA `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - No physical Android network interruption or FFmpeg device E2E. Product readiness remains 37/100; Phase 0 IN PROGRESS / NOT ACCEPTED.
 - Current unrelated open PR #48 addresses Bridge media key storage and JSON body bounds; do not create duplicate work in that area.
+
+
+## Mainline checkpoint — 9 December 2026, after PR #51
+
+### Baseline
+- Current baseline at checkpoint: `main@ab7506c3dbac55bf4c0d05c1af8d2beffbfc81c0`.
+- There are no open pull requests. GitHub branch inventory: 61 refs. No branch refs were deleted in this batch; do not claim cleanup is complete. Audit and prune only after identifying unique commits/PR/workflow dependencies.
+
+### Recent merged fixes
+- PR #48 merged as `16e2848`: Bridge media API keys now resolve to the path the Android settings UI actually writes; JSON body cap is measured in bytes and stops buffering after overflow; workspace index fails closed on corrupt/unreadable/symlink metadata and delete success is preserved if another workspace prevents index refresh. Exact PR head `ff5b6bf9cb93e9029c2e0e7413dd1465969dead0`; push and PR runs `48204721939` and `48204730908` SUCCESS; 185 Python / 78 Node, Kotlin compile, JVM unit tests and instrumentation-source compile passed. Post-merge run `48205119683` SUCCESS.
+- PR #49 merged as `b904ae5b352574dfec37924e4ef8b1a9620dcc2a`: reject a render-start success response without a `job_id`. Exact-head push/PR runs `48204789198` and `48204954452` SUCCESS; post-merge run `48205241434` SUCCESS.
+- PR #50 merged as `8dcea1d97489568470e88375169b840faa943618`: polling LaunchedEffect now keys on `isRendering`, so it is cancelled and restarted when a terminal status turns rendering off; the next effect exits instead of continuing to poll and repeatedly reloading completed output. Exact-head push/PR runs `48205615903` and `48205655003` SUCCESS; post-merge run `48206063948` SUCCESS.
+- PR #51 merged as `ab7506c3dbac55bf4c0d05c1af8d2beffbfc81c0`: usage ledger mutation is serialized with a per-process `RLock` and cross-process POSIX `flock`; `record_usage`, `update_from_headers`, and `mark_retry_after` use an atomic read-modify-write transaction; live catalogue refresh merges metadata under the same lock instead of writing stale snapshots. Exact PR head `c64537f300e92b4ac7b4800bc285933072c0d3e1`; push run `48205535088` and PR run `48206053974` SUCCESS; post-merge run `48206380121` SUCCESS. Post-merge: 188 Python tests, 78 Node tests, Kotlin compile, JVM unit tests, instrumentation-source compile all passed.
+- Earlier PRs #42–#47 and provider SSE terminal validation remain merged and documented above. PR #46 was closed as duplicate of #45.
+
+### Product readiness — unchanged
+- Product readiness remains **37/100 — NOT READY**. Historical audit deliverable completion **84/100** is a different measure and must not be reported as product readiness.
+- Phase 0 remains **IN PROGRESS / NOT ACCEPTED**; Phase 1 is not authorized.
+- CI/source validations are not Android device acceptance. Still unverified: physical ARM64 Android bootstrap/SYMLINKS, Termux and Bridge lifecycle/restart, device FFmpeg/FFprobe, Gallery/media playback/range/delete/recovery on device, complete UI→AI provider→assets→render→Gallery user flow, and live zero-cost-provider pricing/quota/fallback verification.
+- No APK was built. Do not prioritize packaging until the product acceptance gates pass.
+
+### Next execution
+- Continue from this exact main SHA; do not reopen completed PR branches or repeat these fixes.
+- Audit remaining zero-cost provider routing, model/catalog pricing provenance and live quota/fallback behavior. Existing unit tests alone do not prove actual provider cost is zero.
+- Review existing physical-device acceptance lane when an authorized ARM64 device or repository-configured Firebase test credentials are available. Never request secrets in chat.
+- Branch housekeeping remains incomplete: 61 refs are present. Classify merged/stale/active refs and document each branch before deleting; no ref-deletion operation was executed in this batch.

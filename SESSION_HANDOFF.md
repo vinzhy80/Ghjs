@@ -793,3 +793,17 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Post-merge main run `48203900428` SUCCESS on exact merge SHA.
 - No physical-device network-cut or FFmpeg E2E test. Readiness remains 37/100, Phase 0 IN PROGRESS / NOT ACCEPTED.
 - PR #48 currently handles Bridge media-key storage / JSON body limits; avoid duplicate implementation.
+
+
+## Handoff — latest mainline state (9 December 2026, after PR #51)
+
+- Main baseline: `ab7506c3dbac55bf4c0d05c1af8d2beffbfc81c0`.
+- No open PRs; 61 branch refs remain. No refs were deleted in this batch.
+- PR #48 merged `16e2848`: canonical media-key path, byte-counted JSON body cap, fail-closed workspace index metadata. Post-merge CI `48205119683` SUCCESS (exact head push/PR CI `48204721939` / `48204730908`, 185 Python / 78 Node, Kotlin/JVM/instrumentation compile).
+- PR #49 merged `b904ae5`: render-start success requires `job_id`. Exact push/PR CI `48204789198` / `48204954452` SUCCESS; post-merge `48205241434` SUCCESS.
+- PR #50 merged `8dcea1d`: render status polling effect now keys on `isRendering` and stops after terminal state. Exact push/PR CI `48205615903` / `48205655003` SUCCESS; post-merge `48206063948` SUCCESS.
+- PR #51 merged `ab7506c`: usage/quota ledger now serializes read-modify-write through thread + process locks; avoids lost updates between workers. Exact PR head `c64537f300e92b4ac7b4800bc285933072c0d3e1`; push/PR CI `48205535088` / `48206053974` SUCCESS; post-merge `48206380121` SUCCESS (188 Python / 78 Node + Kotlin/JVM/instrumentation-source compile).
+- Earlier merged: PR #42 workspace false-empty-state repair; #43 canonical workspace creation name; #44 AI artifact filesystem confinement + protect `project.json`; #45 refresh cancellation propagation; #47 render status retries and per-workspace state; provider SSE terminal validation commit `ac2b3db`. PR #46 duplicate closed.
+- Product readiness remains **37/100 NOT READY**; historical audit output 84/100 is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized.
+- No APK packaged. Not yet verified on a physical Android ARM64 device: Termux/bootstrap/SYMLINKS, Bridge startup/restart, FFmpeg/FFprobe, Gallery media lifecycle, full user-driven UI→provider→assets→render flow, or real zero-cost-provider billing/quota/fallback.
+- Next: audit actual free-provider routing/catalog provenance and live quota/fallback constraints; do not claim zero cost from static allowlists alone. Continue one consolidated remediation stream with exact-head CI. Device lane only when actual ARM64 device or approved Firebase repo configuration is available. Branch cleanup remains outstanding; classify all 61 refs before deleting any.
