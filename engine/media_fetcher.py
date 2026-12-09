@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Optional
 
 from engine.egress_proxy import PublicEgressProxy
+from engine.workspace_paths import validate_workspace_name
 
 def _get_ffmpeg_bin() -> str:
     cache_bin = _ensure_cache_bin() / "ffmpeg"
@@ -581,11 +582,10 @@ def _validate_media_download_url(raw_url: str) -> str:
     return url
 
 def _resolve_download_project_dir(project_name: str) -> Optional[Path]:
-    name = str(project_name or "").strip()
-    if (not name or name in {".", ".."} or "/" in name or "\\\\" in name
-            or any(ord(char) < 32 or ord(char) == 127 for char in name)
-            or Path(name).name != name):
-        raise ValueError("Nama project tidak valid")
+    try:
+        name = validate_workspace_name(project_name)
+    except ValueError as exc:
+        raise ValueError("Nama project tidak valid") from exc
 
     workspaces_path = Path("workspaces")
     if not workspaces_path.exists():

@@ -55,8 +55,10 @@ class MediaDownloadIsolationTests(unittest.TestCase):
         previous = os.getcwd()
         os.chdir(self.work)
         try:
-            with self.assertRaisesRegex(ValueError, "Nama project"):
-                media_fetcher._resolve_download_project_dir("../outside")
+            for invalid_name in ("../outside", r"..\\outside", r"demo\\..\\outside"):
+                with self.subTest(invalid_name=invalid_name):
+                    with self.assertRaisesRegex(ValueError, "Nama project"):
+                        media_fetcher._resolve_download_project_dir(invalid_name)
 
             outside = self.root / "outside-project"
             outside.mkdir()
