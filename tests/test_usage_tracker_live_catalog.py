@@ -8,6 +8,20 @@ from engine import usage_tracker as ut
 
 
 class LiveCatalogEvidenceTests(unittest.TestCase):
+    def test_corrupt_ledger_blocks_network_refresh_before_provider_requests(self):
+        cfg = pc.default_config()
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger_path = Path(tmp) / "usage.json"
+            ledger_path.write_text("{broken", encoding="utf-8")
+            with (
+                patch("engine.usage_tracker.get_ledger_path", return_value=str(ledger_path)),
+                patch("engine.provider_config.load_config", return_value=cfg),
+                patch.object(ut, "_http_get_json") as network,
+            ):
+                with self.assertRaises(RuntimeError):
+                    ut.refresh_live_catalog_and_limits()
+                network.assert_not_called()
+
     def test_openrouter_live_catalog_requires_zero_input_and_output_price(self):
         cfg = pc.default_config()
         models = [
