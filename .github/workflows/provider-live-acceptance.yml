@@ -14,6 +14,7 @@ jobs:
     name: Verify live free model, actual cost, quota and model fallback route
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # The verifier allows enough output tokens for reasoning models to finalize a reply.
     steps:
       - name: Checkout source
         uses: actions/checkout@v6
