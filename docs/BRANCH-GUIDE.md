@@ -351,3 +351,14 @@ Tidak ada branch refs yang dihapus. Koneksi GitHub yang tersedia tidak memiliki 
 - Post-merge Engine Tests run `48247365047` pada exact merge SHA `58f4082626cb07e460e0b7796c21ab4937331aa9`: **SUCCESS 2/2**; Python 265, Node 78, Android Kotlin compile, JVM unit tests, instrumentation-source compile PASS.
 - Inventory setelah PR #71: **81 branch refs**, **71 PR historis** (40 merged, 31 closed-unmerged), **0 open**. Branch hasil PR #69–#71 disimpan sebagai arsip; tidak ada branch ref yang dihapus.
 - Tidak ada physical-device, live-provider, UI end-to-end atau APK packaging dalam PR ini.
+
+
+### Addendum — PR #72 / AUD-144 (9 Desember 2026)
+| Branch | Head | Status/keputusan |
+|---|---|---|
+| fix/android-crash-recovery-launch-20261209 | 324dab34ec8a | PR #72 merged ke main sebagai `503e40fd308f4730082e83ff92713624356de010`; arsip, jangan cherry-pick ulang. |
+- AUD-144 memperbaiki peluncuran CrashActivity yang sebelumnya dipost ke main looper yang dapat sedang macet oleh uncaught exception. CrashActivity kini berjalan di proses `:crash`; crash handler utama memanggil startActivity langsung dan proses recovery tidak memasang handler recursive.
+- Exact-head push/PR runs `48248136949` / `48248182995`: SUCCESS; Python 265, Node 78, Android Kotlin/JVM/instrumentation-source compile PASS.
+- Post-merge Engine Tests run `48248616653` pada exact merge SHA `503e40fd308f4730082e83ff92713624356de010`: **SUCCESS 2/2**; Python 265, Node 78, Android Kotlin compile, JVM unit tests, instrumentation-source compile PASS.
+- Inventory setelah PR #72: **82 branch refs**, **72 PR historis** (41 merged, 31 closed-unmerged), **0 open**. Branch hasil PR #69–#72 disimpan sebagai arsip; tidak ada branch ref yang dihapus.
+- Tidak ada crash injection pada Android nyata, physical-device acceptance, live-provider, UI end-to-end, atau APK packaging dari PR ini. Perbaikan launch diagnostics bukan bukti akar crash telah teratasi.
