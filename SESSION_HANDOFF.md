@@ -896,3 +896,14 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Audit report update `f53b321d28daa88c231cb25248caef967f334c05`; roadmap update `5e677772faf6ea50875cd8276dfc67645254063b`.
 - Product readiness 37/100 NOT READY; audit deliverable 84/100 separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Live provider billing/quota and physical Android/full UI E2E remain hard gates.
 - Next: run physical device workflow only through an authorized workflow-dispatch path with Firebase credentials; continue remaining Phase 0 source and live-provider acceptance. Do not prioritize release APK.
+
+## Handoff — 9 December 2026 (PR #58 validation active)
+
+- Main checkpoint: `10ad67ad38dcb4ffc70628dfe6dde3e7027a45b1`.
+- PR #56 post-merge Engine Tests `48210659438` SUCCESS on `ed68fe92126d8a227b636c1154c6b11b3612c006`: 203 Python tests + Android Kotlin/JVM/instrumentation-source compile.
+- PR #57 post-merge Engine Tests `48210842203` SUCCESS on `b98aa05212533502b3cc266907c4767e083137f9`: 203 Python tests + Android Kotlin/JVM/instrumentation-source compile. It extends physical acceptance test source to real Bridge render, FFprobe, Gallery, app restart, Bridge restart/recovery. Firebase Test Lab physical-device workflow has NOT been dispatched/run.
+- PR #58: https://github.com/vinzhy80/Ghjs/pull/58, branch `fix/context-memory-persistence-contract-20261209`, exact head `e5a7988909c0f0a3f109450898e4a55fea00bc8e`. Context-manager writes now raise a typed persistence error; Agent Hub returns a successful model answer with explicit `memory_persisted=false` / `memory_warning` metadata when history or working-memory persistence fails; Android shows the warning. Exact-head push run `48211579739`: Python 212 tests SUCCESS; Android compile in progress. PR run `48211587824`: Python SUCCESS; Android compile in progress. Do not merge until both exact-head workflows pass.
+- Latest inventory: 69 branch refs, one open PR (#58). No ref cleanup performed; connector exposes no delete-branch operation.
+- Firebase Test Lab workflow still requires `FIREBASE_SERVICE_ACCOUNT_JSON` and `FIREBASE_PROJECT_ID`; physical execution NOT RUN, and no device pass is claimed.
+- Product readiness 37/100 NOT READY; audit deliverable 84/100 separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. No release APK.
+- Next: finish PR #58 Android CI and post-merge CI; continue Phase 0 only after verified evidence. Do not repeat completed audits or duplicate merged changes.
