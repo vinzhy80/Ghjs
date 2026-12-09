@@ -54,6 +54,7 @@ class FreeProviderPolicyTests(unittest.TestCase):
         self.assertTrue(all(model["free"] for model in models))
 
     def test_openrouter_catalog_requires_both_cached_prices_to_be_zero(self):
+        verified_at = int(pc.time.time())
         cfg = {
             "verified_models": {
                 "openrouter": [
@@ -63,6 +64,7 @@ class FreeProviderPolicyTests(unittest.TestCase):
                             "source": "openrouter_models_api",
                             "prompt": "0",
                             "completion": "0",
+                            "verified_at": verified_at,
                         },
                     },
                     {
@@ -71,6 +73,7 @@ class FreeProviderPolicyTests(unittest.TestCase):
                             "source": "openrouter_models_api",
                             "prompt": "0",
                             "completion": "0.000001",
+                            "verified_at": verified_at,
                         },
                     },
                     {
@@ -78,6 +81,7 @@ class FreeProviderPolicyTests(unittest.TestCase):
                         "pricing_evidence": {
                             "source": "openrouter_models_api",
                             "prompt": "0",
+                            "verified_at": verified_at,
                         },
                     },
                 ]
@@ -87,6 +91,34 @@ class FreeProviderPolicyTests(unittest.TestCase):
         ids = {model["id"] for model in models}
         self.assertEqual(ids, {"vendor/free-model:free", "openrouter/free"})
         self.assertTrue(all(model["free"] for model in models))
+
+    def test_openrouter_cached_price_evidence_must_be_recent(self):
+        now = 1_800_000_000
+        cases = [
+            ("vendor/fresh:free", now - 60),
+            ("vendor/expired:free", now - pc.OPENROUTER_PRICING_EVIDENCE_TTL_SECONDS - 1),
+            ("vendor/future:free", now + 1),
+            ("vendor/boolean-time:free", False),
+            ("vendor/missing-time:free", None),
+        ]
+        verified = []
+        for model_id, verified_at in cases:
+            evidence = {
+                "source": "openrouter_models_api",
+                "prompt": "0",
+                "completion": "0",
+            }
+            if verified_at is not None:
+                evidence["verified_at"] = verified_at
+            verified.append({"id": model_id, "pricing_evidence": evidence})
+
+        with patch("engine.provider_config.time.time", return_value=now):
+            models = pc.provider_models("openrouter", {
+                "verified_models": {"openrouter": verified}
+            })
+
+        model_ids = {model["id"] for model in models}
+        self.assertEqual(model_ids, {"vendor/fresh:free", "openrouter/free"})
 
     def test_openrouter_requires_zero_prompt_and_completion_prices(self):
         self.assertTrue(pc._is_openrouter_free_model({
@@ -301,6 +333,7 @@ class FreeProviderPolicyTests(unittest.TestCase):
             patch("engine.provider_config.load_config", return_value=cfg),
             patch("engine.provider_config.save_config", return_value=True),
             patch("engine.provider_config.urllib.request.urlopen", side_effect=fake_urlopen),
+            patch("engine.provider_config.time.time", return_value=1_800_000_000),
         ):
             result = pc.verify_and_fetch_models("openrouter", api_key="secret-openrouter-key")
 
@@ -315,11 +348,11 @@ class FreeProviderPolicyTests(unittest.TestCase):
         self.assertEqual(by_id["openrouter/free"]["capabilities"], pc._caps())
         self.assertEqual(
             by_id["vendor/vision:free"]["pricing_evidence"],
-            {"source": "openrouter_models_api", "prompt": "0", "completion": "0"},
+            {"source": "openrouter_models_api", "prompt": "0", "completion": "0", "verified_at": 1_800_000_000},
         )
         self.assertEqual(
             by_id["vendor/text:free"]["pricing_evidence"],
-            {"source": "openrouter_models_api", "prompt": "0", "completion": "0"},
+            {"source": "openrouter_models_api", "prompt": "0", "completion": "0", "verified_at": 1_800_000_000},
         )
         self.assertNotIn("secret-openrouter-key", " ".join(requests))
 

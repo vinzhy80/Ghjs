@@ -43,6 +43,7 @@ CONFIG_REL_PATH = os.path.join("config", "providers.json")
 CLI_STATUS_TIMEOUT_SECONDS = 20
 CLI_STATUS_TTL_SECONDS = 120
 CLI_STATUS_CACHE_TTL_SECONDS = 24 * 3600
+OPENROUTER_PRICING_EVIDENCE_TTL_SECONDS = 24 * 3600
 
 # Model Gemini AKTIF (Desember 2026). Keluarga 1.0/1.5/2.0 dan 3-pro-preview
 # sudah pensiun, jadi tidak boleh dipakai sebagai default/fallback.
@@ -757,6 +758,7 @@ def provider_models(provider: str, config: Optional[Dict[str, Any]] = None) -> L
                 or price_evidence.get("source") != "openrouter_models_api"
                 or not _price_is_zero(price_evidence.get("prompt"))
                 or not _price_is_zero(price_evidence.get("completion"))
+                or not _openrouter_price_evidence_is_fresh(price_evidence)
             ):
                 continue
             evidence = item.get("capability_evidence")
@@ -961,6 +963,22 @@ def _price_is_zero(value: Any) -> bool:
         return False
 
 
+def _openrouter_price_evidence_is_fresh(
+    evidence: Any, now: Optional[float] = None
+) -> bool:
+    """Accept cached OpenRouter prices only for 24 hours after verification."""
+    if not isinstance(evidence, dict):
+        return False
+    verified_at = evidence.get("verified_at")
+    if isinstance(verified_at, bool) or not isinstance(verified_at, (int, float)):
+        return False
+    try:
+        age = (time.time() if now is None else float(now)) - float(verified_at)
+    except (TypeError, ValueError, OverflowError):
+        return False
+    return 0 <= age <= OPENROUTER_PRICING_EVIDENCE_TTL_SECONDS
+
+
 def _is_openrouter_free_model(model: Dict[str, Any]) -> bool:
     model_id = str(model.get("id") or "").lower()
     pricing = model.get("pricing") or {}
@@ -1093,6 +1111,7 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
             m_req = urllib.request.Request(models_url, headers={"User-Agent": "ContentStudio/3.8"})
             with urllib.request.urlopen(m_req, timeout=15) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
+            catalog_verified_at = int(time.time())
             raw_models = data.get("data") or []
             for m in raw_models:
                 mid = str(m.get("id") or "")
@@ -1123,6 +1142,7 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                         "source": "openrouter_models_api",
                         "prompt": str(pricing.get("prompt")),
                         "completion": str(pricing.get("completion")),
+                        "verified_at": catalog_verified_at,
                     }
                     models.append(model)
             if not any(m.get("id") == "openrouter/free" for m in models):
