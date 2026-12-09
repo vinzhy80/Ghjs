@@ -4214,3 +4214,25 @@ Pada baseline `main@8c896d934bc07e22ebeeed1d87d997c1db31d215`, beberapa helper m
 - Belum dilakukan filesystem symlink/permission fault injection pada Android ARM64 nyata. CI tidak membuktikan perilaku storage perangkat.
 - Acceptance Fase 0 tetap tertahan oleh physical-device runtime/FFmpeg/FFprobe, user-driven UI → AI/assets → render → Gallery/MediaStore → playback/delete/restart, serta provider-live zero-cost/billing/quota/fallback.
 - Product readiness tetap **37/100 — NOT READY**; audit deliverable **84/100** metrik terpisah. Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi.
+
+## 123. Force yt-dlp downloader HTTP(S) through public egress proxy — PR #66
+
+### Temuan dan risiko
+- PR #64 memvalidasi URL awal yt-dlp, tetapi request extractor/redirect/manifest/segment masih memakai request stack yt-dlp. Ini belum menegakkan pemeriksaan public IP pada setiap tujuan jaringan.
+- Downloader eksternal dapat memproses protokol selain HTTP(S); mengandalkan pemeriksaan URL awal saja tidak cukup untuk mencegah jalur format tertentu keluar lewat protokol non-HTTP.
+
+### Remediasi terintegrasi
+- Tambah `engine/egress_proxy.py`: server proxy lokal sementara hanya bind `127.0.0.1`; setiap HTTP absolute-form request dan HTTPS CONNECT diurai, target dinormalisasi, semua hasil DNS harus publik sesuai shared policy, lalu socket dibuat ke IP yang sudah dipin. Redirect memicu request tujuan baru dan validasi ulang. HTTPS diteruskan sebagai tunnel TLS tanpa interception.
+- HTTP hanya port 80; HTTPS CONNECT hanya port 443, mencegah penggunaan proxy sebagai generic TCP CONNECT relay.
+- `media_fetcher.py` menjalankan yt-dlp dengan `--ignore-config` + `--proxy`, mengatur `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` (upper/lower), mengosongkan `NO_PROXY`, memaksa native HLS, dan membatasi format ke protocol HTTP/HTTPS, HTTP DASH segments, dan native HLS. Jalur FFmpeg section-download tetap menerima proxy configuration.
+
+### Validasi
+- PR #66 exact head `98b850f2060fd164631ec1b4fd32cba985a32eef`; merge `6cffdacba4b0f28a115d05d66f4be85cde7f98d8`.
+- Push run `48220729663`, PR run `48220737224`, post-merge run `48221065806`: **SUCCESS 2/2**.
+- Python suite **253 tests passed**; Android Kotlin/JVM/instrumentation-source compile **PASS** tanpa APK packaging.
+- Tes baru mencakup HTTP forwarding ke validated/pinned IP, HTTPS CONNECT tunnel, private/link-local rejection, redirect target revalidation, nonstandard-port refusal, proxy environment di child process, dan protocol allowlist.
+
+### Batas yang tetap terbuka
+- Proxy ini memaksa HTTP(S) pada downloader paths yang dikonfigurasi, tetapi bukan kernel/OS-level firewall, network namespace, atau seccomp sandbox. Direct socket path tak terduga dari kode masa depan tidak dibuktikan mustahil.
+- Belum ada physical Android runtime, actual video download, production user UI→provider→render→Gallery E2E, Android MediaStore/System Gallery, atau live provider billing/zero-cost/quota acceptance.
+- Product readiness tetap 37/100 — NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 tidak diotorisasi.
