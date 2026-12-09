@@ -54,7 +54,7 @@ fun WorkspaceListScreen(
     var showCreate by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        runCatching { StudioRepository.refreshWorkspaces() }
+        StudioRepository.refreshWorkspaces()
     }
 
     Column(
