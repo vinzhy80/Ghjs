@@ -4373,7 +4373,7 @@ Pada `ContentStudioApp.installCrashHandler()`, default uncaught-exception handle
 - Tiga unit test memverifikasi main process mendapat crash handler, proses `:crash` tidak memasang recursive handler, dan process name unknown/unrelated tidak dianggap main.
 - Push Engine Tests run `48248136949`: **SUCCESS** — Python **265 tests PASS**, Node **78/78 PASS**, Android Kotlin/JVM/instrumentation-source compile **PASS**.
 - Pull-request Engine Tests run `48248182995`: **SUCCESS** — Python **265 tests PASS**, Node **78/78 PASS**, Android Kotlin/JVM/instrumentation-source compile **PASS**.
-- Post-merge Engine Tests run `48248616653` berjalan pada exact merge SHA `503e40fd308f4730082e83ff92713624356de010`; hasil Android pascamerge belum terminal saat catatan ini dibuat.
+- Post-merge Engine Tests run `48248616653` pada exact merge SHA `503e40fd308f4730082e83ff92713624356de010`: **SUCCESS 2/2** — Python **265 tests PASS**, Node **78/78 PASS**, Android Kotlin compile, JVM unit tests, instrumentation-source compile **PASS**.
 
 ### Batas dan status fase
 - AUD-144 memperbaiki jalur peluncuran layar diagnostik, bukan akar exception yang menyebabkan aplikasi crash. Belum ada crash injection pada perangkat Android nyata atau bukti bahwa seluruh crash/background-launch scenario akan selalu menampilkan layar; pembatasan background activity launch OS tetap relevan.
