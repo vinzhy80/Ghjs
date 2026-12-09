@@ -818,3 +818,14 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Earlier batches #48–#51 remain integrated and their post-merge checks passed. Do not reopen or duplicate them.
 - Product readiness remains 37/100 NOT READY; historical audit deliverable 84/100 is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. No physical Android ARM64, live provider billing/quota/fallback, full user E2E, or release APK acceptance.
 - Next action: verify run `48207822940`, then continue live free-provider and full workflow acceptance gaps. No APK packaging. Branch cleanup remains incomplete; inspect and classify all refs before deletion.
+
+## Handoff — 9 December 2026 (after PR #53)
+
+- Main: `c94836fdca3a76fdfa4bc06aa0bd4a3889584bfb`.
+- PR #52 OpenRouter price evidence merged as `40dea2e7f19b2f03aa065ae4e19eee5bb9d27f0a`; post-merge run `48207822940` SUCCESS.
+- PR #53 rolling RPM + atomic reservation merged as `c94836fdca3a76fdfa4bc06aa0bd4a3889584bfb`. Exact PR head `2d5634cd47db2b5034be015d25cfe6dc87f18118`; push and PR runs `48208309043` / `48208372289` SUCCESS; 192 Python tests and Android compile/JVM/instrumentation-source compile PASS.
+- Main post-merge run `48208635033`: Python 192 PASS; Android job was still running at checkpoint.
+- PR #54 is an active follow-up on `fix/openrouter-pricing-evidence-freshness-20261209`, exact head `1381266ac1756cd2788ccc02ad33de83be484e06`; adds 24h TTL for persisted OpenRouter price evidence. Its base is before PR #53; verify mergeability and exact-head checks. Do not duplicate its work.
+- Audit Section 114 commit `b286a3a3ee50905d99a5187e9db8cb1ded4577ca`; roadmap update `1daa216c4a9342d382291d171284fc1f37688156`.
+- Product readiness 37/100 NOT READY; audit deliverable 84/100 is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android/device E2E and live provider pricing/quota/fallback remain unverified. No APK packaging.
+- Next: verify `48208635033`; finish PR #54; continue the real Android ARM64 and full user E2E/live-provider acceptance blockers.
