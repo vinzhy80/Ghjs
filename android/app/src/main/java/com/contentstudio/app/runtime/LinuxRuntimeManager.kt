@@ -639,7 +639,10 @@ object LinuxRuntimeManager {
 
         scope.launch {
             try {
+                _setupStage.value = 1
+                _setupMessage.value = "Menyiapkan sistem dasar Linux..."
                 val paths = BootstrapInstaller.getPaths(context)
+                appendLog("[1/4] Memastikan Bridge lama berhenti sebelum setup pada ${paths.prefixDir}")
                 if (!RuntimeSetupGate.runAfterConfirmedShutdown(::shutdownServerCleanly) {
                     // Bootstrap, scripts, and the production core are mutable runtime state.
                     // Never replace them while an older Bridge process may still read them.
@@ -663,10 +666,8 @@ object LinuxRuntimeManager {
                 val prefix = paths.prefixDir
                 val home = paths.homeDir
 
-                // TAHAP 1: Bootstrap, Bridge assets, dan production core sudah
-                // dipersiapkan setelah proses Bridge lama berhenti dengan terkonfirmasi.
-                _setupStage.value = 1
-                _setupMessage.value = "Menyiapkan sistem dasar Linux..."
+                // Bootstrap, asset Bridge, dan production core sudah dipersiapkan
+                // setelah proses Bridge sebelumnya berhenti dengan terkonfirmasi.
                 appendLog("[1/4] Bootstrap dan asset runtime siap; melanjutkan konfigurasi Linux.")
 
                 // TAHAP 2: Pasang & verifikasi libc++ terbaru + Node.js + npm-cli.js + Python + CA-Certificates
