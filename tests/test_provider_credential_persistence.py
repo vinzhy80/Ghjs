@@ -1,4 +1,6 @@
 import json
+import os
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -36,19 +38,19 @@ class ProviderCredentialPersistenceTests(unittest.TestCase):
                 }]
             }
 
-        with (
-            patch.dict(ut.LIVE_MODEL_ENDPOINTS, {
-                "gemini": "https://generativelanguage.googleapis.com/v1beta/models"
-            }, clear=True),
-            patch("engine.usage_tracker.load_ledger", return_value=ut.default_ledger()),
-            patch("engine.usage_tracker._http_get_json", side_effect=fake_get),
-            patch("engine.usage_tracker.save_ledger", return_value=True),
-            patch("engine.provider_config.load_config", return_value={}),
-            patch("engine.provider_config.resolve_key",
-                  side_effect=lambda provider, _cfg: "secret-gemini-key" if provider == "gemini" else ""),
-            patch("engine.provider_config.save_config", return_value=True),
-        ):
-            result = ut.refresh_live_catalog_and_limits()
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                patch("engine.usage_tracker.get_ledger_path", return_value=os.path.join(tmp, "usage.json")),
+                patch.dict(ut.LIVE_MODEL_ENDPOINTS, {
+                    "gemini": "https://generativelanguage.googleapis.com/v1beta/models"
+                }, clear=True),
+                patch("engine.usage_tracker._http_get_json", side_effect=fake_get),
+                patch("engine.provider_config.load_config", return_value={}),
+                patch("engine.provider_config.resolve_key",
+                      side_effect=lambda provider, _cfg: "secret-gemini-key" if provider == "gemini" else ""),
+                patch("engine.provider_config.save_config", return_value=True),
+            ):
+                result = ut.refresh_live_catalog_and_limits()
 
         self.assertEqual(result["synced"], ["gemini"])
         self.assertEqual(len(captured), 1)
