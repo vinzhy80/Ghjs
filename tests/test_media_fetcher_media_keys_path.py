@@ -102,18 +102,18 @@ class StockMediaKeyPathTests(unittest.TestCase):
 
     def test_cli_and_in_process_search_use_the_same_stock_key_loader(self):
         expected = [{"id": "photo-1", "provider": "pexels", "type": "photo"}]
-        with patch.object(media_fetcher, "_load_stock_keys", return_value=("cli-pexels", None)) as loader, \\
-             patch.object(media_fetcher, "_search_pexels", return_value=expected) as search:
-            output = io.StringIO()
-            with redirect_stdout(output):
-                media_fetcher.search([
-                    "--query", "cinematic forest",
-                    "--source", "pexels",
-                    "--type", "photo",
-                ])
-            self.assertEqual(json.loads(output.getvalue()), expected)
-            loader.assert_called_once()
-            search.assert_called_once_with("cinematic forest", 8, "cli-pexels")
+        with patch.object(media_fetcher, "_load_stock_keys", return_value=("cli-pexels", None)) as loader:
+            with patch.object(media_fetcher, "_search_pexels", return_value=expected) as search:
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    media_fetcher.search([
+                        "--query", "cinematic forest",
+                        "--source", "pexels",
+                        "--type", "photo",
+                    ])
+                self.assertEqual(json.loads(output.getvalue()), expected)
+                loader.assert_called_once()
+                search.assert_called_once_with("cinematic forest", 8, "cli-pexels")
 
 
 if __name__ == "__main__":
