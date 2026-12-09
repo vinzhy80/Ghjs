@@ -952,3 +952,13 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Audit Section 118 updated in commit `c893c50ed4fa0df2965f78030704b20fac5edcbb`; main PROJECT_MEMORY update `9497b09274d5cfb60f4473eb69398a0842494b73`.
 - 70 branch refs, 1 open PR (#60). No refs deleted.
 - Physical-device Firebase Test Lab NOT RUN. Provider-live zero-cost/tier/quota/fallback and full UI→Bridge→assets→render→Gallery/restart remain unverified. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no APK packaging.
+
+## Handoff — 9 December 2026 (after PR #60)
+
+- Main source: `204b139f5c37002d70c2f93398de62c8d2cd0368`.
+- PR #60 merged AUD-134: corrupt/unreadable session state is preserved instead of silently replaced by an empty default. Exact head `c49a99caa78c6eabe8b86e4f4914ec7b1abe3899`; push/PR runs `48212740637` / `48212747847` SUCCESS, 220 Python tests and Android compile/JVM/instrumentation-source checks.
+- Post-merge main run `48213106325` queued at checkpoint.
+- Audit Section 118 commit `b53105e050d1caa4b2f76771f27b6825b62d4f84`; roadmap `60f626a745b8e7803a2861134f284e5db78e1b93`.
+- Branch inventory 71 refs / 0 open PR. PR #59 duplicate closed; no refs deleted.
+- Product readiness 37/100 NOT READY; audit deliverable 84/100 separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android, live provider billing/quota, and full UI-to-output E2E remain unverified. No APK.
+- Next: verify `48213106325`, then continue remaining physical-device and live-provider acceptance. Avoid duplicate PR #58–#60.
