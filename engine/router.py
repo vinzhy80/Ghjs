@@ -889,14 +889,10 @@ def route_call(task: str, prompt: str, image_path: Optional[str] = None,
 
     # Evaluasi ketersediaan key
     total_keys_in_chain = 0
-    earliest_cooldown_overall = float("inf")
 
     for prov in chain:
         keys = parse_keys_for_provider(prov, env)
         total_keys_in_chain += len(keys)
-        st = get_provider_status(prov, keys, state)
-        if st["earliest_cooldown"] > 0 and st["earliest_cooldown"] < earliest_cooldown_overall:
-            earliest_cooldown_overall = st["earliest_cooldown"]
 
     if total_keys_in_chain == 0:
         err_msg = f"Belum ada API key yang terkonfigurasi untuk task '{task}'. Rantai provider: {chain}"
@@ -990,11 +986,32 @@ def route_call(task: str, prompt: str, image_path: Optional[str] = None,
                 state = load_state(cache_dir)
                 continue
 
-    # Jika loop selesai dan tidak ada return: seluruh provider sedang cooldown
+    # Semua kandidat telah habis. Hitung ulang dari state terbaru karena
+    # percobaan yang gagal di atas mungkin baru saja membuat cooldown baru.
     now = time.time()
-    err_msg = f"Seluruh provider untuk task '{task}' sedang cooldown ({diff}s lagi)."
+    cooldown_deadlines: List[float] = []
+    for prov in chain:
+        keys = parse_keys_for_provider(prov, env)
+        if not keys:
+            continue
+        provider_status = get_provider_status(prov, keys, state)
+        if provider_status["ready"] == 0 and provider_status["cooldown"] > 0:
+            deadline = float(provider_status["earliest_cooldown"] or 0.0)
+            if deadline > now:
+                cooldown_deadlines.append(deadline)
+
+    if cooldown_deadlines:
+        retry_seconds = max(1, int(min(cooldown_deadlines) - now + 0.999999))
+        err_msg = (
+            f"Seluruh provider untuk task '{task}' sedang cooldown. "
+            f"Coba lagi dalam {retry_seconds} detik."
+        )
+    else:
+        err_msg = (
+            f"Seluruh percobaan provider untuk task '{task}' gagal atau tidak tersedia. "
+            "Periksa konfigurasi key, kuota, dan koneksi lalu coba lagi."
+        )
     print(f"[!] {err_msg}", file=sys.stderr)
-    print(f"    Cooldown tercepat selesai dalam {diff} detik (sekitar pukul {earliest_str}).", file=sys.stderr)
     if raise_on_error:
         raise RuntimeError(err_msg)
     sys.exit(42)
