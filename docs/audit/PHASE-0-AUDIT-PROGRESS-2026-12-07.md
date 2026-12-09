@@ -4158,3 +4158,26 @@ Pada baseline `main@7ae6e9f16f067a545bcff2327d3e43b213ce2631`, `load_state()` me
 - Product readiness terakhir yang dinilai 37/100 — NOT READY; Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Skor kelengkapan audit 84/100 tetap metrik terpisah.
 - Firebase physical-device workflow belum dijalankan. Suite instrumentation yang ada mencakup bootstrap/Bridge health, FFmpeg/FFprobe, direct Bridge render, Bridge Gallery tree, dan restart app/Bridge; belum membuktikan user-driven UI/provider workflow atau Android MediaStore/System Gallery.
 - Tidak ada APK release packaging; Fase 1 belum diotorisasi.
+## 122. Media download public-target and bounded-write hardening — PR #64
+
+### Temuan
+- `engine/media_fetcher.py::download()` meneruskan URL mentah kepada yt-dlp tanpa memeriksa skema, embedded credentials, host lokal/private, atau DNS result sebelum menjalankan subprocess.
+- `engine/assets/stock_worker.py::_download()` memakai `urllib.request.urlopen` langsung, membaca seluruh respons ke memori tanpa batas, serta menulis langsung ke path tujuan. Redirect tidak memakai transport pinned; kegagalan berpotensi meninggalkan file parsial/menimpa aset lama.
+- `engine.fetch._resolve_public_http_target()` menerima explicit port `0` secara keliru karena memakai fallback `parsed.port or default`.
+
+### Remediasi terintegrasi
+- PR #64 membatasi URL awal yt-dlp ke HTTP(S), tanpa userinfo, whitespace/control chars, URL terlalu panjang, local/reserved hostname, DNS failure, dan seluruh jawaban DNS harus public. Validasi memakai helper bersama `_resolve_public_http_target`.
+- Port parsing di `engine.fetch` kini membedakan `None` dari nilai 0.
+- Stock Worker menggunakan `_safe_urlopen` dengan IP pinning, pemeriksaan redirect serta tanpa ambient proxy. File di-stream per chunk dengan cap 512 MiB, Content-Length guard, minimum payload, temp file satu direktori, fsync, dan atomic replace.
+- Tes baru: URL scheme/host/credentials/DNS/port rejection; penggunaan pinned transport; stream size cap; fail closed; no partial publication; existing asset preserved on error.
+
+### Validasi
+- Merge: `0b8f84715490dab5b4f830b522ed3832c7fe4421`; exact PR head `03113debd4f73a618a2577796e2aa97995bfafef`.
+- Push run `48217726699` dan PR run `48217775430`: **SUCCESS 2/2**. Python syntax/unit suite: **237 tests passed**. Android Kotlin/JVM/instrumentation-source compile: **SUCCESS**, tanpa APK packaging.
+- Post-merge run `48218108242`: Python job SUCCESS; Android job IN_PROGRESS saat ditulis.
+
+### Residual dan batas acceptance
+- URL guard yt-dlp hanya menilai URL input. Extractor, redirects, manifests, media playlists, dan segments masih bisa diambil menggunakan transport internal yt-dlp yang tidak dipaksa melewati IP-pinned proxy. Ini tetap residual egress/SSRF boundary; status belum CLOSED.
+- Stock Worker `_safe_urlopen` tidak sama dengan process-level yt-dlp isolation.
+- Tidak ada physical-device validation, MediaStore/System Gallery UI, user-driven full E2E, atau live provider billing/quota acceptance dari PR ini.
+- Product readiness tetap 37/100 — NOT READY. Fase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi; tidak ada APK release packaging.
