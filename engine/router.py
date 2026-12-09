@@ -32,14 +32,24 @@ import argparse
 import mimetypes
 import math
 import tempfile
+import stat
+import threading
+from contextlib import contextmanager
 import urllib.request
 import urllib.parse
 import urllib.error
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Dict, Any, List, Optional, Tuple, Iterator
 from engine.runtime import get_root_dir, get_cache_dir, load_runtime_env
 from engine.net import open_request
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Android/Termux and CI use POSIX.
+    fcntl = None
+
+_ROUTER_STATE_THREAD_LOCK = threading.RLock()
 
 # Provider definitions & priority chains
 # Auto routing hanya memakai Gemini Free Tier dan varian OpenRouter :free.
@@ -138,6 +148,35 @@ def _validate_state(state: Any) -> Dict[str, Any]:
             if not _valid_timestamp(cooldown_until):
                 raise ValueError(f"provider '{provider}' has an invalid cooldown deadline")
     return state
+
+
+@contextmanager
+def _state_file_lock(cache_dir: Optional[str] = None) -> Iterator[None]:
+    """Serialize legacy-router ledger mutations across threads and processes."""
+    if fcntl is None:
+        raise RuntimeError("Cross-process provider pacing lock is unavailable")
+
+    state_path = os.path.abspath(get_state_file_path(cache_dir))
+    lock_path = state_path + ".lock"
+    flags = (
+        os.O_CREAT
+        | os.O_RDWR
+        | getattr(os, "O_CLOEXEC", 0)
+        | getattr(os, "O_NOFOLLOW", 0)
+    )
+
+    with _ROUTER_STATE_THREAD_LOCK:
+        fd = os.open(lock_path, flags, 0o600)
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise OSError("Provider state lock path is not a regular file")
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
 
 
 def load_state(cache_dir: Optional[str] = None) -> Dict[str, Any]:
@@ -306,60 +345,65 @@ def parse_retry_after_seconds(value: Optional[str], now: Optional[datetime] = No
 
 def mark_key_cooldown(provider: str, key: str, index: int, error_msg: str,
                       retry_after: Optional[int] = None, cache_dir: Optional[str] = None):
-    """Menandai key mengalami cooldown (429 / quota limit) ke state."""
-    state = load_state(cache_dir)
-    now = time.time()
+    """Mark a provider key as cooling down under the shared ledger lock."""
+    # Serialize read-modify-write so concurrent provider failures cannot
+    # overwrite each other's cooldown records.
+    with _state_file_lock(cache_dir):
+        state = load_state(cache_dir)
+        now = time.time()
 
-    # Hitung durasi cooldown:
-    # 1. Jika ada header retry-after: gunakan nilai tersebut
-    # 2. Jika pesan mengindikasikan kuota harian habis: 3600 detik (1 jam)
-    # 3. Default limit per menit (RPM): 65 detik
-    err_lower = error_msg.lower()
-    if retry_after is not None:
-        duration = max(1, int(retry_after))
-    elif any(q in err_lower for q in ["daily", "quota", "per day", "exhausted", "billing"]):
-        duration = 3600
-    else:
-        duration = 65
+        if retry_after is not None:
+            duration = max(1, int(retry_after))
+        elif any(q in error_msg.lower() for q in ["daily", "quota", "per day", "exhausted", "billing"]):
+            duration = 3600
+        else:
+            duration = 65
 
-    cooldown_until = now + duration
-    k_id = get_key_id(key, index)
+        cooldown_until = now + duration
+        k_id = get_key_id(key, index)
+        providers = state.setdefault("providers", {})
+        provider_state = providers.setdefault(provider, {"last_call_ts": 0.0, "keys": {}})
+        keys_state = provider_state.setdefault("keys", {})
+        keys_state[k_id] = {
+            "cooldown_until": cooldown_until,
+            "cooldown_duration": duration,
+            "marked_at": now,
+            "reason": error_msg[:120],
+        }
+        save_state(state, cache_dir)
 
-    if "providers" not in state:
-        state["providers"] = {}
-    if provider not in state["providers"]:
-        state["providers"][provider] = {"last_call_ts": 0.0, "keys": {}}
-    if "keys" not in state["providers"][provider]:
-        state["providers"][provider]["keys"] = {}
+    print(
+        f"[!] Provider {provider.upper()} ({k_id}) rate-limited: "
+        f"cooldown {duration} detik ({error_msg[:60]}...).",
+        file=sys.stderr,
+    )
 
-    state["providers"][provider]["keys"][k_id] = {
-        "cooldown_until": cooldown_until,
-        "cooldown_duration": duration,
-        "marked_at": now,
-        "reason": error_msg[:120]
-    }
-    save_state(state, cache_dir)
-    print(f"[!] Provider {provider.upper()} ({k_id}) rate-limited: cooldown {duration} detik ({error_msg[:60]}...).", file=sys.stderr)
 
 def enforce_pacing(provider: str, pace: float, cache_dir: Optional[str] = None):
-    """Menahan jeda antar-panggilan ke provider yang sama untuk mencegah spike RPM."""
-    state = load_state(cache_dir)
-    prov_data = state.get("providers", {}).get(provider, {})
-    last_call = prov_data.get("last_call_ts", 0.0)
-    now = time.time()
-    elapsed = now - last_call
+    """Reserve a serialized provider slot, then wait outside the ledger lock."""
+    try:
+        pace_seconds = float(pace)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise RuntimeError("Provider pacing interval is invalid; request aborted.") from exc
+    if not math.isfinite(pace_seconds):
+        raise RuntimeError("Provider pacing interval is invalid; request aborted.")
+    pace_seconds = max(0.0, pace_seconds)
 
-    if elapsed < pace:
-        wait_sec = pace - elapsed
-        time.sleep(wait_sec)
+    # Reserve a start slot before releasing the lock. This prevents concurrent
+    # workers from reading the same last_call_ts and both sending immediately.
+    with _state_file_lock(cache_dir):
+        state = load_state(cache_dir)
+        providers = state.setdefault("providers", {})
+        provider_state = providers.setdefault(provider, {"keys": {}})
+        last_call = float(provider_state.get("last_call_ts", 0.0))
+        now = time.time()
+        scheduled_start = max(now, last_call + pace_seconds)
+        provider_state["last_call_ts"] = scheduled_start
+        save_state(state, cache_dir)
 
-    # Update last_call_ts
-    if "providers" not in state:
-        state["providers"] = {}
-    if provider not in state["providers"]:
-        state["providers"][provider] = {"keys": {}}
-    state["providers"][provider]["last_call_ts"] = time.time()
-    save_state(state, cache_dir)
+    wait_seconds = max(0.0, scheduled_start - time.time())
+    if wait_seconds > 0:
+        time.sleep(wait_seconds)
 
 # ==============================================================================
 # API REQUEST IMPLEMENTATIONS (URLLIB ONLY, ZERO DEPENDENCIES)
