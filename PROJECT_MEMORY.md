@@ -728,3 +728,14 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - This closes only the cached OpenRouter price-evidence source gap. It does not prove provider prices cannot change after catalogue verification or replace live provider transaction/pricing/quota/fallback acceptance.
 - Product readiness remains **37/100 — NOT READY**; audit deliverable completion remains 84/100 (separate metric). Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical ARM64 Android, complete UI→provider→assets→render→Gallery E2E, live zero-cost provider and media/restart acceptance remain unverified. No APK was built.
 - Next: verify post-merge run `48207822940`; continue with live provider price/quota/fallback evidence and remaining end-to-end workflow blockers. Do not repeat completed PR #48–#52 work. Branch housekeeping remains outstanding; classify refs before any deletion.
+
+## Mainline checkpoint — 9 December 2026, after PR #53
+
+- Main baseline: `c94836fdca3a76fdfa4bc06aa0bd4a3889584bfb`.
+- PR #52 post-merge Engine Tests run `48207822940` completed **SUCCESS** on exact merge SHA `40dea2e7f19b2f03aa065ae4e19eee5bb9d27f0a`; Python and Android jobs passed.
+- PR #53 merged: rolling RPM enforcement and atomic request reservation are now in main. Exact PR head `2d5634cd47db2b5034be015d25cfe6dc87f18118`; push `48208309043` and PR `48208372289` runs **SUCCESS** (192 Python tests; Kotlin compile, JVM unit tests, instrumentation-source compile).
+- Post-merge run `48208635033` on exact main merge SHA: Python 192 tests PASS; Android job still IN PROGRESS at checkpoint. Re-fetch before declaring post-merge CI complete.
+- PR #54 is open on `fix/openrouter-pricing-evidence-freshness-20261209`, head `1381266ac1756cd2788ccc02ad33de83be484e06`, and adds a 24-hour TTL to persisted OpenRouter zero-price evidence. It is a distinct follow-up to PR #52, not yet merged. Its target base is older than current main by PR #53; changed files are only `provider_config.py` and `test_provider_free_policy.py`, so verify mergeability and exact-head CI before merge. Do not create a duplicate.
+- Audit report: `phase-0/audit-progress@b286a3a3ee50905d99a5187e9db8cb1ded4577ca`, Section 114 records RPM gap and PR #53. Roadmap: `docs/content-studio-roadmap@1daa216c4a9342d382291d171284fc1f37688156`.
+- Product readiness remains **37/100 — NOT READY**; audit deliverable remains 84/100 (separate metric). Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical ARM64 Android, complete UI→provider→assets→render→Gallery E2E, live provider pricing/quota/fallback acceptance remain unverified. No APK built.
+- Next: verify post-merge run `48208635033`; finish/review PR #54 without duplicating its price-evidence TTL work; then continue physical/live provider and full workflow acceptance blockers.
