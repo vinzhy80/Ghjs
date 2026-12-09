@@ -981,3 +981,10 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - PR #60 AUD-134 post-merge Engine Tests `48213106325` SUCCESS; 220 Python tests + Android compile/JVM/instrumentation-source pass.
 - PR #56/#57/#58 and all earlier fixes remain integrated. No open PRs were expected at this checkpoint; no branch refs deleted.
 - Hard gates still open: dispatch Firebase Test Lab with authorized repo secret/variable, run actual FFmpeg/FFprobe render through Bridge on Android, Gallery/MediaStore, app/Bridge restart, live provider zero-cost/limits/fallback, and full UI workflow. No physical-device pass claimed. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no release APK.
+
+## Handoff verification — PR #61 post-merge complete
+
+- Exact post-merge run `48214043248` on `f2801fb27b4c102705999cc691fb146f7d6f1b25` **SUCCESS**: 221 Python tests and all Android Kotlin/JVM/instrumentation-source jobs passed.
+- Exact PR #61 push/PR checks `48213545502` and `48213617203` SUCCESS.
+- Latest product source PRs #55/#56/#57/#58/#60/#61 are merged. No open PRs at the last inventory check. Historical branch refs not deleted.
+- Do not claim physical Firebase Test Lab, live provider billing, real device FFmpeg/FFprobe, Gallery/MediaStore or restart acceptance; those remain not run. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no release APK.
