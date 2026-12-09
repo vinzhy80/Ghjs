@@ -11,7 +11,6 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.Modifier
-import com.contentstudio.app.data.StudioSettings
 import com.contentstudio.app.runtime.CrashStore
 import com.contentstudio.app.ui.screens.crash.CrashScreen
 import com.contentstudio.app.ui.theme.ContentStudioTheme
@@ -25,7 +24,6 @@ class CrashActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        StudioSettings.initialize(this)
         val log = intent.getStringExtra(EXTRA_LOG) ?: CrashStore.read(this).orEmpty()
 
         setContent {
