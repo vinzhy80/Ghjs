@@ -1682,10 +1682,15 @@ object LinuxRuntimeManager {
                 put("subtitle_preset", subtitlePreset)
             }.toString()
             val res = httpRequest("POST", "/workspaces/$workspace/render", body)
-            if (res.optString("status") == "ok") {
+            val responseError = RenderStartResponseContract.validationError(
+                status = res.optString("status"),
+                jobId = res.optString("job_id"),
+                error = res.optString("error"),
+            )
+            if (responseError == null) {
                 Result.success(res)
             } else {
-                Result.failure(Exception(res.optString("error", "Render request failed")))
+                Result.failure(Exception(responseError))
             }
         } catch (e: Exception) {
             Result.failure(e)
