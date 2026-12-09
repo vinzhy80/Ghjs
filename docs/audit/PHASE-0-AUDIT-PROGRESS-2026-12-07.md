@@ -3691,7 +3691,7 @@ Bukti pada baseline saat ini:
 - `studio-bridge.js:4189-4190`: route start render yang tersedia adalah `POST /workspaces/{name}/render`. Route status dan cancel berada pada `GET /workspaces/{name}/render/status` dan `POST /workspaces/{name}/render/cancel`.
 - Bila call gagal/tidak menghasilkan respons, `cmd_render_start()` hanya mengubah `project.stage = "render"`, lalu mengembalikan `{"status":"ok", ...}` (baris 705-710). Tidak ada job ID atau bukti job telah dibuat.
 
-P0-062 yang dicatat di Section 55 dengan demikian **belum tertutup pada main**. Kriteria penutupan tetap: endpoint harus sama dengan route canonical, kegagalan harus menghasilkan error eksplisit, dan tes kontrak memastikan job ID/status valid sampai terminal state.
+Pada baseline historis saat Section 105 ditulis, P0-062 belum tertutup. Remediasi berikutnya sudah diintegrasikan melalui PR #38 dan dibuktikan pada Section 106; status saat ini **CLOSED — SOURCE FIX + REGRESSION CI PASS**. Kriteria penutupan tetap: endpoint harus sama dengan route canonical, kegagalan harus menghasilkan error eksplisit, dan tes kontrak memastikan job ID/status valid sampai terminal state.
 
 ### AUD-132 — P1: CLI Bridge client tidak mengirim Bearer token; kegagalan auth disamarkan dan fallback dapat melewati guard Bridge
 Bukti lintas file:
@@ -3709,15 +3709,14 @@ Dampak terkonfirmasi dari alur source:
 Daftar `tests/` pada main mencakup test Bridge auth, render lifecycle/delete-race, render job store, dan render output confinement. Tidak ditemukan test khusus `studio_cli.call_bridge`, `cmd_project_delete`, atau kontrak route `cmd_render_start`. Test Bridge auth yang ada tidak membuktikan bahwa Master CLI mengirim Bearer token atau gagal secara fail-closed.
 
 ### Klasifikasi, kriteria penerimaan, dan batas bukti
-- P0-062: **OPEN** — render CLI dapat memberi false-success tanpa render job.
-- AUD-132: **P1 OPEN** — Bridge CLI client tidak autentik dan fallback delete dapat melewati guard render.
+- P0-062: **CLOSED di PR #38** — route render canonical dan job ID wajib diverifikasi; lihat Section 106.
+- AUD-132: **CLOSED di PR #38** — delegated token melalui fd 3, error dipertahankan, delete fail-closed tanpa local fallback; lihat Section 106.
 - Kriteria AUD-132:
   1. Tetapkan kontrak autentikasi internal yang aman untuk child CLI (token tidak boleh dikembalikan ke argv, log, atau source; gunakan mekanisme IPC/STDIN/env khusus dengan lifecycle dan akses terbatas).
   2. Jangan mengubah kegagalan HTTP/auth/timeout menjadi `None` yang ambigu; pertahankan kode/status error agar caller wajib fail-closed.
   3. Hapus fallback delete/render yang dapat melaporkan sukses tanpa konfirmasi Bridge. Penghapusan workspace harus melalui satu lifecycle/guard yang sama.
   4. Tambahkan tes: CLI mengirim autentikasi yang benar; 401/timeout menghasilkan error; delete saat render aktif tidak menghapus workspace; render CLI memakai route canonical dan hanya sukses bila job ID valid.
-- Batas bukti: ini adalah **static source finding** dengan call graph yang ditelusuri. Belum dilakukan request HTTP runtime atau fault injection; belum ada tes yang dijalankan pada sesi ini. Jangan menyebut issue fixed.
-- Tidak ada production source yang diubah. Pengerjaan tetap dalam otorisasi Fase 0 audit; implementasi remediasi dicatat sebagai pekerjaan fase berikutnya setelah otorisasi yang sesuai. Product readiness tidak dinaikkan; skor tetap 37/100 karena belum ada acceptance evidence baru.
+- Batas bukti pada saat snapshot historis Section 105: static source finding; request HTTP runtime belum dilakukan. Status tersebut **superseded** oleh PR #38 dan bukti exact-head/post-merge CI di Section 106. Penutupan hanya berlaku pada source + regression tests, bukan runtime Android.
 
 
 
