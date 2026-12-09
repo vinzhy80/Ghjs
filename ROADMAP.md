@@ -1516,3 +1516,12 @@ Engine Tests run `48214043248` on exact merge SHA `f2801fb27b4c102705999cc691fb1
 - Exact-head push run `48244746283` dan PR run `48244752494` SUCCESS: Python 257 tests; Node 78/78; Android Kotlin/JVM/instrumentation-source compile lulus.
 - Post-merge run `48245109402` pada exact merge SHA di atas sedang berjalan saat pembaruan roadmap; catat hasil terminalnya sebelum menyebut post-merge CI selesai.
 - Fase 0 tetap IN PROGRESS / NOT ACCEPTED. Product readiness tetap 37/100 — NOT READY; audit deliverable 84/100 terpisah. Fase 1 belum diotorisasi; tidak ada APK release packaging.
+
+
+### 2026-12-09 — AUD-142 legacy router cooldown ledger fail-closed (PR #70)
+- Temuan source-level AUD-142: `engine/router.py::load_state()` sebelumnya mengganti ledger existing yang rusak/tidak terbaca menjadi state kosong, sedangkan `save_state()` menelan kegagalan write/replace. Akibatnya catatan cooldown dan pacing bisa hilang dan router melanjutkan request seolah-olah state tersimpan.
+- PR #70 merged ke `main` sebagai `8ea642c17c4174978c689812e7c352302844d072`; exact PR head `8f5a408f3dc47dabe51bdc80d67ff86b7ca7b23a`. Existing-ledger read/schema errors kini fail-closed; save memakai unique same-directory temp, flush/fsync, atomic replace, cleanup, dan exception propagation agar request dibatalkan bila persistence gagal.
+- Enam regression tests baru mencakup corrupt ledger, schema validation, atomic save/failure, preservation last-good bytes, dan abort sebelum provider request ketika pacing tidak dapat disimpan.
+- Exact-head push/PR runs `48245664568` / `48245697255` SUCCESS: Python 263, Node 78 (push), Android Kotlin/JVM/instrumentation-source compile PASS.
+- Post-merge Engine Tests run `48246046019`: Python 263/263 SUCCESS; Android compile masih berjalan pada saat pembaruan roadmap. Tunggu hasil terminal sebelum menutup verifikasi pascamerge.
+- Phase 0 tetap IN PROGRESS / NOT ACCEPTED; product readiness tetap 37/100 NOT READY; audit deliverable 84/100 terpisah; Phase 1 belum diotorisasi; tidak ada APK release packaging.
