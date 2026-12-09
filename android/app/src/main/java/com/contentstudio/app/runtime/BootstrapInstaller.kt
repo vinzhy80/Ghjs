@@ -13,6 +13,32 @@ import java.util.zip.ZipInputStream
  * membangun symlink dari SYMLINKS.txt, dan menyesuaikan konfigurasi apt/dpkg.
  * Diadaptasi dari implementasi MIT AnyClaw BootstrapInstaller.kt.
  */
+/**
+ * A bootstrap is usable only when the shell, package manager and its state
+ * files are present and every required executable resolves inside this app's
+ * private prefix. A lone bin/sh entry is not proof of a healthy installation.
+ */
+internal fun isBootstrapHealthy(prefixDir: File): Boolean {
+    return try {
+        if (!prefixDir.isDirectory) return false
+        val prefix = prefixDir.canonicalFile.toPath()
+        val executables = listOf("bin/sh", "bin/apt", "bin/dpkg")
+        for (relative in executables) {
+            val file = File(prefixDir, relative)
+            if (!file.isFile || !file.canExecute()) return false
+            if (!file.canonicalFile.toPath().startsWith(prefix)) return false
+        }
+        val requiredFiles = listOf("etc/apt/apt.conf", "var/lib/dpkg/status")
+        for (relative in requiredFiles) {
+            val file = File(prefixDir, relative)
+            if (!file.isFile || !file.canonicalFile.toPath().startsWith(prefix)) return false
+        }
+        true
+    } catch (_: Exception) {
+        false
+    }
+}
+
 internal fun buildBootstrapAptConfig(prefix: String): String =
     """
     Dir "/";
@@ -66,7 +92,7 @@ object BootstrapInstaller {
 
     fun isBootstrapInstalled(context: Context): Boolean {
         val paths = getPaths(context)
-        return File(paths.prefixDir).isDirectory && File(paths.prefixDir, "bin/sh").exists()
+        return isBootstrapHealthy(File(paths.prefixDir))
     }
 
     /**
@@ -149,7 +175,7 @@ object BootstrapInstaller {
         val paths = getPaths(context)
         val prefixFile = File(paths.prefixDir)
 
-        if (prefixFile.isDirectory && File(prefixFile, "bin/sh").exists()) {
+        if (isBootstrapHealthy(prefixFile)) {
             Log.i(TAG, "Bootstrap sudah terpasang di ${paths.prefixDir}")
             File(paths.homeDir).mkdirs()
             File(paths.tmpDir).mkdirs()
