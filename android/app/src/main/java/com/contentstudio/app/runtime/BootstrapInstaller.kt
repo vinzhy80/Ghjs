@@ -60,6 +60,28 @@ internal fun buildBootstrapAptConfig(prefix: String): String =
     Dpkg::Options:: "--instdir=$prefix";
     """.trimIndent() + "\n"
 
+internal fun rewriteBootstrapShebang(content: String, prefix: String): String {
+    if (!content.startsWith("#!")) return content
+
+    val firstNewline = content.indexOf('\n')
+    val firstLine = if (firstNewline >= 0) content.substring(0, firstNewline) else content
+    val rest = if (firstNewline >= 0) content.substring(firstNewline) else ""
+    val termuxBin = "/data/data/com.termux/files/usr/bin/"
+    val newBin = "$prefix/bin/"
+    var patchedLine = firstLine
+
+    if (patchedLine.contains(termuxBin)) {
+        patchedLine = patchedLine.replace(termuxBin, newBin)
+    }
+    if (patchedLine.startsWith("#!/usr/bin/env ")) {
+        patchedLine = patchedLine.replaceFirst("#!/usr/bin/env ", "#!$prefix/bin/env ")
+    } else if (patchedLine.startsWith("#!/usr/bin/")) {
+        patchedLine = patchedLine.replaceFirst("#!/usr/bin/", "#!$prefix/bin/")
+    }
+
+    return patchedLine + rest
+}
+
 internal fun rewriteBootstrapAptSources(content: String): String {
     val rewritten = content.replace("com.termux", "com.contentstudio.app")
     val insecureDeb = Regex("(?im)^\\s*deb(?:-src)?\\s+(?:\\[[^\\r\\n]*\\]\\s+)?http://").containsMatchIn(rewritten)
