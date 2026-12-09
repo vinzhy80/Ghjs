@@ -115,6 +115,22 @@ class AssetRouterWriteBackTests(unittest.TestCase):
         self.assertEqual(self.project_file.read_bytes(), original)
         self.assertEqual(list(self.workspace.glob(".project.json.*.tmp")), [])
 
+    def test_read_back_failure_rolls_back_original_project_file(self):
+        original = self.project_file.read_bytes()
+        original_json_load = json.load
+
+        def fail_first_read_back(stream):
+            raise OSError("simulated read-back failure")
+
+        with patch.object(router.json, "load", side_effect=fail_first_read_back):
+            report = self.run_router()
+
+        self.assertEqual(report["status"], "partial")
+        self.assertEqual(report["write_back"]["status"], "error")
+        self.assertIn("simulated read-back failure", report["write_back"]["message"])
+        self.assertEqual(self.project_file.read_bytes(), original)
+        self.assertEqual(list(self.workspace.glob(".project.json.rollback.*.tmp")), [])
+
     def test_asset_outside_workspace_is_rejected(self):
         outside = Path(self.temp_dir.name) / "outside.png"
         outside.write_bytes(b"not a project asset")
