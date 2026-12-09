@@ -722,6 +722,6 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Fix merged through PR #41 as `b6b0a65a1aa8675f06b9c57a9670585c86dfa521`: EOF without terminal now calls `onError`; reader stops after first terminal event to avoid contradictory callbacks.
 - Added `ChatStreamTerminalContract.kt` and JVM tests.
 - Exact PR head `28ab37e9e3a8da56e07a6575c04f2c751a907d28`, run `48198999873` SUCCESS: 162 Python, 65 Node, shell syntax, Android Kotlin compile, JVM tests, instrumentation-source compile.
-- Post-merge main run `48199320915` pending at handoff update; verify before claiming.
+- Post-merge main run `48199320915` completed **SUCCESS** on exact merge SHA `b6b0a65a1aa8675f06b9c57a9670585c86dfa521`; both jobs passed.
 - No physical-device network disconnect test, live provider call or full UI E2E. Readiness remains 37/100, Phase 0 remains NOT ACCEPTED.
 - Do not repeat PR #39–#41 fixes; continue next unclosed core user-facing blocker.
