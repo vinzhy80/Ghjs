@@ -4471,3 +4471,43 @@ Pada `LinuxRuntimeManager.copyAssetToHome()`, file script Bridge disalin langsun
 - Remediasi source dan regression CI untuk AUD-146 lulus pada exact head PR #81; integrasi ke main dan validasi perangkat masih menunggu.
 - Tidak ada klaim bahwa FFmpeg/FFprobe, Bridge render, Gallery/MediaStore, playback/delete, atau restart sudah lulus.
 - Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Phase 1 tetap belum diotorisasi; APK rilis tetap ditunda.
+
+
+## 137. Android Gallery Bridge response contract mismatch — AUD-147 (P1)
+
+### Bukti pada perangkat nyata
+- Firebase Test Lab run `48392269988` menjalankan acceptance pada perangkat ARM64 Android 35. Bootstrap/runtime, Node/Python, FFmpeg/FFprobe, dan Bridge render berjalan sampai refresh Gallery.
+- JUnit menunjukkan `test01_bootstrap_real_render_ffprobe_and_publish_to_gallery` gagal pada refresh Gallery dengan pesan `Struktur respons Gallery dari Bridge tidak valid`. `test02` dan `test03` kemudian gagal secara berantai karena test pertama belum menulis bukti render yang diperlukan untuk uji restart.
+- Kontrak aktual Bridge `/api/gallery/tree` mengirim properti `general` sebagai array. Parser Android lama hanya menerima object yang berisi `items` array. Kegagalan bukan berasal dari FFmpeg/FFprobe; output render sudah mencapai tahap Gallery refresh.
+
+### Remediasi — PR #82
+- Parser Android kini menerima format array Bridge saat ini dan format object-envelope legacy tanpa mengosongkan atau menolak Gallery. Mapping dipusatkan di `GalleryGeneralResponseContract`.
+- Regression JVM tests mencakup current array payload, legacy object payload, empty array, dan metadata opsional tidak valid.
+- Exact source head `688915b21b03b999c40869d12cca189e50008b26`: Engine Tests `48397177261` dan `48397187997` SUCCESS; Python 276/276, Node/auth contract 78/78, Android Kotlin production compile, JVM unit tests, dan instrumentation-source compile SUCCESS.
+
+### Batas penerimaan
+- Retest sesudah Gallery fix belum memperoleh perangkat: Firebase Test Lab runs `48394353849` dan `48395932272` ditolak sebelum allocation dengan `TEST_QUOTA_EXCEEDED`. Keduanya bukan test runtime gagal; tidak ada JUnit/device execution.
+- AUD-147 berstatus source + deterministic CI validated, belum physical-device re-accepted. Phase 0 tetap IN PROGRESS / NOT ACCEPTED.
+
+## 138. PIP vendored CA symlink tertinggal pada prefix Termux lama — AUD-148 (P2)
+
+### Temuan source dan runtime
+- Pengujian/log perangkat menunjukkan PIP tidak dapat membuka CA bundle vendored `pip._vendor.certifi` ketika memproses HTTPS. Inspeksi paket Termux menunjukkan `cacert.pem` dapat berupa symlink absolut ke CA bundle di prefix Termux asli.
+- Paket APT diekstrak dan disalin ke private prefix Content Studio. Tanpa relokasi, absolute symlink tetap menunjuk ke `/data/data/com.termux/files/usr`, bukan prefix privat aplikasi; file CA tidak dapat dibaca sehingga operasi PIP seperti instalasi `edge-tts` tidak dapat mengandalkan TLS CA store yang benar.
+
+### Remediasi — PR #82
+- Ditambahkan helper relokasi symlink terbatas: hanya target yang sama dengan atau berada di bawah Termux prefix asal dipetakan ke app-private prefix; target di luar prefix dibiarkan; target dengan segmen `..` ditolak.
+- Helper yang sama digunakan setelah ekstraksi paket Node/Python/PIP dan FFmpeg/FFprobe. Kegagalan relokasi/ekstraksi menghentikan setup secara eksplisit; tidak lagi hanya dicatat lalu melanjutkan dengan runtime parsial.
+- JVM regression tests mencakup pemetaan target, preservation link di luar prefix, penolakan traversal, dan urutan relokasi sebelum verifikasi executable. Physical instrumentation menambahkan verifikasi `pip._vendor.certifi.where()` dapat dimuat oleh OpenSSL `SSLContext`.
+- Exact source head `688915b21b03b999c40869d12cca189e50008b26`: Engine Tests runs `48397177261` dan `48397187997` SUCCESS, termasuk JVM unit tests dan instrumentation-source compile.
+
+### Batas penerimaan
+- Relokasi symlink dan PIP TLS check belum berjalan ulang pada perangkat fisik setelah perbaikan. Firebase retest `48394353849` dan `48395932272` terhalang `TEST_QUOTA_EXCEEDED` sebelum test dimulai.
+- AUD-148 berstatus source + deterministic CI validated, menunggu bukti perangkat. Jangan menyatakan PIP/edge-tts HTTPS sudah berhasil di Android sebelum assertion instrumentation memiliki hasil JUnit PASS.
+
+## 139. Status acceptance gabungan PR #82 — 10 December 2026
+
+- PR #82 menggabungkan remediasi AUD-146 (safe `./` manifest path), AUD-147 (Gallery response shape), dan AUD-148 (private-prefix package symlink/CA path) dalam satu branch. PR #81 ditutup sebagai superseded setelah source/test uniknya dimasukkan ke PR #82.
+- Exact product-source commit `688915b21b03b999c40869d12cca189e50008b26` memiliki dua Engine Tests run SUCCESS: Python 276/276, Node/auth contract 78/78, Android Kotlin compile, JVM unit tests, instrumentation-source compile.
+- QA branch head `1d5b7c3fa16f76264c27254c76260a670a68a27b` telah menghasilkan debug/instrumentation APK, tetapi retest Test Lab tidak menjalankan device test karena `TEST_QUOTA_EXCEEDED`.
+- Tidak ada klaim acceptance Gallery/MediaStore/playback/delete/restart atau PIP TLS pasca-fix. Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 unauthorized; release APK ditunda.
