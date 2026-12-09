@@ -25,7 +25,7 @@ class ProjectMetadataPersistenceTests(unittest.TestCase):
         self.workspace_patch.stop()
         root = Path(self.temp_dir.name) / "workspace-root"
         root.mkdir()
-        with patch("engine.studio_cli.get_workspaces_dir", return_value=str(root)):
+        with patch("engine.workspace_paths.get_workspaces_dir", return_value=str(root)):
             for invalid in (".", "..", "../outside", "folder\\child"):
                 with self.assertRaises(ValueError):
                     studio_cli.get_workspace_dir(invalid)
@@ -46,7 +46,7 @@ class ProjectMetadataPersistenceTests(unittest.TestCase):
         actual_root.mkdir()
         linked_root = Path(self.temp_dir.name) / "linked-workspaces"
         linked_root.symlink_to(actual_root, target_is_directory=True)
-        with patch("engine.studio_cli.get_workspaces_dir", return_value=str(linked_root)):
+        with patch("engine.workspace_paths.get_workspaces_dir", return_value=str(linked_root)):
             with self.assertRaisesRegex(ValueError, "Root ContentStudio"):
                 studio_cli.get_workspace_dir("project")
 
