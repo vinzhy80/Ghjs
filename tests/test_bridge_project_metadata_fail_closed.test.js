@@ -8,7 +8,7 @@ const path = require('node:path');
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'content-studio-project-metadata-'));
 process.env.HOME = home;
-const { readWorkspaceProject, writeWorkspaceProject, createWorkspace, deleteWorkspace } = require('../android/app/src/main/assets/studio-bridge');
+const { readWorkspaceProject, writeWorkspaceProject, createWorkspace, deleteWorkspace, listWorkspaces, scanMediaFiles } = require('../android/app/src/main/assets/studio-bridge');
 
 const workspaceName = 'metadata-regression';
 const workspaceDir = path.join(home, 'ContentStudio', 'workspaces', workspaceName);
@@ -25,6 +25,24 @@ test.afterEach(() => {
 
 test.after(() => {
   fs.rmSync(home, { recursive: true, force: true });
+});
+
+
+test('internal attachment storage is not exposed as a workspace or project media source', () => {
+  const workspacesRoot = path.join(home, 'ContentStudio', 'workspaces');
+  const internalDir = path.join(workspacesRoot, '_attachments');
+  fs.mkdirSync(internalDir, { recursive: true });
+  fs.writeFileSync(path.join(internalDir, 'upload_123.jpg'), Buffer.from([0xff, 0xd8, 0xff]));
+
+  try {
+    const names = listWorkspaces().map((item) => item.name);
+    assert.deepEqual(names, [workspaceName]);
+    const media = scanMediaFiles('');
+    assert.equal(media.some((item) => item.project === '_attachments'), false);
+    assert.equal(media.some((item) => item.name === 'upload_123.jpg'), false);
+  } finally {
+    fs.rmSync(internalDir, { recursive: true, force: true });
+  }
 });
 
 test('missing project metadata receives defaults through atomic creation', () => {
