@@ -1,6 +1,10 @@
 package com.contentstudio.app.runtime
 
 import android.app.ActivityManager
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.contentstudio.app.MainActivity
@@ -80,6 +84,36 @@ class DeviceAcceptanceTest {
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun assertPublishedMediaStoreVideo(
+        context: android.content.Context,
+        uriString: String,
+        expectedName: String,
+        expectedSize: Long,
+    ) {
+        assertTrue("MediaStore video acceptance requires Android 10+", Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+        val uri = Uri.parse(uriString)
+        val columns = arrayOf(
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.RELATIVE_PATH,
+            MediaStore.MediaColumns.IS_PENDING,
+        )
+        context.contentResolver.query(uri, columns, null, null, null)?.use { cursor ->
+            assertTrue("Exported video is absent from Android MediaStore", cursor.moveToFirst())
+            assertEquals(expectedName, cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)))
+            assertEquals(expectedSize, cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)))
+            assertEquals(
+                "${Environment.DIRECTORY_MOVIES}/ContentStudio/",
+                cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)),
+            )
+            assertEquals(0, cursor.getInt(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_PENDING)))
+        } ?: throw AssertionError("MediaStore returned a null query cursor")
+
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: throw AssertionError("MediaStore video cannot be opened by a consumer")
+        assertEquals("MediaStore video content is truncated", expectedSize, bytes.size.toLong())
     }
 
     private fun awaitRenderJob(jobId: String): JSONObject = runBlocking {
@@ -186,9 +220,12 @@ class DeviceAcceptanceTest {
                 project!!.finished.any { it.name == outputName && it.size == output.length() }
             )
 
+            val mediaStoreUri = LinuxRuntimeManager.exportVideoToGallery(context, output).getOrThrow()
+            assertPublishedMediaStoreVideo(context, mediaStoreUri, output.name, output.length())
+
             val proof = File(context.filesDir, "device-qa-restart-proof.txt")
             if (proof.exists()) assertTrue("Could not clear previous restart proof", proof.delete())
-            proof.writeText("${targetAppPid(context)}|${output.absolutePath}|${output.length()}|$jobId")
+            proof.writeText("${targetAppPid(context)}|${output.absolutePath}|${output.length()}|$jobId|$mediaStoreUri")
         }
     }
 
@@ -200,7 +237,7 @@ class DeviceAcceptanceTest {
             val proof = File(context.filesDir, "device-qa-restart-proof.txt")
             assertTrue("First test did not persist its restart proof", proof.isFile)
             val fields = proof.readText().split("|")
-            assertEquals("Restart proof is malformed", 4, fields.size)
+            assertEquals("Restart proof is malformed", 5, fields.size)
             val currentAppPid = targetAppPid(context)
             assertNotEquals(
                 "Android Test Orchestrator did not restart the Content Studio app process",
@@ -221,6 +258,8 @@ class DeviceAcceptanceTest {
                 "Gallery did not restore the rendered video after app restart",
                 project!!.finished.any { it.name == output.name && it.size == output.length() }
             )
+
+            assertPublishedMediaStoreVideo(context, fields[4], output.name, output.length())
         }
     }
 
@@ -251,6 +290,10 @@ class DeviceAcceptanceTest {
                 "Gallery did not restore output after Bridge restart",
                 project!!.finished.any { it.name == output.name && it.size == output.length() }
             )
+
+            assertPublishedMediaStoreVideo(context, fields[4], output.name, output.length())
+            val removed = context.contentResolver.delete(Uri.parse(fields[4]), null, null)
+            assertEquals("MediaStore QA artifact could not be cleaned up", 1, removed)
         }
     }
 }
