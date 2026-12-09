@@ -133,38 +133,47 @@ def main() -> int:
     if not generation_id:
         raise RuntimeError("ID generation tidak tersedia; biaya aktual tidak dapat diverifikasi.")
 
-    generation = None
-    last_generation_error = ""
-    generation_data_keys = []
-    # OpenRouter documents this endpoint as asynchronous usage reconciliation;
-    # allow up to one minute for the completed record to become queryable.
-    for attempt in range(30):
-        try:
-            generation, _ = request_json("GET", "/generation?" + urlencode({"id": generation_id}), key)
-            data = generation.get("data") if isinstance(generation, dict) else None
-            if isinstance(data, dict):
-                generation_data_keys = sorted(str(name) for name in data.keys())
-                if data.get("total_cost") is not None:
-                    break
-        except RuntimeError as exc:
-            generation = None
-            last_generation_error = str(exc)[:240]
-        if attempt < 29:
-            time.sleep(2)
-    gen_data = generation.get("data") if isinstance(generation, dict) else None
-    if not isinstance(gen_data, dict) or gen_data.get("total_cost") is None:
-        detail = f"; last_api_error={last_generation_error}" if last_generation_error else ""
-        keys = f"; response_data_keys={generation_data_keys}" if generation_data_keys else ""
-        raise RuntimeError(
-            "Biaya aktual generation belum tersedia setelah 60 detik; "
-            f"acceptance tidak boleh dianggap lulus{detail}{keys}."
-        )
-    if not zero_price(gen_data.get("total_cost")):
-        raise RuntimeError("Biaya aktual generation bukan nol; model/provider tidak memenuhi zero-cost.")
-
     usage = response.get("usage") or {}
     if not isinstance(usage, dict) or int(usage.get("total_tokens") or 0) <= 0:
         raise RuntimeError("Usage token tidak tersedia untuk audit request live.")
+
+    response_cost = usage.get("cost")
+    cost_source = "completion_usage"
+    generation = None
+    gen_data = None
+    if response_cost is None:
+        last_generation_error = ""
+        generation_data_keys = []
+        # The completion response normally includes actual billed usage.cost.
+        # Query generation stats only when that direct cost field is absent.
+        for attempt in range(30):
+            try:
+                generation, _ = request_json("GET", "/generation?" + urlencode({"id": generation_id}), key)
+                data = generation.get("data") if isinstance(generation, dict) else None
+                if isinstance(data, dict):
+                    generation_data_keys = sorted(str(name) for name in data.keys())
+                    if data.get("total_cost") is not None:
+                        gen_data = data
+                        break
+            except RuntimeError as exc:
+                generation = None
+                last_generation_error = str(exc)[:240]
+            if attempt < 29:
+                time.sleep(2)
+        if gen_data is None or gen_data.get("total_cost") is None:
+            detail = f"; last_api_error={last_generation_error}" if last_generation_error else ""
+            keys = f"; response_data_keys={generation_data_keys}" if generation_data_keys else ""
+            raise RuntimeError(
+                "Biaya aktual tidak tersedia pada completion usage maupun generation stats; "
+                f"acceptance tidak boleh dianggap lulus{detail}{keys}."
+            )
+        response_cost = gen_data.get("total_cost")
+        cost_source = "generation_stats"
+
+    if not zero_price(response_cost):
+        raise RuntimeError(
+            f"Biaya aktual request bukan nol ({response_cost}); model/provider tidak memenuhi zero-cost."
+        )
 
     if not answer:
         finish_reason = str(choices[0].get("finish_reason") or "unknown")
@@ -183,11 +192,12 @@ def main() -> int:
     report = {
         "status": "PASS",
         "provider": "openrouter",
-        "selected_model": str(response.get("model") or gen_data.get("model") or ""),
+        "selected_model": str(response.get("model") or (gen_data or {}).get("model") or ""),
         "candidate_fallback_chain": ids,
         "catalog_candidates": candidates,
         "generation_id": generation_id,
-        "generation_cost_usd": str(gen_data.get("total_cost")),
+        "generation_cost_usd": str(response_cost),
+        "cost_evidence_source": cost_source,
         "input_tokens": int(usage.get("prompt_tokens") or 0),
         "output_tokens": int(usage.get("completion_tokens") or 0),
         "total_tokens": int(usage.get("total_tokens") or 0),
