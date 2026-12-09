@@ -45,4 +45,13 @@ class RenderStatusPollingContractTest {
         )
         assertTrue(RenderStatusPollingContract.connectionWarning(null).contains("dicoba ulang otomatis"))
     }
+    @Test
+    fun unknownStatusIsNotAcceptedAsACompletedInitialLookup() {
+        assertFalse(RenderStatusPollingContract.isKnownStatus("partial"))
+        assertTrue(RenderStatusPollingContract.shouldContinue(
+            isRendering = false,
+            initialLookupComplete = false,
+        ))
+    }
+
 }
