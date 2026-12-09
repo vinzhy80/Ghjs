@@ -4400,3 +4400,20 @@ Pada `LinuxRuntimeManager.copyAssetToHome()`, file script Bridge disalin langsun
 - Kedua job lulus: Python 265 tests, Node 78 tests, Android Kotlin compile, JVM unit tests, instrumentation-source compile.
 - AUD-145 ditutup pada level source + regression CI. Fault injection storage dan Bridge restart pada Android ARM64 nyata belum dilakukan.
 - Phase 0 IN PROGRESS / NOT ACCEPTED. Device/runtime, full UI production E2E, Gallery/MediaStore, restart recovery, dan zero-cost provider live tetap acceptance gate terbuka. Phase 1 tidak diotorisasi; APK ditunda.
+
+
+## 133. PR #74–#78 and acceptance execution evidence — 2026-12-09
+
+### Merged source remediation
+- PR #74: setup retry and Bridge lifecycle guard; exact-head CI `48251106101` SUCCESS.
+- PR #75: Gallery open/playback, confirmed deletion, MediaStore video export, and expanded Android physical acceptance tests. Exact-head push/PR CI `48252560385` / `48252573781` SUCCESS.
+- PR #76: OpenRouter live free-model acceptance harness, including price catalog, live response, actual generation cost, quota, and model fallback candidates. Post-merge CI `48252096539` SUCCESS.
+- PR #77: Termux bootstrap health validation for executable core tools, apt configuration, dpkg state, and private-prefix symlink resolution. Post-merge CI `48252275866` SUCCESS.
+- PR #78: authoritative OpenRouter generation ID for billing evidence. Exact-head CI `48252799124` / `48252812741` SUCCESS.
+- Product-source baseline latest merge: `0cdf14e6f444caaba49cd32bf9d40b256b89222b`.
+
+### Physical/provider workflow attempts
+- Android physical acceptance run `48252981548` failed at preflight because secret `FIREBASE_SERVICE_ACCOUNT_JSON` and variable `FIREBASE_PROJECT_ID` are absent. No device was provisioned; no ARM64, FFmpeg/FFprobe, Gallery, MediaStore, or restart test executed.
+- OpenRouter live acceptance run `48253172692` failed at preflight because secret `OPENROUTER_API_KEY` is absent. No provider request, generation billing, quota, or fallback result exists.
+- These are missing credential configuration, not passing or failing runtime test cases. Do not claim acceptance until the workflows run successfully and their artifacts are inspected.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; release APK deferred. Numeric progress/readiness scorecards remain retired.
