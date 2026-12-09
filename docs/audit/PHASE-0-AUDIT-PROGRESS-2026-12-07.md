@@ -4040,3 +4040,7 @@ PR #57 pada `test/android-device-render-bridge-restart-acceptance-20261209`:
 - CI compile/unit tidak membuktikan file write-back pada Android nyata, interaksi UI→Bridge→asset router→render, FFmpeg/FFprobe perangkat, Gallery/MediaStore, atau pemulihan setelah restart. Hard gate tersebut masih harus dijalankan sebelum Fase 0 diterima.
 - Tidak ada APK packaging. Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi.
 - Next: verifikasi post-merge run `48210659438`, kemudian tangani AUD-111 (kegagalan persistensi working memory masih diabaikan oleh `record_turn()` dan `refresh_working_memory()` pada baseline yang diperiksa).
+
+- PR #57 exact head `4190fb349a2a811e9698511ed595647e21620a2e`: push run `48210506872` dan PR run `48210534900` **SUCCESS**; Android Kotlin/JVM/instrumentation-source compile lulus. PR merged ke main sebagai `b98aa05212533502b3cc266907c4767e083137f9`. Post-merge run `48210842203` queued saat update ini.
+- PR #56 (remediasi AUD-112) merged sebagai `ed68fe92126d8a227b636c1154c6b11b3612c006`; exact-head push/PR runs `48210327047` / `48210332734` SUCCESS. Post-merge run `48210659438` masih berjalan saat update ini.
+- Main kini memiliki 67 branch refs dan 0 open PR. Physical-device Firebase Test Lab workflow tetap **NOT RUN**; CI compile bukan bukti perangkat.
