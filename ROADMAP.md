@@ -1236,3 +1236,16 @@ Validasi exact PR head `55241452445491763b14eaa36dc3a2e5317cc115`: Engine Tests 
 ### Post-merge regression completion — 2026-12-09
 
 Engine Tests run `48193637696` pada main merge SHA `5645e6738033d477a4f34b0087f51b720ed32945` selesai **SUCCESS**. Job Python dan Android keduanya sukses. Python 162 tests, Node 65 tests, bootstrap shell syntax, Android Kotlin compile, Android JVM unit tests, dan instrumentation-source compile lulus. P0-062 dan AUD-132 ditutup pada tingkat source + regression CI. Tidak ada tes perangkat fisik, provider live, atau full UI E2E di run ini. Fase 0 keseluruhan tetap IN PROGRESS / NOT ACCEPTED.
+
+
+### 2026-12-09 — Chat attachment upload and retry reliability integrated
+
+PR #39 merged into main as `966e5c53ae89485b41181cccefc255a1bcf24c87`.
+
+- Chat file picker is limited to the same image/video types accepted by the Bridge endpoint.
+- Only a non-empty Bridge-returned workspace path enters the attachment queue. Failed uploads now show an error and never enqueue an app-private cache path or display label.
+- Upload size limit is centralized at 25 MiB.
+- Retry retains the failed request's attachment paths, removes the failed user turn and partial assistant output, and resends the same prompt+attachments payload.
+- Exact-head Engine Tests run `48197374983` SUCCESS: 162 Python, 65 Node, shell syntax, Kotlin compile, Android JVM tests (including new attachment contract tests), instrumentation-source compile.
+- Post-merge run `48197810976` started on main merge commit; record result after completion.
+- No physical Android upload, provider-live, or full UI E2E was performed. Product readiness stays 37/100; Phase 0 remains IN PROGRESS / NOT ACCEPTED.
