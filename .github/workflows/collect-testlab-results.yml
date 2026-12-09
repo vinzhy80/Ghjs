@@ -1,0 +1,68 @@
+name: Collect Existing Firebase Test Lab Results
+
+on:
+  push:
+    branches:
+      - diagnostics/collect-testlab-20261209
+
+permissions:
+  contents: read
+
+jobs:
+  collect-existing-results:
+    name: Download raw results from the already completed Android test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ vars.FIREBASE_PROJECT_ID }}
+
+      - name: Download existing Firebase Test Lab raw results
+        env:
+          RESULTS_URI: gs://test-lab-0ya2axh79d7tw-w7qs2kczuwtn2/2026-12-09_13:50:51.778252_gWeK/
+          MATRIX_ID: "7099146439733329341"
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/firebase-test-lab-raw
+          {
+            echo "matrix_id=$MATRIX_ID"
+            echo "results_uri=$RESULTS_URI"
+            echo "collected_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } | tee artifacts/collection-manifest.txt
+
+          gcloud storage ls --recursive --long "$RESULTS_URI" \
+            | tee artifacts/storage-object-list.txt
+
+          gcloud storage cp --recursive "$RESULTS_URI" artifacts/firebase-test-lab-raw/
+
+          echo "Downloaded files:"
+          find artifacts/firebase-test-lab-raw -type f -printf '%p (%s bytes)\n' \
+            | tee artifacts/downloaded-files.txt
+
+          if ! find artifacts/firebase-test-lab-raw -type f \
+              \( -name 'test_result_*.xml' -o -name '*test*result*.xml' -o -name '*logcat*' \) \
+              | grep -q .; then
+            echo "::warning::No JUnit XML or logcat file found in the downloaded raw result set."
+          fi
+
+      - name: Upload raw Firebase Test Lab evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: firebase-test-lab-raw-results-matrix-7099146439733329341
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
