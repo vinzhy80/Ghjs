@@ -43,6 +43,18 @@ class QuotaFailClosedTests(unittest.TestCase):
         self.assertEqual(route["provider"], "")
         self.assertIn("no_provider_reason", route)
 
+    def test_missing_quota_tracker_fails_closed(self):
+        catalog = {
+            "providers": [_provider()],
+            "fallback_order": ["gemini"],
+        }
+
+        self.assertFalse(_quota_ok("gemini", None))
+        route = select_best_route(_profile(), catalog)
+
+        self.assertEqual(route["provider"], "")
+        self.assertIn("status kuota", route["no_provider_reason"])
+
     def test_quota_lookup_exception_fails_closed(self):
         class BrokenQuota:
             def is_available(self, _provider):
