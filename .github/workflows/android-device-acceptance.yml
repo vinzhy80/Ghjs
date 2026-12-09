@@ -1,7 +1,7 @@
 name: Android Physical Device Acceptance
 
 # Manual by design: Firebase Spark includes a limited daily physical-device quota.
-# This is a QA workflow, not a release/APK distribution workflow.
+# Push trigger is scoped to the existing one-shot QA branch only.
 on:
   push:
     branches:
@@ -112,19 +112,26 @@ jobs:
             --client-details matrixLabel="ContentStudio-physical-device-acceptance" \
             2>&1 | tee artifacts/firebase-test-lab.log
 
-      - name: Collect Firebase Test Lab matrix and device evidence
+      - name: Collect Firebase Test Lab matrix and raw device evidence
         if: always()
+        env:
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
         run: |
           mkdir -p artifacts/firebase-raw
           MATRIX_ID="$(grep -Eo 'matrix-[[:alnum:]]+' artifacts/firebase-test-lab.log 2>/dev/null | head -n 1 || true)"
-          if [ -n "$MATRIX_ID" ]; then
+          if [ -n "$MATRIX_ID" ] && [ -n "$FIREBASE_PROJECT_ID" ]; then
             echo "Collecting Firebase Test Lab matrix: $MATRIX_ID"
-            gcloud firebase test android describe "$MATRIX_ID" --format=json > artifacts/firebase-test-matrix.json || {
-              echo "::warning::Could not retrieve Firebase Test Lab matrix details."
-            }
+            ACCESS_TOKEN="$(gcloud auth print-access-token)"
+            curl --fail --silent --show-error \
+              -H "Authorization: Bearer $ACCESS_TOKEN" \
+              "https://testing.googleapis.com/v1/projects/$FIREBASE_PROJECT_ID/testMatrices/$MATRIX_ID" \
+              -o artifacts/firebase-test-matrix.json || {
+                echo "::warning::Could not retrieve Firebase Test Lab matrix metadata."
+              }
           else
-            echo "::warning::Firebase Test Lab matrix ID was not found in the execution log."
+            echo "::warning::Firebase Test Lab matrix ID or project ID was not found."
           fi
+
           RAW_RESULTS_PATH="$(awk -F 'storage/browser/' 'NF > 1 { split($2, path, "]"); print path[1]; exit }' artifacts/firebase-test-lab.log 2>/dev/null | sed 's#/*$##' || true)"
           if [ -n "$RAW_RESULTS_PATH" ]; then
             echo "Collecting raw device results from gs://$RAW_RESULTS_PATH"
@@ -134,15 +141,50 @@ jobs:
           else
             echo "::warning::Firebase Test Lab raw-results bucket path was not found."
           fi
+
+          python3 - <<'PY'
+          import glob
+          import os
+          import xml.etree.ElementTree as ET
+
+          files = sorted(glob.glob("artifacts/firebase-raw/**/test_result*.xml", recursive=True))
+          summary = []
+          totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
+          for path in files:
+              try:
+                  root = ET.parse(path).getroot()
+              except (ET.ParseError, OSError) as exc:
+                  summary.append(f"UNREADABLE {path}: {exc}")
+                  continue
+              cases = list(root.iter("testcase"))
+              failures = [case for case in cases if case.find("failure") is not None]
+              errors = [case for case in cases if case.find("error") is not None]
+              skipped = [case for case in cases if case.find("skipped") is not None]
+              totals["tests"] += len(cases)
+              totals["failures"] += len(failures)
+              totals["errors"] += len(errors)
+              totals["skipped"] += len(skipped)
+              summary.append(f"{path}: tests={len(cases)} failures={len(failures)} errors={len(errors)} skipped={len(skipped)}")
+              for case in failures + errors:
+                  node = case.find("failure") if case.find("failure") is not None else case.find("error")
+                  details = (node.attrib.get("message", "") + "\\n" + (node.text or "")).strip()
+                  summary.append(f"FAILED {case.attrib.get('classname', '')}.{case.attrib.get('name', '')}: {details[:4000]}")
+          summary.append("TOTAL " + " ".join(f"{key}={value}" for key, value in totals.items()))
+          text = "\\n".join(summary) + "\\n"
+          os.makedirs("artifacts", exist_ok=True)
+          with open("artifacts/device-test-summary.txt", "w", encoding="utf-8") as stream:
+              stream.write(text)
+          print(text, end="")
+          PY
           find artifacts/firebase-raw -type f -printf '%p (%s bytes)\\n' 2>/dev/null | head -n 100 || true
 
-      - name: Upload device acceptance evidence and build artifacts
+      - name: Upload complete device acceptance evidence
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: android-device-acceptance-evidence
           path: |
-            artifacts/firebase-test-lab.log
+            artifacts/**
             android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           if-no-files-found: ignore
