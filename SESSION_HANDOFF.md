@@ -1007,3 +1007,10 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Instrumentation source yang tersedia memakai direct Bridge render; belum mencakup user-driven UI/provider flow atau Android MediaStore/System Gallery. Live provider zero-cost/billing/quota/fallback juga belum diuji.
 - Product readiness terakhir 37/100 — NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi. Audit deliverable 84/100 adalah ukuran berbeda. Tidak ada APK release.
 - Lanjutkan rekonsiliasi diff unik tersisa dan audit alur E2E/provider. Jangan menghapus refs tanpa bukti branch tidak menyimpan perubahan unik/dependensi; jangan memprioritaskan build APK.
+### Branch audit lanjutan — 9 Desember 2026
+
+- Rekap GitHub: 63 PR historis; 32 merged, 31 closed-unmerged, 0 open. Branch refs berjumlah 73.
+- Tiga branch tanpa PR memiliki `ahead_by = 0` terhadap main (tidak menyimpan commit unik yang belum masuk): `fix/memory-persistence-fail-closed-20261209` (0 ahead / 61 behind), `phase-0/device-acceptance-metadata-20261209` (0 / 110), dan `phase-0/remediate-aud-131-media-realpath` (0 / 179). Diklasifikasikan stale/sudah terintegrasi, bukan kandidat merge.
+- Empat branch lama yang divergen masih memiliki diff unik besar dan tidak boleh di-merge wholesale: `audit/core-reliability-2026-12` (256 ahead / 368 behind), `audit/quality-validation` (30 / 368), `codex/stabilization-audit` (287 / 368), dan `phase-1/security-data-integrity` (62 / 277). Semuanya dipertahankan untuk referensi dan dikarantina; branch Phase 1 tidak diotorisasi untuk porting saat ini.
+- PR #59 secara eksplisit ditutup sebagai duplikat PR #58. PR #46 dinyatakan superseded oleh cancellation fix yang sudah di main. PR #11 dinyatakan superseded oleh PR #33; PR #10 dinyatakan superseded oleh PR #15. PR #1 dan #2 ditutup dan dikarantina karena divergensi besar serta perubahan unik yang belum direkonsiliasi.
+- Cleanup fisik ref belum selesai: koneksi GitHub yang tersedia tidak memiliki aksi delete-ref. Tidak ada branch dihapus atau di-force-update.
