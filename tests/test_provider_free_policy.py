@@ -342,6 +342,7 @@ class FreeProviderPolicyTests(unittest.TestCase):
                 "requires_tools": False,
             },
             catalog,
+            {"providers": {"openrouter": {"status": "ok"}}},
         )
         pipeline_route = task_router.select_best_route(
             {
@@ -351,6 +352,7 @@ class FreeProviderPolicyTests(unittest.TestCase):
                 "requires_tools": True,
             },
             catalog,
+            {"providers": {"openrouter": {"status": "ok"}}},
         )
 
         self.assertEqual(visual_route["model"], "openrouter/free")

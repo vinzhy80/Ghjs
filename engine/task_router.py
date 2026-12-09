@@ -204,8 +204,10 @@ def _provider_lookup(catalog: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
 
 def _quota_ok(provider: str, usage_tracker: Any) -> bool:
     try:
+        # Missing quota state is not evidence that a provider can safely
+        # receive another request. Auto Router must fail closed.
         if usage_tracker is None:
-            return True
+            return False
         if hasattr(usage_tracker, "is_available"):
             return bool(usage_tracker.is_available(provider))
         if isinstance(usage_tracker, dict):
@@ -275,7 +277,7 @@ def _route_for(provider: Dict[str, Any], preferred_models: List[str],
 
 def select_best_route(task_profile: Dict[str, Any], catalog: Dict[str, Any],
                       usage_tracker: Any = None) -> Dict[str, Any]:
-    """Pilih rute terbaik + fallback_chain yang memenuhi kunci kapabilitas & kuota."""
+    """Pilih rute terbaik hanya dengan bukti status kuota yang tersedia."""
     task_type = task_profile.get("task_type") or "fast_chat"
     providers = _provider_lookup(catalog)
     priorities = TASK_PRIORITIES.get(task_type, TASK_PRIORITIES["fast_chat"])
@@ -323,8 +325,9 @@ def select_best_route(task_profile: Dict[str, Any], catalog: Dict[str, Any],
             "label": task_profile.get("label") or TASK_LABELS.get(task_type),
             "profile": task_profile,
             "no_provider_reason": (
-                "Belum ada model AI gratis yang terverifikasi. Tambahkan Gemini API Free Tier "
-                "atau OpenRouter Free Router. Groq/Cerebras hanya tersedia melalui pemilihan manual."
+                "Belum ada model AI gratis dengan status kuota yang terverifikasi tersedia. "
+                "Perbarui katalog dan status kuota provider, lalu coba lagi. Groq/Cerebras "
+                "hanya tersedia melalui pemilihan manual."
             ),
         }
 
