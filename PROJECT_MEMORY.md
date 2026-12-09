@@ -650,3 +650,29 @@ PR #43 merged to main as `fe65713f94892b34022b6a609f4544d9e182440d`.
 - Exact PR head `64f7c5639783d18894f09c8cd1b0132c7e855c26`, run `48201373530` SUCCESS: Python 168, Node 66, shell syntax, Kotlin compile, JVM tests, instrumentation source compile.
 - Post-merge run `48201770843` pending at memory update; verify before claiming.
 - No physical-device create/navigate E2E. Product readiness remains 37/100; Phase 0 IN PROGRESS / NOT ACCEPTED.
+
+
+## Update konsolidasi produk — 9 Desember 2026 (setelah PR #47)
+
+### Perubahan terbaru pada main
+- Baseline saat checkpoint: `main@cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
+- PR #43 MERGED (`fe65713f94892b34022b6a609f4544d9e182440d`): Android memakai nama workspace canonical dari Bridge saat navigasi setelah create.
+- PR #44 MERGED (`2a8e508de37bb08354013b455444ef0568483816`): AI artifact tool dibatasi ke root workspace aktif, symlink/traversal ditolak, metadata `project.json` dilindungi, dan tool Gemini/OpenAI menerima workspace pilihan dari request.
+- PR #45 MERGED (`33d95af48ab7449a8b173219c8e4b0ac9fb10d10`): workspace/Gallery refresh meneruskan `CancellationException`, membersihkan loading, dan tidak menelan cancellation di `LaunchedEffect`.
+- PR #46 CLOSED sebagai duplikat PR #45; jangan buka ulang atau port implementasi yang sama.
+- PR #47 MERGED (`cbde20c5d0dcf389fc934a84e31662f0bb309cd7`): render-status polling retry setelah Bridge failure, validasi respons status/error + job identity, dan semua state render di-scope berdasarkan `workspaceName` agar tidak bocor saat berpindah Board.
+
+### Bukti CI
+- PR #43 exact-head `64f7c5639783d18894f09c8cd1b0132c7e855c26`: push/PR CI SUCCESS; post-merge `48201770843` SUCCESS.
+- PR #44 exact-head `47f2dde36d57670a7be359e7baf4821f0a2655c6`: push/PR CI SUCCESS (179 Python, 66 Node, Kotlin compile, JVM, instrumentation-source); post-merge `48202275370` SUCCESS.
+- PR #45 exact-head `baaedb631a60c0a726b0fef862b0d81ee5d112d0`: push/PR CI SUCCESS (179 Python, 66 Node, Kotlin compile, JVM, instrumentation-source); post-merge `48202841912` SUCCESS.
+- PR #47 exact-head `6e821ce23fd69830f3b4da583dac3302870257a2`: push `48203480613` dan PR `48203489374` SUCCESS (179 Python, 66 Node, Kotlin compile, JVM, instrumentation-source).
+- Post-merge PR #47 run `48203900428` pada exact main merge SHA `cbde20c`: pada saat checkpoint Python job SUCCESS dan Android compile/JVM/instrumentation job masih IN PROGRESS. Verifikasi hasil akhir sebelum klaim post-merge green.
+- Tidak ada APK release/debug yang dipaketkan oleh pekerjaan ini; Android CI hanya compile source dan jalankan JVM unit tests serta instrumentation-source compile. Tidak ada tes perangkat fisik atau live render/provider E2E.
+
+### Status dan guardrail
+- Tidak ada PR terbuka pada saat checkpoint; branch inventory 57 refs, tidak ada branch yang dihapus.
+- Product readiness tetap **37/100 — NOT READY**. Audit deliverable completion historis **84/100** adalah metrik berbeda, bukan kesiapan produk.
+- Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Phase 1 belum diotorisasi. Hard gates belum lulus: full UI→AI→assets→render→Gallery E2E, perangkat ARM64 nyata (bootstrap/SYMLINKS/Bridge/FFmpeg/FFprobe/Gallery/restart), serta provider zero-cost live dengan bukti harga/kuota/fallback.
+- Seluruh batch source/CI di atas tidak menggantikan uji Android nyata. Jangan membuat APK rilis atau menaikkan readiness dari CI saja.
+- Next: verify post-merge CI run `48203900428`; kemudian lanjutkan blocker source berikutnya hanya setelah audit main/current code, satu alur konsolidasi, tes regresi, dan CI exact-head. Siapkan acceptance device lane yang sudah ada saat ada akses ARM64 atau kredensial Firebase di repository; jangan minta secret dikirim lewat chat.
