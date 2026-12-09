@@ -714,3 +714,14 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Next: verify post-merge run, inspect next unclosed user-visible P0/P1 workflow blocker from current main, implement only actual missing behavior with tests and exact-head CI. Continue one consolidated stream; no APK release.
 
 - PR #40 post-merge CI is green; do not re-open its branch or repeat this patch.
+
+
+### 2026-12-09 — PR #41 chat SSE false-success fix merged
+
+- Bug: when the Android SSE reader reached EOF without explicit `done` or `error`, it called `onDone("")`. Controller marked an incomplete/truncated model answer successful and dropped retry metadata.
+- Fix merged through PR #41 as `b6b0a65a1aa8675f06b9c57a9670585c86dfa521`: EOF without terminal now calls `onError`; reader stops after first terminal event to avoid contradictory callbacks.
+- Added `ChatStreamTerminalContract.kt` and JVM tests.
+- Exact PR head `28ab37e9e3a8da56e07a6575c04f2c751a907d28`, run `48198999873` SUCCESS: 162 Python, 65 Node, shell syntax, Android Kotlin compile, JVM tests, instrumentation-source compile.
+- Post-merge main run `48199320915` pending at handoff update; verify before claiming.
+- No physical-device network disconnect test, live provider call or full UI E2E. Readiness remains 37/100, Phase 0 remains NOT ACCEPTED.
+- Do not repeat PR #39–#41 fixes; continue next unclosed core user-facing blocker.
