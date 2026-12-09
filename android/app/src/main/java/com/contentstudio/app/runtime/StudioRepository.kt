@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -58,6 +60,13 @@ data class GalleryRefreshState(
     val lastSuccessAt: Long = 0L,
 )
 
+data class WorkspaceRefreshState(
+    val loading: Boolean = false,
+    val error: String? = null,
+    val hasLoaded: Boolean = false,
+    val lastSuccessAt: Long = 0L,
+)
+
 /**
  * SSOT data studio. Setiap mutasi memperbarui StateFlow lebih dulu (optimistic),
  * lalu menyegarkan ulang dari server agar UI tidak pernah menampilkan data zombie.
@@ -68,6 +77,11 @@ object StudioRepository {
 
     private val _workspaces = MutableStateFlow<List<WorkspaceSummary>>(emptyList())
     val workspaces: StateFlow<List<WorkspaceSummary>> = _workspaces.asStateFlow()
+
+    private val _workspaceRefreshState = MutableStateFlow(WorkspaceRefreshState())
+    val workspaceRefreshState: StateFlow<WorkspaceRefreshState> = _workspaceRefreshState.asStateFlow()
+
+    private val workspaceRefreshMutex = Mutex()
 
     private val _galleryTree = MutableStateFlow(GalleryTreeResult())
     val galleryTree: StateFlow<GalleryTreeResult> = _galleryTree.asStateFlow()
@@ -86,12 +100,35 @@ object StudioRepository {
     // ── Refresh ──────────────────────────────────────────────────────────────
 
     suspend fun refreshWorkspaces(): List<WorkspaceSummary> = withContext(Dispatchers.IO) {
-        val parsed = parseWorkspaces(StudioApiClient.getBlocking("/workspaces"))
-        _workspaces.value = parsed
-        if (_runtimeStatus.value.activeWorkspace.isBlank() && parsed.isNotEmpty()) {
-            LinuxRuntimeManager.setActiveWorkspace(parsed.first().name)
+        workspaceRefreshMutex.withLock {
+            _workspaceRefreshState.value = _workspaceRefreshState.value.copy(
+                loading = true,
+                error = null,
+            )
+            try {
+                val parsed = WorkspaceResponseContract.parse(
+                    StudioApiClient.getBlocking("/workspaces"),
+                )
+                _workspaces.value = parsed
+                if (_runtimeStatus.value.activeWorkspace.isBlank() && parsed.isNotEmpty()) {
+                    LinuxRuntimeManager.setActiveWorkspace(parsed.first().name)
+                }
+                _workspaceRefreshState.value = WorkspaceRefreshState(
+                    loading = false,
+                    hasLoaded = true,
+                    lastSuccessAt = System.currentTimeMillis(),
+                )
+                parsed
+            } catch (error: Exception) {
+                // Keep the last successful list. An HTTP/network/schema failure
+                // must never be presented as a valid empty workspace collection.
+                _workspaceRefreshState.value = _workspaceRefreshState.value.copy(
+                    loading = false,
+                    error = error.message ?: "Daftar workspace tidak dapat diperbarui",
+                )
+                _workspaces.value
+            }
         }
-        parsed
     }
 
     suspend fun refreshGallery(): GalleryTreeResult = withContext(Dispatchers.IO) {
@@ -326,29 +363,6 @@ object StudioRepository {
     }
 
     // ── Parsing defensif ─────────────────────────────────────────────────────
-
-    private fun parseWorkspaces(res: StudioApiResponse): List<WorkspaceSummary> {
-        val arr = res.optJSONArray("workspaces") ?: return _workspaces.value
-        val list = mutableListOf<WorkspaceSummary>()
-        for (i in 0 until arr.length()) {
-            val obj = arr.optJSONObject(i) ?: continue
-            val name = obj.optString("name", "")
-            if (name.isBlank()) continue
-            val proj = obj.optJSONObject("project")
-            list.add(
-                WorkspaceSummary(
-                    name = name,
-                    path = obj.optString("path", ""),
-                    filesCount = obj.optInt("files_count", 0),
-                    updatedAt = obj.optLong("updated_at", 0L),
-                    channelId = proj?.optString("channel_id", "").orEmpty(),
-                    aspectRatio = proj?.optString("aspect_ratio", "9:16") ?: "9:16",
-                    stage = proj?.optString("stage", "script") ?: "script",
-                ),
-            )
-        }
-        return list
-    }
 
     private fun stripDeleted(tree: GalleryTreeResult, removed: Set<String>): GalleryTreeResult {
         fun keep(item: GalleryFileItem) = item.path !in removed && item.fullPath !in removed
