@@ -12,15 +12,16 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 
 ## Status terkini — 9 Desember 2026 (setelah PR #72)
 
-- Main source baseline: 503e40fd308f4730082e83ff92713624356de010.
+- Latest product-source merge: PR #73, `23d04adda2c199a7bb1a619013b92312bc1fc150`.
 - PR #67: media download memakai shared workspace name validator; backslash alias ditolak konsisten dengan AUD-136. Exact push/PR dan post-merge CI 48222656348 SUCCESS 2/2.
 - PR #68 (AUD-140): explicit --project dengan workspace hilang/dihapus sekarang fail-closed sebelum download atau sebelum copy; tidak mengeluarkan status ok/projectFile null. Exact push/PR 48223048775 / 48223105905 dan post-merge 48223405187 SUCCESS 2/2.
 - PR #69 (AUD-141): legacy router tidak lagi melempar NameError saat seluruh provider cooldown/gagal; router menghitung ulang deadline dari state terbaru dan memberi retry/error yang eksplisit. Exact-head push/PR runs 48244746283 / 48244752494 SUCCESS; post-merge run 48245109402 SUCCESS 2/2.
 - PR #70 (AUD-142): legacy router sekarang fail-closed ketika ledger cooldown existing rusak/tidak valid atau gagal ditulis; state good terakhir dipertahankan dan request dibatalkan jika pacing/cooldown tidak dapat disimpan. Exact-head push/PR runs 48245664568 / 48245697255 SUCCESS; post-merge 48246046019 SUCCESS 2/2.
 - PR #71 (AUD-143): pacing provider legacy dan perubahan cooldown kini diserialisasi dengan lock lintas thread/proses; slot pacing direservasi sebelum worker menunggu. Exact-head push/PR runs 48246921058 / 48247037533 SUCCESS; post-merge 48247365047 SUCCESS 2/2.
 - PR #72 (AUD-144): crash handler tidak lagi menunggu main looper yang mungkin sedang crash; CrashActivity berjalan di proses :crash, sementara handler/settings hanya dipasang di proses utama. Exact-head push/PR 48248136949 / 48248182995 SUCCESS; post-merge 48248616653 SUCCESS 2/2.
+- PR #73 (AUD-145): Bridge asset publication kini atomic, mempertahankan last-good asset saat salin gagal, menghentikan startup bila asset wajib gagal, dan menangani kegagalan peluncuran Node sebagai error terstruktur. Exact-head runs 48249852102 / 48249858769 dan post-merge run 48250243890 SUCCESS: Python 265, Node 78, Android Kotlin/JVM/instrumentation-source compile PASS.
 - CI post-merge PR #72: **265 Python tests**, **78 Node tests**, Android Kotlin compile, JVM unit tests, dan instrumentation-source compile PASS. No APK packaging.
-- Repository: **82 branch refs**, **72 PR historis** (41 merged, 31 closed-unmerged), **0 open**. Branch hasil PR #69–#72 dipertahankan sebagai arsip; tidak ada branch ref yang dihapus.
+- Repository: **84 branch refs**, **73 PR historis** (42 merged, 31 closed-unmerged), **0 open**. Branch hasil PR #69–#72 dipertahankan sebagai arsip; tidak ada branch ref yang dihapus.
 - Phase 0 IN PROGRESS / NOT ACCEPTED; product belum siap digunakan. Phase 1 belum diotorisasi.
 - Physical Android/ARM64 acceptance, FFmpeg/FFprobe, full user-driven render→Gallery/MediaStore/restart, dan provider-live zero-cost/billing/quota/fallback tetap belum diuji. Egress proxy PR #66 adalah application-level, bukan OS-level sandbox.
 
