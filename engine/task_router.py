@@ -248,8 +248,13 @@ def _route_for(provider: Dict[str, Any], preferred_models: List[str],
             ordered.append(m)
     # Katalog provider BYOK dapat berisi model berbayar. Auto Router tidak
     # boleh memilihnya hanya karena key tersedia; model harus eksplisit free.
+    # auto_free=False overrides model-level free metadata when the account/
+    # project billing tier cannot be proven (for example Gemini API projects).
     if not is_cli:
-        ordered = [m for m in ordered if m.get("free") is True]
+        ordered = [
+            m for m in ordered
+            if m.get("auto_free", m.get("free")) is True
+        ]
     if not ordered:
         return None
     if profile.get("requires_tools") and not is_cli:
