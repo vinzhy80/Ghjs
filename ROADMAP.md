@@ -1231,3 +1231,8 @@ Perbaikan terintegrasi:
 Validasi exact PR head `55241452445491763b14eaa36dc3a2e5317cc115`: Engine Tests run `48193331957` SUCCESS; 162 Python, 65 Node, bootstrap shell syntax, Kotlin compile, Android JVM tests, dan instrumentation-source compile lulus. Tidak ada APK packaging.
 
 **Status temuan:** source remediation P0-062 dan AUD-132 telah masuk main; audit menunggu hasil Engine Tests pasca-merge `48193637696` sebelum menutup keduanya. Tes perangkat, alur UI E2E, dan provider gratis live tetap blocker. Fase 0 tetap IN PROGRESS / NOT ACCEPTED; product readiness belum dinaikkan dari batch ini.
+
+
+### Post-merge regression completion — 2026-12-09
+
+Engine Tests run `48193637696` pada main merge SHA `5645e6738033d477a4f34b0087f51b720ed32945` selesai **SUCCESS**. Job Python dan Android keduanya sukses. Python 162 tests, Node 65 tests, bootstrap shell syntax, Android Kotlin compile, Android JVM unit tests, dan instrumentation-source compile lulus. P0-062 dan AUD-132 ditutup pada tingkat source + regression CI. Tidak ada tes perangkat fisik, provider live, atau full UI E2E di run ini. Fase 0 keseluruhan tetap IN PROGRESS / NOT ACCEPTED.
