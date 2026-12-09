@@ -22,7 +22,7 @@ class MediaDownloadIsolationTests(unittest.TestCase):
             "import pathlib, sys\n"
             "args=sys.argv[1:]\n"
             "url=args[0]\n"
-            "if url == 'no-file': sys.exit(0)\n"
+            "if url.endswith('/no-file'): sys.exit(0)\n"
             "out=pathlib.Path(args[args.index('-o')+1])\n"
             "name=url.replace(':','_')\n"
             "out=pathlib.Path(str(out).replace('%(title)s',name).replace('%(ext)s','mp4'))\n"
@@ -87,12 +87,12 @@ class MediaDownloadIsolationTests(unittest.TestCase):
             try:
                 with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), \
                      patch.object(media_fetcher, "run_qa", return_value={"ok": True, "passed": True, "issues": []}):
-                    self.invoke("video-one")
+                    self.invoke("https://93.184.216.34/video-one")
             finally:
                 os.chdir(previous)
         files = list((self.work / "library" / "media").glob("download-*.mp4"))
         self.assertEqual(len(files), 1)
-        self.assertEqual(files[0].read_bytes(), b"artifact:video-one")
+        self.assertEqual(files[0].read_bytes(), b"artifact:https://93.184.216.34/video-one")
         self.assertEqual(old.read_bytes(), b"old artifact")
 
     def test_zero_exit_without_new_file_does_not_select_stale_media(self):
@@ -104,7 +104,7 @@ class MediaDownloadIsolationTests(unittest.TestCase):
             with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), \
                  patch.object(media_fetcher, "run_qa", return_value={"ok": True, "passed": True, "issues": []}):
                 with self.assertRaisesRegex(RuntimeError, "tepat satu file media"):
-                    self.invoke("no-file")
+                    self.invoke("https://93.184.216.34/no-file")
         finally:
             os.chdir(previous)
         self.assertEqual(old.read_bytes(), b"old artifact")
@@ -117,13 +117,13 @@ class MediaDownloadIsolationTests(unittest.TestCase):
             with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), \
                  patch.object(media_fetcher, "run_qa", return_value={"ok": True, "passed": True, "issues": []}):
                 with ThreadPoolExecutor(max_workers=2) as pool:
-                    list(pool.map(self.invoke, ["parallel-a", "parallel-b"]))
+                    list(pool.map(self.invoke, ["https://93.184.216.34/parallel-a", "https://93.184.216.34/parallel-b"]))
         finally:
             os.chdir(previous)
         files = list((self.work / "library" / "media").glob("download-*.mp4"))
         self.assertEqual(len(files), 2)
         contents = {item.read_bytes() for item in files}
-        self.assertEqual(contents, {b"artifact:parallel-a", b"artifact:parallel-b"})
+        self.assertEqual(contents, {b"artifact:https://93.184.216.34/parallel-a", b"artifact:https://93.184.216.34/parallel-b"})
 
 
 if __name__ == "__main__":

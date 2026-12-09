@@ -23,6 +23,8 @@ if _root_dir not in sys.path:
 
 import json
 import hashlib
+import ipaddress
+import socket
 import subprocess
 import shutil
 import argparse
@@ -557,6 +559,54 @@ def qa(args):
 # Download implementation
 # ---------------------------------------------------------------------------
 
+def _validate_media_download_url(raw_url: str) -> str:
+    """Reject non-HTTP(S), credentialed, and non-public initial download targets.
+
+    This validates only the URL supplied by the caller. yt-dlp may issue
+    additional extractor, redirect, manifest, and segment requests using its
+    own transport; those requests still require a separate egress boundary.
+    """
+    if not isinstance(raw_url, str):
+        raise ValueError("URL unduhan harus berupa teks HTTP(S)")
+    url = raw_url.strip()
+    if (not url or url != raw_url or len(url) > 4096
+            or any(ord(char) < 32 or ord(char) == 127 for char in url)):
+        raise ValueError("URL unduhan kosong, terlalu panjang, atau mengandung karakter kontrol")
+
+    parsed = urllib.parse.urlsplit(url)
+    scheme = parsed.scheme.lower()
+    if scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError("URL unduhan hanya boleh memakai HTTP atau HTTPS dengan host valid")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("URL unduhan tidak boleh menyertakan kredensial tertanam")
+    try:
+        port = parsed.port or (443 if scheme == "https" else 80)
+    except ValueError as exc:
+        raise ValueError("Port URL unduhan tidak valid") from exc
+    if not 1 <= port <= 65535:
+        raise ValueError("Port URL unduhan tidak valid")
+
+    host = parsed.hostname.rstrip(".").lower()
+    if (host == "localhost" or host.endswith(".localhost")
+            or host == "localhost.localdomain" or host.endswith(".local")):
+        raise ValueError("Host lokal tidak diizinkan untuk unduhan media")
+    try:
+        addresses = [ipaddress.ip_address(host)]
+    except ValueError:
+        try:
+            infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        except OSError as exc:
+            raise ValueError("Host URL unduhan tidak dapat di-resolve") from exc
+        addresses = []
+        for info in infos:
+            try:
+                addresses.append(ipaddress.ip_address(info[4][0].split("%", 1)[0]))
+            except (ValueError, IndexError, TypeError):
+                continue
+    if not addresses or any(not address.is_global for address in addresses):
+        raise ValueError("URL unduhan menuju alamat IP non-publik tidak diizinkan")
+    return url
+
 def _resolve_download_project_dir(project_name: str) -> Optional[Path]:
     name = str(project_name or "").strip()
     if (not name or name in {".", ".."} or "/" in name or "\\\\" in name
@@ -604,6 +654,8 @@ def download(args):
     parser.add_argument("--end")
     opts = parser.parse_args(args)
 
+    safe_url = _validate_media_download_url(opts.url)
+
     cache_bin = _ensure_cache_bin()
     ytdlp = cache_bin / "yt-dlp"
     if not ytdlp.exists():
@@ -620,7 +672,7 @@ def download(args):
     # ke file dengan mtime terbaru yang mungkin berasal dari job lain.
     with tempfile.TemporaryDirectory(prefix=".download-", dir=str(lib_media_dir)) as staging:
         out_template = str(Path(staging) / safe_name)
-        cmd = [str(ytdlp), opts.url, "--no-playlist", "-o", out_template]
+        cmd = [str(ytdlp), safe_url, "--no-playlist", "-o", out_template]
         if opts.audio_only:
             cmd.extend(["-x", "--audio-format", "mp3"])
         if opts.start and opts.end:
