@@ -4067,3 +4067,7 @@ PR #59 pada `fix/context-persistence-fail-closed-chat-warning-20261209`:
 - Exact head terakhir: `db2a5156bac1a47f3714b9b4d515812a47faf8ec`.
 - Python compile/unit tests: **212 tests PASS** (push run `48211816543`); Android Kotlin/JVM/instrumentation-source job masih berjalan. PR belum boleh digabung sebelum exact-head push dan PR checks semuanya sukses.
 - Tidak ada device storage fault-injection atau physical-device E2E; tidak ada APK packaging.
+
+- Remediasi AUD-111 sudah digabung melalui PR #58, bukan PR #59. PR #58 exact head `e5a7988909c0f0a3f109450898e4a55fea00bc8e`, push run `48211579739` dan PR run `48211587824` **SUCCESS**; merge commit `7ae6e9f16f067a545bcff2327d3e43b213ce2631`.
+- PR #59 ditutup sebagai duplikat agar tidak mengintegrasikan perubahan yang sama dua kali. Tidak ada perubahan unik PR #59 yang perlu dipertahankan.
+- Post-merge main run `48211944566` pada merge commit PR #58 masih berjalan saat catatan ini diperbarui.
