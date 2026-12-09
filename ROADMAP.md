@@ -1445,3 +1445,6 @@ PR #47 merged ke main sebagai `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - PR #61 merged as `f2801fb27b4c102705999cc691fb146f7d6f1b25`; exact PR head push `48213545502` and PR `48213617203` SUCCESS, 221 Python tests and Android compile/JVM/instrumentation-source checks passed.
 - Post-merge Engine Tests `48214043248` was queued at this checkpoint. Live billing and physical-device acceptance remain NOT RUN.
 - Phase 0 stays IN PROGRESS / NOT ACCEPTED; no APK packaging.
+
+### Post-merge verification — PR #61
+Engine Tests run `48214043248` on exact merge SHA `f2801fb27b4c102705999cc691fb146f7d6f1b25` completed **SUCCESS**: 221 Python tests, Kotlin compile, Android JVM tests, and instrumentation-source compile passed. Physical-device and live provider billing acceptance remain NOT RUN.
