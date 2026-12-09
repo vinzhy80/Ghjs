@@ -51,6 +51,35 @@ class BootstrapAptSecurityTest {
     }
 
     @Test
+    fun ffmpegPackageBootstrapDownloadsDependenciesAndVerifiesBothBinaries() {
+        val prefix = "/data/user/0/com.contentstudio.app/files/usr"
+        val command = buildTermuxPackageExtractionCommand(
+            prefix = prefix,
+            packageNames = "ffmpeg",
+            stageName = "_ffmpeg_stage",
+            executables = listOf("ffmpeg", "ffprobe"),
+        )
+
+        assertTrue(command.contains("--download-only --reinstall ffmpeg"))
+        assertTrue(command.contains("dpkg-deb -x"))
+        assertTrue(command.contains("cp -af"))
+        assertTrue(command.contains("$prefix/bin/ffmpeg"))
+        assertTrue(command.contains("$prefix/bin/ffprobe"))
+        assertFalse(command.contains("apt-get install -y --no-install-recommends ffmpeg 2>&1"))
+    }
+
+    @Test
+    fun packageBootstrapRejectsUnsafePackageAndExecutableNames() {
+        val prefix = "/data/user/0/com.contentstudio.app/files/usr"
+        assertThrows(IllegalArgumentException::class.java) {
+            buildTermuxPackageExtractionCommand(prefix, "ffmpeg; touch /tmp/pwned", "_stage", listOf("ffmpeg"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            buildTermuxPackageExtractionCommand(prefix, "ffmpeg", "_stage", listOf("../ffmpeg"))
+        }
+    }
+
+    @Test
     fun preservesHttpsWhileRewritingOnlyTheLegacyPackageNamespace() {
         val source = "deb https://packages.example/com.termux/apt stable main\n"
         val result = rewriteBootstrapAptSources(source)
