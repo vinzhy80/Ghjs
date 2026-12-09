@@ -1,6 +1,9 @@
 import json
+import multiprocessing
 import os
+import queue
 import tempfile
+import threading
 import unittest
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
@@ -21,6 +24,13 @@ class _FakeResponse:
 
     def read(self):
         return self.payload
+
+
+
+
+def _acquire_router_state_lock_in_child(cache_dir, result_queue):
+    with router._state_file_lock(cache_dir):
+        result_queue.put("acquired")
 
 
 class LegacyRouterFreePolicyTests(unittest.TestCase):
@@ -246,6 +256,61 @@ class LegacyRouterStatePersistenceTests(unittest.TestCase):
                     router.route_call("json", "prompt", raise_on_error=True, cache_dir=cache_dir)
 
             gemini_call.assert_not_called()
+
+
+class LegacyRouterPacingSerializationTests(unittest.TestCase):
+    def test_concurrent_pacing_calls_reserve_distinct_provider_slots(self):
+        with tempfile.TemporaryDirectory() as cache_dir:
+            barrier = threading.Barrier(2)
+            errors = []
+            sleep_calls = []
+            sleep_guard = threading.Lock()
+
+            def worker():
+                try:
+                    barrier.wait(timeout=5)
+                    router.enforce_pacing("gemini", 5.0, cache_dir)
+                except Exception as exc:
+                    errors.append(exc)
+
+            def fake_sleep(seconds):
+                with sleep_guard:
+                    sleep_calls.append(seconds)
+
+            with (
+                patch("engine.router.time.time", return_value=100.0),
+                patch("engine.router.time.sleep", side_effect=fake_sleep),
+            ):
+                workers = [threading.Thread(target=worker) for _ in range(2)]
+                for worker_thread in workers:
+                    worker_thread.start()
+                for worker_thread in workers:
+                    worker_thread.join(timeout=5)
+
+            self.assertFalse(any(worker_thread.is_alive() for worker_thread in workers))
+            self.assertEqual(errors, [])
+            self.assertEqual(sleep_calls, [5.0])
+            state = router.load_state(cache_dir)
+            self.assertEqual(state["providers"]["gemini"]["last_call_ts"], 105.0)
+
+    def test_state_lock_serializes_across_processes(self):
+        if "fork" not in multiprocessing.get_all_start_methods():
+            self.skipTest("POSIX fork is required for this process-lock regression")
+        with tempfile.TemporaryDirectory() as cache_dir:
+            context = multiprocessing.get_context("fork")
+            result_queue = context.Queue()
+            child = context.Process(
+                target=_acquire_router_state_lock_in_child,
+                args=(cache_dir, result_queue),
+            )
+            with router._state_file_lock(cache_dir):
+                child.start()
+                with self.assertRaises(queue.Empty):
+                    result_queue.get(timeout=0.25)
+            child.join(timeout=5)
+            self.assertFalse(child.is_alive())
+            self.assertEqual(child.exitcode, 0)
+            self.assertEqual(result_queue.get(timeout=1), "acquired")
 
 
 if __name__ == "__main__":
