@@ -876,3 +876,13 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Branch refs: 71; open PRs: 0. PR #60 integrated; PR #59 remains a closed duplicate. No branch refs deleted.
 - Product readiness remains **37/100 — NOT READY**; audit deliverable 84/100 is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical ARM64, live provider billing/pricing/quota/fallback, and complete UI→assets→render→Gallery acceptance remain hard gates. No release APK built.
 - Next: verify `48213106325`; continue remaining live-provider and physical-device acceptance gaps. Do not duplicate PR #58–#60.
+
+## Verified checkpoint — 9 December 2026 (AUD-134 merged; PR #61 active)
+
+- PR #60 AUD-134 merged into main as `204b139f5c37002d70c2f93398de62c8d2cd0368`. It distinguishes a missing session file from corrupt/unreadable existing data, preserves original corrupt bytes, and blocks direct `save_state()` from overwriting them.
+- Exact PR #60 push and PR runs `48212740637` / `48212747847`: **220 Python tests PASS**, Android Kotlin compile, JVM tests and instrumentation-source compile PASS. Post-merge run `48213106325` on exact merge SHA is **SUCCESS** for both Python and Android jobs.
+- PR #61: https://github.com/vinzhy80/Ghjs/pull/61, branch `fix/openrouter-free-router-capabilities-20261209`, current exact head `e968936acff28845c13069f2d96a03a5ec4ecac1`. Fixes OpenRouter Free Router being absent when verified-model cache is empty and incorrectly advertising no image/tool support. Both cache and live verification catalog now align; Auto Router must still exclude paid models and preserve price evidence freshness on individual free variants.
+- Exact PR #61 push run `48213545502` and PR run `48213617203`: Python **221 tests PASS**; Android Kotlin/JVM/instrumentation-source compile was still IN PROGRESS. Do not merge until both runs finish SUCCESS on the exact head.
+- Branch inventory: 71 refs, 1 open PR (#61). Historical branches have not been deleted; there is no delete-ref action exposed by the connector.
+- Physical Firebase Test Lab remains NOT RUN; provider-live usage/billing/limit/fallback evidence and full UI→Bridge→assets→render→Gallery/restart remain open Phase 0 acceptance gates.
+- Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 unauthorized. No release APK packaging.
