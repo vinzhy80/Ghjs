@@ -1421,3 +1421,10 @@ PR #47 merged ke main sebagai `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Exact push `48212740637` and PR `48212747847`: Python 220 tests PASS; Android Kotlin/JVM/instrumentation-source checks are still running.
 - No merge until exact-head Android checks pass. No device storage fault-injection or Firebase Test Lab result.
 - Phase 0 remains IN PROGRESS / NOT ACCEPTED; no release APK.
+
+### 2026-12-09 — AUD-134 session-state corruption preservation merged (PR #60)
+
+- PR #60 merged sebagai `204b139f5c37002d70c2f93398de62c8d2cd0368`: malformed JSON, invalid UTF-8, invalid root/nested state, dan read errors tidak lagi disamarkan sebagai sesi kosong. File asli dipertahankan; direct save menolak menimpa state rusak. Handoff dapat memakai konteks kosong tanpa menghapus data yang rusak.
+- Exact PR head `c49a99caa78c6eabe8b86e4f4914ec7b1abe3899`: push `48212740637` dan PR `48212747847` SUCCESS; 220 Python tests dan Android Kotlin/JVM/instrumentation-source compile lulus.
+- Post-merge run `48213106325` queued saat update; tunggu hasilnya sebelum menandai verifikasi mainline lengkap.
+- Product readiness tetap 37/100 — NOT READY; audit deliverable 84/100 metrik terpisah. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no APK packaging.
