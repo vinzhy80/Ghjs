@@ -70,6 +70,73 @@ class ContextManagerPersistenceContractTests(unittest.TestCase):
         self.assertFalse(self.state_path.exists())
         self.assertFalse(list(self.root.glob("*.tmp")))
 
+    def test_malformed_json_is_preserved_and_never_normalized_to_empty_state(self):
+        original = b'{"recent_turns": ['
+        self.state_path.write_bytes(original)
+
+        with self.assertRaises(cm.ContextStateCorruptionError) as caught:
+            cm.load_state("s1")
+
+        self.assertEqual(caught.exception.reason, "invalid_json")
+        self.assertEqual(self.state_path.read_bytes(), original)
+        self.assertFalse(list(self.root.glob("*.tmp")))
+
+    def test_non_object_json_root_is_rejected_without_overwriting_original(self):
+        original = b'[{"role":"user","content":"keep this"}]'
+        self.state_path.write_bytes(original)
+
+        with self.assertRaises(cm.ContextStateCorruptionError) as caught:
+            cm.load_state("s1")
+
+        self.assertEqual(caught.exception.reason, "root_not_object")
+        self.assertEqual(self.state_path.read_bytes(), original)
+
+    def test_malformed_nested_memory_schema_is_rejected_without_data_loss(self):
+        original = b'{"working_memory":{"completed_steps":"not-a-list"},"recent_turns":[]}'
+        self.state_path.write_bytes(original)
+
+        with self.assertRaises(cm.ContextStateCorruptionError) as caught:
+            cm.load_state("s1")
+
+        self.assertEqual(caught.exception.reason, "completed_steps_not_list")
+        self.assertEqual(self.state_path.read_bytes(), original)
+
+    def test_record_turn_cannot_overwrite_corrupt_session_state(self):
+        original = b'{"recent_turns":broken}'
+        self.state_path.write_bytes(original)
+
+        with self.assertRaises(cm.ContextStateCorruptionError):
+            cm.record_turn("user", "new prompt", session_id="s1")
+
+        self.assertEqual(self.state_path.read_bytes(), original)
+
+    def test_handoff_uses_empty_untrusted_context_but_preserves_corrupt_file(self):
+        original = b'{"working_memory":false}'
+        self.state_path.write_bytes(original)
+
+        payload = cm.build_handoff_payload("s1", "openai", "test-model")
+
+        self.assertEqual(payload["state"]["recent_turns"], [])
+        self.assertEqual(payload["messages"], [])
+        self.assertEqual(self.state_path.read_bytes(), original)
+
+    def test_context_sync_surfaces_corrupt_state_to_chat_warning_path(self):
+        original = b'{"visual_memory":null}'
+        self.state_path.write_bytes(original)
+
+        self.assertFalse(llm_hub._sync_working_memory("", "s1"))
+        self.assertEqual(self.state_path.read_bytes(), original)
+
+    def test_read_permission_failure_is_not_replaced_with_default_state(self):
+        original = b'{"recent_turns":[]}'
+        self.state_path.write_bytes(original)
+        with patch("builtins.open", side_effect=PermissionError("read denied")):
+            with self.assertRaises(cm.ContextPersistenceError) as caught:
+                cm.load_state("s1")
+
+        self.assertEqual(caught.exception.operation, "load_state")
+        self.assertEqual(self.state_path.read_bytes(), original)
+
     def test_successful_context_updates_are_still_readable_after_restart(self):
         cm.record_turn("user", "make a 16:9 explainer", session_id="s1", project="demo")
         cm.refresh_working_memory(
