@@ -866,3 +866,13 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Audit Section 118 updated at `phase-0/audit-progress` commit `c893c50ed4fa0df2965f78030704b20fac5edcbb`.
 - Inventory: 70 branch refs, 1 open PR (#60). No branch deletion is claimed.
 - Physical Firebase Test Lab remains NOT RUN; live provider billing/tier/zero-cost and complete UI→Bridge→asset→render→Gallery/restart remain open acceptance gates. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. No release APK.
+
+## Mainline checkpoint — 9 December 2026, after PR #60
+
+- Main source SHA: `204b139f5c37002d70c2f93398de62c8d2cd0368`.
+- PR #60 merged AUD-134: session state no longer silently resets on malformed JSON, invalid UTF-8, invalid root/nested schema, or read errors. Original corrupt file is preserved; direct save refuses to overwrite it; handoff may continue with empty untrusted context without destroying the source. Exact head `c49a99caa78c6eabe8b86e4f4914ec7b1abe3899`; push/PR runs `48212740637` / `48212747847` SUCCESS (220 Python tests and Android Kotlin/JVM/instrumentation-source compile).
+- Post-merge main run `48213106325` queued at checkpoint. Re-fetch before declaring post-merge CI complete.
+- Audit Section 118 update: `phase-0/audit-progress@b53105e050d1caa4b2f76771f27b6825b62d4f84`. Roadmap: `docs/content-studio-roadmap@60f626a745b8e7803a2861134f284e5db78e1b93`.
+- Branch refs: 71; open PRs: 0. PR #60 integrated; PR #59 remains a closed duplicate. No branch refs deleted.
+- Product readiness remains **37/100 — NOT READY**; audit deliverable 84/100 is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical ARM64, live provider billing/pricing/quota/fallback, and complete UI→assets→render→Gallery acceptance remain hard gates. No release APK built.
+- Next: verify `48213106325`; continue remaining live-provider and physical-device acceptance gaps. Do not duplicate PR #58–#60.
