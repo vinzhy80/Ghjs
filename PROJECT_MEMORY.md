@@ -574,3 +574,16 @@ PR #39 is merged into `main` as `966e5c53ae89485b41181cccefc255a1bcf24c87`.
 - Exact PR head `8faaa068b41435902b8141f97556bc9f826a1190`, Engine Tests run `48197374983` SUCCESS: 162 Python, 65 Node, shell syntax, Kotlin compile, Android JVM tests, and instrumentation-source compile.
 - No physical-device upload, provider-live, or full UI E2E run. Main post-merge Engine Tests run `48197810976` pending at the time of this memory update. Product readiness stays 37/100 because code/CI is not physical E2E acceptance. Phase 0 remains IN PROGRESS / NOT ACCEPTED.
 - Next: verify post-merge CI; continue next user-visible workflow blocker with source + tests. Avoid repeating the attachment fix.
+
+
+## Third product blocker batch merged — 2026-12-09
+
+PR #40 merged to main as `b1aa8395b4e33d660883e8a4924a009d05bb2a07`.
+
+- Fixed Android attachment OOM risk: prior upload called `readBytes()` before checking 25 MiB. New upload stages through a bounded 8 KiB stream to a unique temp file, checks exact staged size, only then opens a Bridge HTTP request and streams with fixed content length.
+- Empty/oversized uploads are rejected before network transfer. Staging file and connection are cleaned in `finally`.
+- JVM tests cover valid stream, empty input, over-limit input and partial-copy cap.
+- Exact PR head `f79cf1f2800b349ac8e5294d56dacd6cdf3d4594`, Engine Tests `48198116275` SUCCESS: 162 Python, 65 Node, shell syntax, Kotlin compile, Android JVM tests, instrumentation-source compile.
+- Post-merge main run `48198512708` was in progress at memory update; verify it before claiming post-merge regression.
+- No physical Android large-file upload or heap measurement was run. No APK packaged. Product readiness stays 37/100; Phase 0 remains IN PROGRESS / NOT ACCEPTED.
+- Avoid repeating attachment issues already handled by PR #39 and PR #40.
