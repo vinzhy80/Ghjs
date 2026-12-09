@@ -3859,3 +3859,26 @@ PR #42 di-merge ke `main` melalui `960faadf0f8e8b400eac218483876d99322c2ae8`.
 
 ### Batas penerimaan
 Tidak ada pengujian device Android nyata untuk putus-sambung Bridge atau upload chat sampai daftar workspace/media. Tidak ada full production E2E atau APK release. Product readiness tetap **37/100 — NOT READY**; Fase 0 IN PROGRESS / NOT ACCEPTED.
+
+
+## 111. Navigasi setelah pembuatan workspace memakai nama kanonis Bridge — 2026-12-09
+
+### Temuan source-level
+Bridge `createWorkspace()` membersihkan nama input (spasi/karakter non-identifier diganti underscore) lalu mengembalikan objek workspace dengan nama direktori aktual. Android `StudioRepository.createWorkspace()` sebelumnya mengabaikan objek ini dan mengatur `activeWorkspace` ke input mentah; `StudioCreateWorkspaceDialog` juga memanggil `onCreated(clean)`. Akibatnya input `my project` membuat direktori `my_project`, lalu UI menavigasi ke `my project` yang tidak ada.
+
+### Perbaikan masuk main
+PR #43 merged melalui `fe65713f94892b34022b6a609f4544d9e182440d`.
+- `WorkspaceCreationContract` mewajibkan Bridge mengembalikan nama workspace kanonis non-empty pada respons sukses.
+- `StudioRepository.createWorkspace()` memakai nama kanonis untuk active workspace dan gagal tertutup bila respons sukses tidak memiliki nama valid.
+- Dialog menavigasi berdasarkan `workspace.name` hasil Bridge, bukan teks mentah pengguna.
+- JVM `WorkspaceCreationContractTest` menguji normalisasi server, nama kosong, dan error Bridge.
+
+### Validasi
+- Exact PR head: `64f7c5639783d18894f09c8cd1b0132c7e855c26`.
+- Engine Tests push run `48201373530`: **SUCCESS**.
+- Python: 168 tests passed; Node: 66 passed, 0 failed; shell syntax dan Bridge syntax/auth lulus.
+- Android `:app:compileDebugKotlin`, `:app:testDebugUnitTest` (termasuk WorkspaceCreationContractTest), dan `:app:compileDebugAndroidTestKotlin` lulus.
+- Main merge SHA: `fe65713f94892b34022b6a609f4544d9e182440d`. Post-merge Engine Tests run `48201770843` sedang berjalan saat Section ini dicatat.
+
+### Batas penerimaan
+Tidak ada pengujian interaksi create/navigate pada perangkat Android nyata. Tidak ada full UI E2E atau APK release. Product readiness tetap **37/100 — NOT READY**; Fase 0 IN PROGRESS / NOT ACCEPTED.
