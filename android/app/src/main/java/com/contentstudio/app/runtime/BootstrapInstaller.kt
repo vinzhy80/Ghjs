@@ -82,6 +82,75 @@ internal fun rewriteBootstrapShebang(content: String, prefix: String): String {
     return patchedLine + rest
 }
 
+internal fun buildTermuxPackageExtractionCommand(
+    prefix: String,
+    packageNames: String,
+    stageName: String,
+    executables: List<String>,
+): String {
+    require(prefix.startsWith("/") && prefix.none { it == '"' || it == '\n' || it == '\r' || it.code == 96 || it == '$' }) {
+        "Prefix paket Termux tidak valid"
+    }
+    val packages = packageNames.trim().split(Regex("\\s+"))
+    require(packages.isNotEmpty() && packages.all { it.matches(Regex("[a-z0-9+.-]+")) }) {
+        "Nama paket Termux tidak valid"
+    }
+    require(stageName.matches(Regex("[A-Za-z0-9_-]+"))) {
+        "Nama direktori staging paket tidak valid"
+    }
+    require(executables.isNotEmpty() && executables.all { it.matches(Regex("[A-Za-z0-9_.+-]+")) }) {
+        "Nama executable paket tidak valid"
+    }
+
+    val termuxPrefix = "/data/data/com.termux/files/usr"
+    val verifyExecutables = executables.joinToString("\\n") { executable ->
+        """
+        chmod 755 "$prefix/bin/$executable"
+        test -x "$prefix/bin/$executable" || {
+            echo "Executable paket tidak ditemukan: $prefix/bin/$executable"
+            exit 1
+        }
+        "$prefix/bin/$executable" -version >/dev/null 2>&1 || {
+            echo "Verifikasi executable gagal: $prefix/bin/$executable"
+            exit 1
+        }
+        """.trimIndent()
+    }
+
+    return """
+        set -eu
+        cd "$prefix/tmp"
+        rm -rf "$stageName"
+        rm -f "$prefix/var/cache/apt/archives/"*.deb "$prefix/tmp/"*.deb
+        apt-get update 2>&1
+        apt-get install -y --no-install-recommends --download-only --reinstall ${packages.joinToString(" ")} 2>&1
+        mkdir -p "$stageName"
+        found_deb=0
+        for deb in "$prefix/var/cache/apt/archives/"*.deb "$prefix/tmp/"*.deb; do
+            if [ -f "${'$'}deb" ]; then
+                echo "Mengekstrak ${'$'}(basename "${'$'}deb")..."
+                dpkg-deb -x "${'$'}deb" "$stageName/" 2>&1
+                found_deb=1
+            fi
+        done
+        [ "${'$'}found_deb" -eq 1 ] || {
+            echo "Tidak ada paket .deb yang berhasil diunduh untuk ${packages.joinToString(", ")}."
+            exit 1
+        }
+        if [ -d "$stageName$termuxPrefix" ]; then
+            cp -af "$stageName$termuxPrefix/." "$prefix/"
+        elif [ -d "$stageName/usr" ]; then
+            cp -af "$stageName/usr/." "$prefix/"
+        else
+            echo "Struktur paket Termux tidak dikenali di $stageName."
+            exit 1
+        fi
+        $verifyExecutables
+        rm -rf "$stageName"
+        rm -f "$prefix/tmp/"*.deb "$prefix/var/cache/apt/archives/"*.deb
+    """.trimIndent()
+}
+
 internal fun rewriteBootstrapAptSources(content: String): String {
     val rewritten = content.replace("com.termux", "com.contentstudio.app")
     val insecureDeb = Regex("(?im)^\\s*deb(?:-src)?\\s+(?:\\[[^\\r\\n]*\\]\\s+)?http://").containsMatchIn(rewritten)
