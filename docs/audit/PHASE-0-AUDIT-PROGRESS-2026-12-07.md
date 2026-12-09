@@ -3672,3 +3672,50 @@ Berlaku hard gate: skor berapa pun tidak dapat dinyatakan siap digunakan selama 
 
 ### Kesimpulan checkpoint
 Product readiness saat ini **37/100 — NOT READY**. Hambatan dominan bukan kurangnya source code atau CI, melainkan belum adanya bukti runtime Android nyata, alur pengguna penuh, dan provider gratis live. Audit deliverable 84/100 tetap dipertahankan sebagai metrik audit terpisah agar riwayat tidak ditulis ulang. Phase 0 tetap IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi.
+
+
+## 105. Revalidasi kontrak CLI–Bridge dan jalur penghapusan proyek — 2026-12-09
+
+### Baseline dan sumber yang diperiksa
+Revalidasi dilakukan terhadap product baseline `main@fc1086410c3988772889bb0c13eb042eac4e78c0`. File SHA:
+- `engine/studio_cli.py`: `910f76ab62612e48559d58b3b6d863ba165b8f1f`
+- `android/app/src/main/assets/studio-bridge.js`: `f8f9527383aedad5c63fc646b4552f6ba7ba2720`
+- `android/app/src/main/assets/bridge-auth.js`: `903348f7425eba9a39fc5394f748fa98f762f446`
+- `engine/operator.py`: diperiksa pada baseline main yang sama.
+
+Compare sebelumnya menunjukkan source tree main tetap identik dengan code-bearing CI SHA `07f8fc71a784058044f9cd818ef11f1e8db77848`; perubahan sesudah SHA tersebut bersifat dokumentasi. Karena itu temuan ini berada pada kode yang telah ada saat CI tersebut lulus, tetapi tidak tercakup oleh suite yang tersedia.
+
+### P0-062 — masih OPEN: render CLI tidak memanggil route Bridge yang benar dan melaporkan sukses palsu
+Bukti pada baseline saat ini:
+- `engine/studio_cli.py:691-710`: `cmd_render_start()` mengirim `POST /render/{project}` (baris 695).
+- `studio-bridge.js:4189-4190`: route start render yang tersedia adalah `POST /workspaces/{name}/render`. Route status dan cancel berada pada `GET /workspaces/{name}/render/status` dan `POST /workspaces/{name}/render/cancel`.
+- Bila call gagal/tidak menghasilkan respons, `cmd_render_start()` hanya mengubah `project.stage = "render"`, lalu mengembalikan `{"status":"ok", ...}` (baris 705-710). Tidak ada job ID atau bukti job telah dibuat.
+
+P0-062 yang dicatat di Section 55 dengan demikian **belum tertutup pada main**. Kriteria penutupan tetap: endpoint harus sama dengan route canonical, kegagalan harus menghasilkan error eksplisit, dan tes kontrak memastikan job ID/status valid sampai terminal state.
+
+### AUD-132 — P1: CLI Bridge client tidak mengirim Bearer token; kegagalan auth disamarkan dan fallback dapat melewati guard Bridge
+Bukti lintas file:
+1. `bridge-auth.js` mengambil token dari `CONTENT_STUDIO_BRIDGE_TOKEN` lalu langsung menghapus variabel tersebut dari `process.env`. Semua request ke Bridge kemudian diwajibkan lolos `isBridgeRequestAuthorized()`, yang hanya menerima header `Authorization: Bearer <token>` (kecuali query token khusus untuk GET stream/thumb).
+2. `studio-bridge.js:3329-3335` membangun `studioPythonEnv()` dari `getAntigravityEnv(false)` dan hanya menambah `CONTENTSTUDIO_ROOT` serta `PYTHONPATH`; token yang sudah dihapus tidak dipasang kembali.
+3. `engine/operator.py:621-632` menjalankan `studio_cli.py` sebagai tool `run_studio_cli` dengan salinan `os.environ`.
+4. `engine/studio_cli.py:63-74` membentuk header hanya `Content-Type`; tidak ada `Authorization`. Semua exception, termasuk HTTP 401, timeout, dan JSON error, ditelan menjadi `None`.
+
+Dampak terkonfirmasi dari alur source:
+- Pemanggilan CLI ke route Bridge yang dilindungi token tidak dapat mengautentikasi pada jalur eksekusi agent yang terlihat pada source.
+- `cmd_project_delete()` di `studio_cli.py:261-271` menganggap respons `None` bukan penolakan Bridge, lalu menjalankan `shutil.rmtree(ws_dir, ignore_errors=True)` dan mengembalikan status sukses. Ini melewati `deleteWorkspace()` Bridge (`studio-bridge.js:1680-1682`), yang memanggil `assertWorkspaceNotRendering()` sebelum menghapus; guard HTTP DELETE ada pada baris 4177-4185. Jadi kegagalan autentikasi/transport dapat mengubah operasi yang seharusnya ditolak menjadi penghapusan filesystem lokal.
+- Temuan ini berbeda dari AUD-124: AUD-124 melindungi endpoint Bridge; AUD-132 adalah jalur CLI yang dapat menghindari endpoint/guard tersebut ketika responsnya `None`.
+
+### Cakupan tes
+Daftar `tests/` pada main mencakup test Bridge auth, render lifecycle/delete-race, render job store, dan render output confinement. Tidak ditemukan test khusus `studio_cli.call_bridge`, `cmd_project_delete`, atau kontrak route `cmd_render_start`. Test Bridge auth yang ada tidak membuktikan bahwa Master CLI mengirim Bearer token atau gagal secara fail-closed.
+
+### Klasifikasi, kriteria penerimaan, dan batas bukti
+- P0-062: **OPEN** — render CLI dapat memberi false-success tanpa render job.
+- AUD-132: **P1 OPEN** — Bridge CLI client tidak autentik dan fallback delete dapat melewati guard render.
+- Kriteria AUD-132:
+  1. Tetapkan kontrak autentikasi internal yang aman untuk child CLI (token tidak boleh dikembalikan ke argv, log, atau source; gunakan mekanisme IPC/STDIN/env khusus dengan lifecycle dan akses terbatas).
+  2. Jangan mengubah kegagalan HTTP/auth/timeout menjadi `None` yang ambigu; pertahankan kode/status error agar caller wajib fail-closed.
+  3. Hapus fallback delete/render yang dapat melaporkan sukses tanpa konfirmasi Bridge. Penghapusan workspace harus melalui satu lifecycle/guard yang sama.
+  4. Tambahkan tes: CLI mengirim autentikasi yang benar; 401/timeout menghasilkan error; delete saat render aktif tidak menghapus workspace; render CLI memakai route canonical dan hanya sukses bila job ID valid.
+- Batas bukti: ini adalah **static source finding** dengan call graph yang ditelusuri. Belum dilakukan request HTTP runtime atau fault injection; belum ada tes yang dijalankan pada sesi ini. Jangan menyebut issue fixed.
+- Tidak ada production source yang diubah. Pengerjaan tetap dalam otorisasi Fase 0 audit; implementasi remediasi dicatat sebagai pekerjaan fase berikutnya setelah otorisasi yang sesuai. Product readiness tidak dinaikkan; skor tetap 37/100 karena belum ada acceptance evidence baru.
+
