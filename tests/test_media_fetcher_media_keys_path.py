@@ -72,6 +72,22 @@ class StockMediaKeyPathTests(unittest.TestCase):
                 ("legacy-pexels", "legacy-pixabay"),
             )
 
+    def test_explicit_missing_canonical_file_falls_back_to_legacy_key_file(self):
+        self._write_keys(self.legacy, "legacy-after-upgrade", "legacy-pixabay")
+        with patch.dict(os.environ, {
+            "HOME": str(self.home),
+            "CONTENTSTUDIO_ROOT": str(self.content_root),
+            "CONTENTSTUDIO_MEDIA_KEYS_FILE": str(self.canonical),
+        }, clear=False):
+            self.assertEqual(
+                media_fetcher._stock_media_keys_path(),
+                self.legacy,
+            )
+            self.assertEqual(
+                media_fetcher._load_stock_keys(),
+                ("legacy-after-upgrade", "legacy-pixabay"),
+            )
+
     def test_missing_malformed_and_non_object_key_files_fail_closed(self):
         with patch.dict(os.environ, {
             "HOME": str(self.home),
