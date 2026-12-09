@@ -9,6 +9,10 @@ package com.contentstudio.app.runtime
  */
 internal object RenderStatusPollingContract {
     const val RETRY_INTERVAL_MS: Long = 1_500L
+    private val knownStatuses = setOf("idle", "running", "done", "error", "interrupted", "cancelled")
+
+    fun isKnownStatus(status: String): Boolean =
+        status.trim().lowercase() in knownStatuses
 
     fun shouldContinue(isRendering: Boolean, initialLookupComplete: Boolean): Boolean =
         isRendering || !initialLookupComplete
