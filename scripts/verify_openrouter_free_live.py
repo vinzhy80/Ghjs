@@ -50,6 +50,16 @@ def zero_price(value) -> bool:
         return False
 
 
+def extract_generation_id(response: dict, headers: dict) -> str:
+    # OpenRouter may return an OpenAI-compatible chatcmpl ID in the body.
+    # The X-Generation-Id response header is the authoritative billing lookup ID.
+    for name, value in headers.items():
+        if str(name).lower() == "x-generation-id" and str(value).strip():
+            return str(value).strip()
+    body_id = str(response.get("id") or "").strip()
+    return body_id if body_id.startswith("gen-") else ""
+
+
 def main() -> int:
     key = os.environ.get("OPENROUTER_API_KEY", "").strip()
     if not key:
@@ -106,7 +116,7 @@ def main() -> int:
     answer = str(message.get("content") or "").strip()
     if not answer:
         raise RuntimeError("Provider live mengembalikan jawaban kosong.")
-    generation_id = str(response.get("id") or headers.get("X-Generation-Id") or "")
+    generation_id = extract_generation_id(response, headers)
     if not generation_id:
         raise RuntimeError("ID generation tidak tersedia; biaya aktual tidak dapat diverifikasi.")
 
