@@ -159,6 +159,19 @@ class DeviceAcceptanceTest {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         ActivityScenario.launch(MainActivity::class.java).use {
             val paths = awaitRuntimeReady(context)
+            assertTrue(
+                "Physical-device acceptance target must be ARM64",
+                Build.SUPPORTED_ABIS.contains("arm64-v8a"),
+            )
+            val runtimeEvidence = mutableListOf<String>()
+            val runtimeExit = LinuxRuntimeManager.runInPrefix(
+                context,
+                "set -eu; printf 'uname='; uname -m; printf 'dpkg='; dpkg --print-architecture; printf 'apt='; apt --version | head -n 1",
+            ) { runtimeEvidence.add(it.trim()) }
+            assertEquals("Termux core package tools failed on device", 0, runtimeExit)
+            assertTrue("Termux runtime is not aarch64: $runtimeEvidence", runtimeEvidence.contains("uname=aarch64"))
+            assertTrue("dpkg architecture is not aarch64: $runtimeEvidence", runtimeEvidence.contains("dpkg=aarch64"))
+            assertTrue("apt did not execute from the installed bootstrap: $runtimeEvidence", runtimeEvidence.any { it.startsWith("apt=apt ") })
             val projectDir = File(paths.homeDir, "ContentStudio/workspaces/$projectId")
             assertTrue("Could not reset previous QA workspace", !projectDir.exists() || projectDir.deleteRecursively())
             val assetsDir = File(projectDir, "assets")
