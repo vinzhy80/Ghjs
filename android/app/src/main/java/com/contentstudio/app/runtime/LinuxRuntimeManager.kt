@@ -2558,11 +2558,16 @@ object LinuxRuntimeManager {
                     } else if (trimmed.isEmpty()) {
                         currentEvent = null
                     }
+                    // A terminal event closes the logical response. Do not
+                    // read past it: a late socket error must not invoke a
+                    // second, contradictory callback after done/error.
+                    if (finished) break
                     line = reader.readLine()
                 }
-                if (!finished) {
-                    onDone("")
-                }
+                // EOF is not a successful completion signal. Without an
+                // explicit terminal SSE event, treat the response as truncated
+                // so partial AI output is never marked "done".
+                ChatStreamTerminalContract.errorAtEof(terminalEventReceived = finished)?.let(onError)
             }
         } catch (e: Exception) {
             onError(e.message ?: "Koneksi ke bridge terputus")
