@@ -3992,3 +3992,7 @@ PR #55 pada `fix/gemini-free-tier-unknown-auto-routing-20261209`:
 - Android Kotlin/JVM/instrumentation-source job masih berjalan; PR belum boleh digabung sebelum push dan pull-request checks exact-head seluruhnya sukses.
 - Ini kebijakan konservatif: mencegah Gemini dipakai otomatis ketika tier project tidak diketahui, bukan verifikasi billing API. Pemilihan manual masih dapat dikenai biaya jika project berada pada Paid Tier. Tidak ada live request/key atau physical-device E2E.
 - Product readiness tetap **37/100 — NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 tidak dimulai dan APK tidak dipaketkan.
+
+- PR #55 exact head `0718252399a4b0213ebb080eb1fd060f06b138db`: push run `48209228857` dan PR run `48209251205` **SUCCESS**; 193 Python tests serta Android Kotlin/JVM/instrumentation-source compile lulus.
+- PR #55 merged ke main sebagai `787f45165072b100a4820459bbebc90ca2cc56cd`. Post-merge main run `48209552950`: Python 193 tests PASS; Android job masih berjalan saat catatan ini dibuat.
+- PR #54 post-merge run `48208857838` pada exact merge SHA `50ff73483aa9d23c0aa2c4ec6f75646a00cffaeb` selesai **SUCCESS**; 193 Python tests dan seluruh Android jobs lulus.
