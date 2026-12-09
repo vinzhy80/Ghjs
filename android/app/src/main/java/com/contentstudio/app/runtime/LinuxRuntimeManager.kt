@@ -1232,7 +1232,7 @@ object LinuxRuntimeManager {
     }
 
     fun ensureServerRunning(context: Context? = null): Boolean = withRuntimeLifecycleLock {
-        if (setupInProgress) {
+        if (!RuntimeSetupGate.shouldAllowBridgeEnsure(setupInProgress)) {
             appendLog("[runtime] Setup sedang mengubah runtime; permintaan start Bridge ditunda.")
             return@withRuntimeLifecycleLock false
         }
