@@ -1572,3 +1572,13 @@ Pemilik proyek menghentikan seluruh persentase progres dan scorecard numerik, te
 - Live provider workflow `48253172692`: preflight failed because `OPENROUTER_API_KEY` secret is not configured. No live provider request occurred.
 - Do not mark ARM64, FFmpeg/FFprobe, Gallery/MediaStore, restart, provider billing, quota, or fallback acceptance as passed until the corresponding workflow runs and evidence artifacts are available.
 - Phase 0 remains IN PROGRESS / NOT ACCEPTED. Phase 1 unauthorized. Release APK packaging deferred.
+
+
+### 2026-12-09 — Post-credential acceptance evidence (PR #79 / PR #80)
+
+- PR #79 merged to main as `467f3c9815f35fff9bedee5ae496a5a2739d9961`. It fixes push-triggered Android Test Lab target defaults (`akita` / Android 35), guards empty targets, and adds regression coverage. Exact PR CI `48309921686` and post-merge main CI `48310311319` SUCCESS.
+- Android device acceptance run `48252981548`, attempt 2: credentials, SDK, Termux ARM64 bootstrap SHA-256 verification, debug/test APK compile, Google Cloud authentication and gcloud setup all passed. Firebase Test Lab stopped before device allocation with HTTP 403 `Not authorized for project` at environment-catalog access. No physical instrumentation or Android FFmpeg/FFprobe/Gallery/MediaStore/restart test ran.
+- External blocker for Android: grant CI service account the Google Cloud Test Lab permissions on a dedicated QA Firebase project and enable the Testing API. Firebase's default gcloud results bucket requires `roles/editor` on the isolated QA project; a user-owned bucket can use Firebase Test Lab Admin plus Firebase Analytics Viewer. Do not grant Editor to production.
+- Live OpenRouter free-provider acceptance run `48310129918` SUCCESS on an actual request. The chosen model was `liquid/lfm-3-1.7b:free`, selected from three zero-input/zero-output-priced free candidates; actual `usage.cost = 0`; 128 total tokens; non-empty answer; free-tier usage/quota stayed unchanged before/after. No paid model/fallback was used.
+- PR #80 corrects zero paid-spend-limit handling, actual usage cost evidence, strict :free model allow-list, output extraction and regression tests. Exact-head CI must pass before merge.
+- Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Live provider proof closes only the provider-live evidence sub-gate. Physical Android device execution and the complete user-driven production flow through Gallery/MediaStore/restart remain hard blockers. Phase 1 remains unauthorized; release APK remains deferred. Numeric phase-progress/readiness scorecards remain retired.
