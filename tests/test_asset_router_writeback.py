@@ -117,8 +117,6 @@ class AssetRouterWriteBackTests(unittest.TestCase):
 
     def test_read_back_failure_rolls_back_original_project_file(self):
         original = self.project_file.read_bytes()
-        original_json_load = json.load
-
         def fail_first_read_back(stream):
             raise OSError("simulated read-back failure")
 
