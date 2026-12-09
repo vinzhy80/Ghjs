@@ -691,9 +691,18 @@ object LinuxRuntimeManager {
                         apt-get install -y --no-install-recommends --download-only --reinstall libc++ nodejs-lts npm python ca-certificates 2>&1 ||
                             apt-get download libc++ c-ares libicu libsqlite openssl ca-certificates nodejs-lts npm python libexpat gdbm libffi zlib readline ncurses bzip2 xz-utils 2>&1 || exit $?;
                         mkdir -p _stage &&
+                        found_deb=0 &&
                         for deb in "$prefix/var/cache/apt/archives/"*.deb "$prefix/tmp/"*.deb; do
-                            [ -f "${'$'}deb" ] && echo "Mengekstrak ${'$'}(basename "${'$'}deb")..." && dpkg-deb -x "${'$'}deb" _stage/ 2>&1
+                            if [ -f "${'$'}deb" ]; then
+                                echo "Mengekstrak ${'$'}(basename "${'$'}deb")..."
+                                dpkg-deb -x "${'$'}deb" _stage/ 2>&1 || exit ${'$'}?
+                                found_deb=1
+                            fi
                         done &&
+                        [ "${'$'}found_deb" -eq 1 ] || {
+                            echo "Tidak ada paket .deb yang berhasil diunduh untuk Node.js/Python."
+                            exit 1
+                        } &&
                         if [ -d "_stage$termuxPrefix" ]; then
                             if [ -f "_stage$termuxPrefix/lib/libc++_shared.so" ]; then
                                 rm -f "$prefix/lib/libc++_shared.so" 2>/dev/null || true
