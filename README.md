@@ -10,20 +10,27 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 - Peta semua branch dan keputusan retensi/pembersihan: [docs/BRANCH-GUIDE.md](docs/BRANCH-GUIDE.md).
 - Aturan kerja lintas sesi: PROJECT_MEMORY.md dan SESSION_HANDOFF.md.
 
-## Status terkini — 9 Desember 2026 (setelah PR #73)
+## Status terkini — 9 Desember 2026 (setelah PR #78)
 
-- Latest product-source merge: PR #73, `23d04adda2c199a7bb1a619013b92312bc1fc150`.
+- Latest product-source merge: PR #78, `0cdf14e6f444caaba49cd32bf9d40b256b89222b`.
 - PR #67: media download memakai shared workspace name validator; backslash alias ditolak konsisten dengan AUD-136. Exact push/PR dan post-merge CI 48222656348 SUCCESS 2/2.
 - PR #68 (AUD-140): explicit --project dengan workspace hilang/dihapus sekarang fail-closed sebelum download atau sebelum copy; tidak mengeluarkan status ok/projectFile null. Exact push/PR 48223048775 / 48223105905 dan post-merge 48223405187 SUCCESS 2/2.
 - PR #69 (AUD-141): legacy router tidak lagi melempar NameError saat seluruh provider cooldown/gagal; router menghitung ulang deadline dari state terbaru dan memberi retry/error yang eksplisit. Exact-head push/PR runs 48244746283 / 48244752494 SUCCESS; post-merge run 48245109402 SUCCESS 2/2.
 - PR #70 (AUD-142): legacy router sekarang fail-closed ketika ledger cooldown existing rusak/tidak valid atau gagal ditulis; state good terakhir dipertahankan dan request dibatalkan jika pacing/cooldown tidak dapat disimpan. Exact-head push/PR runs 48245664568 / 48245697255 SUCCESS; post-merge 48246046019 SUCCESS 2/2.
 - PR #71 (AUD-143): pacing provider legacy dan perubahan cooldown kini diserialisasi dengan lock lintas thread/proses; slot pacing direservasi sebelum worker menunggu. Exact-head push/PR runs 48246921058 / 48247037533 SUCCESS; post-merge 48247365047 SUCCESS 2/2.
 - PR #72 (AUD-144): crash handler tidak lagi menunggu main looper yang mungkin sedang crash; CrashActivity berjalan di proses :crash, sementara handler/settings hanya dipasang di proses utama. Exact-head push/PR 48248136949 / 48248182995 SUCCESS; post-merge 48248616653 SUCCESS 2/2.
-- PR #73 (AUD-145): Bridge asset publication kini atomic, mempertahankan last-good asset saat salin gagal, menghentikan startup bila asset wajib gagal, dan menangani kegagalan peluncuran Node sebagai error terstruktur. Exact-head runs 48249852102 / 48249858769 dan post-merge run 48250243890 SUCCESS: Python 265, Node 78, Android Kotlin/JVM/instrumentation-source compile PASS.
-- CI post-merge PR #72: **265 Python tests**, **78 Node tests**, Android Kotlin compile, JVM unit tests, dan instrumentation-source compile PASS. No APK packaging.
-- Repository: **84 branch refs**, **73 PR historis** (42 merged, 31 closed-unmerged), **0 open**. Branch hasil PR #69–#73 dipertahankan sebagai arsip; tidak ada branch ref yang dihapus.
+- PR #73 (AUD-145): atomic Bridge asset publication dan fail-closed startup. Exact-head dan post-merge CI SUCCESS.
+- PR #74: setup retry tidak lagi mengganggu proses Bridge yang sedang aktif. Exact-head CI run 48251106101 SUCCESS.
+- PR #75: Gallery mendukung buka/putar media, penghapusan terkonfirmasi, ekspor MP4 ke Android MediaStore, dan acceptance untuk ARM64, workspace creation, FFmpeg/FFprobe, MediaStore, restart, serta Gallery deletion. Exact-head push/PR CI runs 48252560385 / 48252573781 SUCCESS.
+- PR #76: acceptance live OpenRouter memeriksa harga katalog, respons, biaya aktual, kuota, dan kandidat fallback. Post-merge CI run 48252096539 SUCCESS.
+- PR #77: validasi bootstrap lengkap; shell/APT/DPKG, apt.conf, dpkg state, dan symlink wajib harus sehat. Post-merge CI run 48252275866 SUCCESS.
+- PR #78: generation ID audit OpenRouter memakai header X-Generation-Id yang otoritatif. Exact-head push/PR CI runs 48252799124 / 48252812741 SUCCESS.
+- PR #75 exact-head CI: Python suite, Node suite, Android Kotlin compile, JVM unit tests, dan instrumentation-source compile PASS. No release APK packaged.
+- Repository: **90 branch refs**, **78 PR historis** (47 merged, 31 closed-unmerged), **0 open**. Branch hasil PR #69–#73 dipertahankan sebagai arsip; tidak ada branch ref yang dihapus.
 - Phase 0 IN PROGRESS / NOT ACCEPTED; product belum siap digunakan. Phase 1 belum diotorisasi.
-- Physical Android/ARM64 acceptance, FFmpeg/FFprobe, full user-driven render→Gallery/MediaStore/restart, dan provider-live zero-cost/billing/quota/fallback tetap belum diuji. Egress proxy PR #66 adalah application-level, bukan OS-level sandbox.
+- Workflow Android fisik run 48252981548 berhenti pada preflight karena secret `FIREBASE_SERVICE_ACCOUNT_JSON` dan variable `FIREBASE_PROJECT_ID` belum tersedia. APK tidak dibangun dan tidak ada tes perangkat yang dijalankan.
+- Workflow provider live run 48253172692 berhenti pada preflight karena secret `OPENROUTER_API_KEY` belum tersedia. Tidak ada request provider atau klaim zero-cost live.
+- E2E source/instrumentation sudah disiapkan; hasil fisik dan provider live masih menunggu kredensial. Egress proxy PR #66 adalah application-level, bukan OS-level sandbox.
 
 ## Blocker Fase 0
 
