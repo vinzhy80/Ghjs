@@ -763,3 +763,20 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Exact PR head `64f7c5639783d18894f09c8cd1b0132c7e855c26`, run `48201373530` SUCCESS: 168 Python, 66 Node, shell syntax, Kotlin compile, JVM test, instrumentation-source compile.
 - Post-merge main run `48201770843` pending at handoff update; verify before claiming.
 - No physical-device create/navigate acceptance or APK release. Product readiness remains 37/100; Phase 0 IN PROGRESS / NOT ACCEPTED.
+
+
+## Handoff terbaru — 9 Desember 2026 (setelah PR #47)
+
+- **Main**: `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
+- PR #43 merged (`fe65713`): canonical workspace name from Bridge is now used for Android navigation after workspace creation.
+- PR #44 merged (`2a8e508`): AI artifact tools confined to selected workspace, reject traversal/symlink escape, reserve `project.json`, pass selected workspace through Gemini/OpenAI tool calls.
+- PR #45 merged (`33d95af`): Gallery/workspace refresh resets loading on cancellation and propagates `CancellationException`; UI `LaunchedEffect` no longer swallows it.
+- PR #46 closed as duplicate of PR #45; do not reapply.
+- PR #47 merged (`cbde20c`): render status retries transient Bridge failures, validates response envelope/job identity, and scopes render lifecycle/progress/output/error state to `workspaceName` so switching Board routes cannot carry previous workspace state.
+- PR #47 exact head `6e821ce23fd69830f3b4da583dac3302870257a2`: push run `48203480613` and PR run `48203489374` SUCCESS; 179 Python, 66 Node, Kotlin compile, JVM unit tests, instrumentation-source compile passed.
+- PR #47 post-merge run `48203900428` is at exact main SHA `cbde20c`; Python job passed, Android job was still running at handoff. Re-fetch final result.
+- PR #43/#44/#45 post-merge runs are SUCCESS: `48201770843`, `48202275370`, `48202841912` respectively. Provider SSE source fix `ac2b3db`, PR #42 workspace refresh `960faad` remain integrated; their post-merge runs are green.
+- PR #46 is closed duplicate; at checkpoint there are no open PRs and no branches deleted.
+- Product readiness remains **37/100 — NOT READY**, historical audit docs completion **84/100** separate; Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 unauthorized.
+- Still unverified: physical Android ARM64 bootstrap/SYMLINKS, Termux/Bridge startup and restart, on-device FFmpeg/FFprobe, real Gallery/media playback/range/delete/recovery, full UI→provider→assets→render→Gallery E2E, and live zero-cost provider price/quota/fallback. CI is not device acceptance; no APK release packaged.
+- Immediate next action: verify run `48203900428`; then continue next concrete source blocker after auditing current main. Do not reopen old PR branches or create overlapping work. Use existing physical acceptance lane when repository Firebase secret/variable or local ARM64 access exists; no secrets sent in chat.
