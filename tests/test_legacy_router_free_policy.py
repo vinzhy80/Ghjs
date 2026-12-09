@@ -1,4 +1,6 @@
 import json
+import os
+import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
@@ -163,6 +165,87 @@ class LegacyRouterFreePolicyTests(unittest.TestCase):
         self.assertEqual(result["provider"], "openrouter")
         openrouter.assert_called_once()
         groq.assert_not_called()
+
+
+class LegacyRouterStatePersistenceTests(unittest.TestCase):
+    def test_missing_state_uses_empty_default(self):
+        with tempfile.TemporaryDirectory() as cache_dir:
+            self.assertEqual(router.load_state(cache_dir), {"providers": {}})
+
+    def test_corrupt_existing_state_fails_closed_and_preserves_original_bytes(self):
+        with tempfile.TemporaryDirectory() as cache_dir:
+            path = router.get_state_file_path(cache_dir)
+            original = b'{"providers": '
+            with open(path, "wb") as f:
+                f.write(original)
+
+            with self.assertRaisesRegex(RuntimeError, "request dihentikan"):
+                router.load_state(cache_dir)
+
+            with open(path, "rb") as f:
+                self.assertEqual(f.read(), original)
+
+    def test_invalid_nested_provider_state_is_rejected(self):
+        with tempfile.TemporaryDirectory() as cache_dir:
+            path = router.get_state_file_path(cache_dir)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"providers": {"gemini": {"keys": []}}}, f)
+
+            with self.assertRaisesRegex(RuntimeError, "tidak dapat dibaca"):
+                router.load_state(cache_dir)
+
+    def test_save_state_publishes_valid_json_without_temporary_files(self):
+        state = {
+            "providers": {
+                "gemini": {
+                    "last_call_ts": 123.0,
+                    "keys": {
+                        "key_1_test": {
+                            "cooldown_until": 456.0,
+                            "cooldown_duration": 65,
+                        }
+                    },
+                }
+            }
+        }
+        with tempfile.TemporaryDirectory() as cache_dir:
+            router.save_state(state, cache_dir)
+            path = router.get_state_file_path(cache_dir)
+            with open(path, "r", encoding="utf-8") as f:
+                self.assertEqual(json.load(f), state)
+            self.assertFalse(any(name.startswith(".quota_state-") for name in os.listdir(cache_dir)))
+
+    def test_failed_atomic_replace_raises_and_preserves_previous_state(self):
+        with tempfile.TemporaryDirectory() as cache_dir:
+            path = router.get_state_file_path(cache_dir)
+            original = b'{"providers":{"gemini":{"last_call_ts":10,"keys":{}}}}'
+            with open(path, "wb") as f:
+                f.write(original)
+
+            with patch("engine.router.os.replace", side_effect=OSError("disk unavailable")):
+                with self.assertRaisesRegex(RuntimeError, "gagal disimpan"):
+                    router.save_state({"providers": {"gemini": {"last_call_ts": 20, "keys": {}}}}, cache_dir)
+
+            with open(path, "rb") as f:
+                self.assertEqual(f.read(), original)
+            self.assertFalse(any(name.startswith(".quota_state-") for name in os.listdir(cache_dir)))
+
+    def test_pacing_persistence_failure_aborts_before_provider_request(self):
+        keys = {"gemini": "gemini-secret", "openrouter": "openrouter-secret"}
+        with tempfile.TemporaryDirectory() as cache_dir:
+            with (
+                patch("engine.router.load_env", return_value={}),
+                patch(
+                    "engine.router.parse_keys_for_provider",
+                    side_effect=lambda provider, _env: [keys[provider]],
+                ),
+                patch("engine.router.os.replace", side_effect=OSError("disk unavailable")),
+                patch("engine.router.call_gemini_api") as gemini_call,
+            ):
+                with self.assertRaisesRegex(RuntimeError, "gagal disimpan"):
+                    router.route_call("json", "prompt", raise_on_error=True, cache_dir=cache_dir)
+
+            gemini_call.assert_not_called()
 
 
 if __name__ == "__main__":
