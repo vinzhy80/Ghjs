@@ -1214,3 +1214,20 @@ Audit Section 105 pada branch `phase-0/audit-progress` memverifikasi ulang dua b
 - **AUD-132 P1 OPEN:** Master CLI tidak mengirim Bearer token, sementara Bridge mewajibkan autentikasi. `call_bridge()` menyamarkan 401/timeout menjadi `None`; `cmd_project_delete()` kemudian dapat menghapus workspace langsung lewat filesystem dan melewati guard render pada Bridge.
 
 Tidak ditemukan test khusus CLI untuk autentikasi, render route, atau delete fallback dalam direktori `tests/`. Ini adalah temuan static source; belum ada HTTP runtime/fault-injection test pada checkpoint ini. Tidak ada perubahan source produk dan tidak ada test yang dijalankan. Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 remains NOT STARTED/unauthorized. Product readiness tetap 37/100; tidak ada kredit baru yang layak diberikan.
+
+
+## 2026-12-09 — Remediasi CLI ↔ Bridge terintegrasi
+
+PR #38 telah di-merge ke baseline produk melalui commit `5645e6738033d477a4f34b0087f51b720ed32945`.
+
+Perbaikan terintegrasi:
+- Token Bridge didelegasikan ke Agent Hub/Master CLI melalui pipe fd 3, tanpa memasukkan token ke argv atau stdin.
+- Master CLI mengirim Bearer token dan mempertahankan respons error HTTP.
+- Render menggunakan route canonical `/workspaces/{name}/render` dan hanya sukses dengan `job_id` dari Bridge.
+- Penghapusan workspace harus dikonfirmasi Bridge; jalur local recursive-delete yang melewati lifecycle guard dihapus.
+- Missing `subprocess` import pada jalur `run_studio_cli` diperbaiki.
+- Tes regresi untuk autentikasi, render contract, dan penghapusan ditambahkan.
+
+Validasi exact PR head `55241452445491763b14eaa36dc3a2e5317cc115`: Engine Tests run `48193331957` SUCCESS; 162 Python, 65 Node, bootstrap shell syntax, Kotlin compile, Android JVM tests, dan instrumentation-source compile lulus. Tidak ada APK packaging.
+
+**Status temuan:** source remediation P0-062 dan AUD-132 telah masuk main; audit menunggu hasil Engine Tests pasca-merge `48193637696` sebelum menutup keduanya. Tes perangkat, alur UI E2E, dan provider gratis live tetap blocker. Fase 0 tetap IN PROGRESS / NOT ACCEPTED; product readiness belum dinaikkan dari batch ini.
