@@ -318,3 +318,14 @@ Tidak ada branch refs yang dihapus. Koneksi GitHub yang tersedia tidak memiliki 
 - PR #67 merge SHA 57f520d203e49051728794e2fc822af8cd958bb1; exact push/PR and post-merge CI run 48222656348 SUCCESS 2/2; 253 Python / 78 Node / Android compile.
 - PR #68 merge SHA dcfa6c3828fbca1a4cc01dc4238a13082266ac96; exact push/PR runs 48223048775 / 48223105905 and post-merge run 48223405187 SUCCESS 2/2; 255 Python / 78 Node / Android compile.
 - Inventory 78 branch refs, 68 PR historical (37 merged,31 closed-unmerged), 0 open; no branch ref deleted.
+
+
+### Addendum — PR #69 / AUD-141 (9 Desember 2026)
+| Branch | Head | Status/keputusan |
+|---|---|---|
+| fix/legacy-router-cooldown-exhaustion-20261209 | eb44ece1e95c | PR #69 merged ke main sebagai `394138ee6ac07cedb685ca5e22519c6584d9c6c7`; arsip, jangan cherry-pick ulang. |
+- AUD-141 memperbaiki jalur exhausted-provider pada `engine/router.py::route_call()` yang sebelumnya memakai `diff` dan `earliest_str` tanpa definisi.
+- Exact-head push/PR runs `48244746283` / `48244752494`: SUCCESS. Python 257 tests, Node 78 tests, Android Kotlin/JVM/instrumentation-source compile lulus.
+- Post-merge Engine Tests run `48245109402` pada exact merge SHA `394138ee6ac07cedb685ca5e22519c6584d9c6c7`: SUCCESS 2/2; Python 257, Node 78, Android Kotlin/JVM/instrumentation-source compile lulus.
+- Inventory setelah PR #69: 79 branch refs, 69 PR historis (38 merged, 31 closed-unmerged), 0 open. Branch ref hasil PR tetap disimpan sebagai arsip; tidak ada ref yang dihapus.
+- Tidak ada APK packaging, physical-device test, atau live-provider request dari PR ini.
