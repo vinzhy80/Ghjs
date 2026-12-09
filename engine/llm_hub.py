@@ -336,8 +336,9 @@ def _post_json(provider: str, url: str, headers: Dict[str, str],
 
 
 def _post_sse(provider: str, url: str, headers: Dict[str, str],
-              payload: Dict[str, Any], timeout: float = 300.0):
-    """Baca Server-Sent Events dan hasilkan setiap objek JSON `data:`."""
+              payload: Dict[str, Any], timeout: float = 300.0,
+              terminal_check: Optional[Callable[[Dict[str, Any]], bool]] = None):
+    """Baca SSE dan tolak EOF tanpa penanda terminal provider."""
     data = json.dumps(payload).encode("utf-8")
     send_headers = dict(headers)
     send_headers["Accept"] = "text/event-stream"
@@ -359,6 +360,8 @@ def _post_sse(provider: str, url: str, headers: Dict[str, str],
             pass
         ctype = str(resp.headers.get("content-type") or "").lower()
         if "text/event-stream" not in ctype:
+            # Some compatible endpoints return a single JSON document even
+            # when the caller requested streaming. Preserve that valid path.
             body = resp.read().decode("utf-8", errors="replace")
             try:
                 obj = json.loads(body)
@@ -367,19 +370,36 @@ def _post_sse(provider: str, url: str, headers: Dict[str, str],
             if isinstance(obj, dict):
                 yield obj
             return
+
+        terminal_received = False
         for raw in resp:
             line = raw.decode("utf-8", errors="replace").strip()
             if not line or not line.startswith("data:"):
                 continue
             chunk = line[5:].strip()
             if chunk == "[DONE]":
+                terminal_received = True
                 break
             try:
                 obj = json.loads(chunk)
             except Exception:
                 continue
-            if isinstance(obj, dict):
-                yield obj
+            if not isinstance(obj, dict):
+                continue
+
+            is_terminal = bool(terminal_check(obj)) if terminal_check else False
+            if is_terminal:
+                terminal_received = True
+            yield obj
+            if is_terminal:
+                break
+
+        if not terminal_received:
+            raise HubError(
+                0,
+                "Stream provider terputus sebelum penanda selesai; jawaban tidak lengkap dan dapat dicoba ulang.",
+                provider,
+            )
 
 
 class _StreamCleaner:
@@ -501,6 +521,25 @@ def _stream_openai(url: str, headers: Dict[str, str], payload: Dict[str, Any],
     }
 
 
+def _gemini_stream_terminal_event(event: Dict[str, Any]) -> bool:
+    """Gemini marks a completed candidate with finishReason; CONTINUATION is not terminal."""
+    feedback = event.get("promptFeedback") or {}
+    if feedback.get("blockReason"):
+        return True
+    candidates = event.get("candidates")
+    if not isinstance(candidates, list) or not candidates:
+        return False
+    reasons = []
+    for candidate in candidates:
+        if not isinstance(candidate, dict):
+            return False
+        reason = str(candidate.get("finishReason") or "").strip().upper()
+        if not reason or reason == "CONTINUATION":
+            return False
+        reasons.append(reason)
+    return bool(reasons)
+
+
 def _stream_gemini(url: str, headers: Dict[str, str], payload: Dict[str, Any],
                    on_delta: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
     cleaner = _StreamCleaner()
@@ -519,7 +558,13 @@ def _stream_gemini(url: str, headers: Dict[str, str], payload: Dict[str, Any],
             except Exception:
                 pass
 
-    for event in _post_sse("gemini", url, headers, payload):
+    for event in _post_sse(
+        "gemini", url, headers, payload,
+        terminal_check=_gemini_stream_terminal_event,
+    ):
+        block_reason = str((event.get("promptFeedback") or {}).get("blockReason") or "").strip()
+        if block_reason:
+            raise HubError(400, f"Gemini memblokir permintaan: {block_reason}", "gemini")
         usage = event.get("usageMetadata") or {}
         if usage:
             tokens = int(usage.get("totalTokenCount") or tokens)
