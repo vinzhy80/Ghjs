@@ -35,8 +35,8 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
           FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
-          DEVICE_MODEL: ${{ inputs.device_model }}
-          OS_VERSION: ${{ inputs.os_version }}
+          DEVICE_MODEL: ${{ inputs.device_model || 'akita' }}
+          OS_VERSION: ${{ inputs.os_version || '35' }}
         run: |
           test -n "$FIREBASE_SERVICE_ACCOUNT_JSON" || {
             echo "::error::Add repository secret FIREBASE_SERVICE_ACCOUNT_JSON."
