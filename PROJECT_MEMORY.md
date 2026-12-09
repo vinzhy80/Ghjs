@@ -830,3 +830,14 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - PR #56 and #57 remain integrated; post-merge CI runs `48210659438` and `48210842203` both **SUCCESS**. PR #57 only improves instrumentation harness; Firebase Test Lab physical-device workflow remains **NOT RUN**.
 - Physical ARM64 device behavior, live provider billing/price/quota/fallback evidence, and full UI-to-render-to-Gallery/restart workflow remain hard acceptance gates. Phase 0 remains **IN PROGRESS / NOT ACCEPTED**; Phase 1 is unauthorized. No release APK packaging.
 - Continue from current main; do not re-audit or duplicate completed PRs. Next work must target remaining confirmed Phase 0 blockers.
+
+## Mainline checkpoint — 9 December 2026, after PR #58
+
+- Main source merge: `7ae6e9f16f067a545bcff2327d3e43b213ce2631`; main HEAD at this checkpoint: `a021f2aaf2c3041a0646f8f51c24dde0eba038e5`.
+- PR #58 merged AUD-111 remediation: context write failures raise `ContextPersistenceError`; LLM Hub preserves an already successful reply but returns `memory_persisted=false` and a user-readable warning; Android parses and displays the warning. Exact head `e5a7988909c0f0a3f109450898e4a55fea00bc8e`; push/PR runs `48211579739` / `48211587824` SUCCESS.
+- PR #59 was closed as a duplicate of #58. No second integration; its branch is an archive.
+- Post-merge main run `48211944566` on exact PR #58 merge SHA was still in progress at checkpoint. Re-fetch before claiming post-merge CI complete.
+- Audit Section 117 updated at `phase-0/audit-progress@72d88af1ad700816dad02ac405072c8bad4e52e5`; roadmap updated at `docs/content-studio-roadmap@e56bf2f73b3feead7bff20593571901cb55d9306`; branch guide at `main@f885cbf19b9df6d6e5ef73ac4f5f752354f50bd4`.
+- Branch refs: 69; open PRs: 0. PR #48–#58 integrated except #59 duplicate closed; no branch deletion performed.
+- Product readiness remains **37/100 — NOT READY**; audit deliverable 84/100 is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical ARM64, live provider pricing/billing/quota, and full UI→assets→render→Gallery acceptance remain hard gates. No release APK.
+- Next: verify post-merge run `48211944566`; continue unresolved storage-corruption, live-provider and physical-device acceptance gaps. Do not duplicate PR #58.
