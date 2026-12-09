@@ -3998,3 +3998,25 @@ PR #55 pada `fix/gemini-free-tier-unknown-auto-routing-20261209`:
 - PR #54 post-merge run `48208857838` pada exact merge SHA `50ff73483aa9d23c0aa2c4ec6f75646a00cffaeb` selesai **SUCCESS**; 193 Python tests dan seluruh Android jobs lulus.
 
 - PR #55 post-merge Engine Tests run `48209552950` pada exact merge SHA `787f45165072b100a4820459bbebc90ca2cc56cd` selesai **SUCCESS**; Python 193 tests, Android Kotlin compile, JVM tests, dan instrumentation-source compile lulus.
+
+
+## 116. Physical-device acceptance suite belum menguji render Bridge end-to-end atau Bridge restart — AUD-133 (P1 test gap)
+
+### Temuan source-level
+Pada baseline `main@787f45165072b100a4820459bbebc90ca2cc56cd`, `DeviceAcceptanceTest.test01` hanya membuat MP4 mandiri dengan FFmpeg lalu meletakkannya di folder `output/`. Tes tersebut tidak memanggil endpoint render Bridge yang dipakai aplikasi, tidak memeriksa codec audio/video dan durasi artefak final, serta tidak membuktikan job metadata/project output dipublikasikan oleh pipeline produksi. `test02` hanya membuktikan restart proses aplikasi Android; Bridge process tidak dihentikan dan dinyalakan ulang secara eksplisit. Karena workflow Firebase Test Lab manual, kompilasi instrumentation source di CI bukan bukti runtime fisik.
+
+### Remediasi kandidat
+PR #57 pada `test/android-device-render-bridge-restart-acceptance-20261209`:
+- Membuat source clip lokal dengan Termux FFmpeg dan memeriksa metadata source melalui FFprobe.
+- Memanggil authenticated `POST /workspaces/{name}/render`, mem-poll job sampai terminal, dan memeriksa job identity.
+- Memvalidasi final FFprobe video/audio codec, 1280×720, durasi positif, ukuran file, serta lokasi publish `renders/`.
+- Memeriksa hasil di Gallery.
+- Mempertahankan hasil setelah Android app-process restart, lalu secara terpisah menghentikan Bridge process, memastikan health menjadi unavailable, menyalakannya kembali, dan memverifikasi Gallery/output pulih.
+
+### Validasi dan batas
+- PR #57: https://github.com/vinzhy80/Ghjs/pull/57
+- Exact head saat catatan dibuat: `4190fb349a2a811e9698511ed595647e21620a2e`.
+- Push dan pull-request CI sedang berjalan; hasil instrumentation-source compile belum boleh disebut lulus sampai exact-head jobs selesai.
+- Bahkan setelah CI compile lulus, physical-device acceptance tetap **NOT RUN** sampai workflow `.github/workflows/android-device-acceptance.yml` benar-benar berjalan di Firebase Test Lab dan hasil video/log diperiksa. Workflow membutuhkan secret `FIREBASE_SERVICE_ACCOUNT_JSON` dan variable `FIREBASE_PROJECT_ID`; tidak ada klaim bahwa keduanya tersedia atau bahwa device run telah dilakukan.
+- Workflow membuat debug APK hanya sebagai input instrumentation test, bukan release APK. Tidak ada APK dibangun oleh batch ini.
+- Product readiness tetap **37/100 — NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 tidak dimulai.
