@@ -4,7 +4,7 @@
 
 - Repository: `vinzhy80/Ghjs`
 - Baseline audit awal: branch `main`, commit `ca2a5287167e40b5908f9310cf3f8b10d8af34af`.
-- Baseline terbaru yang diperiksa: branch `main`, commit `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6` (9 Desember 2026 02:49:52 UTC; source baseline sesudah PR #63).
+- Baseline terbaru yang diperiksa: branch `main`, commit `5201824f1f1714c4c579b0005ef73ed2c60d72fb` (9 Desember 2026; source baseline sesudah PR #65).
 - Dokumen dibuat pada: 2026-12-06
 - Status keseluruhan: **IN PROGRESS — belum siap digunakan**
 - Product readiness terakhir (9 Desember 2026): **37/100 — NOT READY**. Ini metrik kesiapan produk; bukan skor kelengkapan audit.
@@ -1470,3 +1470,15 @@ Engine Tests run `48214043248` on exact merge SHA `f2801fb27b4c102705999cc691fb1
 - Guard yt-dlp hanya memeriksa URL awal; yt-dlp child process tetap membuat extractor, redirect, manifest, dan segment requests melalui transport internalnya. Belum ada process-level egress proxy/sandbox yang mem-pin seluruh request tersebut.
 - Stock Worker Python-owned network path sudah menggunakan safe pinned transport. Itu tidak menutup egress internal yt-dlp.
 - Product readiness tetap 37/100 — NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED. Jangan menutup fase atau menyatakan full SSRF protection dari PR ini.
+
+### 2026-12-09 — AUD-136: konsolidasi validasi path workspace (PR #65)
+
+- PR #65 merged ke main sebagai `5201824f1f1714c4c579b0005ef73ed2c60d72fb` dari exact head `3a8ae73087e31ee5a8485bbedebf3b5a592d91b5`.
+- Menyatukan validasi nama dan resolusi path workspace di `engine/workspace_paths.py`. Nama kosong, dot segment, slash/backslash, control character, workspace-root symlink, dan workspace-child symlink ditolak.
+- Reference DNA, asset router, local asset worker, stock usage-ledger, serta CLI project path commands menggunakan validasi kanonis. Input `../demo` tidak lagi diam-diam diarahkan ke workspace `demo`; input `..` tidak dapat menulis ke parent direktori workspace.
+- Regression suite: path valid, traversal/malformed names, symlink root/child, pencegahan Reference DNA write ke parent, dan semua affected path helpers/CLI.
+- Exact-head push `48219001386` dan PR `48219040743`: **SUCCESS 2/2**; **244 Python tests**, **78 Node tests**, serta Android Kotlin/JVM/instrumentation-source checks lulus.
+- Post-merge run `48219303256` pada exact main merge SHA `5201824f1f1714c4c579b0005ef73ed2c60d72fb`: **SUCCESS 2/2**.
+- Tidak ada perubahan readiness score: Product readiness tetap **37/100 — NOT READY**; audit deliverable **84/100** metrik terpisah. Fase 0 IN PROGRESS / NOT ACCEPTED; Fase 1 belum diotorisasi.
+- CI source regression tidak menggantikan physical-device filesystem tests. Android runtime ARM64, Gallery/MediaStore, full user-driven E2E, dan provider-live billing/quota tetap belum lulus.
+- APK release tetap ditunda.
