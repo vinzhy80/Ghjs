@@ -52,6 +52,9 @@ internal fun buildBootstrapAptConfig(prefix: String): String =
     Dir::Bin::dpkg "$prefix/bin/dpkg";
     Dir::Bin::Methods "$prefix/lib/apt/methods/";
     Dir::Bin::apt-key "$prefix/bin/apt-key";
+    Acquire::https::CAInfo "$prefix/etc/tls/cert.pem";
+    Acquire::https::Verify-Peer "true";
+    Acquire::https::Verify-Host "true";
     Dpkg::Options:: "--force-configure-any";
     Dpkg::Options:: "--force-bad-path";
     Dpkg::Options:: "--instdir=$prefix";
