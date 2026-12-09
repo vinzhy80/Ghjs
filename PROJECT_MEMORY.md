@@ -750,3 +750,12 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - PRs #48–#54 are integrated except #46 duplicate closed. No APK built.
 - Product readiness remains **37/100 — NOT READY**; audit deliverable 84/100 is separate. Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical ARM64 Android, complete UI→provider→assets→render→Gallery E2E, and live provider transaction/pricing/quota/fallback acceptance remain unverified. A 24-hour cached-price TTL reduces staleness but cannot guarantee the live price at the instant of inference.
 - Next: verify post-merge run `48208857838`; then continue live zero-cost provider verification and physical Android/full workflow acceptance. Do not duplicate completed PR #48–#54. Branch housekeeping remains outstanding; classify refs before any deletion.
+
+## Follow-up checkpoint — 9 December 2026, after PR #54 post-merge CI
+
+- PR #54 post-merge Engine Tests run `48208857838` completed **SUCCESS** on exact main merge SHA `50ff73483aa9d23c0aa2c4ec6f75646a00cffaeb`; Python 193 tests and Android Kotlin compile/JVM/instrumentation-source jobs passed.
+- PR #55 is open: `fix/gemini-free-tier-unknown-auto-routing-20261209`, exact head `0718252399a4b0213ebb080eb1fd060f06b138db`. It excludes Gemini from Auto Router when project billing tier cannot be established from the models endpoint, keeps manual selection available, and updates Android settings warning. Exact-head Python push/PR jobs have passed (193 tests); Android jobs are still running. Do not merge before both exact-head push and PR checks are green.
+- Evidence: Google Gemini API pricing distinguishes Free and Paid tiers; rate limits are project-specific and vary with usage tier. Google AI support has also stated that model-list success does not prove Free Tier eligibility. See official docs and audit Section 115.
+- Audit report: `phase-0/audit-progress@e18337c29144ad5aa35d3570ab99a5368311a1d0`, Section 115. PR #55 itself is not merged yet.
+- Product readiness remains **37/100 — NOT READY**; audit deliverable 84/100 is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical ARM64 Android, live provider transaction/pricing/quota/fallback, and complete UI→assets→render→Gallery acceptance remain unverified. No APK packaging.
+- Next: finish exact-head CI and review PR #55; then continue live-provider and physical Android acceptance gaps. Do not create a duplicate Gemini-tier change.
