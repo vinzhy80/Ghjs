@@ -134,7 +134,7 @@ fun StudioAssetSheet(
     item: GalleryFileItem,
     workspaceName: String = "",
     onDismiss: () -> Unit,
-    onDeleted: () -> Unit = {},
+    onDeleted: (() -> Unit)? = null,
 ) {
     val colors = StudioPalette.current
     val context = LocalContext.current
@@ -226,7 +226,7 @@ fun StudioAssetSheet(
                     Text("Putar / Buka Media")
                 }
             }
-            if (item.path.isNotBlank()) {
+            if (item.path.isNotBlank() && onDeleted != null) {
                 Button(
                     onClick = { showDeleteConfirmation = true },
                     enabled = !deleting,
@@ -282,7 +282,7 @@ fun StudioAssetSheet(
                                 if (removed) {
                                     StudioRepository.refreshGallery()
                                     showDeleteConfirmation = false
-                                    onDeleted()
+                                    onDeleted?.invoke()
                                 } else {
                                     exportMessage = "File gagal dihapus. Galeri mempertahankan data terakhir."
                                 }
