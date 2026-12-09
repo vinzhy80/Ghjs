@@ -234,7 +234,7 @@ Run `48214043248` on main SHA `f2801fb27b4c102705999cc691fb146f7d6f1b25` SUCCESS
 
 ## Checkpoint rekonsiliasi — 9 Desember 2026 (setelah PR #63)
 
-- Main HEAD `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6`; branch refs 73; open PR 0.
+- Source baseline after PR #63 `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6`; mainline documentation checkpoint `092fbdc1a961911348a70cf63b1b2b1c11c3154c` is docs-only. Branch refs 73; open PR 0.
 - PR #62 Gallery state consolidation merged sebagai `81827f77e2937bbbf0dc05b07f0e78f6e02e210f`; exact-head push/PR runs `48215173139` / `48215216971` serta post-merge run `48215618177` SUCCESS.
 - PR #63 Auto Router quota fail-closed merged sebagai `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6`; exact-head push/PR runs `48215832572` / `48215879711` serta post-merge run `48216179956` SUCCESS.
 

@@ -992,7 +992,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 ## 9 Desember 2026 — Handoff setelah PR #62 dan #63
 
 ### Baseline dan merge terverifikasi
-- `main` HEAD: `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6`.
+- Source baseline after PR #63: `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6`. The following mainline commit `092fbdc1a961911348a70cf63b1b2b1c11c3154c` only synchronizes documentation and does not change application source.
 - PR #62 Gallery state consolidation merged: `81827f77e2937bbbf0dc05b07f0e78f6e02e210f`. Exact-head push/PR runs `48215173139` / `48215216971` dan post-merge Engine Tests `48215618177` SUCCESS.
 - PR #63 quota fail-closed merged: `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6`. Exact-head push/PR runs `48215832572` / `48215879711` dan post-merge Engine Tests `48216179956` SUCCESS.
 - PR #63: route tidak lagi dipilih jika quota tracker hilang. Call site produksi di `llm_hub.py` dan CLI memasok `usage_tracker.summary()`.
