@@ -4417,3 +4417,26 @@ Pada `LinuxRuntimeManager.copyAssetToHome()`, file script Bridge disalin langsun
 - OpenRouter live acceptance run `48253172692` failed at preflight because secret `OPENROUTER_API_KEY` is absent. No provider request, generation billing, quota, or fallback result exists.
 - These are missing credential configuration, not passing or failing runtime test cases. Do not claim acceptance until the workflows run successfully and their artifacts are inspected.
 - Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; release APK deferred. Numeric progress/readiness scorecards remain retired.
+
+
+## 134. PR #79 and live zero-cost provider evidence — 2026-12-09
+
+### Source and CI
+- PR #79 merged to main as `467f3c9815f35fff9bedee5ae496a5a2739d9961`.
+- Fixes the Android Test Lab workflow's missing push-event input defaults (`akita` / Android 35), rejects empty targets, adds a regression test, and ensures Engine Tests run when workflow definitions change.
+- Exact PR CI `48309921686` SUCCESS; post-merge main CI `48310311319` SUCCESS.
+
+### Physical-device acceptance
+- Android acceptance run `48252981548`, attempt 2, now reads Firebase credentials and project ID successfully. Android SDK install, Termux ARM64 bootstrap download + SHA-256 verification, app and instrumentation debug APK builds, Google Cloud auth, and gcloud setup all pass.
+- Firebase Test Lab then returns HTTP 403 `Not authorized for project` while accessing the environment catalog. No physical device was allocated and no instrumentation test started; therefore no device-side FFmpeg/FFprobe, Gallery/MediaStore, UI flow, or restart acceptance is claimed.
+- External blocker: grant the workflow service-account principal the required Test Lab permissions on a dedicated QA project and enable the Testing API. With Firebase's default results bucket via gcloud, Google documents `roles/editor` on that dedicated project; with a user-owned results bucket, Firebase Test Lab Admin plus Firebase Analytics Viewer is the narrower documented role pair. Do not grant Editor to production.
+
+### Live free-provider acceptance
+- Live run `48310129918` SUCCESS on an actual OpenRouter request.
+- Provider selected `liquid/lfm-3-1.7b:free` from an advertised three-model fallback chain; all candidates had zero prompt/completion catalog prices.
+- Actual response `usage.cost = 0`; report `generation_cost_usd = "0"`; 128 total tokens; non-empty answer. The API key remained on the free tier and usage/limit remained unchanged before/after. No paid model was selected or attempted.
+- PR #80 contains the verifier correction and regression tests: zero paid-spend remaining no longer blocks a real :free request; direct actual `usage.cost` is preferred and generation stats are queried only if missing; returned model must be in the verified :free candidate list; HTTP 402/nonzero cost/paid model are hard failures. Exact-head CI is running; do not consider merge complete until the newest head passes.
+
+### Current phase decision
+- Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Live free-provider evidence is now available, but physical-device acceptance and full user-driven app flow remain blocked/unverified.
+- Phase 1 remains unauthorized. Release APK packaging remains deferred. Numeric progress and readiness scorecards remain retired.
