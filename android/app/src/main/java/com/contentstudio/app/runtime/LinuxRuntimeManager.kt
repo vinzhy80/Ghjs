@@ -2346,7 +2346,7 @@ object LinuxRuntimeManager {
                 }
             } catch (_: Exception) {}
             val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@withContext null
-            if (bytes.isEmpty() || bytes.size > 25 * 1024 * 1024) return@withContext null
+            if (bytes.isEmpty() || bytes.size > HubAttachmentContract.MAX_BYTES) return@withContext null
             val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "lampiran" }
             val conn = openBridgeConnection("$BRIDGE_BASE_URL/api/upload-attachment").apply {
                 requestMethod = "POST"

@@ -42,6 +42,7 @@ object ChatController {
     private val sessionJobs = ConcurrentHashMap<String, Job>()
     private val sessionConnections = ConcurrentHashMap<String, java.net.HttpURLConnection>()
     private val sessionFailedPrompts = ConcurrentHashMap<String, String>()
+    private val sessionFailedAttachments = ConcurrentHashMap<String, List<String>>()
 
     private var creationDeferred: CompletableDeferred<String>? = null
     private var forceNewSessionOnNextSend = false
@@ -190,6 +191,7 @@ object ChatController {
         sessionJobs.remove(from)?.let { job -> if (job.isActive) sessionJobs[to] = job }
         sessionConnections.remove(from)?.let { conn -> sessionConnections[to] = conn }
         sessionFailedPrompts.remove(from)?.let { prompt -> sessionFailedPrompts[to] = prompt }
+        sessionFailedAttachments.remove(from)?.let { attachments -> sessionFailedAttachments[to] = attachments }
         if (_activeSessionId.value == from) _activeSessionId.value = to
         publishToActiveFlow(to)
         updateRunningSessions()
@@ -209,6 +211,7 @@ object ChatController {
         }
         sessionStates.remove(key)
         sessionFailedPrompts.remove(key)
+        sessionFailedAttachments.remove(key)
         updateRunningSessions()
     }
 
@@ -710,9 +713,14 @@ object ChatController {
             ?: stateFor(key).messages.lastOrNull { it.isUser }?.text
             ?: return
         clearError()
+        // Retry the exact request payload, including Bridge-stored attachment
+        // paths. sendMessage consumes this list just like a fresh attachment.
+        _pendingAttachments.value = sessionFailedAttachments[key].orEmpty()
         val current = stateFor(key).messages
         val lastUserIdx = current.indexOfLast { it.isUser }
-        if (lastUserIdx != -1 && lastUserIdx == current.lastIndex) {
+        if (lastUserIdx != -1) {
+            // Remove the failed user turn and any partial assistant output/error
+            // after it, while preserving all prior conversation turns.
             updateSession(key) { s -> s.copy(messages = current.subList(0, lastUserIdx).toList()) }
         }
         sendMessage(prompt, projectName ?: "")
@@ -777,8 +785,11 @@ object ChatController {
         publishToActiveFlow(targetKey)
 
         sessionFailedPrompts[targetKey] = cleanPrompt
-        val currentAttachments = _pendingAttachments.value
+        val currentAttachments = _pendingAttachments.value.toList()
         _pendingAttachments.value = emptyList()
+        // Keep the exact last request payload until it completes successfully,
+        // so a transient server/provider error can be retried without losing files.
+        sessionFailedAttachments[targetKey] = currentAttachments
         val activeMode = _chatMode.value
         val activeProvider = _hubProvider.value
         val activeModel = _hubModel.value
@@ -945,6 +956,7 @@ object ChatController {
                 onDone = { finalText ->
                     sessionConnections.remove(streamKey)
                     sessionFailedPrompts.remove(streamKey)
+                    sessionFailedAttachments.remove(streamKey)
                     val durationMs = (System.currentTimeMillis() - startMs).coerceAtLeast(0L)
                     val resolved = sanitizeAgentText(
                         if (finalText.isNotBlank()) finalText else responseBuilder.toString()
