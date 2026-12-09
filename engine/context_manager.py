@@ -143,13 +143,28 @@ def normalize_state(data: Any, session_id: Optional[str] = None,
 def load_state(session_id: Optional[str] = None, project: Optional[str] = None) -> Dict[str, Any]:
     path = session_state_path(session_id, project)
     with _lock_for(path):
-        data: Any = {}
-        if os.path.exists(path):
-            try:
-                with open(path, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-            except Exception:
-                data = {}
+        try:
+            with open(path, "r", encoding="utf-8") as source:
+                data: Any = json.load(source)
+        except FileNotFoundError:
+            return default_state(session_id, project)
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise ContextStateCorruptionError("invalid_json") from exc
+        except OSError as exc:
+            raise ContextPersistenceError("load_state") from exc
+
+        if not isinstance(data, dict):
+            raise ContextStateCorruptionError("root_not_object")
+        working_memory = data.get("working_memory")
+        if "working_memory" in data and not isinstance(working_memory, dict):
+            raise ContextStateCorruptionError("working_memory_not_object")
+        if isinstance(working_memory, dict):
+            for key in ("locked_decisions", "completed_steps"):
+                if key in working_memory and not isinstance(working_memory[key], list):
+                    raise ContextStateCorruptionError("%s_not_list" % key)
+        for key in ("visual_memory", "recent_turns"):
+            if key in data and not isinstance(data[key], list):
+                raise ContextStateCorruptionError("%s_not_list" % key)
         return normalize_state(data, session_id, project)
 
 
@@ -163,6 +178,10 @@ def save_state(state: Dict[str, Any], session_id: Optional[str] = None,
         os.makedirs(os.path.dirname(path), exist_ok=True)
         state["updated_at"] = _now_iso()
         with _lock_for(path):
+            # Refuse to replace an existing session file that cannot be read safely.
+            # load_state() validates the document and raises on corruption/permission errors.
+            if os.path.exists(path):
+                load_state(session_id, project)
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(state, f, indent=2, ensure_ascii=False)
             os.replace(tmp, path)
@@ -183,6 +202,17 @@ class ContextPersistenceError(RuntimeError):
         self.operation = str(operation or "context_update")
         super().__init__(
             "Session context could not be persisted during %s" % self.operation
+        )
+
+
+class ContextStateCorruptionError(ContextPersistenceError):
+    """Raised when a session file is malformed; the original file is preserved."""
+
+    def __init__(self, reason: str):
+        self.reason = str(reason or "invalid_state")
+        super().__init__("load_state")
+        self.args = (
+            "Session context is corrupt and was preserved; manual recovery may be required",
         )
 
 
@@ -496,7 +526,11 @@ def build_handoff_payload(
     extra_system: str = "",
 ) -> Dict[str, Any]:
     """Kompilasi konteks ke format provider tujuan (Direct API atau CLI agent)."""
-    state = load_state(session_id, project)
+    try:
+        state = load_state(session_id, project)
+    except ContextPersistenceError:
+        # Keep the AI request usable without trusting or overwriting broken session data.
+        state = default_state(session_id, project)
     system_context = build_system_context(state)
     if extra_system:
         system_context = extra_system.strip() + "\n\n" + system_context
