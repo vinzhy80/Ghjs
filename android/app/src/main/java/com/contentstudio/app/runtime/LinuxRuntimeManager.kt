@@ -1709,10 +1709,15 @@ object LinuxRuntimeManager {
     fun getRenderStatus(workspace: String): Result<JSONObject> {
         return try {
             val res = httpRequest("GET", "/workspaces/$workspace/render/status")
-            if (res.has("status")) {
+            val responseError = RenderStatusResponseContract.validationError(
+                status = res.optString("status"),
+                jobId = res.optString("id").ifBlank { res.optString("job_id") },
+                error = res.optString("error"),
+            )
+            if (responseError == null) {
                 Result.success(res)
             } else {
-                Result.failure(Exception("Invalid render status response"))
+                Result.failure(Exception(responseError))
             }
         } catch (e: Exception) {
             Result.failure(e)

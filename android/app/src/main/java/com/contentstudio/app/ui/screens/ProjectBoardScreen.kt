@@ -66,6 +66,7 @@ import com.contentstudio.app.runtime.ChatController
 import com.contentstudio.app.runtime.LinuxRuntimeManager
 import com.contentstudio.app.runtime.PatternBeat
 import com.contentstudio.app.runtime.PatternItem
+import com.contentstudio.app.runtime.RenderStatusPollingContract
 import com.contentstudio.app.runtime.WorkspaceFileItem
 import com.contentstudio.app.ui.theme.StudioAccent
 import com.contentstudio.app.ui.theme.StudioBadge
@@ -184,13 +185,17 @@ fun ProjectBoardScreen(
     var resolutionIndex by remember { mutableIntStateOf(0) } // 0: 720p, 1: 1080p
     val resolutionOptions = listOf("720p Fast", "1080p HD")
 
-    var isRendering by remember { mutableStateOf(false) }
-    var renderProgress by remember { mutableIntStateOf(0) }
-    var renderStep by remember { mutableStateOf("Idle") }
-    var isCancellingRender by remember { mutableStateOf(false) }
-    var outputFile by remember { mutableStateOf<String?>(null) }
-    var outputFileSize by remember { mutableStateOf(0L) }
-    var renderError by remember { mutableStateOf<String?>(null) }
+    // Render state belongs to one workspace. AppShell reuses this composable
+    // call site when Board routes change, so key every render field by workspace.
+    var isRendering by remember(workspaceName) { mutableStateOf(false) }
+    var renderProgress by remember(workspaceName) { mutableIntStateOf(0) }
+    var renderStep by remember(workspaceName) { mutableStateOf("Idle") }
+    var isCancellingRender by remember(workspaceName) { mutableStateOf(false) }
+    var outputFile by remember(workspaceName) { mutableStateOf<String?>(null) }
+    var outputFileSize by remember(workspaceName) { mutableStateOf(0L) }
+    var renderError by remember(workspaceName) { mutableStateOf<String?>(null) }
+    var renderStatusError by remember(workspaceName) { mutableStateOf<String?>(null) }
+    var renderStatusLoaded by remember(workspaceName) { mutableStateOf(false) }
 
     // Publish Kit state
     var publishTitle by remember { mutableStateOf("") }
@@ -531,63 +536,61 @@ fun ProjectBoardScreen(
         }
     }
 
-    // Polling render status
-    LaunchedEffect(isRendering) {
-        while (isRendering) {
-            delay(1000)
+    // Recoverable status polling. A network/Bridge failure must not be
+    // silently ignored: preserve the last progress and retry until status is
+    // discovered, and keep polling while a render remains active.
+    LaunchedEffect(workspaceName, renderStatusLoaded) {
+        while (RenderStatusPollingContract.shouldContinue(isRendering, renderStatusLoaded)) {
             val res = LinuxRuntimeManager.getRenderStatus(workspaceName)
             res.onSuccess { statusObj ->
                 val st = statusObj.optString("status", "idle")
-                renderProgress = statusObj.optInt("progress", 0)
-                renderStep = statusObj.optString("step", "")
-
-                if (st == "done") {
-                    isRendering = false
-                    isCancellingRender = false
-                    outputFile = statusObj.optString("output_file", "")
-                    outputFileSize = statusObj.optLong("size", 0L)
-                    renderProgress = 100
-                    statusMessage = "Render completed successfully"
-                    loadProject()
-                } else if (st == "error" || st == "interrupted") {
-                    isRendering = false
-                    isCancellingRender = false
-                    renderError = statusObj.optString("error", "Render failed")
-                    errorMessage = renderError
-                } else if (st == "cancelled") {
-                    isRendering = false
-                    isCancellingRender = false
-                    statusMessage = "Render dibatalkan"
+                val knownStatus = RenderStatusPollingContract.isKnownStatus(st)
+                renderStatusLoaded = knownStatus
+                renderStatusError = when {
+                    st == "idle" && isRendering -> RenderStatusPollingContract.missingActiveJobWarning()
+                    !knownStatus -> "Bridge mengembalikan status render yang tidak dikenal: $st"
+                    else -> null
                 }
+                renderProgress = statusObj.optInt("progress", renderProgress)
+                renderStep = statusObj.optString("step", renderStep)
+
+                when (st) {
+                    "running" -> isRendering = true
+                    "done" -> {
+                        isRendering = false
+                        isCancellingRender = false
+                        outputFile = statusObj.optString("output_file", "").takeIf { it.isNotBlank() }
+                        outputFileSize = statusObj.optLong("size", 0L)
+                        renderProgress = 100
+                        statusMessage = "Render completed successfully"
+                        loadProject()
+                    }
+                    "error", "interrupted" -> {
+                        isRendering = false
+                        isCancellingRender = false
+                        renderError = statusObj.optString("error", "Render failed")
+                        errorMessage = renderError
+                    }
+                    "cancelled" -> {
+                        isRendering = false
+                        isCancellingRender = false
+                        statusMessage = "Render dibatalkan"
+                    }
+                    "idle" -> {
+                        if (!isRendering) {
+                            renderProgress = 0
+                            renderStep = statusObj.optString("step", "Belum ada proses render")
+                        }
+                    }
+                }
+            }.onFailure { error ->
+                renderStatusError = RenderStatusPollingContract.connectionWarning(error.message)
+                // Keep isRendering/progress unchanged. If this was the initial
+                // lookup, renderStatusLoaded stays false and polling retries.
             }
-        }
-    }
 
-    LaunchedEffect(Unit) {
-        loadProject()
-        LinuxRuntimeManager.getRenderStatus(workspaceName).onSuccess { statusObj ->
-            val state = statusObj.optString("status", "idle")
-            renderProgress = statusObj.optInt("progress", 0)
-            renderStep = statusObj.optString("step", state)
-            when (state) {
-                "running" -> isRendering = true
-                "done" -> {
-                    isRendering = false
-                    outputFile = statusObj.optString("output_file", "").takeIf { it.isNotBlank() }
-                    outputFileSize = statusObj.optLong("size", 0L)
-                    renderProgress = 100
-                    statusMessage = "Render selesai sebelum layar dibuka"
-                }
-                "interrupted", "error" -> {
-                    isRendering = false
-                    renderError = statusObj.optString("error", "Render terhenti")
-                    errorMessage = renderError
-                }
-                "cancelled" -> {
-                    isRendering = false
-                    isCancellingRender = false
-                    statusMessage = "Render dibatalkan"
-                }
+            if (RenderStatusPollingContract.shouldContinue(isRendering, renderStatusLoaded)) {
+                delay(RenderStatusPollingContract.RETRY_INTERVAL_MS)
             }
         }
     }
@@ -1838,6 +1841,24 @@ fun ProjectBoardScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
 
+                        if (!renderStatusError.isNullOrBlank()) {
+                            StudioCard {
+                                Text(
+                                    text = "Status render belum tersambung. Progres terakhir dipertahankan dan pengecekan akan dicoba ulang otomatis.",
+                                    fontFamily = FontFamily.Default,
+                                    fontSize = 12.sp,
+                                    color = StudioDangerText,
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = renderStatusError.orEmpty(),
+                                    fontFamily = FontFamily.Default,
+                                    fontSize = 11.sp,
+                                    color = TextSecondary,
+                                )
+                            }
+                        }
+
                         // PROGRESS BAR / ACTION BUTTON
                         if (isRendering) {
                             StudioCard {
@@ -1902,6 +1923,8 @@ fun ProjectBoardScreen(
                                 enabled = scenesList.isNotEmpty(),
                                 onClick = {
                                     isRendering = true
+                                    renderStatusLoaded = false
+                                    renderStatusError = null
                                     renderProgress = 5
                                     renderStep = "Mengirim tugas render ke FFmpeg..."
                                     renderError = null
