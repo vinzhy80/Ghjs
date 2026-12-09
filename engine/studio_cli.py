@@ -40,6 +40,12 @@ from engine.runtime import (
     resolve_path
 )
 
+# The Bridge token is delegated only to this trusted CLI child by operator.py
+# over its dedicated inherited pipe. Remove it from the environment immediately
+# so FFmpeg/FFprobe and other subprocesses cannot inherit the credential.
+BRIDGE_AUTH_TOKEN = os.environ.pop("CONTENT_STUDIO_BRIDGE_TOKEN", "").strip()
+
+
 def emit_step(message: str) -> None:
     """Mencetak log tahap proses ke stderr agar tertangkap oleh UI SSE."""
     sys.stderr.write(f"[STEP] {message}\n")
@@ -61,17 +67,43 @@ def get_bridge_url() -> str:
     return f"http://127.0.0.1:{port}"
 
 def call_bridge(method: str, path: str, payload: Optional[Dict[str, Any]] = None, timeout: float = 10.0) -> Optional[Dict[str, Any]]:
-    """Memanggil endpoint studio-bridge.js jika server aktif."""
+    """Memanggil Bridge dengan token terdelegasi; hanya gangguan transport yang boleh fallback."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{43}", BRIDGE_AUTH_TOKEN):
+        raise RuntimeError("Token autentikasi Bridge tidak tersedia untuk Master CLI")
+
     url = f"{get_bridge_url()}{path}"
-    headers = {"Content-Type": "application/json"}
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {BRIDGE_AUTH_TOKEN}",
+    }
     data_bytes = json.dumps(payload).encode("utf-8") if payload is not None else None
+    req = urllib.request.Request(url, data=data_bytes, headers=headers, method=method)
     try:
-        req = urllib.request.Request(url, data=data_bytes, headers=headers, method=method)
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             raw = resp.read().decode("utf-8")
-            return json.loads(raw)
-    except Exception:
+    except urllib.error.HTTPError as exc:
+        # Preserve Bridge's structured 4xx/5xx response. Callers must not
+        # reinterpret authorization or lifecycle conflicts as local success.
+        try:
+            body = exc.read().decode("utf-8")
+            parsed = json.loads(body)
+            if isinstance(parsed, dict):
+                return parsed
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            pass
+        raise RuntimeError(f"Bridge HTTP {exc.code}: {exc.reason}") from exc
+    except (urllib.error.URLError, TimeoutError, OSError):
+        # Read-only/local-create commands may use their documented offline path.
+        # Destructive and render commands explicitly reject this None result.
         return None
+
+    try:
+        parsed = json.loads(raw)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("Bridge mengembalikan JSON yang tidak valid") from exc
+    if not isinstance(parsed, dict):
+        raise RuntimeError("Bridge mengembalikan respons dengan format yang tidak valid")
+    return parsed
 
 # ─── STORAGE & FILE HELPERS ───────────────────────────────────────────────────
 
@@ -260,13 +292,19 @@ def cmd_project_create(name: str, ratio: str = "9:16", channel: Optional[str] = 
 
 def cmd_project_delete(name: str) -> Dict[str, Any]:
     clean_name = os.path.basename(name.strip())
+    if not clean_name or clean_name in {".", ".."}:
+        raise ValueError("Nama workspace tidak valid")
     emit_step(f"Menghapus proyek '{clean_name}'...")
-    res = call_bridge("DELETE", f"/workspaces/{clean_name}")
-    if isinstance(res, dict) and res.get("status") != "ok":
+    encoded_name = urllib.parse.quote(clean_name, safe="")
+    res = call_bridge("DELETE", f"/workspaces/{encoded_name}")
+    if not isinstance(res, dict):
+        raise RuntimeError("Bridge tidak tersedia; proyek tidak dihapus")
+    if res.get("status") != "ok":
         raise RuntimeError(res.get("error") or "Bridge menolak penghapusan workspace")
-    ws_dir = get_workspace_dir(clean_name)
-    if os.path.exists(ws_dir):
-        shutil.rmtree(ws_dir, ignore_errors=True)
+    if res.get("deleted") != clean_name:
+        raise RuntimeError("Bridge tidak mengonfirmasi penghapusan workspace")
+    # Bridge owns workspace lifecycle and render/delete locking. Never bypass
+    # its guard with a local shutil.rmtree fallback.
     emit_ui_sync("workspace", "list")
     return {"status": "ok", "deleted": clean_name}
 
@@ -318,7 +356,9 @@ def cmd_channel_create(name: str, dna_notes: str = "", aspect_ratio: str = "9:16
             "learned_traits": ["autonomous-v3"]
         }
     })
-    if res and res.get("status") == "ok":
+    if isinstance(res, dict):
+        if res.get("status") != "ok":
+            raise RuntimeError(res.get("error") or "Bridge menolak pembuatan channel")
         emit_ui_sync("channel", "list")
         return res
 
@@ -360,7 +400,9 @@ def cmd_template_apply(project: str, template_id: str) -> Dict[str, Any]:
     clean_p = os.path.basename(project.strip())
     emit_step(f"Menerapkan pola ritme template '{template_id}' ke proyek '{clean_p}'...")
     res = call_bridge("POST", f"/workspaces/{clean_p}/apply-pattern", {"pattern_id": template_id})
-    if res and res.get("status") == "ok":
+    if isinstance(res, dict):
+        if res.get("status") != "ok":
+            raise RuntimeError(res.get("error") or "Bridge menolak penerapan template")
         emit_ui_sync("project", clean_p)
         return res
 
@@ -690,24 +732,26 @@ def cmd_media_assign(project: str, scene_idx: int, url: str, start: Optional[str
 
 def cmd_render_start(project: str, safe_zone: bool = True) -> Dict[str, Any]:
     clean_p = os.path.basename(project.strip())
+    if not clean_p or clean_p in {".", ".."}:
+        raise ValueError("Nama proyek tidak valid")
     emit_step(f"Memulai proses render video proyek '{clean_p}'...")
-    pj_ratio = read_project_json(clean_p)
-    res = call_bridge("POST", f"/render/{clean_p}", {
+    project_data = read_project_json(clean_p)
+    encoded_name = urllib.parse.quote(clean_p, safe="")
+    res = call_bridge("POST", f"/workspaces/{encoded_name}/render", {
         "safe_zone": safe_zone,
-        "aspect_ratio": pj_ratio.get("aspect_ratio", "9:16"),
-        "resolution": pj_ratio.get("resolution"),
-        "long_form": pj_ratio.get("format_scale") == "long",
+        "aspect_ratio": project_data.get("aspect_ratio", "9:16"),
+        "resolution": project_data.get("resolution"),
+        "long_form": project_data.get("format_scale") == "long",
     })
-    if res:
-        emit_ui_sync("project", clean_p)
-        return res
-
-    # Fallback lokal: tandai project siap render
-    pj = read_project_json(clean_p)
-    pj["stage"] = "render"
-    write_project_json(clean_p, pj)
+    if not isinstance(res, dict):
+        raise RuntimeError("Bridge tidak tersedia; render tidak dimulai")
+    if res.get("status") != "ok":
+        raise RuntimeError(res.get("error") or "Bridge gagal memulai render")
+    job_id = str(res.get("job_id") or "").strip()
+    if not job_id:
+        raise RuntimeError("Bridge tidak memberikan job_id; render tidak dianggap berhasil")
     emit_ui_sync("project", clean_p)
-    return {"status": "ok", "project": clean_p, "stage": "render"}
+    return res
 
 def cmd_publish_set(project: str, title: str, description: str, tags: str) -> Dict[str, Any]:
     clean_p = os.path.basename(project.strip())
