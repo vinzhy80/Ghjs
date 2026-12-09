@@ -84,8 +84,8 @@ fun WorkspaceDetailsScreen(
     }
 
     LaunchedEffect(workspaceName) {
-        runCatching { StudioRepository.refreshWorkspaces() }
-        runCatching { StudioRepository.refreshGallery() }
+        StudioRepository.refreshWorkspaces()
+        StudioRepository.refreshGallery()
     }
 
     Column(
