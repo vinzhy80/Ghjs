@@ -99,9 +99,9 @@ object BootstrapInstaller {
      * Resolve an archive member without allowing absolute paths, parent traversal,
      * or canonical-path escape from the fresh staging directory.
      *
-     * ZIP producers commonly prefix every member with "./". A current-directory
-     * segment is harmless and canonicalizes within staging; ".." is always
-     * rejected before canonicalization so it cannot escape the extraction root.
+     * Termux SYMLINKS.txt commonly prefixes relative link paths with "./".
+     * A current-directory segment is harmless and canonicalizes within staging;
+     * ".." is always rejected before canonicalization to prevent extraction escape.
      */
     internal fun resolveArchiveEntryPath(stagingRoot: File, entryName: String): File {
         require(entryName.isNotBlank()) { "Nama entry bootstrap kosong" }
