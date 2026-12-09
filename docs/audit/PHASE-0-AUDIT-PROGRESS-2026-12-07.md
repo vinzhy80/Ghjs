@@ -4390,4 +4390,4 @@ Pada `LinuxRuntimeManager.copyAssetToHome()`, file script Bridge disalin langsun
 ### Batas dan status fase
 - AUD-145 memperbaiki publikasi asset dan source-level startup failure. Belum dilakukan fault injection ruang penyimpanan penuh/permission/filesystem pada Android ARM64 nyata, Bridge restart runtime pada perangkat, atau user-driven E2E.
 - Tidak ada physical-device acceptance, live provider/billing/quota/fallback, atau APK packaging dari PR ini.
-- Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Product readiness **37/100 — NOT READY**; audit deliverable **84/100** tetap metrik terpisah. Phase 1 tidak diotorisasi.
+- Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Acceptance perangkat nyata, alur UI penuh, Gallery/MediaStore, dan provider-live belum terbukti. Phase 1 tidak diotorisasi.
