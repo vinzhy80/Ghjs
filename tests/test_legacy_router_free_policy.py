@@ -233,13 +233,16 @@ class LegacyRouterStatePersistenceTests(unittest.TestCase):
     def test_pacing_persistence_failure_aborts_before_provider_request(self):
         keys = {"gemini": "gemini-secret", "openrouter": "openrouter-secret"}
         with tempfile.TemporaryDirectory() as cache_dir:
-            with patch("engine.router.load_env", return_value={}), \\
-                 patch(
-                     "engine.router.parse_keys_for_provider",
-                     side_effect=lambda provider, _env: [keys[provider]],
-                 ), \\
-                 patch("engine.router.os.replace", side_effect=OSError("disk unavailable")), \\
-                 patch("engine.router.call_gemini_api") as gemini_call:
+            with tempfile.TemporaryDirectory() as cache_dir:
+            with (
+                patch("engine.router.load_env", return_value={}),
+                patch(
+                    "engine.router.parse_keys_for_provider",
+                    side_effect=lambda provider, _env: [keys[provider]],
+                ),
+                patch("engine.router.os.replace", side_effect=OSError("disk unavailable")),
+                patch("engine.router.call_gemini_api") as gemini_call,
+            ):
                 with self.assertRaisesRegex(RuntimeError, "gagal disimpan"):
                     router.route_call("json", "prompt", raise_on_error=True, cache_dir=cache_dir)
 
