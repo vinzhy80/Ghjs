@@ -10,15 +10,18 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 - Peta semua branch dan keputusan retensi/pembersihan: [docs/BRANCH-GUIDE.md](docs/BRANCH-GUIDE.md).
 - Aturan kerja lintas sesi: PROJECT_MEMORY.md dan SESSION_HANDOFF.md.
 
-## Status terkini — 9 Desember 2026
+## Status terkini — 9 Desember 2026 (setelah PR #66)
 
-- Main HEAD: `5201824f1f1714c4c579b0005ef73ed2c60d72fb` (PR #65 AUD-136 merge).
-- PR #65 menutup jalur traversal/alias workspace di Reference DNA, asset router, local/stock workers, dan Master CLI melalui validasi path kanonis.
-- Post-merge Engine Tests run `48219303256` pada exact main SHA di atas: **SUCCESS**. Hasil: **244 Python tests**, **78 Node tests**, Android Kotlin compile, JVM tests, dan instrumentation-source compile PASS.
-- Branch refs: **76**. Pull request historis: **65** (34 merged, 31 closed-unmerged), 0 open. Tidak ada branch ref yang dihapus.
-- Audit deliverable Phase 0: **84/100** (metrik kelengkapan audit, bukan readiness). **Product readiness: 37/100 — NOT READY**. Phase 0 tetap IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi.
-- Residual yt-dlp egress dari PR #64 belum tertutup: URL awal dan Stock Worker sudah di-hardening, tetapi internal extractor/redirect/manifest/segment networking masih perlu dibatasi dan diuji.
-- Belum ada bukti physical Android acceptance, FFmpeg/FFprobe runtime perangkat, MediaStore/System Gallery, full user-driven UI→render E2E, atau live zero-cost provider/billing/quota/fallback. Tidak ada APK release build.
+- Main source baseline: `6cffdacba4b0f28a115d05d66f4be85cde7f98d8`.
+- PR #62: Gallery refresh/error/retry state disatukan; CI exact-head dan post-merge lulus.
+- PR #63: Auto Router fail-closed bila quota evidence hilang; CI exact-head dan post-merge lulus.
+- PR #64: URL guard awal yt-dlp + Stock Worker pinned/bounded/atomic download; CI exact-head dan post-merge lulus.
+- PR #65: hardening path/media persistence terintegrasi sebelum PR #66.
+- PR #66: supported yt-dlp HTTP(S) requests dipaksa melalui local public egress proxy; HTTP port 80, HTTPS CONNECT 443, public IP pinning, HLS native dan protocol allowlist. Merge `6cffdacba4b0f28a115d05d66f4be85cde7f98d8`.
+- PR #66 push `48220729663`, PR `48220737224`, post-merge `48221065806`: **SUCCESS 2/2**. Python **253 tests passed**; Android Kotlin/JVM/instrumentation-source compile **PASS**. Tidak ada APK packaging.
+- Repository: 76 branch refs; 66 historical PR (35 merged, 31 closed-unmerged), 0 open PR. Belum ada branch refs yang dihapus.
+- **Product readiness: 37/100 — NOT READY.** Audit-deliverable completeness historis 84/100 adalah metrik terpisah.
+- Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi. Release APK tidak diprioritaskan.
 
 ## Blocker Fase 0
 
@@ -32,6 +35,7 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 
 Workflow perangkat ada di .github/workflows/android-device-acceptance.yml. Workflow ini manual dan memerlukan secret FIREBASE_SERVICE_ACCOUNT_JSON serta variable FIREBASE_PROJECT_ID, atau jalur local USB yang terdokumentasi. Tidak ada klaim penerimaan perangkat atau provider live sebelum bukti tersebut tersimpan.
 
+- Egress yt-dlp: PR #66 memaksa jalur HTTP(S) downloader yang didukung melalui proxy loopback dengan validasi/pinning IP publik, port 80/443, native HLS, dan protocol allowlist. Ini bukan OS-level firewall/network namespace; tidak membuktikan semua kemungkinan direct-socket code path mustahil, dan belum diuji pada Android nyata.
 ## Tata kelola branch dan build
 
 main adalah satu-satunya baseline produk. Jangan merge branch lama secara wholesale dan jangan hapus branch hanya karena PR sudah ditutup. Periksa patch unik, bukti tes, serta ketergantungan workflow terlebih dahulu; lihat peta lengkap di docs/BRANCH-GUIDE.md.

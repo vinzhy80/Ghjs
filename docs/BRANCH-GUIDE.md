@@ -288,3 +288,12 @@ Tidak ada branch refs yang dihapus. Koneksi GitHub yang tersedia tidak memiliki 
 - Exact-head push/PR runs `48219001386` / `48219040743` SUCCESS; 244 Python, 78 Node, Kotlin/JVM/instrumentation-source checks lulus. Post-merge run `48219303256` SUCCESS.
 - Branch hasil PR #65 dipertahankan sebagai arsip. Branch refs 76; 65 PR historis (34 merged,31 closed-unmerged), 0 open. Tidak ada branch ref dihapus.
 - Egress yt-dlp masih residual. Branch `fix/ytdlp-forced-public-egress-proxy-20261209` aktif dan harus direview sebagai perubahan terfokus; branch tersebut belum mempunyai PR pada checkpoint ini.
+
+## PR #66 — forced yt-dlp public egress proxy (9 Desember 2026)
+
+- Source branch `fix/ytdlp-forced-public-egress-proxy-20261209` merged as PR #66.
+- Exact PR head `98b850f2060fd164631ec1b4fd32cba985a32eef`; main merge `6cffdacba4b0f28a115d05d66f4be85cde7f98d8`.
+- Push/PR/post-merge runs `48220729663`, `48220737224`, `48221065806`: all SUCCESS 2/2. Python 253 tests; Android Kotlin/JVM/instrumentation-source compilation passed. No APK packaging.
+- Adds `engine/egress_proxy.py`; loopback-only proxy, each HTTP/HTTPS destination validated and pinned to public IP, port 80/443 only. `media_fetcher.py` forces `yt-dlp`/external FFmpeg through proxy, disables proxy bypass and config overrides, forces native HLS, filters unsupported protocols.
+- Branch source kept as merged archive; no ref deleted. This repository has 76 refs and 66 historical PRs: 35 merged, 31 closed-unmerged, 0 open.
+- Caveat: this enforces configured downloader HTTP(S) paths, not a kernel/OS egress firewall. No physical-device/live-provider proof yet. Do not call complete process-level egress sandbox or full SSRF closure.

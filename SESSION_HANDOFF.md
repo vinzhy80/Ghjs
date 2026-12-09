@@ -1059,3 +1059,24 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Live provider request, actual zero-dollar billing, account-specific quota/rate limits, dan fallback belum terbukti.
 - Product readiness tetap 37/100 — NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. No APK release build.
 - Next: close/review residual yt-dlp egress with exact-head tests, then pursue authorized physical-device and provider-live acceptance. Avoid repeating AUD-136/AUD-135/#64 work.
+
+## Handoff — 9 Desember 2026 setelah PR #66
+
+### Baseline dan validasi
+- `main` source HEAD: `6cffdacba4b0f28a115d05d66f4be85cde7f98d8`.
+- PR #66 exact head `98b850f2060fd164631ec1b4fd32cba985a32eef`, merge `6cffdacba4b0f28a115d05d66f4be85cde7f98d8`.
+- Push run `48220729663`, PR run `48220737224`, dan post-merge run `48221065806`: SUCCESS 2/2. Python: 253 tests; Android Kotlin/JVM/instrumentation-source compile: PASS; no APK packaging.
+- Mainline already includes PR #62 Gallery-state consolidation, #63 quota fail-closed, #64 bounded media download, #65 path hardening, and #66 forced yt-dlp egress proxy.
+
+### Egress implementation
+- Supported yt-dlp HTTP/S request path routes through loopback-only `PublicEgressProxy`; per-request DNS/public IP validation and pinned connect; HTTP port 80; HTTPS CONNECT 443; TLS passthrough.
+- `--ignore-config`, `--proxy`, explicit proxy environment (upper/lower), blank NO_PROXY; HLS native; protocol allowlist limits chosen downloads to HTTP/S, HTTP DASH segments, native HLS.
+- 253 Python tests include proxy HTTP forwarding, HTTPS CONNECT, private/link-local denial, redirect target re-check, nonstandard-port rejection, protocol allowlist and child proxy environment.
+- Important limit: this is not an OS-level network firewall/namespace/seccomp boundary. Unknown direct socket use by future code is not ruled out. Device and live provider acceptance remain open.
+
+### Next actions
+- Run manual Firebase Test Lab lane after required secret/variable are configured and available through an authorized workflow-dispatch action; that action is not exposed by the current GitHub connector.
+- Validate on physical Android: actual bootstrap, FFmpeg/FFprobe, UI-driven render, Gallery/MediaStore/System Gallery, playback, delete, kill/restart and persistence.
+- Verify live provider zero-cost claims from actual price/quota/billing/usage evidence and exercise fallback/RPM handling.
+- Maintain product readiness 37/100 — NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 not authorized. Audit completeness 84/100 is not product readiness.
+- Keep release APK packaging deferred.

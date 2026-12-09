@@ -968,3 +968,26 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Hard gates yang masih terbuka: physical ARM64/Termux runtime, FFmpeg/FFprobe nyata, full user-driven UI → AI/assets → render → Gallery/MediaStore → playback/delete/restart, dan live zero-cost provider/billing/quota/fallback.
 - Residual yt-dlp egress dari PR #64 tetap terbuka. Branch `fix/ytdlp-forced-public-egress-proxy-20261209` sedang ditinjau terpisah; belum ada integrasi dan belum boleh diklaim sebagai process-level isolation.
 - Tidak ada APK release packaging.
+
+## Checkpoint — PR #66 forced yt-dlp public egress (9 Desember 2026)
+
+- Main source baseline: `6cffdacba4b0f28a115d05d66f4be85cde7f98d8` (PR #66 merge).
+- PR #66 `fix(media): force yt-dlp through pinned public egress proxy`; exact head `98b850f2060fd164631ec1b4fd32cba985a32eef`; merge `6cffdacba4b0f28a115d05d66f4be85cde7f98d8`.
+- `engine/egress_proxy.py`: ephemeral local HTTP proxy binds only to `127.0.0.1`; each absolute HTTP request and HTTPS CONNECT resolves through shared public-address policy, refuses private/reserved/local DNS answers, and dials the validated IP to prevent DNS rebinding. HTTP is restricted to port 80 and HTTPS CONNECT to port 443. HTTPS is tunneled without TLS interception.
+- `engine/media_fetcher.py`: yt-dlp is invoked with `--ignore-config`, `--proxy`, `--hls-prefer-native`, protocol-limited format selector (`https?`, `http_dash_segments`, `m3u8_native`), all upper/lowercase proxy environment variables set to loopback, and `NO_PROXY` cleared. Unsupported network downloader protocols are excluded from format selection.
+- FFmpeg section-download path is retained; yt-dlp's external FFmpeg downloader receives proxy configuration via its proxy parameter/environment handoff. HLS is forced native so fragment requests use yt-dlp's proxied HTTP stack.
+- Exact-head push CI `48220729663`: SUCCESS 2/2. Exact-head PR CI `48220737224`: SUCCESS 2/2. Post-merge CI `48221065806`: SUCCESS 2/2. Python suite: **253 tests passed**; Android Kotlin/JVM/instrumentation-source compile: PASS. No APK packaging.
+- PR #65 had already integrated before #66; do not omit its state from current baseline. PR #66 is current integration after PR #65.
+- Repository inventory after #66: 76 branch refs; 66 historical PRs (35 merged, 31 closed-unmerged, 0 open). No branch ref deleted; GitHub connection has no delete-ref action.
+
+### Security boundary retained explicitly
+- The proxy controls the supported yt-dlp HTTP(S) request paths and blocks non-public targets, but it is not an OS-level firewall, network namespace, or seccomp sandbox. It cannot prove that future/unknown direct-socket code paths outside the configured downloader stack are impossible.
+- No physical-device video download has verified the proxy in the actual Android runtime. No live media-provider authentication/rate-limit/billing/zero-cost behavior has been accepted.
+- Do not claim complete process-level egress sandboxing or full SSRF closure from source CI alone.
+
+### Product readiness and next blockers
+- Product readiness remains **37/100 — NOT READY**. Historical audit-deliverable completeness **84/100** is a separate measure and does not represent app readiness.
+- Phase 0 remains **IN PROGRESS / NOT ACCEPTED**; Phase 1 is not authorized.
+- Manual Firebase device lane still requires `FIREBASE_SERVICE_ACCOUNT_JSON` and `FIREBASE_PROJECT_ID`; no physical-device run has been recorded.
+- Still unproven: bootstrap and FFmpeg/FFprobe on real Android, production user-driven UI→Bridge→provider→asset→render→Gallery, Android MediaStore/System Gallery, playback/delete/restart recovery, live provider zero-cost pricing/billing/usage/quota/RPM/fallback.
+- No release APK build. Do not prioritize packaging until readiness blockers pass.
