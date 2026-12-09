@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.sp
 import com.contentstudio.app.data.StudioSettings
 import com.contentstudio.app.runtime.GalleryFileItem
 import com.contentstudio.app.runtime.LinuxRuntimeManager
-import com.contentstudio.app.runtime.StudioRepository
 import com.contentstudio.app.ui.theme.StudioPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
