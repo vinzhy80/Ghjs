@@ -40,12 +40,12 @@ class MediaDownloadUrlGuardTests(unittest.TestCase):
             (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443)),
             (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.7", 443)),
         ]
-        with patch.object(media_fetcher.socket, "getaddrinfo", return_value=mixed):
+        with patch("engine.fetch.socket.getaddrinfo", return_value=mixed):
             with self.assertRaisesRegex(ValueError, "non-publik"):
                 media_fetcher._validate_media_download_url("https://mixed.example.org/media")
 
     def test_dns_failure_fails_closed(self):
-        with patch.object(media_fetcher.socket, "getaddrinfo", side_effect=OSError("DNS unavailable")):
+        with patch("engine.fetch.socket.getaddrinfo", side_effect=OSError("DNS unavailable")):
             with self.assertRaisesRegex(ValueError, "tidak dapat di-resolve"):
                 media_fetcher._validate_media_download_url("https://missing.example.org/media")
 
