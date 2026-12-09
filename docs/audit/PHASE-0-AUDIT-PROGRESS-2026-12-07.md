@@ -4021,7 +4021,7 @@ PR #57 pada `test/android-device-render-bridge-restart-acceptance-20261209`:
 - Workflow membuat debug APK hanya sebagai input instrumentation test, bukan release APK. Tidak ada APK dibangun oleh batch ini.
 - Product readiness tetap **37/100 — NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 tidak dimulai.
 
-## 116. Remediasi write-back referensi visual asset router (AUD-112) — 2026-12-09
+## 116A. Remediasi write-back referensi visual asset router (AUD-112) — 2026-12-09
 
 ### Implementasi terintegrasi
 - Bukti sebelum perbaikan diverifikasi pada `main@75382379e48e623cba2cf4075351cb6ce29f78fc`: `engine/assets/router.py::resolve_assets()` tidak memeriksa hasil `_write_back_visuals()`; helper menelan error baca/parse/tulis `project.json`, sehingga laporan dapat tetap `ok`.
