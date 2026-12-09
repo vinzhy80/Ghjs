@@ -698,3 +698,17 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Post-merge main run `48197810976` pending at handoff update; verify exact main SHA/run before claiming post-merge regression complete.
 - No physical Android picker/upload, provider-live, or complete UI→AI→render E2E test was run. Phase 0 remains IN PROGRESS / NOT ACCEPTED; readiness remains 37/100. Do not raise score on this source/CI fix alone.
 - Next: verify post-merge CI; inspect and fix the next confirmed core workflow failure without repeating already merged work.
+
+
+### 2026-12-09 — PR #40 bounded-memory attachment upload merged
+
+- Continued the attachment workflow fix after PR #39: `LinuxRuntimeManager.uploadHubAttachment()` used `readBytes()` and loaded the complete user-selected file into RAM before checking the 25 MiB ceiling. This was an OOM risk for large videos.
+- PR #40 merged to main: `b1aa8395b4e33d660883e8a4924a009d05bb2a07`.
+- The uploader now stages with an 8 KiB bounded stream into unique app-cache temp storage, rejects empty/oversize input before HTTP begins, streams only validated staging file with fixed content length, and deletes temp file/disconnects in finally.
+- Added JVM tests for valid stream, empty rejection, over-limit rejection and maximum partial output.
+- Exact PR head `f79cf1f2800b349ac8e5294d56dacd6cdf3d4594`, Engine Tests push run `48198116275` SUCCESS: 162 Python, 65 Node, shell syntax, Android Kotlin compile, JVM unit tests and instrumentation-source compile.
+- Post-merge main run `48198512708` was in progress at handoff update; verify outcome.
+- No physical Android large-file upload or heap measurement was run; no release APK packaged.
+- PR #39 chat attachment/retry fix is already merged at `966e5c53ae89485b41181cccefc255a1bcf24c87`; do not repeat work. Together #39 and #40 close source-level false-attachment success, retry payload loss, and unbounded readBytes() memory use.
+- Product readiness remains 37/100 pending runtime/device/provider E2E. Phase 0 remains IN PROGRESS / NOT ACCEPTED.
+- Next: verify post-merge run, inspect next unclosed user-visible P0/P1 workflow blocker from current main, implement only actual missing behavior with tests and exact-head CI. Continue one consolidated stream; no APK release.
