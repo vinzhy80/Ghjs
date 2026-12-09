@@ -999,3 +999,11 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - AUD-138: media_fetcher.download() memakai opts.project setelah menyalin hasil ke workspace, menggantikan identifier project_name yang tidak didefinisikan. Regression memeriksa asset file dan JSON success.
 - Batas AUD-137: ini application-level HTTP(S) proxy, bukan OS firewall/network namespace/seccomp. Direct socket bypass dari kode extractor/helper lain yang tidak menggunakan HTTP(S) proxy tidak terbukti mustahil. Physical-device dan provider-live acceptance belum dilakukan.
 - Baseline source main 6cffdacba4b0f28a115d05d66f4be85cde7f98d8; dokumentasi main kemudian diperbarui melalui checkpoint docs. Product readiness 37/100 NOT READY; audit completeness 84/100 terpisah; Phase 0 IN PROGRESS/NOT ACCEPTED; Phase 1 unauthorized; no APK.
+
+
+## Mainline checkpoint — PR #67/#68 (9 Desember 2026)
+
+- PR #67 merged ke main sebagai 57f520d203e49051728794e2fc822af8cd958bb1 dari exact head 54835dc35ec3e968350e34734e42165bd6a9fa85. Media download kini memakai shared workspace name validator; backslash tunggal/nested alias ditolak konsisten. Exact push/PR dan post-merge run 48222656348 SUCCESS 2/2; 253 Python, 78 Node, Android CI.
+- PR #68 merged ke main sebagai dcfa6c3828fbca1a4cc01dc4238a13082266ac96 dari exact head f55a9136af0991354a00af93f4f4f8f677e9be36. AUD-140: --project workspace missing/deleted sekarang fail-closed sebelum download atau sebelum copy, bukan status ok/projectFile null. Push/PR runs 48223048775/48223105905 dan post-merge 48223405187 SUCCESS 2/2; 255 Python, 78 Node, Android CI.
+- Inventory: 78 branch refs; 68 PR historis (37 merged, 31 closed-unmerged), 0 open. Tidak ada branch ref dihapus.
+- Product readiness 37/100 NOT READY; audit deliverable 84/100 terpisah. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Hard gates physical Android, FFmpeg/FFprobe, full UI-to-Gallery E2E, dan provider-live tetap terbuka. No APK.

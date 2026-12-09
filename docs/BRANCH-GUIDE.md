@@ -7,11 +7,11 @@ Fase aktif: Fase 0 — audit deliverable 84/100; product readiness 37/100 (NOT R
 ## Snapshot repository
 
 - Product readiness: **37/100 — NOT READY** (re-baseline 9 Desember 2026; audit Section 104). Audit deliverable completion: 84/100, metrik terpisah.
-- Branch terdaftar: 76. Pull request historis: 66 (35 merged, 31 closed-unmerged); PR terbuka: 0. Issue terbuka: 0.
+- Branch terdaftar: 78. Pull request historis: 68 (37 merged, 31 closed-unmerged); PR terbuka: 0. Issue terbuka: 0.
 - PR #30–#37 sudah terintegrasi ke main; PR historis lainnya sudah ditutup sebagai merged, superseded, atau quarantine.
-- main HEAD saat pembaruan 9 Desember 2026: 6cffdacba4b0f28a115d05d66f4be85cde7f98d8.
-- CI pasca-merge terbaru: run 48221065806 SUCCESS pada exact main SHA 6cffdacba4b0f28a115d05d66f4be85cde7f98d8; 253 Python tests, 78 Node tests, Android Kotlin/JVM/instrumentation-source compile.
-- Main source dan CI terbaru diverifikasi pada exact merge SHA 5201824f1f1714c4c579b0005ef73ed2c60d72fb; jangan membawa klaim/angka CI historis sebagai hasil terbaru.
+- main HEAD saat pembaruan 9 Desember 2026: dcfa6c3828fbca1a4cc01dc4238a13082266ac96.
+- CI pasca-merge terbaru: run 48223405187 SUCCESS pada exact main SHA dcfa6c3828fbca1a4cc01dc4238a13082266ac96; 255 Python tests, 78 Node tests, Android Kotlin/JVM/instrumentation-source compile.
+- Main source dan CI terbaru diverifikasi pada exact merge SHA dcfa6c3828fbca1a4cc01dc4238a13082266ac96; jangan membawa klaim/angka CI historis sebagai hasil terbaru.
 - CI tersebut: 244 Python tests dan 78 Node tests lulus; Android Kotlin compile, JVM tests, dan instrumentation-source compile PASS. Tidak ada APK release yang dibuat.
 - Angka ahead/behind di bawah adalah hitungan graf commit terhadap main@18a4e8b. Angka ini bukan ukuran perubahan source; squash merge dapat membuat branch yang kodenya sudah terintegrasi tetap tampak ahead/diverged.
 
@@ -25,7 +25,7 @@ Fase aktif: Fase 0 — audit deliverable 84/100; product readiness 37/100 (NOT R
 | codex/security-hardening | 66adb5453d | 274/251 | Karantina kandidat lama PR #1; 274/251; jangan merge wholesale. |
 | codex/stabilization-audit | 3d9e852d67 | 287/251 | Snapshot stabilisasi pra-baseline; 287/251; referensi historis, bukan baseline. |
 | docs/content-studio-roadmap | 31d73db997 | 106/175 | Roadmap resmi 8 fase; 106/175; pertahankan sebagai branch dokumen. |
-| main | 6cffdacba4b0 | 0/0 | Baseline produk tunggal; PR #66 AUD-137/AUD-138 terintegrasi dan post-merge CI run 48221065806 SUCCESS. |
+| main | dcfa6c3828fb | 0/0 | Baseline produk tunggal; PR #67 follow-up AUD-136 dan PR #68 AUD-140 terintegrasi; CI run 48223405187 SUCCESS. |
 | phase-0/accelerated-closeout-2026-12-08 | de5abed88b | 57/57 | Stack closeout awal PR #15; 57/57; historis, digantikan konsolidasi berikutnya. |
 | phase-0/android-device-test-lab | 356fee1bf1 | 17/57 | Lane perangkat awal PR #11; 17/57; ditutup dan disupersede oleh lane PR #33. |
 | phase-0/android-provider-selection-safe-20261208 | 7f97b9afa8 | 27/14 | Kandidat provider/UI dan secret-transport PR #36; 27/14; PR merged, branch arsip. |
@@ -308,3 +308,13 @@ Tidak ada branch refs yang dihapus. Koneksi GitHub yang tersedia tidak memiliki 
 | fix/workspace-path-validation-20261209 | 3a8ae73087e3 | PR #65 AUD-136 merged; arsip |
 | fix/workspace-refresh-cancellation-20261209 | baaedb631a60 | PR #45 merged; arsip |
 | fix/ytdlp-forced-public-egress-proxy-20261209 | 98b850f2060f | PR #66 AUD-137/AUD-138 merged; arsip |
+
+
+### Addendum — PR #67/#68 (9 Desember 2026)
+| Branch | Head | Status/keputusan |
+|---|---|---|
+| fix/media-download-workspace-name-validation-20261209 | 54835dc35ec3 | PR #67 merged; follow-up AUD-136 untuk menyatukan validasi nama workspace pada media_fetcher. Arsip. |
+| fix/media-download-missing-project-fail-closed-20261209 | f55a9136af09 | PR #68 AUD-140 merged; missing requested workspace fails before download/copy. Arsip. |
+- PR #67 merge SHA 57f520d203e49051728794e2fc822af8cd958bb1; exact push/PR and post-merge CI run 48222656348 SUCCESS 2/2; 253 Python / 78 Node / Android compile.
+- PR #68 merge SHA dcfa6c3828fbca1a4cc01dc4238a13082266ac96; exact push/PR runs 48223048775 / 48223105905 and post-merge run 48223405187 SUCCESS 2/2; 255 Python / 78 Node / Android compile.
+- Inventory 78 branch refs, 68 PR historical (37 merged,31 closed-unmerged), 0 open; no branch ref deleted.

@@ -1089,3 +1089,12 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - PR #66 main merge SHA 6cffdacba4b0f28a115d05d66f4be85cde7f98d8; exact PR checks 253 Python / 78 Node / Android compile pass; post-merge Engine Tests run 48221065806 SUCCESS 2/2.
 - Phase 0 IN PROGRESS / NOT ACCEPTED; Product readiness 37/100 NOT READY; audit deliverable 84/100 terpisah; Phase 1 unauthorized; no APK build.
 - Remaining hard gates: physical Android ARM64 bootstrap/runtime, FFmpeg/FFprobe, user-driven UI→AI/assets→render→Gallery/MediaStore/playback/delete/restart, dan provider-live zero-cost billing/quota/fallback.
+
+
+## Handoff — setelah PR #67/#68 (9 Desember 2026)
+
+- Main HEAD dcfa6c3828fbca1a4cc01dc4238a13082266ac96.
+- PR #67 shared path-name validation pada media download merged; backslash aliases ditolak via engine.workspace_paths.validate_workspace_name(). Exact push/PR + post-merge CI SUCCESS 2/2; 253 Python / 78 Node / Android compile/JVM/instrumentation.
+- PR #68 AUD-140 merged. Missing --project workspace fails before yt-dlp/network; workspace is revalidated before copy, and deletion during download yields error rather than JSON success while Library artifact remains. Exact push/PR + post-merge CI SUCCESS 2/2; 255 Python / 78 Node / Android compile/JVM/instrumentation.
+- Audit Section126 = AUD-140; PR #67 is a follow-up to AUD-136. Inventory 78 branch refs; 68 PR historical (37 merged,31 closed-unmerged), 0 open; no branch refs deleted.
+- Product readiness 37/100 NOT READY; audit completion 84/100 separate; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase1 unauthorized. Physical device/runtime and provider-live gates remain unverified. No APK.

@@ -10,18 +10,15 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 - Peta semua branch dan keputusan retensi/pembersihan: [docs/BRANCH-GUIDE.md](docs/BRANCH-GUIDE.md).
 - Aturan kerja lintas sesi: PROJECT_MEMORY.md dan SESSION_HANDOFF.md.
 
-## Status terkini — 9 Desember 2026 (setelah PR #66)
+## Status terkini — 9 Desember 2026 (setelah PR #68)
 
-- Main source baseline: `6cffdacba4b0f28a115d05d66f4be85cde7f98d8`.
-- PR #62: Gallery refresh/error/retry state disatukan; CI exact-head dan post-merge lulus.
-- PR #63: Auto Router fail-closed bila quota evidence hilang; CI exact-head dan post-merge lulus.
-- PR #64: URL guard awal yt-dlp + Stock Worker pinned/bounded/atomic download; CI exact-head dan post-merge lulus.
-- PR #65: hardening path/media persistence terintegrasi sebelum PR #66.
-- PR #66: supported yt-dlp HTTP(S) requests dipaksa melalui local public egress proxy; HTTP port 80, HTTPS CONNECT 443, public IP pinning, HLS native dan protocol allowlist. Merge `6cffdacba4b0f28a115d05d66f4be85cde7f98d8`.
-- PR #66 push `48220729663`, PR `48220737224`, post-merge `48221065806`: **SUCCESS 2/2**. Python **253 tests passed**; Android Kotlin/JVM/instrumentation-source compile **PASS**. Tidak ada APK packaging.
-- Repository: 76 branch refs; 66 historical PR (35 merged, 31 closed-unmerged), 0 open PR. Belum ada branch refs yang dihapus.
-- **Product readiness: 37/100 — NOT READY.** Audit-deliverable completeness historis 84/100 adalah metrik terpisah.
-- Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi. Release APK tidak diprioritaskan.
+- Main source baseline: dcfa6c3828fbca1a4cc01dc4238a13082266ac96.
+- PR #67: media download memakai shared workspace name validator; backslash alias ditolak konsisten dengan AUD-136. Exact push/PR dan post-merge CI 48222656348 SUCCESS 2/2.
+- PR #68: explicit --project dengan workspace hilang/dihapus sekarang fail-closed sebelum download atau sebelum copy; tidak mengeluarkan status ok/projectFile null. Exact push/PR 48223048775 / 48223105905 dan post-merge 48223405187 SUCCESS 2/2.
+- CI post-merge PR #68: 255 Python tests, 78 Node tests, Android Kotlin compile, JVM tests, instrumentation-source compile PASS. No APK packaging.
+- Repository: 78 branch refs; 68 PR historis (37 merged,31 closed-unmerged), 0 open. No branch refs deleted.
+- Audit deliverable Phase 0: 84/100 (bukan readiness). Product readiness: 37/100 — NOT READY. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase1 unauthorized.
+- Physical Android/ARM64 acceptance, FFmpeg/FFprobe, full user-driven render→Gallery/MediaStore/restart, dan provider-live zero-cost/billing/quota/fallback tetap belum diuji. Egress proxy PR #66 adalah application-level, bukan OS-level sandbox.
 
 ## Blocker Fase 0
 
