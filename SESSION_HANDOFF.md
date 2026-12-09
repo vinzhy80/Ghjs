@@ -807,3 +807,14 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Product readiness remains **37/100 NOT READY**; historical audit output 84/100 is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized.
 - No APK packaged. Not yet verified on a physical Android ARM64 device: Termux/bootstrap/SYMLINKS, Bridge startup/restart, FFmpeg/FFprobe, Gallery media lifecycle, full user-driven UI→provider→assets→render flow, or real zero-cost-provider billing/quota/fallback.
 - Next: audit actual free-provider routing/catalog provenance and live quota/fallback constraints; do not claim zero cost from static allowlists alone. Continue one consolidated remediation stream with exact-head CI. Device lane only when actual ARM64 device or approved Firebase repo configuration is available. Branch cleanup remains outstanding; classify all 61 refs before deleting any.
+
+
+## Handoff — 9 December 2026 (after PR #52)
+
+- Main: `40dea2e7f19b2f03aa065ae4e19eee5bb9d27f0a`.
+- PR #52 merged; OpenRouter cached free models now require persisted official catalogue evidence that both prompt and completion prices are numeric zero. Suffix-only/missing/non-zero/boolean evidence is rejected. Exact PR head `696d9481d7bbae3394e1ec34c674a1893233759b`; push run `48207500351` and PR run `48207506569` SUCCESS (189 Python; Kotlin/JVM/instrumentation-source compile PASS).
+- Audit report Section 113 commit: `68c6ed9d977907c620562b970f1c0a95fbe5c417` on `phase-0/audit-progress`. Roadmap update: `16be752e31c158e56f68522f4010958473bf6fdc0` on `docs/content-studio-roadmap`.
+- Post-merge main run `48207822940` on exact SHA `40dea2e7f19b2f03aa065ae4e19eee5bb9d27f0a`: Python passed; Android compile job was still running at checkpoint. Recheck before finalizing.
+- Earlier batches #48–#51 remain integrated and their post-merge checks passed. Do not reopen or duplicate them.
+- Product readiness remains 37/100 NOT READY; historical audit deliverable 84/100 is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. No physical Android ARM64, live provider billing/quota/fallback, full user E2E, or release APK acceptance.
+- Next action: verify run `48207822940`, then continue live free-provider and full workflow acceptance gaps. No APK packaging. Branch cleanup remains incomplete; inspect and classify all refs before deletion.
