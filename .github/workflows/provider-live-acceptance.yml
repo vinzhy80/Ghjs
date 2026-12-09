@@ -16,6 +16,7 @@ jobs:
     timeout-minutes: 10
     # The verifier allows enough output tokens for reasoning models to finalize a reply.
     # Billing reconciliation is polled for up to 60 seconds before acceptance fails closed.
+    # Prefer the completion response's actual usage.cost when OpenRouter supplies it.
     steps:
       - name: Checkout source
         uses: actions/checkout@v6
