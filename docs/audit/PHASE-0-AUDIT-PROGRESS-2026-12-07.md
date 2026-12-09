@@ -3882,3 +3882,30 @@ PR #43 merged melalui `fe65713f94892b34022b6a609f4544d9e182440d`.
 
 ### Batas penerimaan
 Tidak ada pengujian interaksi create/navigate pada perangkat Android nyata. Tidak ada full UI E2E atau APK release. Product readiness tetap **37/100 — NOT READY**; Fase 0 IN PROGRESS / NOT ACCEPTED.
+
+
+## 112. Pemulihan polling status render dan validasi identitas job — 2026-12-09
+
+### Temuan source-level
+- Initial lookup `getRenderStatus()` di Project Board hanya menangani `onSuccess`; kegagalan koneksi saat layar dibuka diabaikan sehingga render aktif tidak terdeteksi dan tidak ada retry.
+- Loop polling aktif juga mengabaikan `Result.failure`; indikator progres dapat tertinggal tanpa penjelasan meskipun status Bridge tidak bisa dibaca.
+- `httpRequest()` mengembalikan JSON body untuk HTTP non-2xx. `getRenderStatus()` sebelumnya hanya memeriksa keberadaan field `status`; envelope HTTP `{status:error,error:...}` dapat dikira sebagai status error job FFmpeg.
+- State render Compose tidak dipisahkan per workspace; saat Board berpindah workspace, progres/output render sebelumnya dapat tertinggal pada proyek berikutnya.
+
+### Perbaikan masuk main
+PR #47 merged ke `main` melalui `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
+- Initial lookup diulang sampai status valid diketahui. Polling aktif berlanjut melewati kegagalan koneksi/transient; progres terakhir dipertahankan dan UI menampilkan peringatan serta auto-retry.
+- Status asing tidak dianggap sebagai initial lookup selesai; `idle` saat UI masih menganggap render aktif ditampilkan sebagai anomali dan polling diteruskan.
+- `RenderStatusResponseContract` membedakan envelope error Bridge tanpa job ID dari error render job nyata dengan ID. Semua status non-`idle` wajib mempunyai job identity.
+- State progres, hasil, cancel, dan error di-key per `workspaceName` agar state proyek lama tidak bocor ke proyek yang baru dibuka.
+- Tes JVM mencakup polling initial/active, warning koneksi, status unknown, HTTP error envelope vs job error nyata, dan missing job identity.
+
+### Validasi
+- PR #47 exact head: `6e821ce23fd69830f3b4da583dac3302870257a2`.
+- Engine Tests push run `48203480613`: **SUCCESS** pada exact PR head.
+- Python: 179 passed; Node: 66 passed, 0 failed; shell syntax dan Bridge syntax/auth lulus.
+- Android `:app:compileDebugKotlin`, `:app:testDebugUnitTest`, dan `:app:compileDebugAndroidTestKotlin` lulus.
+- Post-merge main run `48203900428` pada merge SHA `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`: **SUCCESS**, kedua job lulus.
+
+### Batas penerimaan
+Belum ada simulasi putus-sambung Bridge pada Android nyata atau FFmpeg runtime E2E. Tes ini membuktikan kontrak/policy, compile, dan regresi otomatis, bukan bukti render device E2E. Product readiness tetap **37/100 — NOT READY**; Fase 0 IN PROGRESS / NOT ACCEPTED.
