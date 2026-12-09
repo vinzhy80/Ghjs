@@ -3547,9 +3547,14 @@ async function handleHubChat(req, res, body, userMsg) {
   const proc = spawn(resolvePythonBin(), args, {
     cwd: CONTENT_STUDIO_DIR,
     env: studioPythonEnv(),
-    stdio: ['ignore', 'pipe', 'pipe'],
+    // fd 3 is a one-shot credential channel. The token is not exposed in argv,
+    // the general process environment, or the agent's standard input.
+    stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
     detached: true,
   });
+  if (proc.stdio[3]) {
+    proc.stdio[3].end(BRIDGE_AUTH_TOKEN || '');
+  }
   if (!trackChatProcess(session.id, proc)) return sendJson(res, 409, { status: 'error', error: 'Sesi sedang dihapus' });
 
   // Watchdog berlapis:
