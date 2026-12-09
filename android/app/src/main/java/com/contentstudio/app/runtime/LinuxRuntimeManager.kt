@@ -675,8 +675,7 @@ object LinuxRuntimeManager {
                         rm -rf _stage *.deb "$prefix/var/cache/apt/archives/"*.deb 2>/dev/null || true &&
                         rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true &&
                         apt-get update 2>&1 || exit $?;
-                        apt-get install -y --no-install-recommends --download-only --reinstall libc++ nodejs-lts npm python ca-certificates 2>&1 ||
-                            apt-get download libc++ c-ares libicu libsqlite openssl ca-certificates nodejs-lts npm python libexpat gdbm libffi zlib readline ncurses bzip2 xz-utils 2>&1 || exit $?;
+                        apt-get install -y --no-install-recommends --download-only --reinstall libc++ nodejs-lts npm python python-pip python-ensurepip-wheels ca-certificates 2>&1 || exit $?;
                         mkdir -p _stage &&
                         found_deb=0 &&
                         for deb in "$prefix/var/cache/apt/archives/"*.deb "$prefix/tmp/"*.deb; do
@@ -724,33 +723,33 @@ object LinuxRuntimeManager {
                 ensureNodeAndNpmWrappers(paths)
                 patchShebangs(File(prefix, "bin"), prefix)
 
-                // Pastikan binary ffmpeg tersedia untuk engine rendering video & VO
+                // FFmpeg/FFprobe payloads are extracted from verified APT downloads.
+                // Avoid dpkg's normal unpack path until its Termux helper lookup is repaired.
                 val ffmpegBin = File(prefix, "bin/ffmpeg")
-                if (!ffmpegBin.exists()) {
-                    appendLog("[2/4] Memeriksa ffmpeg: belum terpasang. Mengunduh ffmpeg...")
-                    try {
-                        val installFfmpegCmd = """
-                            cd "$prefix/tmp" &&
-                            apt-get update 2>&1 || exit $?;
-                            apt-get install -y --no-install-recommends ffmpeg 2>&1 || apt-get download ffmpeg 2>&1 || exit $?;
-                            for deb in "$prefix/var/cache/apt/archives/"*ffmpeg*.deb "$prefix/tmp/"*ffmpeg*.deb; do
-                                [ -f "${'$'}deb" ] && dpkg-deb -x "${'$'}deb" "$prefix/" 2>&1 || true
-                            done;
-                            chmod 755 "$prefix/bin/ffmpeg" 2>/dev/null || true;
-                            rm -f "$prefix/tmp/"*.deb 2>/dev/null || true
-                        """.trimIndent()
-                        runInPrefix(context, installFfmpegCmd)
-                        if (ffmpegBin.exists()) {
-                            appendLog("[2/4] ffmpeg berhasil dipasang di $prefix/bin/ffmpeg")
-                        } else {
-                            appendLog("[2/4] Peringatan: ffmpeg belum terpasang, proses setup tetap dilanjutkan.")
-                        }
-                    } catch (e: Exception) {
-                        appendLog("[2/4] Peringatan saat memasang ffmpeg: ${e.message}")
+                val ffprobeBin = File(prefix, "bin/ffprobe")
+                if (!ffmpegBin.isFile || !ffprobeBin.isFile) {
+                    appendLog("[2/4] Memasang FFmpeg/FFprobe beserta seluruh dependensi terverifikasi...")
+                    val installFfmpegCmd = buildTermuxPackageExtractionCommand(
+                        prefix = prefix,
+                        packageNames = "ffmpeg",
+                        stageName = "_ffmpeg_stage",
+                        executables = listOf("ffmpeg", "ffprobe"),
+                    )
+                    val ffmpegInstallCode = runInPrefix(context, installFfmpegCmd)
+                    if (ffmpegInstallCode != 0) {
+                        throw RuntimeException("Instalasi payload FFmpeg/FFprobe gagal (exit=$ffmpegInstallCode)")
                     }
-                } else {
-                    appendLog("[2/4] ffmpeg ($prefix/bin/ffmpeg) terverifikasi dan siap.")
                 }
+                val ffmpegVerifyCode = runInPrefix(
+                    context,
+                    "test -x \"$prefix/bin/ffmpeg\" && test -x \"$prefix/bin/ffprobe\" && " +
+                        "\"$prefix/bin/ffmpeg\" -version >/dev/null 2>&1 && " +
+                        "\"$prefix/bin/ffprobe\" -version >/dev/null 2>&1",
+                )
+                if (ffmpegVerifyCode != 0) {
+                    throw RuntimeException("FFmpeg/FFprobe tidak dapat dijalankan dari prefix privat (exit=$ffmpegVerifyCode)")
+                }
+                appendLog("[2/4] FFmpeg dan FFprobe terverifikasi: $prefix/bin/ffmpeg, $prefix/bin/ffprobe")
 
                 // Pastikan edge-tts terpasang untuk fitur TTS AI
                 appendLog("[2/4] Memeriksa modul edge-tts...")
