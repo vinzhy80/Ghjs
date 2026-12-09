@@ -664,3 +664,18 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Arithmetic check: weights 25+15+15+15+10+10+10 = 100; credits 3+3+6+4+4+8+9 = 37.
 - Rechecked run `48111163763`: both CI jobs completed SUCCESS; Python/Node suites and Android compile/JVM/instrumentation-source steps succeeded. No physical device or provider-live test is implied.
 - No product code changed and no tests were run in this re-baseline session. Phase 0 remains IN PROGRESS / NOT ACCEPTED. Readiness remains **37/100 — NOT READY** until fresh runtime/E2E/provider evidence is delivered.
+
+
+### 2026-12-09 — First source remediation merged (PR #38)
+
+- Owner's direction changed immediate work from status/audit-only reporting to implementing confirmed blockers toward product usability. This permits focused Phase 0 blocker fixes, not Phase 1 start or APK packaging.
+- Identified and fixed P0-062: Master CLI called non-existent `POST /render/{name}` and returned fake success without a render job. It now calls `POST /workspaces/{name}/render` and requires a non-empty Bridge `job_id`.
+- Identified and fixed AUD-132: Master CLI omitted Bridge Bearer auth; auth/transport errors could become ambiguous `None`, and workspace deletion could fall through to local recursive delete outside Bridge's render lock. Token now travels from Bridge to Agent Hub on dedicated fd 3, is delegated only to the CLI child environment, and is consumed at CLI startup. Delete requires exact Bridge confirmation; local delete bypass removed.
+- Fixed additional executable defect found by CI: `engine/operator.py` used `subprocess.run` without importing `subprocess`, causing the Master CLI tool call to error.
+- Added tests: `tests/test_studio_cli_bridge_contract.py`, `tests/test_operator_bridge_token.py`, `tests/test_cli_bridge_token_handoff.test.js`.
+- PR #38 merged into main: `5645e6738033d477a4f34b0087f51b720ed32945`.
+- Exact PR head `55241452445491763b14eaa36dc3a2e5317cc115`, Engine Tests run `48193331957` SUCCESS: 162 Python tests; 65 Node tests; bootstrap shell syntax; Android `:app:compileDebugKotlin`, `:app:testDebugUnitTest`, `:app:compileDebugAndroidTestKotlin` all passed. No APK packaged.
+- Post-merge main run `48193637696` started on merge SHA; recheck current result before closure.
+- Audit Section 106 and roadmap addendum record implementation/test evidence; Project Memory records the owner's new targeted implementation authorization.
+- Still unverified: real ARM64 device bootstrap/Bridge/FFmpeg/FFprobe; full UI→provider→scene/assets→render→Gallery E2E; Bridge/app restart and media behavior; live zero-cost provider with price/quota/fallback proof. Do not mark Phase 0 accepted, raise readiness, or claim end-to-end product readiness from this PR alone.
+- Next: verify post-merge main CI, then select next confirmed P0/P1 defect from audit backlog; maintain one consolidated remediation stream and run exact-head CI for each batch.
