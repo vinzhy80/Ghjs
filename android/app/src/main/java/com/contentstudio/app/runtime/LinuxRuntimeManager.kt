@@ -3042,7 +3042,8 @@ object LinuxRuntimeManager {
                 val txt = conn.inputStream.bufferedReader().use { it.readText() }
                 val root = JSONObject(txt)
                 if (!root.has("projects") || root.optJSONArray("projects") == null ||
-                    !root.has("general") || root.optJSONObject("general") == null
+                    !root.has("general") ||
+                    (root.optJSONArray("general") == null && root.optJSONObject("general") == null)
                 ) {
                     throw java.io.IOException("Struktur respons Gallery dari Bridge tidak valid")
                 }
@@ -3106,35 +3107,39 @@ object LinuxRuntimeManager {
                     }
                 }
                 val genObj = root.optJSONObject("general")
+                val genArr = root.optJSONArray("general")
+                val genItemsArray = genArr ?: genObj?.optJSONArray("items")
                 val genItemsList = mutableListOf<GalleryFileItem>()
-                if (genObj != null) {
-                    val gArr = genObj.optJSONArray("items")
-                    if (gArr != null) {
-                        for (k in 0 until gArr.length()) {
-                            val gi = gArr.optJSONObject(k) ?: continue
-                            genItemsList.add(
-                                GalleryFileItem(
-                                    id = gi.optString("id"),
-                                    name = gi.optString("name"),
-                                    path = gi.optString("path"),
-                                    fullPath = gi.optString("fullPath"),
-                                    type = gi.optString("type", "video"),
-                                    size = gi.optLong("size", 0L),
-                                    modifiedAt = gi.optLong("modifiedAt", 0L),
-                                    streamUrl = gi.optString("streamUrl"),
-                                    thumbUrl = gi.optString("thumbUrl")
-                                )
+                if (genItemsArray != null) {
+                    for (k in 0 until genItemsArray.length()) {
+                        val gi = genItemsArray.optJSONObject(k) ?: continue
+                        genItemsList.add(
+                            GalleryFileItem(
+                                id = gi.optString("id"),
+                                name = gi.optString("name"),
+                                path = gi.optString("path"),
+                                fullPath = gi.optString("fullPath"),
+                                type = gi.optString("type", "video"),
+                                size = gi.optLong("size", 0L),
+                                modifiedAt = gi.optLong("modifiedAt", 0L),
+                                streamUrl = gi.optString("streamUrl"),
+                                thumbUrl = gi.optString("thumbUrl")
                             )
-                        }
+                        )
                     }
+                }
+                val generalPayload: GalleryGeneralResponsePayload = if (genArr != null) {
+                    GalleryGeneralResponsePayload.ArrayItems(genItemsList)
+                } else {
+                    GalleryGeneralResponsePayload.ObjectEnvelope(
+                        name = genObj?.optString("name", "Koleksi Umum"),
+                        count = genObj?.let { if (it.has("count")) it.optInt("count") else null },
+                        items = genItemsList,
+                    )
                 }
                 GalleryTreeResult(
                     projects = projectsList,
-                    general = GalleryGeneralFolder(
-                        name = genObj?.optString("name", "Koleksi Umum") ?: "Koleksi Umum",
-                        count = genObj?.optInt("count", genItemsList.size) ?: genItemsList.size,
-                        items = genItemsList
-                    )
+                    general = GalleryGeneralResponseContract.parse(generalPayload),
                 )
             } else {
                 throw java.io.IOException("Bridge Gallery merespons HTTP ${conn.responseCode}")
