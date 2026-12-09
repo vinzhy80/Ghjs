@@ -579,7 +579,7 @@ function readJsonBody(req, maxBytes = MAX_JSON_BODY_BYTES) {
     }
 
     req.on('data', (chunk) => {
-      if (overflow) return;
+      if (overflow || settled) return;
       const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       totalBytes += buffer.length;
       if (totalBytes > maxBytes) {
