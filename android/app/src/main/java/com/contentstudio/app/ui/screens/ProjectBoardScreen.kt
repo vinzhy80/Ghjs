@@ -546,11 +546,11 @@ fun ProjectBoardScreen(
             val res = LinuxRuntimeManager.getRenderStatus(workspaceName)
             res.onSuccess { statusObj ->
                 val st = statusObj.optString("status", "idle")
-                renderStatusLoaded = true
+                val knownStatus = RenderStatusPollingContract.isKnownStatus(st)
+                renderStatusLoaded = knownStatus
                 renderStatusError = when {
                     st == "idle" && isRendering -> RenderStatusPollingContract.missingActiveJobWarning()
-                    st !in setOf("idle", "running", "done", "error", "interrupted", "cancelled") ->
-                        "Bridge mengembalikan status render yang tidak dikenal: $st"
+                    !knownStatus -> "Bridge mengembalikan status render yang tidak dikenal: $st"
                     else -> null
                 }
                 renderProgress = statusObj.optInt("progress", renderProgress)
