@@ -1525,3 +1525,12 @@ Engine Tests run `48214043248` on exact merge SHA `f2801fb27b4c102705999cc691fb1
 - Exact-head push/PR runs `48245664568` / `48245697255` SUCCESS: Python 263, Node 78 (push), Android Kotlin/JVM/instrumentation-source compile PASS.
 - Post-merge Engine Tests run `48246046019` pada exact merge SHA **SUCCESS 2/2**: Python 263/263, Node 78/78, Android Kotlin compile, JVM unit tests, dan instrumentation-source compile seluruhnya lulus.
 - Phase 0 tetap IN PROGRESS / NOT ACCEPTED; product readiness tetap 37/100 NOT READY; audit deliverable 84/100 terpisah; Phase 1 belum diotorisasi; tidak ada APK release packaging.
+
+
+### 2026-12-09 — AUD-143 legacy router pacing concurrency serialized (PR #71)
+- Temuan AUD-143: `engine/router.py::enforce_pacing()` memakai read→wait→write tanpa lock, sehingga request serentak dapat membaca `last_call_ts` yang sama dan sama-sama lolos tanpa jarak. Concurrent `mark_key_cooldown()` juga dapat menimpa cooldown satu sama lain.
+- PR #71 merged ke `main` sebagai `58f4082626cb07e460e0b7796c21ab4937331aa9`; exact PR head `6b0c40511b9d2d9434b77357629889cf2dbdaa5b`. Perbaikan memakai stable lock file + RLock + POSIX flock; pacing slot direservasi di dalam lock, sleep di luar lock; cooldown read-modify-write ikut diserialisasi.
+- Dua regresi baru memverifikasi dua pemanggilan pacing concurrent mendapatkan slot terpisah dan child process tertahan sampai lock parent dilepas.
+- Exact-head push/PR runs `48246921058` / `48247037533` SUCCESS: Python 265 tests, Node 78 tests pada push, Android Kotlin/JVM/instrumentation-source compile PASS.
+- Post-merge Engine Tests run `48247365047` pada exact merge SHA `58f4082626cb07e460e0b7796c21ab4937331aa9` **SUCCESS 2/2**: Python 265, Node 78, Kotlin/JVM/instrumentation-source compile PASS.
+- Phase 0 tetap IN PROGRESS / NOT ACCEPTED; product readiness 37/100 NOT READY; audit deliverable 84/100 terpisah; Phase 1 belum diotorisasi; tidak ada APK packaging.
