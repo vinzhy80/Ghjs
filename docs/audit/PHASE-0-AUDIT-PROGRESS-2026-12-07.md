@@ -4091,7 +4091,7 @@ Pada baseline `main@7ae6e9f16f067a545bcff2327d3e43b213ce2631`, `load_state()` me
 
 ### Validasi dan batas
 - Exact push run `48212740637` dan exact PR run `48212747847` pada head `c49a99caa78c6eabe8b86e4f4914ec7b1abe3899`: Python job **SUCCESS, 220 tests PASS**.
-- Android Kotlin/JVM/instrumentation-source job pada kedua run masih **IN PROGRESS** ketika audit diperbarui. Jangan merge sebelum exact-head Android jobs selesai sukses.
+- Android Kotlin/JVM/instrumentation-source jobs pada kedua exact-head run **SUCCESS**. Post-merge run `48213106325` pada merge SHA `204b139f5c37002d70c2f93398de62c8d2cd0368` juga **SUCCESS**.
 - Tidak ada physical-device storage fault injection. Firebase Test Lab physical-device workflow tetap **NOT RUN**; instrumentation compile bukan bukti runtime.
 - Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi. Tidak ada release APK packaging.
 - Next: selesaikan exact-head Android CI PR #60; jika hijau, merge dan verifikasi post-merge. Setelah itu lanjutkan hard gate Firebase Test Lab serta provider-live/UI→render acceptance.
@@ -4101,3 +4101,25 @@ Pada baseline `main@7ae6e9f16f067a545bcff2327d3e43b213ce2631`, `load_state()` me
 - Branch kandidat lama PR #59 tetap duplikat yang ditutup; jangan cherry-pick ulang.
 
 - PR #60 post-merge Engine Tests run `48213106325` pada exact merge SHA `204b139f5c37002d70c2f93398de62c8d2cd0368` selesai **SUCCESS**; 220 Python tests, Android Kotlin compile, JVM tests, instrumentation-source compile lulus.
+
+
+## 119. OpenRouter Free Router tidak dapat dipakai untuk visual/tools dan hilang pada cache kosong — AUD-135
+
+### Temuan
+- Kode provider menambahkan `openrouter/free` setelah katalog model individual diproses, tetapi kondisi awal mengembalikan `[]` ketika `verified_models.openrouter` kosong. Pengguna yang baru memasang provider atau cache-nya belum terisi kehilangan satu-satunya jalur Auto Router gratis.
+- Kedua jalur katalog (cached provider_models dan hasil live verify_and_fetch_models) memberi kapabilitas generic `_caps()` yang berarti text-only. Auto Router kemudian menolak rute `multimodal_visual` maupun `pipeline_execution` yang memerlukan tools, walaupun Free Router resmi dapat memilih model gratis yang sesuai.
+
+### Remediasi aktif
+- PR #61: https://github.com/vinzhy80/Ghjs/pull/61
+- Branch `fix/openrouter-free-router-capabilities-20261209`, exact head `e968936acff28845c13069f2d96a03a5ec4ecac1`.
+- `openrouter/free` kini tersedia sekalipun cache model kosong. Cached catalog dan hasil verifikasi live sama-sama mendeklarasikan image understanding dan tool calling, tetapi tidak mengklaim reasoning support.
+- Model individual `:free` tetap hanya diterima dengan bukti resmi prompt=0 dan completion=0 yang masih segar; Auto Router tidak boleh mengikutkan model berbayar ke fallback chain.
+
+### Validasi saat catatan dibuat
+- Exact-head push run `48213545502` dan PR run `48213617203`: Python **221 tests PASS**.
+- Android Kotlin compile, JVM tests dan instrumentation-source compile masih **IN PROGRESS** pada kedua run. Jangan merge sampai keduanya selesai SUCCESS.
+- Acceptance provider-live (request aktual, biaya nol, quota/rate limit dan fallback) masih belum dijalankan. Hasil unit test tidak sama dengan bukti billing aktual.
+
+### Fase
+- PR #61 bukan bukti physical-device acceptance dan tidak mengubah status Fase 0. Firebase Test Lab, FFmpeg/FFprobe nyata, Gallery/MediaStore, restart/recovery, serta full UI→Bridge→asset→render→Gallery masih open gates.
+- Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 tidak diotorisasi; APK release tidak diprioritaskan.
