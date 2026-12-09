@@ -10,7 +10,7 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 - Peta semua branch dan keputusan retensi/pembersihan: [docs/BRANCH-GUIDE.md](docs/BRANCH-GUIDE.md).
 - Aturan kerja lintas sesi: PROJECT_MEMORY.md dan SESSION_HANDOFF.md.
 
-## Status terkini — 9 Desember 2026 (setelah PR #72)
+## Status terkini — 9 Desember 2026 (setelah PR #73)
 
 - Latest product-source merge: PR #73, `23d04adda2c199a7bb1a619013b92312bc1fc150`.
 - PR #67: media download memakai shared workspace name validator; backslash alias ditolak konsisten dengan AUD-136. Exact push/PR dan post-merge CI 48222656348 SUCCESS 2/2.
@@ -21,7 +21,7 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 - PR #72 (AUD-144): crash handler tidak lagi menunggu main looper yang mungkin sedang crash; CrashActivity berjalan di proses :crash, sementara handler/settings hanya dipasang di proses utama. Exact-head push/PR 48248136949 / 48248182995 SUCCESS; post-merge 48248616653 SUCCESS 2/2.
 - PR #73 (AUD-145): Bridge asset publication kini atomic, mempertahankan last-good asset saat salin gagal, menghentikan startup bila asset wajib gagal, dan menangani kegagalan peluncuran Node sebagai error terstruktur. Exact-head runs 48249852102 / 48249858769 dan post-merge run 48250243890 SUCCESS: Python 265, Node 78, Android Kotlin/JVM/instrumentation-source compile PASS.
 - CI post-merge PR #72: **265 Python tests**, **78 Node tests**, Android Kotlin compile, JVM unit tests, dan instrumentation-source compile PASS. No APK packaging.
-- Repository: **84 branch refs**, **73 PR historis** (42 merged, 31 closed-unmerged), **0 open**. Branch hasil PR #69–#72 dipertahankan sebagai arsip; tidak ada branch ref yang dihapus.
+- Repository: **84 branch refs**, **73 PR historis** (42 merged, 31 closed-unmerged), **0 open**. Branch hasil PR #69–#73 dipertahankan sebagai arsip; tidak ada branch ref yang dihapus.
 - Phase 0 IN PROGRESS / NOT ACCEPTED; product belum siap digunakan. Phase 1 belum diotorisasi.
 - Physical Android/ARM64 acceptance, FFmpeg/FFprobe, full user-driven render→Gallery/MediaStore/restart, dan provider-live zero-cost/billing/quota/fallback tetap belum diuji. Egress proxy PR #66 adalah application-level, bukan OS-level sandbox.
 
