@@ -3966,3 +3966,29 @@ PR #53 pada `fix/provider-rpm-quota-reservation-20261209`:
 - Follow-up freshness untuk AUD-113/Section 113 masuk PR #54 dan telah merged ke main sebagai `50ff73483aa9d23c0aa2c4ec6f75646a00cffaeb`. Katalog OpenRouter kini menyimpan `verified_at`; cache harga ditolak bila timestamp hilang, boolean, masa depan, atau lebih tua dari 24 jam.
 - PR #54 exact head `1381266ac1756cd2788ccc02ad33de83be484e06`: push run `48208496395` dan PR run `48208502817` **SUCCESS**; 190 Python tests serta Android Kotlin/JVM/instrumentation-source compile lulus.
 - Post-merge main run `48208857838` pada exact SHA `50ff73483aa9d23c0aa2c4ec6f75646a00cffaeb`: Python 193 tests PASS; Android job masih berjalan saat catatan ini dibuat.
+
+
+## 115. Auto Router menganggap Gemini Free Tier tanpa verifikasi tier billing project — 2026-12-09
+
+### Temuan source-level dan dokumentasi provider
+Pada baseline `main@50ff73483aa9d23c0aa2c4ec6f75646a00cffaeb`:
+- `provider_config.provider_models("gemini")` menandai model dalam static Free Tier allowlist sebagai `free=True` setelah discovery melalui `GET /v1beta/models`.
+- `GET /models` hanya membuktikan model discovery; ia tidak membuktikan bahwa project Google AI Studio berada pada Free usage tier. `task_router._route_for()` kemudian menerima `free=True` untuk Auto Router tanpa bukti tier project.
+- Google membedakan harga Free Tier dan Paid Tier; tarif Paid Tier berlaku per model. Rate limits ditentukan per project dan bergantung pada usage tier. Dokumentasi: https://ai.google.dev/gemini-api/docs/pricing dan https://ai.google.dev/gemini-api/docs/rate-limits.
+- Jawaban Google AI Developers support menyatakan model listing dapat berhasil tetapi generateContent dapat mengembalikan 403 karena Free Tier project tidak tersedia: https://discuss.ai.google.dev/t/title-gemini-api-returns-403-access-denied-while-playground-works/208805.
+
+### Remediasi kandidat
+PR #55 pada `fix/gemini-free-tier-unknown-auto-routing-20261209`:
+- Pertahankan kompatibilitas model-level Gemini Free Tier untuk pemilihan manual.
+- Tambahkan `auto_free=False` dan `billing_tier_status=unknown` karena status billing project tidak dapat dibuktikan dari model endpoint.
+- Auto Router menghormati override `auto_free`; Gemini dikecualikan sampai status tier project bisa diverifikasi.
+- Android Settings membedakan kompatibilitas model dengan verifikasi tier project dan memperingatkan bahwa pemilihan manual harus didahului pengecekan tier di AI Studio.
+- Tes memastikan manual Gemini tetap tersedia tetapi Auto Router tidak memilihnya tanpa bukti tier.
+
+### Validasi dan batas
+- PR #55: https://github.com/vinzhy80/Ghjs/pull/55
+- Exact head saat catatan dibuat: `0718252399a4b0213ebb080eb1fd060f06b138db`.
+- Python compile/unit tests pada exact push head: **193 tests PASS** (run `48209228857`).
+- Android Kotlin/JVM/instrumentation-source job masih berjalan; PR belum boleh digabung sebelum push dan pull-request checks exact-head seluruhnya sukses.
+- Ini kebijakan konservatif: mencegah Gemini dipakai otomatis ketika tier project tidak diketahui, bukan verifikasi billing API. Pemilihan manual masih dapat dikenai biaya jika project berada pada Paid Tier. Tidak ada live request/key atau physical-device E2E.
+- Product readiness tetap **37/100 — NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 tidak dimulai dan APK tidak dipaketkan.
