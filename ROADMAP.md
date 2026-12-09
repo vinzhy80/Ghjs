@@ -1482,3 +1482,12 @@ Engine Tests run `48214043248` on exact merge SHA `f2801fb27b4c102705999cc691fb1
 - Tidak ada perubahan readiness score: Product readiness tetap **37/100 — NOT READY**; audit deliverable **84/100** metrik terpisah. Fase 0 IN PROGRESS / NOT ACCEPTED; Fase 1 belum diotorisasi.
 - CI source regression tidak menggantikan physical-device filesystem tests. Android runtime ARM64, Gallery/MediaStore, full user-driven E2E, dan provider-live billing/quota tetap belum lulus.
 - APK release tetap ditunda.
+
+### 2026-12-09 — PR #66: forced public egress for yt-dlp
+
+- PR #66 merged into `main` as `6cffdacba4b0f28a115d05d66f4be85cde7f98d8`, exact head `98b850f2060fd164631ec1b4fd32cba985a32eef`.
+- `engine/egress_proxy.py` implements a loopback-only HTTP/HTTPS CONNECT proxy. It validates each request through the public-address policy, rejects private/reserved/local targets, and connects to the exact validated IP. HTTP port 80 and HTTPS CONNECT port 443 only; HTTPS TLS is passed through.
+- `media_fetcher.py` sets explicit proxy command and all upper/lowercase HTTP(S)/ALL proxy environment variables; clears `NO_PROXY`, ignores user config, forces native HLS, and limits selected formats to HTTP(S), HTTP DASH segments, and native HLS. FFmpeg section-download path remains supported with proxy propagation.
+- Push `48220729663`, PR `48220737224`, post-merge `48221065806`: SUCCESS 2/2. Python 253 tests and Android Kotlin/JVM/instrumentation-source compile passed. No APK packaging.
+- Boundary: this is not an OS-level firewall/network namespace/seccomp sandbox, and it has not been run in physical Android or against live providers. Do not claim full process-level egress isolation.
+- Readiness remains 37/100 — NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 not authorized.
