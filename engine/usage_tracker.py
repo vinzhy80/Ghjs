@@ -22,16 +22,64 @@ if _ROOT_DIR not in sys.path:
 import json
 import os
 import re
+import stat
 import sys
 import tempfile
+import threading
 import time
+from contextlib import contextmanager
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - the Android/Linux runtime provides fcntl.
+    fcntl = None
 
 
 from engine.runtime import get_root_dir
 
 LEDGER_REL_PATH = os.path.join("config", "usage_ledger.json")
+
+_LEDGER_THREAD_LOCK = threading.RLock()
+
+
+@contextmanager
+def _ledger_file_lock(path: Optional[str] = None) -> Iterator[None]:
+    """Serialize ledger operations across threads and processes.
+
+    The adjacent lock file is intentionally stable and is never unlinked:
+    replacing its inode could let two processes hold different locks for the
+    same ledger path. Android/Termux and the supported CI runtime are POSIX.
+    """
+    if fcntl is None:
+        raise RuntimeError("Cross-process quota ledger locking is unavailable")
+
+    ledger_path = os.path.abspath(path or get_ledger_path())
+    parent = os.path.dirname(ledger_path) or "."
+    os.makedirs(parent, exist_ok=True)
+    lock_path = ledger_path + ".lock"
+
+    with _LEDGER_THREAD_LOCK:
+        flags = (
+            os.O_CREAT
+            | os.O_RDWR
+            | getattr(os, "O_CLOEXEC", 0)
+            | getattr(os, "O_NOFOLLOW", 0)
+        )
+        fd = os.open(lock_path, flags, 0o600)
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise OSError("Quota ledger lock path is not a regular file")
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+
 
 # Baseline resmi (konservatif) — bisa diperbarui otomatis dari header / endpoint /models.
 BASELINE_LIMITS: Dict[str, Dict[str, Any]] = {
@@ -159,16 +207,13 @@ def load_ledger() -> Dict[str, Any]:
     return ledger
 
 
-def save_ledger(ledger: Dict[str, Any]) -> bool:
-    """Persist quota state atomically and fail without replacing damaged history."""
-    path = get_ledger_path()
+def _save_ledger_unlocked(ledger: Dict[str, Any], path: str) -> bool:
+    """Persist under the caller's ledger lock; never replace damaged history."""
     tmp = None
     try:
         parent = os.path.dirname(path) or "."
         os.makedirs(parent, exist_ok=True)
 
-        # Validate the current file before replacement. A write must never turn
-        # an unreadable/truncated history into a fresh-looking quota ledger.
         if os.path.exists(path):
             load_ledger()
 
@@ -180,7 +225,6 @@ def save_ledger(ledger: Dict[str, Any]) -> bool:
         os.replace(tmp, path)
         tmp = None
 
-        # Best-effort directory sync makes the atomic rename durable on POSIX.
         try:
             dir_fd = os.open(parent, os.O_RDONLY)
             try:
@@ -200,6 +244,26 @@ def save_ledger(ledger: Dict[str, Any]) -> bool:
                 pass
 
 
+def save_ledger(ledger: Dict[str, Any]) -> bool:
+    """Persist quota state atomically while holding the cross-process lock."""
+    path = os.path.abspath(get_ledger_path())
+    try:
+        with _ledger_file_lock(path):
+            return _save_ledger_unlocked(ledger, path)
+    except (OSError, RuntimeError):
+        return False
+
+
+@contextmanager
+def _ledger_transaction() -> Iterator[Dict[str, Any]]:
+    """Lock, reload the latest ledger, and atomically commit one mutation."""
+    path = os.path.abspath(get_ledger_path())
+    with _ledger_file_lock(path):
+        ledger = load_ledger()
+        yield ledger
+        if not _save_ledger_unlocked(ledger, path):
+            raise OSError("Usage ledger could not be persisted; existing data was preserved")
+
 def _provider_entry(ledger: Dict[str, Any], provider: str) -> Dict[str, Any]:
     pid = (provider or "").lower()
     entry = ledger["providers"].get(pid)
@@ -213,27 +277,25 @@ def _provider_entry(ledger: Dict[str, Any], provider: str) -> Dict[str, Any]:
 
 def record_usage(provider: str, model: str = "", tokens: int = 0, requests: int = 1,
                  error: bool = False) -> Dict[str, Any]:
-    ledger = load_ledger()
-    entry = _provider_entry(ledger, provider)
-    entry["requests_today"] = int(entry.get("requests_today") or 0) + max(0, requests)
-    entry["requests_month"] = int(entry.get("requests_month") or 0) + max(0, requests)
-    entry["tokens_today"] = int(entry.get("tokens_today") or 0) + max(0, tokens)
-    entry["tokens_month"] = int(entry.get("tokens_month") or 0) + max(0, tokens)
-    entry["last_used_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-    if error:
-        entry["errors"] = int(entry.get("errors") or 0) + 1
-    if model:
-        models = entry.get("models")
-        if not isinstance(models, dict):
-            models = {}
-        m = models.get(model) if isinstance(models.get(model), dict) else {}
-        m["requests"] = int(m.get("requests") or 0) + max(0, requests)
-        m["tokens"] = int(m.get("tokens") or 0) + max(0, tokens)
-        m["last_used_at"] = entry["last_used_at"]
-        models[model] = m
-        entry["models"] = models
-    if not save_ledger(ledger):
-        raise OSError("Usage ledger could not be persisted; existing data was preserved")
+    with _ledger_transaction() as ledger:
+        entry = _provider_entry(ledger, provider)
+        entry["requests_today"] = int(entry.get("requests_today") or 0) + max(0, requests)
+        entry["requests_month"] = int(entry.get("requests_month") or 0) + max(0, requests)
+        entry["tokens_today"] = int(entry.get("tokens_today") or 0) + max(0, tokens)
+        entry["tokens_month"] = int(entry.get("tokens_month") or 0) + max(0, tokens)
+        entry["last_used_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+        if error:
+            entry["errors"] = int(entry.get("errors") or 0) + 1
+        if model:
+            models = entry.get("models")
+            if not isinstance(models, dict):
+                models = {}
+            model_entry = models.get(model) if isinstance(models.get(model), dict) else {}
+            model_entry["requests"] = int(model_entry.get("requests") or 0) + max(0, requests)
+            model_entry["tokens"] = int(model_entry.get("tokens") or 0) + max(0, tokens)
+            model_entry["last_used_at"] = entry["last_used_at"]
+            models[model] = model_entry
+            entry["models"] = models
     return entry
 
 
@@ -272,71 +334,68 @@ def _epoch_from_header(value: str) -> int:
 def update_from_headers(provider: str, headers: Any, model: str = "") -> Dict[str, Any]:
     """Baca header rate limit nyata dan simpan batas aktual + retry-after."""
     h = {str(k).lower(): str(v) for k, v in (headers or {}).items()} if hasattr(headers, "items") else {}
-    ledger = load_ledger()
-    entry = _provider_entry(ledger, provider)
-    live = entry.get("live_limits") if isinstance(entry.get("live_limits"), dict) else {}
-    if model:
-        live.setdefault("models", {})
-        live["models"].setdefault(model, {})
-        target = live["models"][model]
-    else:
-        target = live
+    with _ledger_transaction() as ledger:
+        entry = _provider_entry(ledger, provider)
+        live = entry.get("live_limits") if isinstance(entry.get("live_limits"), dict) else {}
+        if model:
+            live.setdefault("models", {})
+            live["models"].setdefault(model, {})
+            target = live["models"][model]
+        else:
+            target = live
 
-    retry_after_deadline: Optional[int] = None
-    retry_after_seconds: Optional[int] = None
-    mapping = {
-        "requests_limit": ["x-ratelimit-limit-requests", "x-ratelimit-limit"],
-        "requests_remaining": ["x-ratelimit-remaining-requests", "x-ratelimit-remaining"],
-        "tokens_limit": ["x-ratelimit-limit-tokens", "x-ratelimit-token-limit"],
-        "tokens_remaining": ["x-ratelimit-remaining-tokens", "x-ratelimit-token-remaining"],
-        "reset_at": ["x-ratelimit-reset-requests", "x-ratelimit-reset", "x-ratelimit-reset-tokens"],
-        "retry_after": ["retry-after"],
-    }
-    for out_key, candidates in mapping.items():
-        for cand in candidates:
-            if cand in h:
-                raw = h[cand]
-                if out_key in ("reset_at", "retry_after"):
-                    num = _num(raw)
-                    if num is None:
-                        parsed_time = _epoch_from_header(raw)
-                        if out_key == "retry_after":
-                            # HTTP-date Retry-After is an absolute Unix timestamp,
-                            # not a duration to add to the current time.
-                            retry_after_deadline = parsed_time
+        retry_after_deadline: Optional[int] = None
+        retry_after_seconds: Optional[int] = None
+        mapping = {
+            "requests_limit": ["x-ratelimit-limit-requests", "x-ratelimit-limit"],
+            "requests_remaining": ["x-ratelimit-remaining-requests", "x-ratelimit-remaining"],
+            "tokens_limit": ["x-ratelimit-limit-tokens", "x-ratelimit-token-limit"],
+            "tokens_remaining": ["x-ratelimit-remaining-tokens", "x-ratelimit-token-remaining"],
+            "reset_at": ["x-ratelimit-reset-requests", "x-ratelimit-reset", "x-ratelimit-reset-tokens"],
+            "retry_after": ["retry-after"],
+        }
+        for out_key, candidates in mapping.items():
+            for cand in candidates:
+                if cand in h:
+                    raw = h[cand]
+                    if out_key in ("reset_at", "retry_after"):
+                        num = _num(raw)
+                        if num is None:
+                            parsed_time = _epoch_from_header(raw)
+                            if out_key == "retry_after":
+                                retry_after_deadline = parsed_time
+                            else:
+                                target[out_key] = parsed_time
+                        elif out_key == "retry_after":
+                            retry_after_seconds = max(0, int(num))
                         else:
-                            target[out_key] = parsed_time
-                    elif out_key == "retry_after":
-                        retry_after_seconds = max(0, int(num))
+                            target[out_key] = int(num) if num > 1e9 else int(time.time() + num)
                     else:
-                        target[out_key] = int(num) if num > 1e9 else int(time.time() + num)
-                else:
-                    n = _num(raw)
-                    if n is not None:
-                        target[out_key] = int(n)
-                break
+                        n = _num(raw)
+                        if n is not None:
+                            target[out_key] = int(n)
+                    break
 
-    # Ringkas batas terakhir ke level provider agar quota_status membacanya.
-    for key in ("requests_limit", "requests_remaining", "tokens_limit", "tokens_remaining",
-                "reset_at"):
-        if target.get(key) is not None:
-            live[key] = target[key]
+        for key in (
+            "requests_limit", "requests_remaining", "tokens_limit",
+            "tokens_remaining", "reset_at",
+        ):
+            if target.get(key) is not None:
+                live[key] = target[key]
 
-    now = int(time.time())
-    remaining = target.get("requests_remaining")
-    if retry_after_deadline is not None:
-        entry["retry_after_until"] = max(0, retry_after_deadline)
-    elif retry_after_seconds is not None:
-        entry["retry_after_until"] = now + retry_after_seconds if retry_after_seconds > 0 else 0
-    elif remaining is not None and int(remaining) > 0:
-        entry["retry_after_until"] = 0
-    elif remaining is not None and int(remaining) <= 0:
-        reset_at = int(target.get("reset_at") or 0)
-        entry["retry_after_until"] = reset_at if reset_at > now else now + 60
-    entry["live_limits"] = live
-    entry["synced_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-    if not save_ledger(ledger):
-        raise OSError("Usage ledger could not be persisted; existing data was preserved")
+        now = int(time.time())
+        remaining = target.get("requests_remaining")
+        if retry_after_deadline is not None:
+            entry["retry_after_until"] = max(0, retry_after_deadline)
+        elif retry_after_seconds is not None:
+            entry["retry_after_until"] = now + retry_after_seconds if retry_after_seconds > 0 else 0
+        elif remaining is not None and int(remaining) > 0:
+            entry["retry_after_until"] = 0
+        elif remaining is not None and int(remaining) <= 0:
+            reset_at = int(target.get("reset_at") or 0)
+            entry["retry_after_until"] = reset_at if reset_at > now else now + 60
+        entry["live_limits"] = live
+        entry["synced_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     return entry
 
 
@@ -443,11 +502,10 @@ def is_available(provider: str) -> bool:
 
 
 def mark_retry_after(provider: str, seconds: int = 60) -> None:
-    ledger = load_ledger()
-    entry = _provider_entry(ledger, provider)
-    entry["retry_after_until"] = int(time.time()) + max(1, int(seconds))
-    if not save_ledger(ledger):
-        raise OSError("Usage ledger could not be persisted; existing data was preserved")
+    with _ledger_transaction() as ledger:
+        entry = _provider_entry(ledger, provider)
+        entry["retry_after_until"] = int(time.time()) + max(1, int(seconds))
+
 
 
 LIVE_MODEL_ENDPOINTS: Dict[str, str] = {
@@ -499,7 +557,13 @@ def refresh_live_catalog_and_limits() -> Dict[str, Any]:
 
     cfg = load_config()
     updates: Dict[str, Any] = {"synced": [], "failed": [], "models_added": {}}
-    ledger = load_ledger()
+
+    # Preserve the previous fail-closed behavior: validate the persisted
+    # ledger before making provider requests, but do not hold the lock while
+    # waiting on network I/O.
+    with _ledger_file_lock():
+        load_ledger()
+    ledger_updates: Dict[str, Dict[str, Any]] = {}
 
     for provider, url in LIVE_MODEL_ENDPOINTS.items():
         key = resolve_key(provider, cfg)
@@ -568,8 +632,9 @@ def refresh_live_catalog_and_limits() -> Dict[str, Any]:
             if models:
                 cfg.setdefault("dynamic_models", {})[provider] = models[:200]
                 updates["models_added"][provider] = len(models)
-            entry = _provider_entry(ledger, provider)
-            entry["synced_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+            ledger_updates.setdefault(provider, {})["synced_at"] = (
+                datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+            )
             updates["synced"].append(provider)
         except Exception as exc:
             updates["failed"].append({"provider": provider, "error": str(exc)[:160]})
@@ -581,15 +646,16 @@ def refresh_live_catalog_and_limits() -> Dict[str, Any]:
             data = _http_get_json("https://openrouter.ai/api/v1/auth/key",
                                   {"Authorization": f"Bearer {or_key}"})
             d = data.get("data") or {}
-            entry = _provider_entry(ledger, "openrouter")
-            entry["live_limits"] = {
-                "requests_limit": d.get("rate_limit", {}).get("requests"),
-                "requests_remaining": None,
-                "usage": d.get("usage"),
-                "limit": d.get("limit"),
-                "is_free_tier": d.get("is_free_tier"),
+            ledger_updates["openrouter"] = {
+                "live_limits": {
+                    "requests_limit": d.get("rate_limit", {}).get("requests"),
+                    "requests_remaining": None,
+                    "usage": d.get("usage"),
+                    "limit": d.get("limit"),
+                    "is_free_tier": d.get("is_free_tier"),
+                },
+                "synced_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
             }
-            entry["synced_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
         except Exception:
             pass
 
@@ -600,14 +666,30 @@ def refresh_live_catalog_and_limits() -> Dict[str, Any]:
             "error": "Live model catalog could not be persisted; previous provider settings were preserved",
         })
         return updates
-    ledger["last_sync"] = cfg["updated_at"]
-    if not save_ledger(ledger):
+    try:
+        # Reload only after network calls complete; commit metadata deltas onto
+        # the latest quota counters so concurrent usage writes are not lost.
+        with _ledger_transaction() as ledger:
+            for provider, delta in ledger_updates.items():
+                entry = _provider_entry(ledger, provider)
+                if isinstance(delta.get("live_limits"), dict):
+                    current_live = entry.get("live_limits")
+                    merged_live = dict(current_live) if isinstance(current_live, dict) else {}
+                    merged_live.update({
+                        key: value
+                        for key, value in delta["live_limits"].items()
+                        if value is not None
+                    })
+                    entry["live_limits"] = merged_live
+                if delta.get("synced_at"):
+                    entry["synced_at"] = delta["synced_at"]
+            ledger["last_sync"] = cfg["updated_at"]
+        updates["last_sync"] = cfg["updated_at"]
+    except Exception as exc:
         updates["failed"].append({
             "provider": "usage_ledger",
-            "error": "Quota ledger could not be persisted; previous ledger was preserved",
+            "error": str(exc)[:160] or "Quota ledger could not be persisted",
         })
-        return updates
-    updates["last_sync"] = ledger["last_sync"]
     return updates
 
 
