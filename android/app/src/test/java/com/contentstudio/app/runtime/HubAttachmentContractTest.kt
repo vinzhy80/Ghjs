@@ -3,6 +3,8 @@ package com.contentstudio.app.runtime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 
 class HubAttachmentContractTest {
 
@@ -34,4 +36,35 @@ class HubAttachmentContractTest {
         assertEquals(listOf("image/*", "video/*"), HubAttachmentContract.supportedMimeTypes.toList())
         assertEquals(25 * 1024 * 1024, HubAttachmentContract.MAX_BYTES)
     }
+    @Test
+    fun boundedStagingCopiesValidFilesWithoutUnboundedReads() {
+        val output = ByteArrayOutputStream()
+        val copied = HubAttachmentContract.copyWithinLimit(
+            ByteArrayInputStream(byteArrayOf(1, 2, 3, 4)),
+            output,
+            maxBytes = 4,
+        )
+        assertEquals(4L, copied)
+        assertEquals(listOf<Byte>(1, 2, 3, 4), output.toByteArray().toList())
+    }
+
+    @Test
+    fun boundedStagingRejectsOversizedAndEmptyFiles() {
+        val oversizedOutput = ByteArrayOutputStream()
+        val oversized = HubAttachmentContract.copyWithinLimit(
+            ByteArrayInputStream(ByteArray(10) { it.toByte() }),
+            oversizedOutput,
+            maxBytes = 4,
+        )
+        assertEquals(null, oversized)
+        assertTrue(oversizedOutput.size() <= 4)
+
+        val empty = HubAttachmentContract.copyWithinLimit(
+            ByteArrayInputStream(byteArrayOf()),
+            ByteArrayOutputStream(),
+            maxBytes = 4,
+        )
+        assertEquals(null, empty)
+    }
+
 }

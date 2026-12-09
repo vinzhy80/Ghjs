@@ -2335,6 +2335,8 @@ object LinuxRuntimeManager {
     }
 
     suspend fun uploadHubAttachment(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
+        var stagingFile: File? = null
+        var conn: HttpURLConnection? = null
         try {
             var name = "lampiran_${System.currentTimeMillis()}"
             try {
@@ -2345,25 +2347,45 @@ object LinuxRuntimeManager {
                     }
                 }
             } catch (_: Exception) {}
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@withContext null
-            if (bytes.isEmpty() || bytes.size > HubAttachmentContract.MAX_BYTES) return@withContext null
+
+            // Stage to app cache with a hard byte ceiling before opening the HTTP
+            // request. This avoids readBytes() on large videos and guarantees an
+            // oversized file is rejected before any partial body reaches Bridge.
+            val stagingDir = File(context.cacheDir, "attachment-upload")
+            if (!stagingDir.isDirectory && !stagingDir.mkdirs()) return@withContext null
+            val tempFile = File.createTempFile("hub-attachment-", ".tmp", stagingDir)
+            stagingFile = tempFile
+            val stagedSize = context.contentResolver.openInputStream(uri)?.use { input ->
+                tempFile.outputStream().use { output ->
+                    HubAttachmentContract.copyWithinLimit(input, output)
+                }
+            } ?: return@withContext null
+            if (stagedSize <= 0L || tempFile.length() != stagedSize) return@withContext null
+
             val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "lampiran" }
-            val conn = openBridgeConnection("$BRIDGE_BASE_URL/api/upload-attachment").apply {
+            val uploadConnection = openBridgeConnection("$BRIDGE_BASE_URL/api/upload-attachment").apply {
                 requestMethod = "POST"
                 connectTimeout = 5000
                 readTimeout = 90000
                 doOutput = true
+                setFixedLengthStreamingMode(stagedSize)
                 setRequestProperty("Content-Type", "application/octet-stream")
                 setRequestProperty("X-File-Name", safeName)
             }
-            conn.outputStream.use { it.write(bytes) }
-            val code = conn.responseCode
-            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+            conn = uploadConnection
+            tempFile.inputStream().use { input ->
+                uploadConnection.outputStream.use { output -> input.copyTo(output, bufferSize = 8 * 1024) }
+            }
+            val code = uploadConnection.responseCode
+            val responseText = (if (code in 200..299) uploadConnection.inputStream else uploadConnection.errorStream)
                 ?.bufferedReader()?.use { it.readText() } ?: "{}"
-            val obj = JSONObject(text)
+            val obj = JSONObject(responseText)
             if (code in 200..299) obj.optString("path", "").ifBlank { null } else null
         } catch (_: Exception) {
             null
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) {}
+            try { stagingFile?.delete() } catch (_: Exception) {}
         }
     }
 
