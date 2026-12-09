@@ -3830,7 +3830,7 @@ PR #41 di-merge ke `main` melalui `b6b0a65a1aa8675f06b9c57a9670585c86dfa521`.
 - Engine Tests push run `48198999873`: **SUCCESS** pada exact PR head.
 - Python: 162 passed; Node: 65 passed, 0 failed; bootstrap shell syntax dan Bridge syntax/auth contract lulus.
 - Android `:app:compileDebugKotlin`, `:app:testDebugUnitTest` (termasuk `ChatStreamTerminalContractTest`), dan `:app:compileDebugAndroidTestKotlin` lulus.
-- Post-merge main run `48199320915` pada exact merge SHA sedang/menunggu penyelesaian saat catatan ini dibuat.
+- Post-merge main run `48199320915` pada exact merge SHA `b6b0a65a1aa8675f06b9c57a9670585c86dfa521`: **SUCCESS**; Python dan Android jobs lulus.
 
 ### Batas penerimaan
 Perbaikan source dan tes kontrak CI tidak membuktikan pemutusan jaringan secara langsung pada perangkat Android atau full UI→provider E2E. Belum ada physical-device/provider-live acceptance. Product readiness tetap **37/100 — NOT READY**; Fase 0 tetap IN PROGRESS / NOT ACCEPTED.
