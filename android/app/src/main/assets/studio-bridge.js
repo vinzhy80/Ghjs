@@ -36,6 +36,8 @@ const CHANNELS_FILE = path.join(CONTENT_STUDIO_DIR, 'channels.json');
 const PATTERNS_FILE = path.join(CONTENT_STUDIO_DIR, 'patterns.json');
 const LIBRARY_DIR = path.join(CONTENT_STUDIO_DIR, 'library');
 const LIBRARY_CATEGORIES = ['video', 'audio', 'image', 'other'];
+const MEDIA_KEYS_FILE = path.join(CONTENT_STUDIO_DIR, '.cache', 'media_keys.json');
+const MAX_JSON_BODY_BYTES = 2 * 1024 * 1024;
 
 const ANTIGRAVITY_BIN = path.join(PREFIX_DIR, 'bin', 'antigravity');
 const AUTH_MARKER_FILE = path.join(HOME_DIR, '.antigravity_auth_ok');
@@ -521,24 +523,94 @@ function sendJson(res, statusCode, data) {
   res.end(body);
 }
 
-function readJsonBody(req) {
+function bodyTooLargeError() {
+  const error = new Error('Body terlalu besar');
+  error.code = 'BODY_TOO_LARGE';
+  error.statusCode = 413;
+  return error;
+}
+
+function bodyErrorStatus(error, fallback = 400) {
+  return error && error.code === 'BODY_TOO_LARGE' ? 413 : fallback;
+}
+
+function sendJsonBodyError(res, error, payload, fallbackStatus = 400) {
+  const tooLarge = error && error.code === 'BODY_TOO_LARGE';
+  return sendJson(res, tooLarge ? 413 : fallbackStatus, {
+    ...payload,
+    error: tooLarge ? 'Body terlalu besar' : (payload.error || 'JSON tidak valid'),
+  });
+}
+
+function rejectJsonBodyReadFailure(res, error) {
+  if (!error || !['BODY_TOO_LARGE', 'INVALID_CONTENT_LENGTH', 'REQUEST_ABORTED'].includes(error.code)) {
+    return false;
+  }
+  sendJsonBodyError(res, error, { status: 'error', error: 'JSON request tidak valid' });
+  return true;
+}
+
+function readJsonBody(req, maxBytes = MAX_JSON_BODY_BYTES) {
   return new Promise((resolve, reject) => {
-    let raw = '';
+    const chunks = [];
+    let totalBytes = 0;
+    let overflow = false;
+    let settled = false;
+
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
+
+    // Reject a declared oversized request before buffering its body. Keep the
+    // request flowing and discard subsequent chunks so the handler can return
+    // a deterministic 413 without retaining attacker-controlled data.
+    const contentLength = req.headers && req.headers['content-length'];
+    if (contentLength !== undefined) {
+      const declared = String(contentLength).trim();
+      if (!/^\d+$/.test(declared) || !Number.isSafeInteger(Number(declared))) {
+        overflow = true;
+        fail(Object.assign(new Error('Content-Length tidak valid'), { code: 'INVALID_CONTENT_LENGTH' }));
+      } else if (Number(declared) > maxBytes) {
+        overflow = true;
+        fail(bodyTooLargeError());
+      }
+    }
+
     req.on('data', (chunk) => {
-      raw += chunk;
-      if (raw.length > 2 * 1024 * 1024) {
-        reject(new Error('Body terlalu besar'));
+      if (overflow || settled) return;
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      totalBytes += buffer.length;
+      if (totalBytes > maxBytes) {
+        overflow = true;
+        chunks.length = 0;
+        totalBytes = 0;
+        fail(bodyTooLargeError());
+        return;
       }
+      chunks.push(buffer);
     });
+
     req.on('end', () => {
-      if (!raw.trim()) return resolve({});
+      if (overflow || settled) return;
+      settled = true;
+      if (totalBytes === 0) {
+        resolve({});
+        return;
+      }
       try {
-        resolve(JSON.parse(raw));
-      } catch (e) {
-        reject(e);
+        const raw = Buffer.concat(chunks, totalBytes).toString('utf8');
+        resolve(raw.trim() ? JSON.parse(raw) : {});
+      } catch (error) {
+        reject(error);
       }
     });
-    req.on('error', reject);
+
+    req.on('error', fail);
+    req.on('aborted', () => {
+      fail(Object.assign(new Error('Request dibatalkan sebelum selesai'), { code: 'REQUEST_ABORTED' }));
+    });
   });
 }
 
@@ -1555,13 +1627,10 @@ function listWorkspaces() {
       dirMtime = fs.statSync(wsPath).mtimeMs;
     } catch (_) {}
 
-    let project = null;
-    try {
-      const projPath = path.join(wsPath, 'project.json');
-      if (fs.existsSync(projPath)) {
-        project = JSON.parse(fs.readFileSync(projPath, 'utf8'));
-      }
-    } catch (_) {}
+    const projPath = path.join(wsPath, 'project.json');
+    const project = projectMetadataExists(projPath)
+      ? readProjectMetadataFile(projPath)
+      : null;
 
     list.push({
       name: wsName,
@@ -1584,6 +1653,18 @@ function listWorkspaces() {
 
   list.sort((a, b) => b.updated_at - a.updated_at);
   return list;
+}
+
+function getWorkspaceIndexResult() {
+  try {
+    return { ok: true, workspaces: listWorkspaces(), error: null };
+  } catch (error) {
+    return {
+      ok: false,
+      workspaces: null,
+      error: error && error.message ? error.message : 'Daftar workspace tidak dapat dibaca',
+    };
+  }
 }
 
 function createWorkspace(rawName, channelId = null) {
@@ -1751,7 +1832,17 @@ async function deleteWorkspace(rawName) {
       stateChanged = true;
     }
     if (stateChanged) writeState(st);
-    return { deleted: cleanName, workspaces: listWorkspaces() };
+    const result = { deleted: cleanName };
+    try {
+      result.workspaces = listWorkspaces();
+    } catch (error) {
+      // Deletion has already completed. Do not report it as a failed delete
+      // merely because a different workspace has unreadable metadata.
+      result.workspace_list_error = error && error.message
+        ? error.message
+        : 'Workspace berhasil dihapus, tetapi daftar workspace perlu dimuat ulang';
+    }
+    return result;
   } finally {
     deletingWorkspaces.delete(cleanName);
   }
@@ -2467,8 +2558,8 @@ async function handleMediaDelete(req, res) {
   let body;
   try {
     body = await readJsonBody(req);
-  } catch (_) {
-    return sendJson(res, 400, { ok: false, error: 'JSON tidak valid', deleted: [], failed: [] });
+  } catch (error) {
+    return sendJsonBodyError(res, error, { ok: false, error: 'JSON tidak valid', deleted: [], failed: [] });
   }
 
   const paths = Array.isArray(body.paths) ? body.paths : [];
@@ -2536,8 +2627,8 @@ async function handleTts(req, res) {
   let body;
   try {
     body = await readJsonBody(req);
-  } catch (e) {
-    return sendJson(res, 400, { status: 'error', error: 'JSON tidak valid' });
+  } catch (error) {
+    return sendJsonBodyError(res, error, { status: 'error', error: 'JSON tidak valid' });
   }
 
   const workspace = path.basename(String(body.workspace || '').trim());
@@ -2640,8 +2731,8 @@ async function handleAudioMaster(req, res) {
   let body;
   try {
     body = await readJsonBody(req);
-  } catch (e) {
-    return sendJson(res, 400, { status: 'error', error: 'JSON tidak valid' });
+  } catch (error) {
+    return sendJsonBodyError(res, error, { status: 'error', error: 'JSON tidak valid' });
   }
 
   const workspace = path.basename(String(body.workspace || '').trim());
@@ -3327,12 +3418,19 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
 
 // ── Unified Agent Hub V3.7 helpers ──────────────────────────────────────────
 
-function studioPythonEnv() {
+function withMediaKeysEnv(env = {}) {
   return {
+    ...env,
+    CONTENTSTUDIO_MEDIA_KEYS_FILE: MEDIA_KEYS_FILE,
+  };
+}
+
+function studioPythonEnv() {
+  return withMediaKeysEnv({
     ...getAntigravityEnv(false),
     CONTENTSTUDIO_ROOT: CONTENT_STUDIO_DIR,
     PYTHONPATH: CONTENT_STUDIO_DIR,
-  };
+  });
 }
 
 function runStudioPython(args, timeoutMs = 60000) {
@@ -3789,8 +3887,8 @@ async function handleChat(req, res) {
   let body;
   try {
     body = await readJsonBody(req);
-  } catch (e) {
-    return sendJson(res, 400, { status: 'error', error: 'JSON tidak valid' });
+  } catch (error) {
+    return sendJsonBodyError(res, error, { status: 'error', error: 'JSON tidak valid' });
   }
 
   const userMsg = String(body.message || '').trim();
@@ -3803,8 +3901,6 @@ async function handleChat(req, res) {
 }
 
 // ── Media Engine & Stock Operations ─────────────────────────────────────────
-
-const MEDIA_KEYS_FILE = path.join(CONTENT_STUDIO_DIR, '.cache', 'media_keys.json');
 
 function getMediaConfig() {
   let keys = { pexelsKey: '', pixabayKey: '' };
@@ -3870,7 +3966,8 @@ async function searchMedia(body) {
     '--limit', String(limit)
   ];
 
-  const env = getAntigravityEnv(false);
+  const env = withMediaKeysEnv(getAntigravityEnv(false));
+  env.CONTENTSTUDIO_ROOT = CONTENT_STUDIO_DIR;
   env.BRIDGE_PORT = String(PORT);
 
   const { stdout } = await execFileAsync(pythonBin, args, { env, cwd: CONTENT_STUDIO_DIR, timeout: 45000 });
@@ -3899,7 +3996,8 @@ async function downloadMedia(body) {
   if (body.start) args.push('--start', String(body.start).trim());
   if (body.end) args.push('--end', String(body.end).trim());
 
-  const env = getAntigravityEnv(false);
+  const env = withMediaKeysEnv(getAntigravityEnv(false));
+  env.CONTENTSTUDIO_ROOT = CONTENT_STUDIO_DIR;
   env.BRIDGE_PORT = String(PORT);
 
   // Timeout aman 10 menit (600.000 ms) untuk video panjang
@@ -4076,7 +4174,9 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'POST' && pathname === '/channels') {
     let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    try { body = await readJsonBody(req); } catch (error) {
+      if (rejectJsonBodyReadFailure(res, error)) return;
+    }
     try {
       const chan = createChannel(body);
       return sendJson(res, 200, { status: 'ok', channel: chan });
@@ -4089,7 +4189,9 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'PUT' && chanMatch) {
     const chanId = decodeURIComponent(chanMatch[1]);
     let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    try { body = await readJsonBody(req); } catch (error) {
+      if (rejectJsonBodyReadFailure(res, error)) return;
+    }
     try {
       const updated = updateChannel(chanId, body);
       return sendJson(res, 200, { status: 'ok', channel: updated });
@@ -4112,7 +4214,9 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && chanDnaMatch) {
     const chanId = decodeURIComponent(chanDnaMatch[1]);
     let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    try { body = await readJsonBody(req); } catch (error) {
+      if (rejectJsonBodyReadFailure(res, error)) return;
+    }
     try {
       const updated = await extractChannelDna(chanId, body.reference_text || body.text || '');
       return sendJson(res, 200, { status: 'ok', channel: updated });
@@ -4123,18 +4227,27 @@ const server = http.createServer(async (req, res) => {
 
   // ── Workspace Endpoints ───────────────────────────────────────────────────
   if (req.method === 'GET' && pathname === '/workspaces') {
-    const workspaces = listWorkspaces();
+    const index = getWorkspaceIndexResult();
+    if (!index.ok) {
+      return sendJson(res, 503, {
+        status: 'error',
+        code: 'WORKSPACE_INDEX_UNAVAILABLE',
+        error: index.error,
+      });
+    }
     const st = readState();
     return sendJson(res, 200, {
       status: 'ok',
       active_workspace: st.active_workspace || '',
-      workspaces,
+      workspaces: index.workspaces,
     });
   }
 
   if (req.method === 'POST' && pathname === '/workspaces') {
     let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    try { body = await readJsonBody(req); } catch (error) {
+      if (rejectJsonBodyReadFailure(res, error)) return;
+    }
     try {
       const created = createWorkspace(body.name, body.channel_id || body.channelId || null);
       const st = readState();
@@ -4161,7 +4274,9 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'PUT' && wsProjMatch) {
     const wsName = decodeURIComponent(wsProjMatch[1]);
     let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    try { body = await readJsonBody(req); } catch (error) {
+      if (rejectJsonBodyReadFailure(res, error)) return;
+    }
     try {
       const updated = writeWorkspaceProject(wsName, body.project || body);
       return sendJson(res, 200, { status: 'ok', workspace: wsName, project: updated });
@@ -4223,7 +4338,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    try { body = await readJsonBody(req); } catch (error) {
+      if (rejectJsonBodyReadFailure(res, error)) return;
+    }
 
     const job = createTrackedRenderJob({
       id: `render_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
@@ -4290,7 +4407,9 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && wsSavePatMatch) {
     const wsName = decodeURIComponent(wsSavePatMatch[1]);
     let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    try { body = await readJsonBody(req); } catch (error) {
+      if (rejectJsonBodyReadFailure(res, error)) return;
+    }
     try {
       const pat = saveWorkspaceAsPattern(wsName, body);
       return sendJson(res, 200, { status: 'ok', pattern: pat });
@@ -4303,7 +4422,9 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && wsApplyPatMatch) {
     const wsName = decodeURIComponent(wsApplyPatMatch[1]);
     let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    try { body = await readJsonBody(req); } catch (error) {
+      if (rejectJsonBodyReadFailure(res, error)) return;
+    }
     try {
       const updatedProj = applyPatternToWorkspace(wsName, body);
       return sendJson(res, 200, { status: 'ok', project: updatedProj, scenes: updatedProj.scenes || [] });
@@ -4353,7 +4474,9 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'POST' && pathname === '/patterns') {
     let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    try { body = await readJsonBody(req); } catch (error) {
+      if (rejectJsonBodyReadFailure(res, error)) return;
+    }
     try {
       const created = createPattern(body);
       return sendJson(res, 200, { status: 'ok', pattern: created });
@@ -4394,7 +4517,9 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'POST' && pathname === '/library/copy-to-workspace') {
     let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    try { body = await readJsonBody(req); } catch (error) {
+      if (rejectJsonBodyReadFailure(res, error)) return;
+    }
     try {
       const result = copyLibraryAssetToWorkspace(
         body.category,
@@ -4433,7 +4558,9 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'POST' && pathname === '/sessions') {
     let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    try { body = await readJsonBody(req); } catch (error) {
+      if (rejectJsonBodyReadFailure(res, error)) return;
+    }
     if (body.id) {
       const existing = loadSession(body.id);
       if (existing) {
@@ -4503,7 +4630,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'POST' && pathname === '/api/settings/providers/test') {
     let body;
-    try { body = await readJsonBody(req); } catch (_) { return sendJson(res, 400, { ok: false, error: 'JSON tidak valid' }); }
+    try { body = await readJsonBody(req); } catch (error) { return sendJsonBodyError(res, error, { ok: false, error: 'JSON tidak valid' }); }
     const provider = String(body.provider || '').toLowerCase().trim();
     const key = String(body.api_key || body.key || '').trim();
     const baseUrl = String(body.base_url || '').trim();
@@ -4538,7 +4665,7 @@ const server = http.createServer(async (req, res) => {
   // Google, dan mempertahankan proses hidup menunggu kode di stdin (3 menit).
   if (req.method === 'POST' && pathname === '/api/providers/login') {
     let body;
-    try { body = await readJsonBody(req); } catch (_) { return sendJson(res, 400, { ok: false, error: 'JSON tidak valid' }); }
+    try { body = await readJsonBody(req); } catch (error) { return sendJsonBodyError(res, error, { ok: false, error: 'JSON tidak valid' }); }
     const provider = String(body.provider || 'antigravity').toLowerCase().trim();
     try {
       const result = await runStudioPython(
@@ -4562,7 +4689,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'POST' && pathname === '/api/providers/login/code') {
     let body;
-    try { body = await readJsonBody(req); } catch (_) { return sendJson(res, 400, { ok: false, error: 'JSON tidak valid' }); }
+    try { body = await readJsonBody(req); } catch (error) { return sendJsonBodyError(res, error, { ok: false, error: 'JSON tidak valid' }); }
     const provider = String(body.provider || 'antigravity').toLowerCase().trim();
     const code = String(body.code || '').trim();
     if (!code) {
@@ -4604,7 +4731,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'POST' && pathname === '/api/settings/providers') {
     let body;
-    try { body = await readJsonBody(req); } catch (_) { return sendJson(res, 400, { status: 'error', error: 'JSON tidak valid' }); }
+    try { body = await readJsonBody(req); } catch (error) { return sendJsonBodyError(res, error, { status: 'error', error: 'JSON tidak valid' }); }
     try {
       const saved = await runStudioPythonWithStdin(
         ['engine/provider_config.py', 'save-settings', '--stdin-json'],
@@ -4651,7 +4778,9 @@ const server = http.createServer(async (req, res) => {
   // ── Chat Endpoints ────────────────────────────────────────────────────────
   if (req.method === 'POST' && pathname === '/chat/stop') {
     let body = {};
-    try { body = await readJsonBody(req); } catch (_) {}
+    try { body = await readJsonBody(req); } catch (error) {
+      if (rejectJsonBodyReadFailure(res, error)) return;
+    }
     const stopSession = String(body.session_id || body.sessionId || query.session_id || '').trim();
     if (!stopSession) {
       return sendJson(res, 400, {
@@ -4694,14 +4823,14 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'POST' && pathname === '/media/config') {
     let body;
-    try { body = await readJsonBody(req); } catch (_) { return sendJson(res, 400, { status: 'error', error: 'JSON tidak valid' }); }
+    try { body = await readJsonBody(req); } catch (error) { return sendJsonBodyError(res, error, { status: 'error', error: 'JSON tidak valid' }); }
     const updated = saveMediaConfig(body);
     return sendJson(res, 200, { status: 'ok', ...updated });
   }
 
   if (req.method === 'POST' && pathname === '/media/search') {
     let body;
-    try { body = await readJsonBody(req); } catch (_) { return sendJson(res, 400, { status: 'error', error: 'JSON tidak valid' }); }
+    try { body = await readJsonBody(req); } catch (error) { return sendJsonBodyError(res, error, { status: 'error', error: 'JSON tidak valid' }); }
     try {
       const items = await searchMedia(body);
       return sendJson(res, 200, { status: 'ok', items });
@@ -4712,7 +4841,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'POST' && pathname === '/media/download') {
     let body;
-    try { body = await readJsonBody(req); } catch (_) { return sendJson(res, 400, { status: 'error', error: 'JSON tidak valid' }); }
+    try { body = await readJsonBody(req); } catch (error) { return sendJsonBodyError(res, error, { status: 'error', error: 'JSON tidak valid' }); }
     try {
       const result = await downloadMedia(body);
       return sendJson(res, 200, { status: 'ok', ...result });
@@ -4742,8 +4871,8 @@ const server = http.createServer(async (req, res) => {
     let body;
     try {
       body = await readJsonBody(req);
-    } catch (_) {
-      return sendJson(res, 400, { status: 'error', error: 'JSON tidak valid' });
+    } catch (error) {
+      return sendJsonBodyError(res, error, { status: 'error', error: 'JSON tidak valid' });
     }
     const qProject = body.project ? path.basename(String(body.project).trim()) : '';
     const note = String(body.note || '').trim();
@@ -4767,7 +4896,9 @@ const server = http.createServer(async (req, res) => {
     let body = {};
     try {
       body = await readJsonBody(req);
-    } catch (_) {}
+    } catch (error) {
+      if (rejectJsonBodyReadFailure(res, error)) return;
+    }
     const qProject = (body.project || query.project) ? path.basename(String(body.project || query.project).trim()) : '';
     const memId = String(body.id || query.id || '').trim();
     if (!memId) {
@@ -4820,7 +4951,15 @@ const server = http.createServer(async (req, res) => {
 
   // ── Projects API Alias (V3.8) ─────────────────────────────────────────────
   if (req.method === 'GET' && pathname === '/api/projects') {
-    return sendJson(res, 200, { status: 'ok', projects: listWorkspaces() });
+    const index = getWorkspaceIndexResult();
+    if (!index.ok) {
+      return sendJson(res, 503, {
+        status: 'error',
+        code: 'WORKSPACE_INDEX_UNAVAILABLE',
+        error: index.error,
+      });
+    }
+    return sendJson(res, 200, { status: 'ok', projects: index.workspaces });
   }
 
   const projApiDeleteMatch = pathname.match(/^\/api\/projects\/([^\/]+)$/);
@@ -4868,6 +5007,7 @@ module.exports = {
   cleanStderr,
   resolveRenderDimensions,
   listWorkspaces,
+  getWorkspaceIndexResult,
   scanMediaFiles,
   createWorkspace,
   deleteWorkspace,
@@ -4898,6 +5038,10 @@ module.exports = {
   listMcpServers,
   getMediaConfig,
   saveMediaConfig,
+  withMediaKeysEnv,
+  readJsonBody,
+  bodyErrorStatus,
+  MAX_JSON_BODY_BYTES,
   resolveSafeMediaPath,
   resolveDeletableMediaPath,
   buildGalleryTree,

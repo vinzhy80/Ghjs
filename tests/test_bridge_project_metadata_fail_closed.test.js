@@ -62,6 +62,30 @@ test('corrupt or non-object existing project metadata fails closed without repla
   }
 });
 
+test('workspace listing fails closed on corrupt or non-object metadata without replacing it', () => {
+  for (const original of ['{"scenes":[', '[]', 'null']) {
+    fs.writeFileSync(projectFile, original);
+    assert.throws(
+      () => listWorkspaces(),
+      /Project metadata rusak|Format project metadata tidak valid/,
+    );
+    const index = require('../android/app/src/main/assets/studio-bridge').getWorkspaceIndexResult();
+    assert.equal(index.ok, false);
+    assert.equal(index.workspaces, null);
+    assert.match(index.error, /project metadata/i);
+    assert.equal(fs.readFileSync(projectFile, 'utf8'), original);
+  }
+});
+
+test('workspace listing uses legacy defaults only when project metadata is genuinely missing', () => {
+  const listed = listWorkspaces().find((item) => item.name === workspaceName);
+  assert.ok(listed);
+  assert.equal(listed.project.name, workspaceName);
+  assert.equal(listed.project.aspect_ratio, '9:16');
+  assert.deepEqual(listed.project.scenes, []);
+  assert.equal(fs.existsSync(projectFile), false);
+});
+
 test('project write refuses to overwrite corrupt existing metadata', () => {
   const original = '{"title":"recover me",';
   fs.writeFileSync(projectFile, original);
@@ -118,6 +142,10 @@ test('inaccessible project metadata is not treated as a missing legacy file', ()
   try {
     assert.throws(() => readWorkspaceProject(workspaceName), /tidak dapat diperiksa.*permission denied/);
     assert.throws(() => writeWorkspaceProject(workspaceName, { scenes: [] }), /tidak dapat diperiksa.*permission denied/);
+    assert.throws(() => listWorkspaces(), /tidak dapat diperiksa.*permission denied/);
+    const index = require('../android/app/src/main/assets/studio-bridge').getWorkspaceIndexResult();
+    assert.equal(index.ok, false);
+    assert.match(index.error, /permission denied/);
   } finally {
     fs.lstatSync = originalStat;
   }
@@ -154,6 +182,7 @@ test('project metadata symlink is rejected without reading the external target',
   try {
     assert.throws(() => readWorkspaceProject(workspaceName), /symlink/);
     assert.throws(() => writeWorkspaceProject(workspaceName, { scenes: [] }), /symlink/);
+    assert.throws(() => listWorkspaces(), /symlink/);
     assert.equal(fs.readFileSync(outside, 'utf8'), JSON.stringify({ secret: 'outside' }));
   } finally {
     fs.rmSync(projectFile, { force: true });
@@ -197,6 +226,23 @@ test('workspace creation persists a new project atomically', () => {
   }
 });
 
+
+test('workspace deletion remains successful when another workspace has corrupt metadata', async () => {
+  const corruptName = 'corrupt-other-workspace';
+  const corruptDir = path.join(home, 'ContentStudio', 'workspaces', corruptName);
+  fs.mkdirSync(corruptDir, { recursive: true });
+  fs.writeFileSync(path.join(corruptDir, 'project.json'), '{"broken":');
+
+  try {
+    const result = await deleteWorkspace(workspaceName);
+    assert.equal(result.deleted, workspaceName);
+    assert.equal(fs.existsSync(workspaceDir), false);
+    assert.match(result.workspace_list_error, /project metadata/i);
+    assert.equal(result.workspaces, undefined);
+  } finally {
+    fs.rmSync(corruptDir, { recursive: true, force: true });
+  }
+});
 
 test('workspace deletion refuses symlink roots and invalid names before touching external data', async () => {
   const root = path.dirname(workspaceDir);
