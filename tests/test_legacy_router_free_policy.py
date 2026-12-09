@@ -38,13 +38,15 @@ class LegacyRouterFreePolicyTests(unittest.TestCase):
                 }
             }
 
-        with patch("engine.router.load_env", return_value={}), \\
-             patch("engine.router.load_state", return_value=state), \\
-             patch(
-                 "engine.router.parse_keys_for_provider",
-                 side_effect=lambda provider, _env: [keys[provider]],
-             ), \\
-             patch("engine.router.time.time", return_value=fixed_now):
+        with (
+            patch("engine.router.load_env", return_value={}),
+            patch("engine.router.load_state", return_value=state),
+            patch(
+                "engine.router.parse_keys_for_provider",
+                side_effect=lambda provider, _env: [keys[provider]],
+            ),
+            patch("engine.router.time.time", return_value=fixed_now),
+        ):
             with self.assertRaisesRegex(RuntimeError, "45 detik"):
                 router.route_call("json", "prompt", raise_on_error=True)
 
@@ -60,17 +62,19 @@ class LegacyRouterFreePolicyTests(unittest.TestCase):
                 "reason": error_msg,
             }
 
-        with patch("engine.router.load_env", return_value={}), \\
-             patch("engine.router.load_state", side_effect=lambda _cache_dir=None: state), \\
-             patch(
-                 "engine.router.parse_keys_for_provider",
-                 side_effect=lambda provider, _env: [keys[provider]],
-             ), \\
-             patch("engine.router.enforce_pacing"), \\
-             patch("engine.router.mark_key_cooldown", side_effect=mark_cooldown), \\
-             patch("engine.router.call_gemini_api", side_effect=RuntimeError("provider unavailable")), \\
-             patch("engine.router.call_openrouter_api", side_effect=RuntimeError("provider unavailable")), \\
-             patch("engine.router.time.time", return_value=fixed_now):
+        with (
+            patch("engine.router.load_env", return_value={}),
+            patch("engine.router.load_state", side_effect=lambda _cache_dir=None: state),
+            patch(
+                "engine.router.parse_keys_for_provider",
+                side_effect=lambda provider, _env: [keys[provider]],
+            ),
+            patch("engine.router.enforce_pacing"),
+            patch("engine.router.mark_key_cooldown", side_effect=mark_cooldown),
+            patch("engine.router.call_gemini_api", side_effect=RuntimeError("provider unavailable")),
+            patch("engine.router.call_openrouter_api", side_effect=RuntimeError("provider unavailable")),
+            patch("engine.router.time.time", return_value=fixed_now),
+        ):
             with self.assertRaisesRegex(RuntimeError, "65 detik"):
                 router.route_call("json", "prompt", raise_on_error=True)
 
