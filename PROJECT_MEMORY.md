@@ -589,3 +589,15 @@ PR #40 merged to main as `b1aa8395b4e33d660883e8a4924a009d05bb2a07`.
 - Avoid repeating attachment issues already handled by PR #39 and PR #40.
 
 - PR #40 post-merge CI is now confirmed green. No physical Android large-file upload/heap measurement was performed.
+
+
+## Fourth product blocker batch merged — 2026-12-09
+
+PR #41 merged to main as `b6b0a65a1aa8675f06b9c57a9670585c86dfa521`.
+
+- Fixed chat SSE false-success: Android previously called `onDone("")` when stream EOF arrived without explicit server `done/error`. Now EOF without terminal becomes retryable error, preserving failed request/partial output semantics.
+- Reader stops immediately after first terminal event, preventing a late socket failure from invoking a second callback.
+- Added JVM `ChatStreamTerminalContractTest` for EOF without terminal and explicit terminal event.
+- Exact-head run `48198999873` SUCCESS: Python 162, Node 65, shell syntax, Android Kotlin compile, JVM tests, instrumentation-source compile.
+- Main post-merge run `48199320915` pending at memory update; verify before claiming post-merge regression.
+- No physical network-cut test on Android; Product readiness remains 37/100. Phase 0 IN PROGRESS / NOT ACCEPTED.
