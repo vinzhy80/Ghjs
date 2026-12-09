@@ -4406,10 +4406,10 @@ Pada `LinuxRuntimeManager.copyAssetToHome()`, file script Bridge disalin langsun
 
 ### Merged source remediation
 - PR #74: setup retry and Bridge lifecycle guard; exact-head CI `48251106101` SUCCESS.
-- PR #75: Gallery open/playback, confirmed deletion, MediaStore video export, and expanded Android physical acceptance tests. Exact-head push/PR CI `48252560385` / `48252573781` SUCCESS.
+- PR #75: Gallery open/playback, confirmed deletion, MediaStore video export, and expanded Android physical acceptance tests. Exact-head push/PR CI `48252560385` / `48252573781` and post-merge main CI `48252921241` SUCCESS.
 - PR #76: OpenRouter live free-model acceptance harness, including price catalog, live response, actual generation cost, quota, and model fallback candidates. Post-merge CI `48252096539` SUCCESS.
 - PR #77: Termux bootstrap health validation for executable core tools, apt configuration, dpkg state, and private-prefix symlink resolution. Post-merge CI `48252275866` SUCCESS.
-- PR #78: authoritative OpenRouter generation ID for billing evidence. Exact-head CI `48252799124` / `48252812741` SUCCESS.
+- PR #78: authoritative OpenRouter generation ID for billing evidence. Exact-head CI `48252799124` / `48252812741` and post-merge main CI `48253150073` SUCCESS.
 - Product-source baseline latest merge: `0cdf14e6f444caaba49cd32bf9d40b256b89222b`.
 
 ### Physical/provider workflow attempts
