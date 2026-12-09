@@ -725,3 +725,18 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Post-merge main run `48199320915` completed **SUCCESS** on exact merge SHA `b6b0a65a1aa8675f06b9c57a9670585c86dfa521`; both jobs passed.
 - No physical-device network disconnect test, live provider call or full UI E2E. Readiness remains 37/100, Phase 0 remains NOT ACCEPTED.
 - Do not repeat PR #39–#41 fixes; continue next unclosed core user-facing blocker.
+
+
+### 2026-12-09 — PR #42 workspace refresh and attachment storage leak fix merged
+
+- User-facing defect: Workspace refresh could return cached/empty state without surfacing HTTP/schema failure; screens swallowed refresh errors.
+- User-facing defect: Bridge `listWorkspaces()` and `scanMediaFiles()` included internal `workspaces/_attachments` folder created by chat uploads. It could appear as a project or project media source.
+- PR #42 merged as `960faadf0f8e8b400eac218483876d99322c2ae8`.
+- Refresh now validates HTTP/schema, serializes refresh, preserves last-known-good list, exposes error/retry, and resets loading on cancellation.
+- Shared Bridge internal-directory exclusion protects workspace list, media index, and Gallery tree.
+- JVM/Node regressions added.
+- Exact PR head `299fffb190d81b4026805f3985675a560ba22fc2`, Engine Tests `48200703975` SUCCESS: 162 Python, 66 Node, shell syntax, Kotlin compile, JVM tests, instrumentation-source compile.
+- Post-merge main run `48201058701` SUCCESS on exact merge SHA.
+- No physical-device E2E or APK release.
+- Next discovered issue: Android workspace-create dialog ignores Bridge's canonicalized returned workspace name; typing `my project` may create `my_project` but navigate to raw input. PR #43 `fix/workspace-create-canonical-name-20261209` is in progress; do not repeat or merge until exact-head CI succeeds.
+- Product readiness remains 37/100, Phase 0 IN PROGRESS / NOT ACCEPTED.
