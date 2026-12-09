@@ -53,6 +53,27 @@ from engine.topic_history import get_variation_context, sync_statuses
 GLOBAL_SESSION_FILE = "operator_session.json"
 MAX_AGENT_STEPS = 12
 
+_BRIDGE_CLI_TOKEN: Optional[str] = None
+_BRIDGE_CLI_TOKEN_READ = False
+
+
+def _read_bridge_cli_token(fd: int = 3) -> Optional[str]:
+    """Read the one-shot Bridge credential from the dedicated inherited pipe."""
+    global _BRIDGE_CLI_TOKEN, _BRIDGE_CLI_TOKEN_READ
+    if _BRIDGE_CLI_TOKEN_READ:
+        return _BRIDGE_CLI_TOKEN
+    _BRIDGE_CLI_TOKEN_READ = True
+    try:
+        dup_fd = os.dup(fd)
+        with os.fdopen(dup_fd, "rb") as stream:
+            candidate = stream.read(128).decode("ascii").strip()
+    except (OSError, UnicodeDecodeError, ValueError):
+        candidate = ""
+    if re.fullmatch(r"[A-Za-z0-9_-]{43}", candidate):
+        _BRIDGE_CLI_TOKEN = candidate
+    return _BRIDGE_CLI_TOKEN
+
+
 # ==============================================================================
 # SESSION & WORKSPACE ISOLATION
 # ==============================================================================
@@ -622,7 +643,13 @@ def execute_local_tool(name: str, args: Dict[str, Any], session: Dict[str, Any])
         cli_args = args.get("args", [])
         cli_py = os.path.join(_script_dir, "studio_cli.py")
         cmd = [sys.executable, cli_py] + [str(a) for a in cli_args]
+        bridge_token = _read_bridge_cli_token()
+        if not bridge_token:
+            return "[ERR] Kanal autentikasi Bridge tidak tersedia; operasi CLI dibatalkan."
         env = dict(os.environ)
+        # Credential is delegated only to the trusted Master CLI child. The CLI
+        # removes it from its environment immediately after importing it.
+        env["CONTENT_STUDIO_BRIDGE_TOKEN"] = bridge_token
         if "BRIDGE_PORT" not in env:
             env["BRIDGE_PORT"] = os.environ.get("PORT", "18950")
         # Agar log CLI langsung mengalir ke kartu thinking, bukan tertahan buffer.
