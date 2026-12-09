@@ -718,7 +718,9 @@ object ChatController {
         _pendingAttachments.value = sessionFailedAttachments[key].orEmpty()
         val current = stateFor(key).messages
         val lastUserIdx = current.indexOfLast { it.isUser }
-        if (lastUserIdx != -1 && lastUserIdx == current.lastIndex) {
+        if (lastUserIdx != -1) {
+            // Remove the failed user turn and any partial assistant output/error
+            // after it, while preserving all prior conversation turns.
             updateSession(key) { s -> s.copy(messages = current.subList(0, lastUserIdx).toList()) }
         }
         sendMessage(prompt, projectName ?: "")
