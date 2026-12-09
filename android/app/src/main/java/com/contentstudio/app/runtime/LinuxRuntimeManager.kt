@@ -663,12 +663,14 @@ object LinuxRuntimeManager {
                 _setupStage.value = 2
                 val npmCliFile = File(prefix, "lib/node_modules/npm/bin/npm-cli.js")
                 val pythonExists = File(prefix, "bin/python3").exists() || File(prefix, "bin/python").exists()
+                val pythonPipAvailable = pythonExists &&
+                    runInPrefix(context, "python3 -m pip --version >/dev/null 2>&1") == 0
                 val nodeExecOk = verifyNodeExec(context)
                 val npmValid = isValidJsScript(npmCliFile)
 
-                if (!nodeExecOk || !npmValid || !pythonExists) {
-                    _setupMessage.value = "Mengunduh & memperbarui libc++, Node.js, dan Python..."
-                    appendLog("[2/4] Verifikasi awal: nodeOk=$nodeExecOk, npmValid=$npmValid, python=$pythonExists. Memasang paket...")
+                if (!nodeExecOk || !npmValid || !pythonExists || !pythonPipAvailable) {
+                    _setupMessage.value = "Mengunduh & memperbarui libc++, Node.js, Python, dan pip..."
+                    appendLog("[2/4] Verifikasi awal: nodeOk=$nodeExecOk, npmValid=$npmValid, python=$pythonExists, pip=$pythonPipAvailable. Memasang paket...")
                     val termuxPrefix = "/data/data/com.termux/files/usr"
                     val installPkgsCmd = """
                         cd "$prefix/tmp" &&
@@ -716,8 +718,12 @@ object LinuxRuntimeManager {
                     if (!isValidJsScript(npmCliFile)) {
                         throw RuntimeException("File npm-cli.js tidak valid atau hilang setelah ekstraksi (cek detail log di bawah)")
                     }
+                    val pipVerifyCode = runInPrefix(context, "python3 -m pip --version")
+                    if (pipVerifyCode != 0) {
+                        throw RuntimeException("Python pip tidak tersedia setelah instalasi (exit=$pipVerifyCode)")
+                    }
                 } else {
-                    appendLog("[2/4] Node.js, npm-cli.js, dan Python terverifikasi.")
+                    appendLog("[2/4] Node.js, npm-cli.js, Python, dan pip terverifikasi.")
                 }
 
                 ensureNodeAndNpmWrappers(paths)
@@ -751,17 +757,31 @@ object LinuxRuntimeManager {
                 }
                 appendLog("[2/4] FFmpeg dan FFprobe terverifikasi: $prefix/bin/ffmpeg, $prefix/bin/ffprobe")
 
-                // Pastikan edge-tts terpasang untuk fitur TTS AI
+                // edge-tts is an optional TTS integration; report its real state.
                 appendLog("[2/4] Memeriksa modul edge-tts...")
                 try {
-                    val installEdgeTtsCmd = """
-                        python3 -m pip --version >/dev/null 2>&1 || python3 -m ensurepip >/dev/null 2>&1 || true;
-                        python3 -c "import edge_tts" >/dev/null 2>&1 || python3 -m pip install --no-cache-dir --break-system-packages edge-tts 2>&1 || python3 -m pip install --no-cache-dir edge-tts 2>&1 || true
-                    """.trimIndent()
-                    runInPrefix(context, installEdgeTtsCmd)
-                    appendLog("[2/4] edge-tts terverifikasi.")
+                    val edgeTtsCheck = runInPrefix(context, "python3 -c \"import edge_tts\"")
+                    if (edgeTtsCheck == 0) {
+                        appendLog("[2/4] edge-tts terverifikasi.")
+                    } else {
+                        val edgeTtsInstall = runInPrefix(
+                            context,
+                            "python3 -m pip install --no-cache-dir --break-system-packages edge-tts 2>&1 || " +
+                                "python3 -m pip install --no-cache-dir edge-tts 2>&1",
+                        )
+                        val edgeTtsVerify = if (edgeTtsInstall == 0) {
+                            runInPrefix(context, "python3 -c \"import edge_tts\"")
+                        } else {
+                            edgeTtsInstall
+                        }
+                        if (edgeTtsVerify == 0) {
+                            appendLog("[2/4] edge-tts berhasil dipasang dan diverifikasi.")
+                        } else {
+                            appendLog("[2/4] edge-tts belum tersedia (exit=$edgeTtsVerify); fitur TTS berbasis edge-tts dinonaktifkan.")
+                        }
+                    }
                 } catch (e: Exception) {
-                    appendLog("[2/4] Catatan instalasi edge-tts: ${e.message}")
+                    appendLog("[2/4] edge-tts belum tersedia: ${e.message}")
                 }
 
                 // TAHAP 3: Unduh Antigravity CLI (ARM64)
