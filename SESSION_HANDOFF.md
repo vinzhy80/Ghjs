@@ -944,3 +944,11 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Audit Section 118 commit `c9cb4d0be0e5d6da7478f9db49bf9adcc90cbf57`.
 - Branch refs 70, open PR 1. Product readiness 37/100 NOT READY; audit deliverable 84/100 separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android and live provider acceptance remain unverified. No APK packaging.
 - Next: complete PR #60 CI, then continue remaining Phase 0 gates.
+
+## Handoff correction — 9 December 2026
+
+- PR #58 post-merge run `48211944566` is now **SUCCESS** on merge SHA `7ae6e9f16f067a545bcff2327d3e43b213ce2631`; 212 Python tests and all Android compile/JVM/instrumentation-source checks pass.
+- PR #60 exact latest head `c49a99caa78c6eabe8b86e4f4914ec7b1abe3899`: AUD-134 now preserves malformed/unreadable session files; low-level `save_state()` validates existing state before replace. Exact push run `48212740637` and PR run `48212747847` Python jobs SUCCESS at **220 tests**. Android jobs still in progress; no merge until both exact-head Android jobs pass.
+- Audit Section 118 updated in commit `c893c50ed4fa0df2965f78030704b20fac5edcbb`; main PROJECT_MEMORY update `9497b09274d5cfb60f4473eb69398a0842494b73`.
+- 70 branch refs, 1 open PR (#60). No refs deleted.
+- Physical-device Firebase Test Lab NOT RUN. Provider-live zero-cost/tier/quota/fallback and full UI→Bridge→assets→render→Gallery/restart remain unverified. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no APK packaging.
