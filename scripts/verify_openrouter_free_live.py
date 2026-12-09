@@ -93,9 +93,11 @@ def main() -> int:
     if not candidates:
         raise RuntimeError("Tidak ada model :free dengan harga input dan output nol pada katalog live.")
 
-    limit_remaining = key_data.get("limit_remaining")
-    if isinstance(limit_remaining, (int, float)) and limit_remaining <= 0:
-        raise RuntimeError("API key OpenRouter sudah mencapai batas kreditnya.")
+    # A zero paid-spend budget is not proof that a zero-priced :free model
+    # cannot run. OpenRouter permits free variants without a credit purchase;
+    # the actual completion request is authoritative and will surface any
+    # real account/key restriction (for example, HTTP 402). Never try a paid
+    # model as a fallback when this request fails.
 
     ids = [item["id"] for item in candidates]
     response, headers = request_json("POST", "/chat/completions", key, {
