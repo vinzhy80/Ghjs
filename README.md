@@ -26,7 +26,7 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 - PR #77: validasi bootstrap lengkap; shell/APT/DPKG, apt.conf, dpkg state, dan symlink wajib harus sehat. Post-merge CI run 48252275866 SUCCESS.
 - PR #78: generation ID audit OpenRouter memakai header X-Generation-Id yang otoritatif. Exact-head push/PR CI runs 48252799124 / 48252812741 SUCCESS.
 - PR #75 exact-head CI: Python suite, Node suite, Android Kotlin compile, JVM unit tests, dan instrumentation-source compile PASS. No release APK packaged.
-- Repository: **90 branch refs**, **78 PR historis** (47 merged, 31 closed-unmerged), **0 open**. Branch hasil PR #69–#73 dipertahankan sebagai arsip; tidak ada branch ref yang dihapus.
+- Repository: **90 branch refs**, **78 PR historis** (47 merged, 31 closed-unmerged), **0 open**. Branch hasil PR #69–#78 dipertahankan sebagai arsip; dua branch one-shot hanya digunakan untuk memicu acceptance workflow dan bukan baseline produk.
 - Phase 0 IN PROGRESS / NOT ACCEPTED; product belum siap digunakan. Phase 1 belum diotorisasi.
 - Workflow Android fisik run 48252981548 berhenti pada preflight karena secret `FIREBASE_SERVICE_ACCOUNT_JSON` dan variable `FIREBASE_PROJECT_ID` belum tersedia. APK tidak dibangun dan tidak ada tes perangkat yang dijalankan.
 - Workflow provider live run 48253172692 berhenti pada preflight karena secret `OPENROUTER_API_KEY` belum tersedia. Tidak ada request provider atau klaim zero-cost live.
