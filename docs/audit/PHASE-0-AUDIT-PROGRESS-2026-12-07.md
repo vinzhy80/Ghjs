@@ -4284,3 +4284,26 @@ Pada baseline main sebelum PR #68, media_fetcher.download() hanya melakukan proj
 - Regression membuktikan deterministic CLI contract saat workspace missing/deleted; belum dilakukan live media provider download pada Android nyata atau UI-driven end-to-end acceptance.
 - AUD-140 source fix dan regression gate terintegrasi. Phase 0 tetap IN PROGRESS / NOT ACCEPTED sampai hard gates perangkat/provider/E2E lulus.
 - Product readiness 37/100 — NOT READY; audit deliverable 84/100 terpisah; Phase 1 belum diotorisasi; tidak ada APK packaging.
+
+
+## 127. Legacy router gagal menyusun pesan saat semua provider habis — AUD-141 (P2)
+
+### Temuan source-level
+Pada baseline `main@5021582745a4dac7bf87c99843d7ce49b2558f12`, `engine/router.py::route_call()` menggunakan identifier `diff` dan `earliest_str` pada jalur akhir setelah seluruh kandidat provider selesai dicoba. Keduanya tidak pernah didefinisikan. Saat seluruh key sudah cooldown, atau seluruh request provider gagal lalu membuat cooldown, jalur yang seharusnya mengembalikan pesan retry justru melempar `NameError`. Pengguna kehilangan alasan kegagalan dan waktu retry yang seharusnya ditampilkan.
+
+### Remediasi terintegrasi — PR #69
+- PR #69 merged ke `main` sebagai `394138ee6ac07cedb685ca5e22519c6584d9c6c7`: https://github.com/vinzhy80/Ghjs/pull/69.
+- Menghapus snapshot cooldown awal yang tidak digunakan. Setelah kandidat habis, router membaca ulang status provider dari state terbaru, menghitung deadline cooldown terdekat, dan melaporkan retry delay yang dibatasi secara aman.
+- Bila tidak ada deadline cooldown yang dapat dibuktikan, router mengembalikan error eksplisit bahwa seluruh percobaan gagal/tidak tersedia, bukan menyatakan semua provider cooldown.
+- Kontrak `RuntimeError` untuk caller terstruktur dan exit code 42 untuk CLI tetap dipertahankan.
+
+### Regression dan validasi exact-head
+- Exact PR head: `eb44ece1e95cfc03de3bc5b471cbe53ba4df7786`.
+- Dua tes regresi pada `tests/test_legacy_router_free_policy.py`: seluruh key telah cooldown sebelum pemanggilan; provider gagal pada pemanggilan saat ini dan membuat cooldown baru.
+- Push Engine Tests run `48244746283`: **SUCCESS** — Python **257 tests PASS**, Node **78/78 PASS**, Android Kotlin/JVM/instrumentation-source compile **PASS**.
+- Pull-request Engine Tests run `48244752494`: **SUCCESS** — Python **257 tests PASS**, Android Kotlin/JVM/instrumentation-source compile **PASS**.
+- Merge commit: `394138ee6ac07cedb685ca5e22519c6584d9c6c7`. Post-merge Engine Tests run `48245109402` sedang berjalan pada saat catatan ini ditulis; jangan menandainya selesai sebelum kedua job success.
+
+### Batas dan status fase
+- AUD-141 ditutup pada level source + regression/exact-head CI. Tidak ada live provider request, pemeriksaan billing/kuota akun nyata, atau pengujian perangkat Android dalam PR ini.
+- Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Product readiness **37/100 — NOT READY**; audit deliverable **84/100** tetap metrik terpisah. Phase 1 belum diotorisasi. Tidak ada release APK packaging.
