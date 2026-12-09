@@ -1561,10 +1561,10 @@ Pemilik proyek menghentikan seluruh persentase progres dan scorecard numerik, te
 
 ### Integrated source fixes
 - PR #74: prevent runtime setup retry from terminating an active Bridge process. Exact-head CI run `48251106101` SUCCESS.
-- PR #75: Gallery playback via FileProvider; guarded deletion and Gallery refresh; Android MediaStore video export to `Movies/ContentStudio`; acceptance instrumentation for ARM64 bootstrap tools, app repository workspace creation, FFmpeg/FFprobe, Bridge render, MediaStore, app/Bridge restart, and deletion. Exact-head CI `48252560385` / `48252573781` SUCCESS.
+- PR #75: Gallery playback via FileProvider; guarded deletion and Gallery refresh; Android MediaStore video export to `Movies/ContentStudio`; acceptance instrumentation for ARM64 bootstrap tools, app repository workspace creation, FFmpeg/FFprobe, Bridge render, MediaStore, app/Bridge restart, and deletion. Exact-head CI `48252560385` / `48252573781` and post-merge main CI `48252921241` SUCCESS.
 - PR #76: live OpenRouter zero-cost acceptance workflow for catalog prices, response, generation cost, usage, quota, and model fallback candidates. Post-merge CI `48252096539` SUCCESS.
 - PR #77: validate shell/APT/DPKG, apt.conf, dpkg status, and symlink resolution within private bootstrap prefix. Post-merge CI `48252275866` SUCCESS.
-- PR #78: use authoritative OpenRouter `X-Generation-Id` for billing lookup. Exact-head CI `48252799124` / `48252812741` SUCCESS.
+- PR #78: use authoritative OpenRouter `X-Generation-Id` for billing lookup. Exact-head CI `48252799124` / `48252812741` and post-merge main CI `48253150073` SUCCESS.
 - Latest product-source merge: PR #78, `0cdf14e6f444caaba49cd32bf9d40b256b89222b`.
 
 ### Actual acceptance attempts
