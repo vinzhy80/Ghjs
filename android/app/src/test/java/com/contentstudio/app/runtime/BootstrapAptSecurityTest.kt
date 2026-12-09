@@ -22,6 +22,35 @@ class BootstrapAptSecurityTest {
     }
 
     @Test
+    fun rewritesTermuxAptKeyShebangToTheAppPrivateShell() {
+        val prefix = "/data/user/0/com.contentstudio.app/files/usr"
+        val source = "#!/data/data/com.termux/files/usr/bin/sh\nexec apt-key-wrapper\n"
+
+        assertEquals(
+            "#!$prefix/bin/sh\nexec apt-key-wrapper\n",
+            rewriteBootstrapShebang(source, prefix),
+        )
+    }
+
+    @Test
+    fun rewritesUsrBinEnvShebangToTheAppPrivatePrefix() {
+        val prefix = "/data/user/0/com.contentstudio.app/files/usr"
+
+        assertEquals(
+            "#!$prefix/bin/env python3\nprint('ok')\n",
+            rewriteBootstrapShebang("#!/usr/bin/env python3\nprint('ok')\n", prefix),
+        )
+    }
+
+    @Test
+    fun leavesNonShebangContentUnchanged() {
+        val prefix = "/data/user/0/com.contentstudio.app/files/usr"
+        val source = "binary-or-data"
+
+        assertEquals(source, rewriteBootstrapShebang(source, prefix))
+    }
+
+    @Test
     fun preservesHttpsWhileRewritingOnlyTheLegacyPackageNamespace() {
         val source = "deb https://packages.example/com.termux/apt stable main\n"
         val result = rewriteBootstrapAptSources(source)
