@@ -36,7 +36,7 @@ jobs:
           MATRIX_ID: "7099146439733329341"
         run: |
           set -euo pipefail
-          mkdir -p artifacts/firebase-test-lab-raw
+          mkdir -p artifacts
           {
             echo "matrix_id=$MATRIX_ID"
             echo "results_uri=$RESULTS_URI"
@@ -46,17 +46,53 @@ jobs:
           gcloud storage ls --recursive --long "$RESULTS_URI" \
             | tee artifacts/storage-object-list.txt
 
-          gcloud storage cp --recursive "$RESULTS_URI" artifacts/firebase-test-lab-raw/
+          TEMP_RESULTS="$(mktemp -d)"
+          gcloud storage cp --recursive "$RESULTS_URI" "$TEMP_RESULTS/"
+          SOURCE_RESULTS="$(find "$TEMP_RESULTS" -mindepth 1 -maxdepth 1 -type d -print -quit)"
+          test -n "$SOURCE_RESULTS"
+          SAFE_RESULTS="artifacts/firebase-test-lab-raw/matrix-$MATRIX_ID"
+          mkdir -p "$SAFE_RESULTS"
+          cp -a "$SOURCE_RESULTS/." "$SAFE_RESULTS/"
+          rm -rf "$TEMP_RESULTS"
 
           echo "Downloaded files:"
-          find artifacts/firebase-test-lab-raw -type f -printf '%p (%s bytes)\n' \
+          find "$SAFE_RESULTS" -type f -printf '%p (%s bytes)\n' \
             | tee artifacts/downloaded-files.txt
 
-          if ! find artifacts/firebase-test-lab-raw -type f \
-              \( -name 'test_result_*.xml' -o -name '*test*result*.xml' -o -name '*logcat*' \) \
-              | grep -q .; then
-            echo "::warning::No JUnit XML or logcat file found in the downloaded raw result set."
+          XML_REPORT="$(find "$SAFE_RESULTS" -type f -name 'test_result_*.xml' -print -quit)"
+          if [ -z "$XML_REPORT" ]; then
+            echo "::error::Firebase Test Lab raw results did not contain a JUnit XML report."
+            exit 1
           fi
+
+          python - "$XML_REPORT" <<'PY' | tee artifacts/test-case-summary.txt
+          import sys
+          import xml.etree.ElementTree as ET
+
+          path = sys.argv[1]
+          root = ET.parse(path).getroot()
+          suites = [node for node in root.iter() if node.tag.rsplit("}", 1)[-1] == "testsuite"]
+          cases = [node for node in root.iter() if node.tag.rsplit("}", 1)[-1] == "testcase"]
+          failures = errors = skipped = 0
+          print(f"JUnit report: {path}")
+          for suite in suites:
+              failures += int(suite.attrib.get("failures", 0))
+              errors += int(suite.attrib.get("errors", 0))
+              skipped += int(suite.attrib.get("skipped", 0))
+          print(f"Suites={len(suites)} TestCases={len(cases)} Failures={failures} Errors={errors} Skipped={skipped}")
+          for case in cases:
+              name = case.attrib.get("name", "<unnamed>")
+              classname = case.attrib.get("classname", "")
+              duration = case.attrib.get("time", "")
+              print(f"\nTEST: {classname}.{name} (time={duration}s)")
+              for child in list(case):
+                  tag = child.tag.rsplit("}", 1)[-1]
+                  if tag in ("failure", "error"):
+                      print(f"{tag.upper()}: {child.attrib.get('message', '')}")
+                      print((child.text or "").strip())
+                  elif tag == "skipped":
+                      print(f"SKIPPED: {child.attrib.get('message', '')}")
+          PY
 
       - name: Upload raw Firebase Test Lab evidence
         if: always()
