@@ -159,15 +159,18 @@ class DeviceAcceptanceTest {
             val job = awaitRenderJob(jobId)
             assertEquals("done", job.optString("status"))
             val validation = job.optJSONObject("output_validation")
-            assertNotNull("Render did not persist final FFprobe validation", validation)
-            assertTrue("Final video codec is missing", validation!!.optString("video_codec").isNotBlank())
+                ?: throw AssertionError("Render did not persist final FFprobe validation")
+            assertTrue("Final video codec is missing", validation.optString("video_codec").isNotBlank())
             assertTrue("Final audio codec is missing", validation.optString("audio_codec").isNotBlank())
             assertEquals(1280, validation.optInt("width"))
             assertEquals(720, validation.optInt("height"))
             assertTrue("Final render duration is invalid", validation.optDouble("duration") > 0.0)
 
             val relativeOutput = job.optString("output_file")
-            assertTrue("Final output was not published under renders/", relativeOutput.startsWith("renders/"))
+            assertTrue(
+                "Final output was not published under renders/",
+                relativeOutput.startsWith("renders/") && !relativeOutput.contains("..")
+            )
             val output = File(projectDir, relativeOutput)
             assertTrue("Rendered video is missing or empty", output.isFile && output.length() > 0)
             assertEquals("Bridge output size does not match the published file", output.length(), job.optLong("size"))
