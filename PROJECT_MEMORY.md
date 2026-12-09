@@ -561,3 +561,16 @@ First implementation batch merged:
 - Next: verify post-merge CI; continue the next confirmed, high-impact workflow defect from the Phase 0 backlog. Phase 0 remains open until hard-gate acceptance evidence is recorded.
 
 - P0-062 and AUD-132 source findings are now CLOSED at the code + regression-CI level, with real Android runtime/E2E acceptance still outstanding.
+
+
+## Second product blocker batch merged — 2026-12-09
+
+PR #39 is merged into `main` as `966e5c53ae89485b41181cccefc255a1bcf24c87`.
+
+- Fixed chat attachment false success: picker now restricts to Bridge-supported image/video MIME types; a pending attachment is added only when Bridge returns a real non-empty workspace path. Removed fallback to app-private cache path or display-name string.
+- Upload failure is shown next to the composer. Centralized the 25 MiB limit in `HubAttachmentContract` and use it from the Android uploader.
+- Fixed retry semantics: failed requests retain their exact attachment paths per session; retry restores those paths, removes the failed user turn and partial assistant output, then retries the same prompt+attachment payload. Paths are migrated with local→server session ID and cleared on success/session removal.
+- Added JVM `HubAttachmentContractTest`.
+- Exact PR head `8faaa068b41435902b8141f97556bc9f826a1190`, Engine Tests run `48197374983` SUCCESS: 162 Python, 65 Node, shell syntax, Kotlin compile, Android JVM tests, and instrumentation-source compile.
+- No physical-device upload, provider-live, or full UI E2E run. Main post-merge Engine Tests run `48197810976` pending at the time of this memory update. Product readiness stays 37/100 because code/CI is not physical E2E acceptance. Phase 0 remains IN PROGRESS / NOT ACCEPTED.
+- Next: verify post-merge CI; continue next user-visible workflow blocker with source + tests. Avoid repeating the attachment fix.
