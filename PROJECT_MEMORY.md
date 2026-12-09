@@ -15,18 +15,25 @@
 - APK build is not a priority or a readiness metric. Do not start or prioritize packaging while core workflows remain unreliable; do not build an APK unless explicitly authorized after readiness gates.
 - Prefer open-source, portable components and avoid unnecessary vendor lock-in.
 
+## Active owner authorization — 9 December 2026
+
+- The owner has explicitly superseded the previous audit-only instruction: Phase 0 now includes autonomous source-code remediation, regression tests, CI validation, PR review/merge, and durable documentation updates.
+- This authorization is limited to Phase 0 and its existing acceptance criteria. Phase 1 remains unauthorized.
+- Do not prioritize APK packaging while core workflows and physical-device acceptance remain open.
+- Do not repeat audits or report invented progress percentages. Continue from the latest mainline checkpoint and use concrete commit/test/acceptance evidence.
+
 ## Non-negotiable execution rules
 
 1. Start every session by reading this file, `SESSION_HANDOFF.md`, root `AGENTS.md`, the current `ROADMAP.md` branch, and the latest Phase 0 audit report. Then inspect GitHub's current branch heads/commits; never assume a remembered SHA is still current.
-2. Work only in the currently authorized phase. The owner approved the 8-phase roadmap and authorized **Phase 0 only**. Do not begin Phase 1 until Phase 0 meets its acceptance criteria and the owner explicitly confirms.
-3. Do not change product source code during an audit-only task unless the owner authorizes implementation. Record findings with exact file/function/line evidence, impact, reproducibility status, and recommended fix.
+2. Work only in Phase 0 until its acceptance criteria pass. The owner explicitly authorized Phase 0 implementation/remediation, regression tests, CI, and integration of verified fixes; proceed autonomously within that scope. Do not begin Phase 1 until Phase 0 is accepted and the owner explicitly confirms separately.
+3. Phase 0 is not audit-only anymore: fix confirmed blockers in product source, add targeted regression tests, run exact-head CI, and integrate one non-overlapping remediation stream at a time. Record evidence and remaining runtime/device limitations. Do not re-audit already verified code without a concrete reason.
 4. Push durable progress to GitHub. A progress claim is not complete until the corresponding evidence/documentation is committed and verified on the intended branch.
 5. Update roadmap status/percentage only when a deliverable has actually been completed and verified. Do not inflate progress based on reading files, writing plans, or making commits.
 6. Distinguish static source review, automated tests, runtime/device tests, provider/API tests, and end-to-end tests. Never imply one proves another.
 7. Do not mark a finding fixed until the relevant regression test and workflow verification pass. Do not mark a phase complete until all acceptance criteria pass and the owner approves closure.
 8. Preserve work on divergent branches and open PRs. Compare unique commits and changed files before merge or deletion. A branch name does not grant phase authorization.
 9. Avoid repeated audits of already-covered code. Read the current audit report and append only new evidence, corrections, or newly inspected workflows. Keep finding IDs unique and cross-reference duplicates.
-10. Report the active phase percentage only when the roadmap's measurable deliverables justify it. State blockers and unverified areas explicitly.
+10. Do not use speculative percentages as conversational progress. Report concrete commits, merged fixes, exact test results, acceptance gates, and blockers. Only calculate a score when explicitly requested and the rubric/evidence are available; historical audit completion and product readiness are separate metrics.
 11. No fabricated test results, source references, provider availability, completed work, or successful operations.
 12. Keep the user informed in Indonesian with concise, factual updates. Do the work rather than sending status-only replies.
 
