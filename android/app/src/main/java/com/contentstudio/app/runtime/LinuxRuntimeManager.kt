@@ -201,6 +201,8 @@ data class HubMeta(
     val tokens: Int = 0,
     val latencyMs: Long = 0L,
     val switchedFrom: String = "",
+    val memoryPersisted: Boolean = true,
+    val memoryWarning: String = "",
 )
 
 data class HubModelOption(
@@ -2523,6 +2525,8 @@ object LinuxRuntimeManager {
                                             tokens = obj.optInt("tokens", 0),
                                             latencyMs = obj.optLong("latencyMs", 0L),
                                             switchedFrom = obj.optString("switchedFrom", ""),
+                                            memoryPersisted = obj.optBoolean("memory_persisted", true),
+                                            memoryWarning = obj.optString("memory_warning", ""),
                                         )
                                     )
                                 } else if (currentEvent == "suggestions" || type == "suggestions") {

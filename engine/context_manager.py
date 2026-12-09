@@ -176,6 +176,26 @@ def save_state(state: Dict[str, Any], session_id: Optional[str] = None,
         return False
 
 
+class ContextPersistenceError(RuntimeError):
+    """Raised when an in-memory context update could not be persisted."""
+
+    def __init__(self, operation: str):
+        self.operation = str(operation or "context_update")
+        super().__init__(
+            "Session context could not be persisted during %s" % self.operation
+        )
+
+
+def _require_saved_state(
+    state: Dict[str, Any],
+    session_id: Optional[str],
+    project: Optional[str],
+    operation: str,
+) -> None:
+    if not save_state(state, session_id, project):
+        raise ContextPersistenceError(operation)
+
+
 def _clip(value: Any, limit: int) -> str:
     text = str(value or "").strip()
     if len(text) > limit:
@@ -210,7 +230,7 @@ def refresh_working_memory(
                 wm.get(key) or [], str(item),
                 MAX_LOCKED_DECISIONS if key == "locked_decisions" else MAX_COMPLETED_STEPS,
             )
-    save_state(state, session_id, project)
+    _require_saved_state(state, session_id, project, "refresh_working_memory")
     return wm
 
 
@@ -275,7 +295,7 @@ def record_visual_memory(
     if not replaced:
         items.append(item)
     state["visual_memory"] = items[-MAX_VISUAL_ITEMS:]
-    save_state(state, session_id, project)
+    _require_saved_state(state, session_id, project, "record_visual_memory")
     return item
 
 
@@ -380,7 +400,7 @@ def record_turn(
         wm["active_project"] = project
     state["project"] = state.get("project") or (project or "")
 
-    save_state(state, session_id, project)
+    _require_saved_state(state, session_id, project, "record_turn")
     return state
 
 
