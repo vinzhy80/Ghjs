@@ -1430,3 +1430,10 @@ PR #47 merged ke main sebagai `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Product readiness tetap 37/100 — NOT READY; audit deliverable 84/100 metrik terpisah. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no APK packaging.
 
 - PR #60 post-merge run `48213106325` SUCCESS pada exact merge SHA `204b139f5c37002d70c2f93398de62c8d2cd0368`: 220 Python tests dan seluruh Android compile/JVM/instrumentation-source jobs PASS.
+
+### 2026-12-09 — AUD-134 merged; AUD-135 OpenRouter Free Router fix active
+
+- AUD-134 PR #60 merged as `204b139f5c37002d70c2f93398de62c8d2cd0368`; exact PR checks and post-merge Engine Tests `48213106325` **SUCCESS** (220 Python tests + Android Kotlin/JVM/instrumentation-source checks).
+- AUD-135 PR #61: `openrouter/free` must remain available when verified model cache is empty and advertise image/tools only; individual :free variants still require fresh explicit zero-price evidence.
+- PR #61 current head `e968936acff28845c13069f2d96a03a5ec4ecac1`; push `48213545502` and PR `48213617203` Python 221 tests PASS; Android jobs still running. No merge until both are green.
+- Live provider billing/usage, Firebase physical-device, FFmpeg/FFprobe, Gallery and restart acceptance remain open. Phase 0 remains IN PROGRESS / NOT ACCEPTED; no release APK.
