@@ -297,11 +297,66 @@ class FreeProviderPolicyTests(unittest.TestCase):
             },
             "custom": {"model_id": "custom", "base_url": "https://example.invalid", "multimodal": True},
         }
-        for provider in ("gemini", "groq", "cerebras", "openrouter"):
+        for provider in ("gemini", "groq", "cerebras"):
             models = pc.provider_models(provider, cfg)
             self.assertTrue(models)
             self.assertTrue(all(model["capabilities"] == pc._caps() for model in models))
+
+        openrouter_models = pc.provider_models("openrouter", cfg)
+        self.assertTrue(openrouter_models)
+        self.assertTrue(all(
+            model["capabilities"] == pc._caps()
+            for model in openrouter_models if model["id"] != "openrouter/free"
+        ))
+        free_router = next(model for model in openrouter_models if model["id"] == "openrouter/free")
+        self.assertTrue(free_router["capabilities"]["multimodal"])
+        self.assertTrue(free_router["capabilities"]["tools"])
         self.assertFalse(pc.provider_models("custom", cfg)[0]["capabilities"]["tools"])
+
+    def test_openrouter_free_router_covers_multimodal_and_tool_profiles(self):
+        cfg = pc.default_config()
+        cfg["verified_models"] = {"openrouter": []}
+        models = pc.provider_models("openrouter", cfg)
+        free_router = next(model for model in models if model["id"] == "openrouter/free")
+
+        self.assertTrue(free_router["free"])
+        self.assertTrue(free_router["capabilities"]["multimodal"])
+        self.assertTrue(free_router["capabilities"]["tools"])
+        self.assertFalse(free_router["capabilities"]["reasoning"])
+
+        catalog = {
+            "providers": [{
+                "id": "openrouter",
+                "label": "OpenRouter",
+                "kind": "direct",
+                "configured": True,
+                "models": models,
+            }],
+            "fallback_order": ["openrouter"],
+        }
+        visual_route = task_router.select_best_route(
+            {
+                "task_type": "multimodal_visual",
+                "label": "Visual",
+                "requires_multimodal": True,
+                "requires_tools": False,
+            },
+            catalog,
+        )
+        pipeline_route = task_router.select_best_route(
+            {
+                "task_type": "pipeline_execution",
+                "label": "Pipeline",
+                "requires_multimodal": False,
+                "requires_tools": True,
+            },
+            catalog,
+        )
+
+        self.assertEqual(visual_route["model"], "openrouter/free")
+        self.assertEqual(pipeline_route["model"], "openrouter/free")
+        self.assertEqual(visual_route["fallback_chain"], [])
+        self.assertEqual(pipeline_route["fallback_chain"], [])
 
     def test_openrouter_capabilities_require_explicit_model_catalog_evidence(self):
         cfg = pc.default_config()
@@ -356,7 +411,9 @@ class FreeProviderPolicyTests(unittest.TestCase):
         self.assertTrue(by_id["vendor/vision:free"]["capabilities"]["reasoning"])
         self.assertFalse(by_id["vendor/text:free"]["capabilities"]["multimodal"])
         self.assertFalse(by_id["vendor/text:free"]["capabilities"]["tools"])
-        self.assertEqual(by_id["openrouter/free"]["capabilities"], pc._caps())
+        self.assertTrue(by_id["openrouter/free"]["capabilities"]["multimodal"])
+        self.assertTrue(by_id["openrouter/free"]["capabilities"]["tools"])
+        self.assertFalse(by_id["openrouter/free"]["capabilities"]["reasoning"])
         self.assertEqual(
             by_id["vendor/vision:free"]["pricing_evidence"],
             {"source": "openrouter_models_api", "prompt": "0", "completion": "0", "verified_at": 1_800_000_000},
