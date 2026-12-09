@@ -120,3 +120,13 @@ Fase 1–7 tetap NOT STARTED; Fase 1 belum diotorisasi. APK release bukan priori
 | **Product readiness** | **37/100 — NOT READY** |
 
 Audit deliverable completion tetap 84/100 sebagai metrik historis terpisah. Hard gate yang belum lulus: E2E UI penuh, runtime Android ARM64 nyata, dan provider zero-cost live. Perincian dasar kredit dan aturan penilaian berada di `phase-0/audit-progress:docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md`, Section 104.
+
+
+## Consolidation checkpoint — 9 December 2026 (after PR #42)
+
+- Product source baseline: `main@960faadf0f8e8b400eac218483876d99322c2ae8`. Main CI `48201058701` completed SUCCESS on this exact merge SHA: Python 168, Node 66, Android Kotlin compile, JVM unit tests, instrumentation-source compile.
+- PR #42 (`fix/workspace-refresh-error-state-20261209`) is MERGED. Its seven changed files implement strict workspace index validation, last-good-state preservation, workspace/Gallery refresh errors and retries, internal `_attachments` exclusion, and JVM/Node regressions. Do not reopen/reapply.
+- Provider SSE terminal validation commit `ac2b3db0c9cd992cbd405cab983dffaadb4b218e` is already in main; exact CI `48199822122` SUCCESS. Do not duplicate.
+- PR #43 (`fix/workspace-create-canonical-name-20261209`) is OPEN/DRAFT at `64f7c5639783d18894f09c8cd1b0132c7e855c26`. It changes `StudioRepository.kt` and the create dialog/contract/tests so the app navigates using Bridge's canonical workspace name. At checkpoint runs `48201373530` and `48201432502` are still in progress (Python job success; Android job in progress). Review exact-head Android CI before merge.
+- Keep the next refresh cancellation fix behind PR #43 because both touch `StudioRepository.kt`: `refreshGallery()` currently swallows cancellation; WorkspaceListScreen/WorkspaceDetailsScreen use `runCatching` around suspend refresh calls and swallow cancellation. Avoid a parallel overlapping PR.
+- Current product readiness 37/100 — NOT READY; historical audit deliverable 84/100 is a separate measure. Phase 0 remains IN PROGRESS / NOT ACCEPTED. Physical ARM64 runtime, full UI production E2E, live zero-cost provider and Gallery/restart acceptance remain required. No release APK.
