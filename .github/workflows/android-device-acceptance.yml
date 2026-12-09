@@ -116,7 +116,7 @@ jobs:
         if: always()
         run: |
           mkdir -p artifacts/firebase-raw
-          MATRIX_ID="$(sed -n 's/.*Test \\[\\(matrix-[^]]*\\)\\] has been created.*/\\1/p' artifacts/firebase-test-lab.log 2>/dev/null | tail -n 1)"
+          MATRIX_ID="$(grep -Eo 'matrix-[[:alnum:]]+' artifacts/firebase-test-lab.log 2>/dev/null | head -n 1 || true)"
           if [ -n "$MATRIX_ID" ]; then
             echo "Collecting Firebase Test Lab matrix: $MATRIX_ID"
             gcloud firebase test android describe "$MATRIX_ID" --format=json > artifacts/firebase-test-matrix.json || {
@@ -125,7 +125,7 @@ jobs:
           else
             echo "::warning::Firebase Test Lab matrix ID was not found in the execution log."
           fi
-          RAW_RESULTS_PATH="$(sed -n 's#.*Raw results will be stored in your GCS bucket at \\[https://console.developers.google.com/storage/browser/\\([^]]*\\)\\].*#\\1#p' artifacts/firebase-test-lab.log 2>/dev/null | tail -n 1 | sed 's#/*$##')"
+          RAW_RESULTS_PATH="$(awk -F 'storage/browser/' 'NF > 1 { split($2, path, "]"); print path[1]; exit }' artifacts/firebase-test-lab.log 2>/dev/null | sed 's#/*$##' || true)"
           if [ -n "$RAW_RESULTS_PATH" ]; then
             echo "Collecting raw device results from gs://$RAW_RESULTS_PATH"
             gcloud storage cp --recursive "gs://$RAW_RESULTS_PATH/**" artifacts/firebase-raw/ || {
