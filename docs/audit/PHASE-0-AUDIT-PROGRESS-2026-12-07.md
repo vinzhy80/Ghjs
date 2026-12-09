@@ -3812,3 +3812,25 @@ Perbaikan pengendalian memori sumber-level dan regression CI PR lulus. Belum ada
 
 ### Post-merge regression completion — PR #40
 Engine Tests run `48198512708` pada exact main merge SHA `b1aa8395b4e33d660883e8a4924a009d05bb2a07` selesai **SUCCESS**. Job Python dan Android keduanya sukses; Python 162 tests, Node 65 tests, shell syntax, Kotlin compile, Android JVM tests dan instrumentation-source compile lulus. Tidak ada pengujian perangkat Android nyata atau heap profiling untuk upload file besar.
+
+
+## 109. Chat SSE EOF tidak boleh menjadi keberhasilan palsu — 2026-12-09
+
+### Temuan source-level
+`LinuxRuntimeManager.sendChatStream()` sebelumnya memanggil `onDone("")` ketika reader mencapai EOF tetapi tidak pernah menerima event terminal `done` atau `error`. Pada `ChatController`, `onDone` menutup state streaming sebagai sukses dan menghapus retry metadata. Bila koneksi terputus sesudah sebagian delta diterima, UI dapat menyimpan potongan jawaban seolah permintaan AI selesai.
+
+### Perbaikan masuk main
+PR #41 di-merge ke `main` melalui `b6b0a65a1aa8675f06b9c57a9670585c86dfa521`.
+- EOF tanpa terminal SSE eksplisit kini memanggil `onError` dengan pesan koneksi terputus yang dapat di-retry.
+- Reader berhenti segera setelah event terminal pertama (`done` atau `error)); socket error terlambat tidak dapat mengirim callback kedua yang bertentangan.
+- Kontrak terisolasi pada `ChatStreamTerminalContract` dan tes JVM `ChatStreamTerminalContractTest` memeriksa EOF terputus versus terminal eksplisit.
+
+### Validasi
+- PR #41 exact head: `28ab37e9e3a8da56e07a6575c04f2c751a907d28`.
+- Engine Tests push run `48198999873`: **SUCCESS** pada exact PR head.
+- Python: 162 passed; Node: 65 passed, 0 failed; bootstrap shell syntax dan Bridge syntax/auth contract lulus.
+- Android `:app:compileDebugKotlin`, `:app:testDebugUnitTest` (termasuk `ChatStreamTerminalContractTest`), dan `:app:compileDebugAndroidTestKotlin` lulus.
+- Post-merge main run `48199320915` pada exact merge SHA sedang/menunggu penyelesaian saat catatan ini dibuat.
+
+### Batas penerimaan
+Perbaikan source dan tes kontrak CI tidak membuktikan pemutusan jaringan secara langsung pada perangkat Android atau full UI→provider E2E. Belum ada physical-device/provider-live acceptance. Product readiness tetap **37/100 — NOT READY**; Fase 0 tetap IN PROGRESS / NOT ACCEPTED.
