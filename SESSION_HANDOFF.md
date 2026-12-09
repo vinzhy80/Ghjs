@@ -866,3 +866,12 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Audit report Section 115 evidence commit `8909dd1c7efbbd3f08ff8ed11350a3971b3c2d23`.
 - Product readiness 37/100 NOT READY; audit deliverable 84/100 separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android, live provider billing/quota, and full UI-to-output E2E remain unverified. No APK packaging.
 - Next: continue physical Android and live provider acceptance. Do not duplicate PR #48–#55. Branch cleanup requires an authorized GitHub ref-delete operation unavailable in this connection.
+
+## Handoff — 9 December 2026 (Phase 0 remediation active; PR #56)
+
+- Owner authorization changed: Phase 0 source fixes, regression tests, CI, and integration of verified fixes are now explicitly authorized. This supersedes the older audit-only default. Phase 1 remains unauthorized; APK packaging remains deferred. Shared memory update commit: `a63af3c6247a311cc4900329c89c9a860296fbdc`; AGENTS policy update: `e4b307e03143f2773bfbb53ac629ee84a2ab5179`.
+- PR #56: https://github.com/vinzhy80/Ghjs/pull/56, branch `fix/asset-writeback-fail-closed-20261209`, exact head `ece2fe9e10838397a87fc71ea3c7d2cb58ac7a59`. Fixes AUD-112: asset resolution no longer reports success when required visual references cannot be persisted to `project.json`; it performs same-directory atomic write, fsync, read-back verification, workspace-path validation, and rollback after failed verification.
+- Exact-head Python tests: `203 tests` PASS. Push run `48210327047` and PR run `48210332734`: Python jobs SUCCESS; Android Kotlin/JVM/instrumentation-source jobs were IN PROGRESS at handoff. Do not merge or mark AUD-112 closed until both exact-head workflows are fully SUCCESS.
+- PR #55 post-merge main CI run `48209552950` SUCCESS on `787f45165072b100a4820459bbebc90ca2cc56cd`: Python 193 tests and Android Kotlin/JVM/instrumentation-source jobs passed.
+- Next: finish PR #56 exact-head Android jobs, merge only after push and PR workflows are green, verify post-merge CI, then remediate AUD-111 (working-memory persistence failures are still ignored by `record_turn` / `refresh_working_memory`).
+- Physical ARM64 Android, FFmpeg/FFprobe on-device, live zero-cost provider billing/quota/fallback, and full UI-to-render-to-Gallery/restart acceptance remain unverified. Phase 0 remains NOT ACCEPTED; no APK packaging.
