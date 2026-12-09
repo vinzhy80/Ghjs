@@ -10,7 +10,7 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 - Peta semua branch dan keputusan retensi/pembersihan: [docs/BRANCH-GUIDE.md](docs/BRANCH-GUIDE.md).
 - Aturan kerja lintas sesi: PROJECT_MEMORY.md dan SESSION_HANDOFF.md.
 
-## Status terkini — 10 Desember 2026 (PR #82 CI hijau; acceptance fisik tertahan kuota)
+## Status terkini — 10 Desember 2026 (PR #82 source CI hijau; acceptance fisik tertahan kuota)
 
 - Latest product-source merge di `main`: PR #80, `817cedf6f639f2dc43595d7e958c54191a9584d6`. PR #82 adalah satu-satunya PR perbaikan Android bootstrap/Gallery yang masih terbuka; PR #81 ditutup sebagai superseded dan seluruh patch/test uniknya dibawa ke PR #82. PR #82 belum masuk `main`.
 - PR #67: media download memakai shared workspace name validator; backslash alias ditolak konsisten dengan AUD-136. Exact push/PR dan post-merge CI 48222656348 SUCCESS 2/2.
@@ -30,7 +30,8 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 - Phase 0 IN PROGRESS / NOT ACCEPTED; product belum siap digunakan. Phase 1 belum diotorisasi.
 - Android Test Lab run `48313945785`, attempt 3, berhasil membangun debug/test APK, autentikasi, upload ke bucket, dan mengalokasikan perangkat `akita-35`. Hasil JUnit: 1 test lolos, 3 gagal pada akar masalah yang sama di bootstrap (`./etc/apt/trusted.gpg.d/thunder-coding.gpg`). FFmpeg/render/Gallery/MediaStore/restart belum dieksekusi karena runtime berhenti saat bootstrap.
 - Live provider acceptance run `48310129918` berhasil dengan OpenRouter model `liquid/lfm-3-1.7b:free`, respons aktual `usage.cost=0`, output non-kosong, 128 token, dan kuota free tidak berubah. Ini membuktikan smoke test provider live, bukan alur AI→aset→render end-to-end dari UI.
-- Engine Tests exact PR #82 head `688915b21b03b999c40869d12cca189e50008b26`: runs `48397177261` dan `48397187997` SUCCESS; Python 276/276, Node/authentication contract 78/78, Android production Kotlin compile, JVM unit tests, dan instrumentation-source compile semuanya lulus. - Retest fisik run `48394353849` dan `48395932272` berhasil membangun debug/test APK serta melewati Firebase authentication/setup, tetapi Test Lab menolak matrix dengan `TEST_QUOTA_EXCEEDED` sebelum perangkat dialokasikan. Jadi belum ada penerimaan fisik pasca perbaikan Gallery atau relokasi symlink PIP.
+- Source commit PR #82 `688915b21b03b999c40869d12cca189e50008b26`: Engine Tests runs `48397177261` dan `48397187997` SUCCESS; Python 276/276, Node/authentication contract 78/78, Android production Kotlin compile, JVM unit tests, dan instrumentation-source compile semuanya lulus.
+- Retest fisik runs `48394353849` dan `48395932272` berhasil membangun debug/test APK serta melewati Firebase authentication/setup, tetapi Test Lab menolak matrix dengan `TEST_QUOTA_EXCEEDED` sebelum perangkat dialokasikan. Jadi belum ada penerimaan fisik pasca perbaikan Gallery atau relokasi symlink PIP.
 
 ## Blocker Fase 0
 
