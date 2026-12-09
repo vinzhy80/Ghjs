@@ -568,6 +568,7 @@ function readJsonBody(req, maxBytes = MAX_JSON_BODY_BYTES) {
     if (contentLength !== undefined) {
       const declared = String(contentLength).trim();
       if (!/^\d+$/.test(declared) || !Number.isSafeInteger(Number(declared))) {
+        overflow = true;
         fail(Object.assign(new Error('Content-Length tidak valid'), { code: 'INVALID_CONTENT_LENGTH' }));
       } else if (Number(declared) > maxBytes) {
         overflow = true;
