@@ -1277,3 +1277,15 @@ PR #41 merged into main as `b6b0a65a1aa8675f06b9c57a9670585c86dfa521`.
 - Added `ChatStreamTerminalContractTest` covering truncated EOF and explicit terminal state.
 - Exact-head Engine Tests run `48198999873` SUCCESS: Python 162, Node 65, shell syntax, Kotlin compile, Android JVM tests, instrumentation-source compile.
 - Post-merge run `48199320915` on exact merge SHA `b6b0a65a1aa8675f06b9c57a9670585c86dfa521`: **SUCCESS**, both Python and Android jobs passed. No physical-device disconnect/reconnect or provider-live E2E was performed. Product readiness remains 37/100; Phase 0 remains IN PROGRESS / NOT ACCEPTED.
+
+
+### 2026-12-09 — Workspace index dan direktori internal upload diperbaiki (PR #42)
+
+PR #42 merged ke main pada `960faadf0f8e8b400eac218483876d99322c2ae8`.
+
+- Workspace refresh sekarang fail-closed terhadap HTTP error, schema hilang, dan malformed row; last-good state dipertahankan, error/retry ditampilkan.
+- Folder internal `workspaces/_attachments` tidak lagi muncul sebagai workspace atau media proyek.
+- Tes JVM murni untuk validasi response; tes Node untuk isolasi attachment folder.
+- Exact PR head run `48200703975` SUCCESS: 162 Python, 66 Node, shell checks, Kotlin compile, Android JVM tests, instrumentation-source compile.
+- Post-merge run `48201058701` SUCCESS pada exact main merge SHA; Python dan Android jobs lulus.
+- Tidak ada physical-device E2E; Product readiness tetap 37/100, Phase 0 tetap IN PROGRESS / NOT ACCEPTED.
