@@ -599,5 +599,5 @@ PR #41 merged to main as `b6b0a65a1aa8675f06b9c57a9670585c86dfa521`.
 - Reader stops immediately after first terminal event, preventing a late socket failure from invoking a second callback.
 - Added JVM `ChatStreamTerminalContractTest` for EOF without terminal and explicit terminal event.
 - Exact-head run `48198999873` SUCCESS: Python 162, Node 65, shell syntax, Android Kotlin compile, JVM tests, instrumentation-source compile.
-- Main post-merge run `48199320915` pending at memory update; verify before claiming post-merge regression.
+- Main post-merge run `48199320915` completed **SUCCESS** on exact merge SHA `b6b0a65a1aa8675f06b9c57a9670585c86dfa521`; Python and Android jobs both passed.
 - No physical network-cut test on Android; Product readiness remains 37/100. Phase 0 IN PROGRESS / NOT ACCEPTED.
