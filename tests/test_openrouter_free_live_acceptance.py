@@ -1,6 +1,10 @@
+import io
+import json
 import unittest
+from contextlib import redirect_stdout
+from unittest.mock import patch
 
-from scripts.verify_openrouter_free_live import extract_generation_id, zero_price
+from scripts.verify_openrouter_free_live import extract_generation_id, main, zero_price
 
 
 class OpenRouterLiveAcceptanceHelpersTests(unittest.TestCase):
@@ -23,6 +27,76 @@ class OpenRouterLiveAcceptanceHelpersTests(unittest.TestCase):
         for value in ("0.0001", "1", None, "", True, False, "free"):
             with self.subTest(value=value):
                 self.assertFalse(zero_price(value))
+
+
+    def test_zero_paid_spend_budget_still_attempts_zero_priced_free_model(self):
+        key_data = {
+            "data": {
+                "usage": 0,
+                "limit": 0,
+                "limit_remaining": 0,
+                "is_free_tier": True,
+            }
+        }
+        models = {
+            "data": [{
+                "id": "vendor/acceptance-model:free",
+                "name": "Acceptance Free Model",
+                "pricing": {"prompt": "0", "completion": "0"},
+            }]
+        }
+        completion = {
+            "id": "chatcmpl-acceptance",
+            "model": "vendor/acceptance-model:free",
+            "choices": [{"message": {"content": "CONTENTSTUDIO_FREE_PROVIDER_OK"}}],
+            "usage": {"prompt_tokens": 6, "completion_tokens": 1, "total_tokens": 7},
+        }
+        generation = {
+            "data": {"total_cost": "0", "model": "vendor/acceptance-model:free"}
+        }
+        responses = [
+            (key_data, {}),
+            (models, {}),
+            (completion, {"X-Generation-Id": "gen-acceptance"}),
+            (generation, {}),
+            (key_data, {}),
+        ]
+
+        output = io.StringIO()
+        with patch.dict("os.environ", {"OPENROUTER_API_KEY": "test-key"}), \\
+             patch("scripts.verify_openrouter_free_live.request_json", side_effect=responses) as request, \\
+             redirect_stdout(output):
+            result = main()
+
+        report = json.loads(output.getvalue())
+        self.assertEqual(result, 0)
+        self.assertEqual(report["status"], "PASS")
+        self.assertEqual(report["generation_cost_usd"], "0")
+        self.assertEqual(request.call_args_list[2].args[:2], ("POST", "/chat/completions"))
+        self.assertTrue(request.call_args_list[2].args[3]["model"].endswith(":free"))
+
+    def test_actual_provider_402_remains_a_hard_failure(self):
+        key_data = {"data": {"limit_remaining": 0, "is_free_tier": True}}
+        models = {
+            "data": [{
+                "id": "vendor/acceptance-model:free",
+                "pricing": {"prompt": "0", "completion": "0"},
+            }]
+        }
+        with patch.dict("os.environ", {"OPENROUTER_API_KEY": "test-key"}), \\
+             patch(
+                 "scripts.verify_openrouter_free_live.request_json",
+                 side_effect=[
+                     (key_data, {}),
+                     (models, {}),
+                     RuntimeError("OpenRouter HTTP 402: account credit restriction"),
+                 ],
+             ) as request:
+            with self.assertRaisesRegex(RuntimeError, "OpenRouter HTTP 402"):
+                main()
+
+        self.assertEqual(request.call_count, 3)
+        self.assertEqual(request.call_args_list[2].args[:2], ("POST", "/chat/completions"))
 
 
 if __name__ == "__main__":
