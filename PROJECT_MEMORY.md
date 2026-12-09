@@ -896,3 +896,11 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Branch inventory: 71 refs, 0 open PRs (after #61 merge); no refs deleted. Do not re-create branches or PRs for merged AUD-112, AUD-111, AUD-134, AUD-135.
 - Physical Firebase Test Lab remains NOT RUN; live provider real request / zero-dollar billing / rate-quota / fallback, and UI→Bridge→asset→render→Gallery→restart remain open Phase 0 acceptance gates.
 - Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 unauthorized. No release APK packaging.
+
+## CI completion — 9 December 2026
+
+- PR #61 post-merge Engine Tests run `48214043248` completed **SUCCESS** on exact main SHA `f2801fb27b4c102705999cc691fb146f7d6f1b25`. Python **221 tests PASS**, Android Kotlin compile, JVM unit tests and instrumentation-source compile PASS.
+- PR #61 exact PR checks `48213545502` (push) and `48213617203` (pull_request) are also SUCCESS on exact head `e968936acff28845c13069f2d96a03a5ec4ecac1`.
+- Current code-integrated source fixes #55/#56/#57/#58/#60/#61 include Gemini project-tier safety, asset metadata write-back verification, device acceptance harness expansion, session persistence warnings/corrupt-state preservation, and OpenRouter Free Router visual/tool route availability.
+- Main current at this checkpoint: `f2801fb27b4c102705999cc691fb146f7d6f1b25` (documentation commits may advance independently).
+- Physical Firebase Test Lab, live provider billing/rate/quota/fallback, actual Android FFmpeg/FFprobe, Gallery/MediaStore and end-to-end UI→Bridge→asset→render→Gallery/restart remain NOT RUN. Phase 0 NOT ACCEPTED; Phase 1 unauthorized; no release APK packaging.
