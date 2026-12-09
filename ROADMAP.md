@@ -1413,3 +1413,11 @@ PR #47 merged ke main sebagai `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; release APK packaging deferred.
 
 - PR #58 post-merge Engine Tests run `48211944566` SUCCESS pada exact merge SHA `7ae6e9f16f067a545bcff2327d3e43b213ce2631`: 212 Python tests dan seluruh Android compile/JVM/instrumentation-source jobs lulus.
+
+### 2026-12-09 — AUD-134: preserve corrupted session state (PR #60 active)
+
+- PR #60 exact head `c49a99caa78c6eabe8b86e4f4914ec7b1abe3899`.
+- Corrupt/unreadable existing session files are no longer normalized to empty state or overwritten. Direct `save_state()` checks existing state before replace; handoff uses safe empty context and the existing UI persistence warning.
+- Exact push `48212740637` and PR `48212747847`: Python 220 tests PASS; Android Kotlin/JVM/instrumentation-source checks are still running.
+- No merge until exact-head Android checks pass. No device storage fault-injection or Firebase Test Lab result.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED; no release APK.
