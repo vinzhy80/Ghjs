@@ -1457,3 +1457,16 @@ Engine Tests run `48214043248` on exact merge SHA `f2801fb27b4c102705999cc691fb1
 - Source-level regression gates lulus. Tidak ada bukti tambahan tentang runtime perangkat, Android MediaStore/System Gallery, live provider billing/usage, atau UI-driven full production E2E dari kedua PR ini.
 - Product readiness terakhir yang dinilai tetap 37/100 — NOT READY. Jangan menaikkan skor hanya berdasarkan merge/CI; acceptance Fase 0 masih terbuka.
 - Workflow physical-device tetap manual dengan Firebase credentials; belum ada run perangkat fisik. Build APK release tetap ditunda.
+### 2026-12-09 — PR #64: hardening jalur unduhan media
+
+- PR #64 merged ke main sebagai `0b8f84715490dab5b4f830b522ed3832c7fe4421` dari exact head `03113debd4f73a618a2577796e2aa97995bfafef`.
+- URL awal `media_fetcher.download()` sekarang divalidasi dengan public HTTP target policy (`engine.fetch._resolve_public_http_target`): HTTP(S) saja, tanpa credentials, local/reserved host, DNS error, atau DNS response non-global.
+- `engine.fetch` memperbaiki parsing explicit port 0 agar gagal tertutup.
+- Stock Worker menggunakan pinned public transport (`_safe_urlopen`) yang mem-validasi dan mem-pin setiap redirect; aliran file dibatasi 512 MiB, diverifikasi ukuran minimum, ditulis ke temp file, fsync, lalu atomic replace. Last-good asset tidak tertimpa pada failure.
+- Exact-head push `48217726699` dan PR `48217775430`: SUCCESS 2/2. Python suite 237 tests PASS; Kotlin/JVM/instrumentation-source compile PASS. Tidak ada APK packaging.
+- Post-merge run `48218108242` pada waktu commit ini: Python PASS; Android compile masih berjalan.
+
+#### Residual security boundary — belum selesai
+- Guard yt-dlp hanya memeriksa URL awal; yt-dlp child process tetap membuat extractor, redirect, manifest, dan segment requests melalui transport internalnya. Belum ada process-level egress proxy/sandbox yang mem-pin seluruh request tersebut.
+- Stock Worker Python-owned network path sudah menggunakan safe pinned transport. Itu tidak menutup egress internal yt-dlp.
+- Product readiness tetap 37/100 — NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED. Jangan menutup fase atau menyatakan full SSRF protection dari PR ini.
