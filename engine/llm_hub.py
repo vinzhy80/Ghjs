@@ -721,6 +721,7 @@ def _gemini_tools(schemas: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 ARTIFACT_MAX_BYTES = 2 * 1024 * 1024
 ARTIFACT_MAX_READ_CHARS = 12_000
 ARTIFACT_MAX_NAME_LENGTH = 128
+ARTIFACT_RESERVED_WORKSPACES = {"_attachments"}
 
 
 def _artifact_workspace_name(workspace: str) -> str:
@@ -735,7 +736,7 @@ def _artifact_workspace_name(workspace: str) -> str:
 
     if (
         not name
-        or name in (".", "..")
+        or name in ({".", ".."} | ARTIFACT_RESERVED_WORKSPACES)
         or len(name) > ARTIFACT_MAX_NAME_LENGTH
         or os.path.isabs(name)
         or "/" in name
