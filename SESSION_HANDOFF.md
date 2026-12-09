@@ -2,23 +2,22 @@
 
 > Compact continuation point for the next ChatGPT session. Read `PROJECT_MEMORY.md` for the full rules and project context.
 
-## Current checkpoint — 9 December 2026 (revalidated after PR #73)
+## Current checkpoint — 9 December 2026 (after PR #78)
 
-- Authorized work: Phase 0 source remediation, regression tests, CI validation, integration of verified fixes, and durable documentation.
-- Latest product-source merge: PR #73, `23d04adda2c199a7bb1a619013b92312bc1fc150`; subsequent main commits in this checkpoint are docs-only.
-- PR #69–#73 are merged. PR #73 exact-head runs `48249852102` / `48249858769` and post-merge Engine Tests run `48250243890` completed SUCCESS: Python 265, Node 78, Android Kotlin compile, JVM unit tests, and instrumentation-source compile.
-- Phase 0: IN PROGRESS / NOT ACCEPTED. Phase 1: unauthorized. APK packaging: deferred.
-- Numeric progress percentages and readiness/audit scorecards are retired; do not calculate or repeat them. Record only verified changes, exact test outcomes, and acceptance gates.
-- Physical-device acceptance, Android FFmpeg/FFprobe, full UI→provider→assets→render→Gallery E2E, MediaStore/System Gallery, force-stop/restart, and live zero-cost provider billing/quota/fallback remain unverified.
-- The manual Android device workflow requires secret `FIREBASE_SERVICE_ACCOUNT_JSON` plus variable `FIREBASE_PROJECT_ID`, or a connected ARM64 device through the local USB lane. No physical-device or provider-live result is claimed.
+- Main product-source merge: PR #78, `0cdf14e6f444caaba49cd32bf9d40b256b89222b`. Later main commits are documentation-only.
+- PR #74–#78 are merged. PR #75 exact-head push/PR CI `48252560385` / `48252573781` SUCCESS. PR #76 post-merge CI `48252096539` SUCCESS. PR #77 post-merge CI `48252275866` SUCCESS. PR #78 exact-head push/PR CI `48252799124` / `48252812741` SUCCESS.
+- PR #75 adds MediaStore video export, FileProvider playback, confirmed Gallery deletion, and expanded Android acceptance instrumentation. The test source now covers ARM64 Termux tools, repository workspace creation, FFmpeg/FFprobe, Bridge render, MediaStore, app/Bridge restart, and Gallery deletion.
+- Android physical workflow attempt `48252981548` stopped at credential preflight because `FIREBASE_SERVICE_ACCOUNT_JSON` and `FIREBASE_PROJECT_ID` are missing. No device or FFmpeg test ran.
+- Provider live workflow attempt `48253172692` stopped at credential preflight because `OPENROUTER_API_KEY` is missing. No live request, billing, quota, or provider fallback evidence exists.
+- Phase 0: IN PROGRESS / NOT ACCEPTED. Phase 1 unauthorized. APK packaging deferred. Numeric progress/audit/readiness scorecards remain retired.
 
 ## Immediate next actions
 
-1. Continue only from current `main`; inspect one new source-backed blocker at a time, avoiding duplicate branches and already-merged findings.
-2. Add a targeted regression test for each confirmed source defect, run exact-head CI, and integrate only after all required checks pass.
-3. In parallel, run the existing physical-device acceptance suite when its configured device lane is available; preserve logs and artifact evidence for bootstrap, Bridge, FFmpeg/FFprobe, Gallery, and restart.
-4. Close the missing user-driven UI→provider→asset→render→Gallery and live zero-cost-provider gates with actual runtime evidence. Do not infer those results from source tests or Kotlin compilation.
-5. Keep Phase 1 unauthorized and APK packaging deferred until Phase 0 is accepted.
+1. Continue only from current `main`; reconcile remaining source defects and avoid duplicating merged work.
+2. Obtain/configure the missing repository secret `FIREBASE_SERVICE_ACCOUNT_JSON` and variable `FIREBASE_PROJECT_ID`, then rerun Android Physical Device Acceptance on the ARM64 Firebase device.
+3. Obtain/configure `OPENROUTER_API_KEY`, run Live Zero-Cost Provider Acceptance, and inspect the sanitized artifact for actual model, zero generation cost, quota, and fallback evidence.
+4. Run the complete app workflow on device and close any failures in bootstrap, provider selection, scenes/assets, render, Gallery/MediaStore, and restart. Do not infer runtime acceptance from CI compilation.
+5. Keep Phase 1 unauthorized and release APK packaging deferred until Phase 0 is accepted.
 
 ## Session log
 
@@ -1207,3 +1206,14 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Reviewed the physical-device instrumentation source and render validation contract. It tests direct Bridge render/FFprobe/Gallery-index/app restart/Bridge restart; it does not constitute full UI-driven provider flow or MediaStore/System Gallery acceptance.
 - No physical Android device, live provider credentials/requests, or workflow-dispatch action is available in this session. No device/provider result is claimed; no APK packaged.
 - Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; APK deferred. Next: execute the existing manual Android acceptance lane with an ARM64 device and configured Firebase access, then close the remaining UI/provider/MediaStore evidence gates.
+
+
+### 2026-12-09 — PR #74–#78 integrated; physical/live acceptance attempted
+- PR #74 setup retry / Bridge lifecycle fix merged; exact-head CI `48251106101` SUCCESS.
+- PR #75 Gallery playback, confirmed deletion, MediaStore export, and expanded device acceptance instrumentation merged as `8d5dca22e46c61aedd0637cf786f8ecb29c1f734`; exact-head push/PR CI `48252560385` / `48252573781` SUCCESS.
+- PR #76 live OpenRouter acceptance workflow merged; post-merge CI `48252096539` SUCCESS.
+- PR #77 bootstrap health validation merged; post-merge CI `48252275866` SUCCESS.
+- PR #78 authoritative OpenRouter generation ID fix merged as `0cdf14e6f444caaba49cd32bf9d40b256b89222b`; exact-head push/PR CI `48252799124` / `48252812741` SUCCESS.
+- Triggered the physical-device workflow through a one-shot test branch. Run `48252981548` failed before build/device execution because repository secret `FIREBASE_SERVICE_ACCOUNT_JSON` and variable `FIREBASE_PROJECT_ID` are absent.
+- Triggered live OpenRouter acceptance through a one-shot test branch. Run `48253172692` failed before API request because secret `OPENROUTER_API_KEY` is absent.
+- These failures are configuration preflight failures, not source test failures. No physical-device or provider-live result is claimed.
