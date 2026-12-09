@@ -7,10 +7,10 @@ Fase aktif: Fase 0 — audit deliverable 84/100; product readiness 37/100 (NOT R
 ## Snapshot repository
 
 - Product readiness: **37/100 — NOT READY** (re-baseline 9 Desember 2026; audit Section 104). Audit deliverable completion: 84/100, metrik terpisah.
-- Branch terdaftar: 65. Pull request terbuka: 0. Issue terbuka: 0.
+- Branch terdaftar: 67. Pull request terbuka: 0. Issue terbuka: 0.
 - PR #30–#37 sudah terintegrasi ke main; PR historis lainnya sudah ditutup sebagai merged, superseded, atau quarantine.
-- main HEAD saat pembaruan 9 Desember 2026: 787f45165072b100a4820459bbebc90ca2cc56cd.
-- CI pasca-merge terbaru: Engine Tests run 48209552950 SUCCESS pada exact main SHA 787f45165072b100a4820459bbebc90ca2cc56cd (193 Python tests, Android Kotlin compile, JVM unit tests, instrumentation-source compile; tanpa APK packaging).
+- main HEAD saat pembaruan 9 Desember 2026: b98aa05212533502b3cc266907c4767e083137f9.
+- CI pasca-merge terakhir yang selesai: run 48209552950 SUCCESS pada main SHA 787f45165072b100a4820459bbebc90ca2cc56cd. Run terbaru setelah PR #56/#57: 48210659438 masih berjalan dan 48210842203 queued.
 - Compare dari 07f8fc7 ke main membuktikan 13 commit berikutnya hanya mengubah PROJECT_MEMORY.md, README.md, SESSION_HANDOFF.md, dan dokumen branch guide. Dengan demikian sumber kode main sama dengan sumber kode yang telah lulus CI; jangan menyebut CI dijalankan pada SHA 21aba243.
 - CI tersebut: 148/148 Python, 64/64 Node, bootstrap shell syntax, Kotlin compile, Android JVM tests, dan instrumentation-source compile PASS. Tidak ada APK release yang dibuat.
 - Angka ahead/behind di bawah adalah hitungan graf commit terhadap main@18a4e8b. Angka ini bukan ukuran perubahan source; squash merge dapat membuat branch yang kodenya sudah terintegrasi tetap tampak ahead/diverged.
@@ -193,3 +193,10 @@ Audit deliverable completion tetap 84/100 sebagai metrik historis terpisah. Hard
 - Branch audit/*, codex/*, stack phase-0/* lama, dan phase-1/security-data-integrity tetap dikarantina sampai setiap diff unik/ketergantungan diperiksa. Phase 1 belum diotorisasi.
 - Tiga kandidat dengan 0 commit ahead di atas layak dihapus setelah pemeriksaan workflow/reference terakhir. Tidak ada ref yang dihapus pada update ini karena koneksi GitHub yang tersedia tidak menyediakan aksi delete branch. Jangan menyatakan branch cleanup selesai.
 - Tidak ada open PR yang tertinggal. Semua perubahan baru harus bercabang dari main terkini dan satu remediasi terfokus per PR.
+
+
+### Addendum PR #56–#57 — 9 Desember 2026
+- fix/asset-writeback-fail-closed-20261209 (#56) merged sebagai ed68fe92126d8a227b636c1154c6b11b3612c006; arsip, jangan cherry-pick ulang.
+- test/android-device-render-bridge-restart-acceptance-20261209 (#57) merged sebagai b98aa05212533502b3cc266907c4767e083137f9; arsip, jangan cherry-pick ulang.
+- PR #56 exact-head push/PR CI lulus; post-merge run 48210659438 masih berjalan saat snapshot. PR #57 exact-head push/PR CI lulus; post-merge run 48210842203 queued. Tidak ada physical Firebase Test Lab run.
+- Branch refs kini 67 dan open PR 0. Tiga kandidat prune yang telah diidentifikasi sebelumnya tetap belum dihapus; aksi delete-ref tidak tersedia.
