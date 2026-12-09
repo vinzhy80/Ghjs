@@ -1351,3 +1351,14 @@ PR #47 merged ke main sebagai `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - PR #55 is in progress. Gemini model-level Free Tier compatibility is not treated as proof that the Google AI Studio project is on the Free usage tier. Auto Router now excludes Gemini while that project-tier status is unknown; explicit manual selection remains available with a warning. Exact-head Python push/PR checks passed (193 tests); Android jobs still pending.
 - No live Gemini request or billing-tier verification was performed. The conservative exclusion avoids automatic use until the project tier can be confirmed.
 - Product readiness remains **37/100 — NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no APK packaging.
+
+
+### 2026-12-09 — Gemini project billing-tier safety merged (PR #55)
+
+- PR #55 merged ke main sebagai `787f45165072b100a4820459bbebc90ca2cc56cd`.
+- Gemini model-level Free Tier compatibility is no longer treated as proof of project-level Free usage tier. Because `GET /models` cannot establish the Google AI Studio project's billing tier, Gemini models are marked `auto_free=False` and excluded from Auto Router while tier status is unknown. Explicit manual selection remains possible with an Android Settings warning.
+- Exact PR head `0718252399a4b0213ebb080eb1fd060f06b138db`: push `48209228857` and PR `48209251205` SUCCESS; 193 Python tests and Android Kotlin/JVM/instrumentation-source compile passed.
+- Post-merge main run `48209552950`: Python 193 tests PASS; Android job still running at this update.
+- PR #54 post-merge run `48208857838` completed SUCCESS on exact SHA `50ff73483aa9d23c0aa2c4ec6f75646a00cffaeb`.
+- Manual Gemini use can still incur charges if the project is on Paid Tier. No billing-tier live verification or provider request was performed.
+- Product readiness remains **37/100 — NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no APK packaging.
