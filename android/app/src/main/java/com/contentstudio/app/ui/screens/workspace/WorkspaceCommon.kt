@@ -135,7 +135,7 @@ fun StudioAssetSheet(
     item: GalleryFileItem,
     workspaceName: String = "",
     onDismiss: () -> Unit,
-    onDeleted: () -> Unit,
+    onDeleted: () -> Unit = {},
 ) {
     val colors = StudioPalette.current
     val context = LocalContext.current
@@ -278,7 +278,7 @@ fun StudioAssetSheet(
                             deleting = true
                             scope.launch {
                                 val removed = withContext(Dispatchers.IO) {
-                                    StudioRepository.deleteMediaFiles(listOf(item.path))
+                                    LinuxRuntimeManager.deleteMediaFiles(listOf(item.path))
                                 }
                                 if (removed) {
                                     StudioRepository.refreshGallery()
