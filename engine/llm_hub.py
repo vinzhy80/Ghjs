@@ -1353,7 +1353,27 @@ def run_cli_agent(provider: str, model: str, handoff_block: str, prompt: str,
 # Working memory sync & turn orchestration
 # ---------------------------------------------------------------------------
 
-def _sync_working_memory(workspace: str, session_id: Optional[str]) -> None:
+_CONTEXT_PERSISTENCE_WARNING = (
+    "Memori sesi gagal disimpan. Jawaban tetap tersedia, tetapi riwayat atau "
+    "konteks percakapan mungkin tidak lengkap."
+)
+
+
+def _append_context_persistence_warning(warnings: List[str]) -> None:
+    if _CONTEXT_PERSISTENCE_WARNING not in warnings:
+        warnings.append(_CONTEXT_PERSISTENCE_WARNING)
+
+
+def _persist_context_safely(warnings: List[str], writer: Callable[[], Any]) -> bool:
+    try:
+        writer()
+        return True
+    except cm.ContextPersistenceError:
+        _append_context_persistence_warning(warnings)
+        return False
+
+
+def _sync_working_memory(workspace: str, session_id: Optional[str]) -> bool:
     project = workspace or ""
     patch: Dict[str, Any] = {"active_project": project}
     if project:
@@ -1426,7 +1446,11 @@ def _sync_working_memory(workspace: str, session_id: Optional[str]) -> None:
                     patch["completed_steps"] = steps
             except Exception:
                 pass
-    cm.refresh_working_memory(session_id, project, patch)
+    try:
+        cm.refresh_working_memory(session_id, project, patch)
+        return True
+    except cm.ContextPersistenceError:
+        return False
 
 
 def _resolve_route(provider: str, model: Optional[str], effort: str,
@@ -1569,7 +1593,9 @@ def run_agent_turn(
     effort = (effort or cfg.get("reasoning_effort") or "medium").lower()
     attachments = [a for a in (attachments or []) if a]
     started = time.time()
-    _sync_working_memory(workspace, session_id)
+    context_persistence_warnings: List[str] = []
+    if not _sync_working_memory(workspace, session_id):
+        _append_context_persistence_warning(context_persistence_warnings)
 
     # Tier 0: jika pesan memuat URL YouTube/artikel, ambil data NYATA lebih dulu
     # (timer ketat) lalu susun brief riset sebelum model mana pun menebak.
@@ -1709,13 +1735,26 @@ def run_agent_turn(
         summary_source = reply[:1200] if reply else "Analisis visual selesai."
         for path in attachments:
             visual_summaries[path] = summary_source
-    cm.record_turn("user", user_prompt, used_model, used_provider, "", session_id,
-                   workspace, attachments=attachments)
-    cm.record_turn("assistant", reply, used_model, used_provider,
-                   " ; ".join(tool_steps)[:600], session_id, workspace,
-                   attachments=attachments, visual_summaries=visual_summaries)
+    _persist_context_safely(
+        context_persistence_warnings,
+        lambda: cm.record_turn(
+            "user", user_prompt, used_model, used_provider, "", session_id,
+            workspace, attachments=attachments
+        ),
+    )
+    _persist_context_safely(
+        context_persistence_warnings,
+        lambda: cm.record_turn(
+            "assistant", reply, used_model, used_provider,
+            " ; ".join(tool_steps)[:600], session_id, workspace,
+            attachments=attachments, visual_summaries=visual_summaries
+        ),
+    )
     for step in tool_steps:
-        cm.add_completed_step(step, session_id, workspace)
+        _persist_context_safely(
+            context_persistence_warnings,
+            lambda step=step: cm.add_completed_step(step, session_id, workspace),
+        )
 
     meta = {
         "mode": "auto" if (provider or "auto").lower() == "auto" else "manual",
@@ -1726,6 +1765,10 @@ def run_agent_turn(
         "tokens": tokens,
         "latencyMs": int((time.time() - started) * 1000),
         "switchedFrom": switched_from,
+        "memory_persisted": not context_persistence_warnings,
+        "memory_warning": (
+            _CONTEXT_PERSISTENCE_WARNING if context_persistence_warnings else ""
+        ),
     }
     _emit_meta(meta)
     if event_callback:
