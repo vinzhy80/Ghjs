@@ -10,15 +10,16 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 - Peta semua branch dan keputusan retensi/pembersihan: [docs/BRANCH-GUIDE.md](docs/BRANCH-GUIDE.md).
 - Aturan kerja lintas sesi: PROJECT_MEMORY.md dan SESSION_HANDOFF.md.
 
-## Status terkini — 9 Desember 2026 (checkpoint setelah PR #64)
+## Status terkini — 9 Desember 2026
 
-- Baseline `main`: `0b8f84715490dab5b4f830b522ed3832c7fe4421` (source + hardening PR #64).
-- PR #62: Gallery refresh/error/retry state disatukan; merge `81827f77e2937bbbf0dc05b07f0e78f6e02e210f`; CI exact-head dan post-merge lulus.
-- PR #63: Auto Router fail-closed jika quota evidence hilang; merge `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6`; CI exact-head dan post-merge lulus.
-- PR #64: media download URL/transport hardening; merge `0b8f84715490dab5b4f830b522ed3832c7fe4421`. Push run `48217726699` dan PR run `48217775430` PASS 2/2; 237 Python tests + Android Kotlin/JVM/instrumentation-source compile. Post-merge run `48218108242`: Python PASS, Android compile masih berjalan pada checkpoint.
-- Inventaris: 74 branch refs; 64 PR historis (33 merged, 31 closed-unmerged), 0 open. Tidak ada branch yang dihapus.
-- **Product readiness tetap 37/100 — NOT READY.** Skor kelengkapan audit 84/100 adalah metrik terpisah.
-- Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi. Tidak ada APK release build.
+- Main HEAD: `5201824f1f1714c4c579b0005ef73ed2c60d72fb` (PR #65 AUD-136 merge).
+- PR #65 menutup jalur traversal/alias workspace di Reference DNA, asset router, local/stock workers, dan Master CLI melalui validasi path kanonis.
+- Post-merge Engine Tests run `48219303256` pada exact main SHA di atas: **SUCCESS**. Hasil: **244 Python tests**, **78 Node tests**, Android Kotlin compile, JVM tests, dan instrumentation-source compile PASS.
+- Branch refs: **76**. Pull request historis: **65** (34 merged, 31 closed-unmerged), 0 open. Tidak ada branch ref yang dihapus.
+- Audit deliverable Phase 0: **84/100** (metrik kelengkapan audit, bukan readiness). **Product readiness: 37/100 — NOT READY**. Phase 0 tetap IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi.
+- Residual yt-dlp egress dari PR #64 belum tertutup: URL awal dan Stock Worker sudah di-hardening, tetapi internal extractor/redirect/manifest/segment networking masih perlu dibatasi dan diuji.
+- Belum ada bukti physical Android acceptance, FFmpeg/FFprobe runtime perangkat, MediaStore/System Gallery, full user-driven UI→render E2E, atau live zero-cost provider/billing/quota/fallback. Tidak ada APK release build.
+
 ## Blocker Fase 0
 
 1. Uji bundled Termux ARM64 dan manifest SYMLINKS.txt pada perangkat Android nyata.

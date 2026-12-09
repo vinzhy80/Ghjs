@@ -956,3 +956,15 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Product readiness tetap 37/100 — NOT READY; audit deliverable 84/100 adalah metrik terpisah. Phase 0 tetap IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi.
 - CI bukan physical-device acceptance. Firebase lane manual dan memerlukan `FIREBASE_SERVICE_ACCOUNT_JSON` serta `FIREBASE_PROJECT_ID`; belum ada bukti runtime Android nyata, Gallery/MediaStore UI, user-driven full E2E, atau live provider zero-cost/billing/quota/fallback.
 - Tidak ada APK release build.
+
+## Mainline checkpoint — PR #65 (9 Desember 2026)
+
+- PR #65 `fix(workspaces): reject traversal in workspace path helpers` merged ke `main` sebagai `5201824f1f1714c4c579b0005ef73ed2c60d72fb`; exact PR head `3a8ae73087e31ee5a8485bbedebf3b5a592d91b5`.
+- Temuan AUD-136 ditangani dengan modul bersama `engine/workspace_paths.py`. Workspace name wajib satu komponen path; dot segments, separator, control characters, symlinked workspaces root, dan symlinked workspace child ditolak. Reference DNA, asset router, local/stock worker, serta project-facing CLI menggunakan guard yang sama.
+- Regression suite baru mencakup valid path, traversal aliases, malformed names, symlink root/child, pencegahan write ke parent, dan call sites Reference DNA/router/workers/CLI.
+- Exact-head push run `48219001386` dan PR run `48219040743`: **SUCCESS 2/2**. Python **244 tests PASS**, Node **78 tests PASS**, Android Kotlin/JVM/instrumentation-source compile **PASS**. Post-merge main run `48219303256` pada exact merge SHA `5201824f1f1714c4c579b0005ef73ed2c60d72fb` juga **SUCCESS 2/2**.
+- Repository inventory setelah PR #65: **76 branch refs**, **65 PR historis** (34 merged, 31 closed-unmerged), **0 open PR**. Tidak ada branch yang dihapus; koneksi GitHub tidak mengekspos delete-ref.
+- Product readiness tetap **37/100 — NOT READY**; audit deliverable **84/100** adalah metrik terpisah. Phase 0 tetap IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi.
+- Hard gates yang masih terbuka: physical ARM64/Termux runtime, FFmpeg/FFprobe nyata, full user-driven UI → AI/assets → render → Gallery/MediaStore → playback/delete/restart, dan live zero-cost provider/billing/quota/fallback.
+- Residual yt-dlp egress dari PR #64 tetap terbuka. Branch `fix/ytdlp-forced-public-egress-proxy-20261209` sedang ditinjau terpisah; belum ada integrasi dan belum boleh diklaim sebagai process-level isolation.
+- Tidak ada APK release packaging.

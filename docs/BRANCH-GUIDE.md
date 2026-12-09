@@ -7,12 +7,12 @@ Fase aktif: Fase 0 — audit deliverable 84/100; product readiness 37/100 (NOT R
 ## Snapshot repository
 
 - Product readiness: **37/100 — NOT READY** (re-baseline 9 Desember 2026; audit Section 104). Audit deliverable completion: 84/100, metrik terpisah.
-- Branch terdaftar: 67. Pull request terbuka: 0. Issue terbuka: 0.
+- Branch terdaftar: 76. Pull request historis: 65 (34 merged, 31 closed-unmerged); PR terbuka: 0. Issue terbuka: 0.
 - PR #30–#37 sudah terintegrasi ke main; PR historis lainnya sudah ditutup sebagai merged, superseded, atau quarantine.
-- main HEAD saat pembaruan 9 Desember 2026: b98aa05212533502b3cc266907c4767e083137f9.
-- CI pasca-merge terakhir yang selesai: run 48209552950 SUCCESS pada main SHA 787f45165072b100a4820459bbebc90ca2cc56cd. Run terbaru setelah PR #56/#57: 48210659438 masih berjalan dan 48210842203 queued.
-- Compare dari 07f8fc7 ke main membuktikan 13 commit berikutnya hanya mengubah PROJECT_MEMORY.md, README.md, SESSION_HANDOFF.md, dan dokumen branch guide. Dengan demikian sumber kode main sama dengan sumber kode yang telah lulus CI; jangan menyebut CI dijalankan pada SHA 21aba243.
-- CI tersebut: 148/148 Python, 64/64 Node, bootstrap shell syntax, Kotlin compile, Android JVM tests, dan instrumentation-source compile PASS. Tidak ada APK release yang dibuat.
+- main HEAD saat pembaruan 9 Desember 2026: 5201824f1f1714c4c579b0005ef73ed2c60d72fb.
+- CI pasca-merge terbaru: run 48219303256 SUCCESS pada exact main SHA 5201824f1f1714c4c579b0005ef73ed2c60d72fb; 244 Python tests, 78 Node tests, Android Kotlin/JVM/instrumentation-source compile.
+- Main source dan CI terbaru diverifikasi pada exact merge SHA 5201824f1f1714c4c579b0005ef73ed2c60d72fb; jangan membawa klaim/angka CI historis sebagai hasil terbaru.
+- CI tersebut: 244 Python tests dan 78 Node tests lulus; Android Kotlin compile, JVM tests, dan instrumentation-source compile PASS. Tidak ada APK release yang dibuat.
 - Angka ahead/behind di bawah adalah hitungan graf commit terhadap main@18a4e8b. Angka ini bukan ukuran perubahan source; squash merge dapat membuat branch yang kodenya sudah terintegrasi tetap tampak ahead/diverged.
 
 ## Peta seluruh branch
@@ -25,7 +25,7 @@ Fase aktif: Fase 0 — audit deliverable 84/100; product readiness 37/100 (NOT R
 | codex/security-hardening | 66adb5453d | 274/251 | Karantina kandidat lama PR #1; 274/251; jangan merge wholesale. |
 | codex/stabilization-audit | 3d9e852d67 | 287/251 | Snapshot stabilisasi pra-baseline; 287/251; referensi historis, bukan baseline. |
 | docs/content-studio-roadmap | 31d73db997 | 106/175 | Roadmap resmi 8 fase; 106/175; pertahankan sebagai branch dokumen. |
-| main | 21aba2439c | 0/0 | Baseline produk tunggal; kode sama dengan baseline CI 07f8fc7, tujuh commit sesudahnya hanya dokumentasi. |
+| main | 5201824f1f17 | 0/0 | Baseline produk tunggal; PR #65 AUD-136 terintegrasi dan post-merge CI run 48219303256 SUCCESS. |
 | phase-0/accelerated-closeout-2026-12-08 | de5abed88b | 57/57 | Stack closeout awal PR #15; 57/57; historis, digantikan konsolidasi berikutnya. |
 | phase-0/android-device-test-lab | 356fee1bf1 | 17/57 | Lane perangkat awal PR #11; 17/57; ditutup dan disupersede oleh lane PR #33. |
 | phase-0/android-provider-selection-safe-20261208 | 7f97b9afa8 | 27/14 | Kandidat provider/UI dan secret-transport PR #36; 27/14; PR merged, branch arsip. |
@@ -281,3 +281,10 @@ Tidak ada branch refs yang dihapus. Koneksi GitHub yang tersedia tidak memiliki 
 - Perubahan source: validasi awal URL yt-dlp melalui public-host policy, explicit zero-port rejection pada `engine.fetch`, dan hardening Stock Worker dengan pinned transport/redirects, bounded stream 512 MiB, temporary file serta atomic publish.
 - Residual eksplisit: validasi URL awal tidak mengendalikan request internal yt-dlp untuk extractor/redirect/manifest/segment. Jangan merge/label status keamanan ini sebagai complete; perlu process egress proxy/sandbox yang tervalidasi.
 - Inventaris repo: 74 branch refs, 64 PR historis (33 merged, 31 closed-unmerged), 0 open. Branch #64 merged source branch dipertahankan sebagai arsip; belum ada delete-ref operation.
+
+### Addendum — PR #65 workspace path validation (9 Desember 2026)
+- PR #65 merged sebagai `5201824f1f1714c4c579b0005ef73ed2c60d72fb` dari exact head `3a8ae73087e31ee5a8485bbedebf3b5a592d91b5`.
+- AUD-136 menambahkan `engine/workspace_paths.py` dan mengganti basename-normalization yang tidak aman di Reference DNA, asset router, local/stock workers, serta Master CLI.
+- Exact-head push/PR runs `48219001386` / `48219040743` SUCCESS; 244 Python, 78 Node, Kotlin/JVM/instrumentation-source checks lulus. Post-merge run `48219303256` SUCCESS.
+- Branch hasil PR #65 dipertahankan sebagai arsip. Branch refs 76; 65 PR historis (34 merged,31 closed-unmerged), 0 open. Tidak ada branch ref dihapus.
+- Egress yt-dlp masih residual. Branch `fix/ytdlp-forced-public-egress-proxy-20261209` aktif dan harus direview sebagai perubahan terfokus; branch tersebut belum mempunyai PR pada checkpoint ini.

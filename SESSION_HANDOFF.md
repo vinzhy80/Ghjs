@@ -1042,3 +1042,20 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Buktikan provider live gratis: harga input/output nol, kuota, billing, rate limit, fallback dan usage evidence.
 - 74 branch refs; 64 PR historis (33 merged, 31 closed-unmerged), 0 open. Branch fix PR #64 tetap sebagai arsip; delete refs belum dilakukan.
 - Product readiness tetap 37/100 NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi. Tidak ada APK release build.
+
+## Handoff — setelah PR #65 (9 Desember 2026)
+
+### Mainline dan validasi
+- Main HEAD: `5201824f1f1714c4c579b0005ef73ed2c60d72fb` (PR #65 merge).
+- PR #65 exact head: `3a8ae73087e31ee5a8485bbedebf3b5a592d91b5`; push run `48219001386` dan PR run `48219040743` **SUCCESS 2/2**.
+- Regression results: Python **244 tests PASS**, Node **78 tests PASS**, Android Kotlin/JVM/instrumentation-source compile **PASS**. Post-merge Engine Tests run `48219303256` pada merge SHA yang sama **SUCCESS 2/2**.
+- PR #65 menutup AUD-136 source-level: seluruh workspace path helpers memakai validator kanonis, menolak traversal/alias, control chars, symlink root, serta symlink workspace. Ini tidak mengklaim device filesystem fault injection.
+- Repository inventory: 76 branch refs; 65 historical PR, 34 merged, 31 closed-unmerged, 0 open. Tidak ada ref dihapus.
+
+### Residual dan langkah berikut
+- PR #64 URL guard + bounded Stock Worker sudah integrated, tetapi internal yt-dlp requests/redirects/manifests/segments belum dibuktikan terkendali.
+- Branch `fix/ytdlp-forced-public-egress-proxy-20261209` sedang mengembangkan proxy loopback yang mem-pin public destinations. Re-fetch current branch head and CI, review protocol coverage and bypass paths, and do not merge docs from that divergent branch wholesale.
+- Physical-device acceptance tetap NOT RUN: Firebase Test Lab memerlukan secret `FIREBASE_SERVICE_ACCOUNT_JSON` dan variable `FIREBASE_PROJECT_ID`; tidak tersedia action dispatch dari koneksi GitHub saat ini. Jangan mengklaim FFmpeg/FFprobe, Gallery/MediaStore, app/Bridge restart, atau full UI E2E telah berjalan di device nyata.
+- Live provider request, actual zero-dollar billing, account-specific quota/rate limits, dan fallback belum terbukti.
+- Product readiness tetap 37/100 — NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. No APK release build.
+- Next: close/review residual yt-dlp egress with exact-head tests, then pursue authorized physical-device and provider-live acceptance. Avoid repeating AUD-136/AUD-135/#64 work.
