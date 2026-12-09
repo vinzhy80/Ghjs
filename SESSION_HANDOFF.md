@@ -780,3 +780,16 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Product readiness remains **37/100 — NOT READY**, historical audit docs completion **84/100** separate; Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 unauthorized.
 - Still unverified: physical Android ARM64 bootstrap/SYMLINKS, Termux/Bridge startup and restart, on-device FFmpeg/FFprobe, real Gallery/media playback/range/delete/recovery, full UI→provider→assets→render→Gallery E2E, and live zero-cost provider price/quota/fallback. CI is not device acceptance; no APK release packaged.
 - Immediate next action: verify run `48203900428`; then continue next concrete source blocker after auditing current main. Do not reopen old PR branches or create overlapping work. Use existing physical acceptance lane when repository Firebase secret/variable or local ARM64 access exists; no secrets sent in chat.
+
+
+### 2026-12-09 — PR #47 render-status recovery and workspace isolation merged
+
+- Defect: Project Board ignored failed initial and active `getRenderStatus()` calls; status outage could hide a running render or leave stale progress without an error.
+- Defect: non-2xx HTTP error JSON could be returned as a successful result and interpreted as an actual FFmpeg job `error`, because the parser only checked that `status` existed.
+- PR #47 merged as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
+- Initial status lookup retries until known; active polling continues through outages while preserving last progress and surfacing a warning. Unknown statuses are retried. Non-idle statuses require a job ID; HTTP error envelope is a polling error, not a job failure. Render UI state is scoped by workspace.
+- Added `RenderStatusPollingContractTest` and `RenderStatusResponseContractTest`.
+- Exact PR head `6e821ce23fd69830f3b4da583dac3302870257a2`, run `48203480613` SUCCESS: 179 Python, 66 Node, shell syntax, Kotlin compile, JVM tests, instrumentation-source compile.
+- Post-merge main run `48203900428` SUCCESS on exact merge SHA.
+- No physical-device network-cut or FFmpeg E2E test. Readiness remains 37/100, Phase 0 IN PROGRESS / NOT ACCEPTED.
+- PR #48 currently handles Bridge media-key storage / JSON body limits; avoid duplicate implementation.
