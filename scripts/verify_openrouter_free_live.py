@@ -60,6 +60,19 @@ def extract_generation_id(response: dict, headers: dict) -> str:
     return body_id if body_id.startswith("gen-") else ""
 
 
+def extract_answer_text(content) -> str:
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts = [
+            str(part.get("text") or "").strip()
+            for part in content
+            if isinstance(part, dict) and part.get("type") in ("text", "output_text")
+        ]
+        return " ".join(part for part in parts if part).strip()
+    return ""
+
+
 def main() -> int:
     key = os.environ.get("OPENROUTER_API_KEY", "").strip()
     if not key:
@@ -93,9 +106,11 @@ def main() -> int:
     if not candidates:
         raise RuntimeError("Tidak ada model :free dengan harga input dan output nol pada katalog live.")
 
-    limit_remaining = key_data.get("limit_remaining")
-    if isinstance(limit_remaining, (int, float)) and limit_remaining <= 0:
-        raise RuntimeError("API key OpenRouter sudah mencapai batas kreditnya.")
+    # A zero paid-spend budget is not proof that a zero-priced :free model
+    # cannot run. OpenRouter permits free variants without a credit purchase;
+    # the actual completion request is authoritative and will surface any
+    # real account/key restriction (for example, HTTP 402). Never try a paid
+    # model as a fallback when this request fails.
 
     ids = [item["id"] for item in candidates]
     response, headers = request_json("POST", "/chat/completions", key, {
@@ -105,7 +120,7 @@ def main() -> int:
             {"role": "system", "content": "Reply with the exact token requested."},
             {"role": "user", "content": "Reply exactly: CONTENTSTUDIO_FREE_PROVIDER_OK"},
         ],
-        "max_tokens": 48,
+        "max_tokens": 256,
         "temperature": 0,
         "usage": {"include": True},
     })
@@ -113,43 +128,81 @@ def main() -> int:
     if not choices or not isinstance(choices[0], dict):
         raise RuntimeError("Provider live tidak mengembalikan completion.")
     message = choices[0].get("message") or {}
-    answer = str(message.get("content") or "").strip()
-    if not answer:
-        raise RuntimeError("Provider live mengembalikan jawaban kosong.")
+    answer = extract_answer_text(message.get("content"))
+    selected_model = str(response.get("model") or "").strip()
+    if selected_model not in ids or not selected_model.lower().endswith(":free"):
+        raise RuntimeError(
+            "Provider memilih model di luar rantai kandidat :free yang telah diverifikasi."
+        )
     generation_id = extract_generation_id(response, headers)
     if not generation_id:
         raise RuntimeError("ID generation tidak tersedia; biaya aktual tidak dapat diverifikasi.")
 
-    generation = None
-    for _ in range(12):
-        try:
-            generation, _ = request_json("GET", "/generation?" + urlencode({"id": generation_id}), key)
-            data = generation.get("data") if isinstance(generation, dict) else None
-            if isinstance(data, dict) and data.get("total_cost") is not None:
-                break
-        except RuntimeError:
-            generation = None
-        time.sleep(2)
-    gen_data = generation.get("data") if isinstance(generation, dict) else None
-    if not isinstance(gen_data, dict) or gen_data.get("total_cost") is None:
-        raise RuntimeError("Biaya aktual generation belum tersedia; acceptance tidak boleh dianggap lulus.")
-    if not zero_price(gen_data.get("total_cost")):
-        raise RuntimeError("Biaya aktual generation bukan nol; model/provider tidak memenuhi zero-cost.")
-
     usage = response.get("usage") or {}
     if not isinstance(usage, dict) or int(usage.get("total_tokens") or 0) <= 0:
         raise RuntimeError("Usage token tidak tersedia untuk audit request live.")
+
+    response_cost = usage.get("cost")
+    cost_source = "completion_usage"
+    generation = None
+    gen_data = None
+    if response_cost is None:
+        last_generation_error = ""
+        generation_data_keys = []
+        # The completion response normally includes actual billed usage.cost.
+        # Query generation stats only when that direct cost field is absent.
+        for attempt in range(30):
+            try:
+                generation, _ = request_json("GET", "/generation?" + urlencode({"id": generation_id}), key)
+                data = generation.get("data") if isinstance(generation, dict) else None
+                if isinstance(data, dict):
+                    generation_data_keys = sorted(str(name) for name in data.keys())
+                    if data.get("total_cost") is not None:
+                        gen_data = data
+                        break
+            except RuntimeError as exc:
+                generation = None
+                last_generation_error = str(exc)[:240]
+            if attempt < 29:
+                time.sleep(2)
+        if gen_data is None or gen_data.get("total_cost") is None:
+            detail = f"; last_api_error={last_generation_error}" if last_generation_error else ""
+            keys = f"; response_data_keys={generation_data_keys}" if generation_data_keys else ""
+            raise RuntimeError(
+                "Biaya aktual tidak tersedia pada completion usage maupun generation stats; "
+                f"acceptance tidak boleh dianggap lulus{detail}{keys}."
+            )
+        response_cost = gen_data.get("total_cost")
+        cost_source = "generation_stats"
+
+    if not zero_price(response_cost):
+        raise RuntimeError(
+            f"Biaya aktual request bukan nol ({response_cost}); model/provider tidak memenuhi zero-cost."
+        )
+
+    if not answer:
+        finish_reason = str(choices[0].get("finish_reason") or "unknown")
+        selected_model = str(response.get("model") or gen_data.get("model") or "unknown")
+        reasoning_present = bool(message.get("reasoning") or message.get("reasoning_details"))
+        tool_calls_present = bool(message.get("tool_calls"))
+        raise RuntimeError(
+            "Provider live tidak mengembalikan teks jawaban "
+            f"(model={selected_model}, finish_reason={finish_reason}, "
+            f"reasoning_present={reasoning_present}, tool_calls_present={tool_calls_present}, "
+            f"total_tokens={int(usage.get('total_tokens') or 0)})."
+        )
 
     after, _ = request_json("GET", "/auth/key", key)
     after_data = after.get("data") if isinstance(after, dict) else {}
     report = {
         "status": "PASS",
         "provider": "openrouter",
-        "selected_model": str(response.get("model") or gen_data.get("model") or ""),
+        "selected_model": selected_model,
         "candidate_fallback_chain": ids,
         "catalog_candidates": candidates,
         "generation_id": generation_id,
-        "generation_cost_usd": str(gen_data.get("total_cost")),
+        "generation_cost_usd": str(response_cost),
+        "cost_evidence_source": cost_source,
         "input_tokens": int(usage.get("prompt_tokens") or 0),
         "output_tokens": int(usage.get("completion_tokens") or 0),
         "total_tokens": int(usage.get("total_tokens") or 0),
