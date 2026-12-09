@@ -48,8 +48,7 @@ class StudioCliBridgeContractTests(unittest.TestCase):
         with patch.object(studio_cli, "BRIDGE_AUTH_TOKEN", ""), patch.object(
             studio_cli.urllib.request, "urlopen"
         ) as urlopen:
-            with self.assertRaisesRegex(RuntimeError, "Token autentikasi Bridge"):
-                studio_cli.call_bridge("GET", "/workspaces")
+            self.assertIsNone(studio_cli.call_bridge("GET", "/workspaces"))
         urlopen.assert_not_called()
 
     def test_call_bridge_preserves_http_auth_and_lifecycle_errors(self):
