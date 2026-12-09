@@ -36,6 +36,8 @@ const CHANNELS_FILE = path.join(CONTENT_STUDIO_DIR, 'channels.json');
 const PATTERNS_FILE = path.join(CONTENT_STUDIO_DIR, 'patterns.json');
 const LIBRARY_DIR = path.join(CONTENT_STUDIO_DIR, 'library');
 const LIBRARY_CATEGORIES = ['video', 'audio', 'image', 'other'];
+const MEDIA_KEYS_FILE = path.join(CONTENT_STUDIO_DIR, '.cache', 'media_keys.json');
+const MAX_JSON_BODY_BYTES = 2 * 1024 * 1024;
 
 const ANTIGRAVITY_BIN = path.join(PREFIX_DIR, 'bin', 'antigravity');
 const AUTH_MARKER_FILE = path.join(HOME_DIR, '.antigravity_auth_ok');
@@ -521,24 +523,77 @@ function sendJson(res, statusCode, data) {
   res.end(body);
 }
 
-function readJsonBody(req) {
+function bodyTooLargeError() {
+  const error = new Error('Body terlalu besar');
+  error.code = 'BODY_TOO_LARGE';
+  error.statusCode = 413;
+  return error;
+}
+
+function bodyErrorStatus(error, fallback = 400) {
+  return error && error.code === 'BODY_TOO_LARGE' ? 413 : fallback;
+}
+
+function readJsonBody(req, maxBytes = MAX_JSON_BODY_BYTES) {
   return new Promise((resolve, reject) => {
-    let raw = '';
+    const chunks = [];
+    let totalBytes = 0;
+    let overflow = false;
+    let settled = false;
+
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
+
+    // Reject a declared oversized request before buffering its body. Keep the
+    // request flowing and discard subsequent chunks so the handler can return
+    // a deterministic 413 without retaining attacker-controlled data.
+    const contentLength = req.headers && req.headers['content-length'];
+    if (contentLength !== undefined) {
+      const declared = String(contentLength).trim();
+      if (!/^\d+$/.test(declared) || !Number.isSafeInteger(Number(declared))) {
+        fail(Object.assign(new Error('Content-Length tidak valid'), { code: 'INVALID_CONTENT_LENGTH' }));
+      } else if (Number(declared) > maxBytes) {
+        overflow = true;
+        fail(bodyTooLargeError());
+      }
+    }
+
     req.on('data', (chunk) => {
-      raw += chunk;
-      if (raw.length > 2 * 1024 * 1024) {
-        reject(new Error('Body terlalu besar'));
+      if (overflow) return;
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      totalBytes += buffer.length;
+      if (totalBytes > maxBytes) {
+        overflow = true;
+        chunks.length = 0;
+        totalBytes = 0;
+        fail(bodyTooLargeError());
+        return;
       }
+      chunks.push(buffer);
     });
+
     req.on('end', () => {
-      if (!raw.trim()) return resolve({});
+      if (overflow || settled) return;
+      settled = true;
+      if (totalBytes === 0) {
+        resolve({});
+        return;
+      }
       try {
-        resolve(JSON.parse(raw));
-      } catch (e) {
-        reject(e);
+        const raw = Buffer.concat(chunks, totalBytes).toString('utf8');
+        resolve(raw.trim() ? JSON.parse(raw) : {});
+      } catch (error) {
+        reject(error);
       }
     });
-    req.on('error', reject);
+
+    req.on('error', fail);
+    req.on('aborted', () => {
+      fail(Object.assign(new Error('Request dibatalkan sebelum selesai'), { code: 'REQUEST_ABORTED' }));
+    });
   });
 }
 
@@ -3327,12 +3382,19 @@ async function executeRenderPipeline(cleanWs, proj, options, job) {
 
 // ── Unified Agent Hub V3.7 helpers ──────────────────────────────────────────
 
-function studioPythonEnv() {
+function withMediaKeysEnv(env = {}) {
   return {
+    ...env,
+    CONTENTSTUDIO_MEDIA_KEYS_FILE: MEDIA_KEYS_FILE,
+  };
+}
+
+function studioPythonEnv() {
+  return withMediaKeysEnv({
     ...getAntigravityEnv(false),
     CONTENTSTUDIO_ROOT: CONTENT_STUDIO_DIR,
     PYTHONPATH: CONTENT_STUDIO_DIR,
-  };
+  });
 }
 
 function runStudioPython(args, timeoutMs = 60000) {
@@ -3804,8 +3866,6 @@ async function handleChat(req, res) {
 
 // ── Media Engine & Stock Operations ─────────────────────────────────────────
 
-const MEDIA_KEYS_FILE = path.join(CONTENT_STUDIO_DIR, '.cache', 'media_keys.json');
-
 function getMediaConfig() {
   let keys = { pexelsKey: '', pixabayKey: '' };
   try {
@@ -3870,7 +3930,8 @@ async function searchMedia(body) {
     '--limit', String(limit)
   ];
 
-  const env = getAntigravityEnv(false);
+  const env = withMediaKeysEnv(getAntigravityEnv(false));
+  env.CONTENTSTUDIO_ROOT = CONTENT_STUDIO_DIR;
   env.BRIDGE_PORT = String(PORT);
 
   const { stdout } = await execFileAsync(pythonBin, args, { env, cwd: CONTENT_STUDIO_DIR, timeout: 45000 });
@@ -3899,7 +3960,8 @@ async function downloadMedia(body) {
   if (body.start) args.push('--start', String(body.start).trim());
   if (body.end) args.push('--end', String(body.end).trim());
 
-  const env = getAntigravityEnv(false);
+  const env = withMediaKeysEnv(getAntigravityEnv(false));
+  env.CONTENTSTUDIO_ROOT = CONTENT_STUDIO_DIR;
   env.BRIDGE_PORT = String(PORT);
 
   // Timeout aman 10 menit (600.000 ms) untuk video panjang
@@ -4898,6 +4960,10 @@ module.exports = {
   listMcpServers,
   getMediaConfig,
   saveMediaConfig,
+  withMediaKeysEnv,
+  readJsonBody,
+  bodyErrorStatus,
+  MAX_JSON_BODY_BYTES,
   resolveSafeMediaPath,
   resolveDeletableMediaPath,
   buildGalleryTree,
