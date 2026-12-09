@@ -823,7 +823,9 @@ object LinuxRuntimeManager {
                 _setupStage.value = 4
                 _setupMessage.value = "Menyalakan server jembatan lokal..."
                 appendLog("[4/4] Memulai server jembatan lokal...")
-                startBackgroundNodeServers(context, paths)
+                if (!startBackgroundNodeServers(context, paths)) {
+                    throw RuntimeException("Sinkronisasi aset Bridge gagal; server tidak dijalankan.")
+                }
 
                 var healthOk = false
                 for (attempt in 1..20) {
@@ -853,13 +855,10 @@ object LinuxRuntimeManager {
     }
 
     private fun copyAssetToHome(context: Context, assetName: String, destPath: String) {
-        val destFile = File(destPath)
-        destFile.parentFile?.mkdirs()
-        context.assets.open(assetName).use { input ->
-            FileOutputStream(destFile).use { output ->
-                input.copyTo(output)
-            }
-        }
+        AtomicAssetCopier.copy(
+            input = context.assets.open(assetName),
+            destination = File(destPath),
+        )
     }
 
     internal fun safeZipEntryTarget(root: File, entryName: String): File {
@@ -1033,7 +1032,7 @@ object LinuxRuntimeManager {
         return !isProcessAlive(proc)
     }
 
-    private fun startBackgroundNodeServers(context: Context, paths: BootstrapInstaller.Paths) {
+    private fun startBackgroundNodeServers(context: Context, paths: BootstrapInstaller.Paths): Boolean {
         val env = buildEnvironment(paths, context, includeBridgeToken = true)
         val nodeBin = "${paths.prefixDir}/bin/node"
 
@@ -1044,9 +1043,14 @@ object LinuxRuntimeManager {
             copyAssetToHome(context, "render-job-store.js", "${paths.homeDir}/render-job-store.js")
             copyAssetToHome(context, "studio-bridge.js", "${paths.homeDir}/studio-bridge.js")
             copyAssetToHome(context, "pty-bridge.py", "${paths.homeDir}/pty-bridge.py")
-            File("${paths.homeDir}/pty-bridge.py").setExecutable(true)
+            val ptyBridge = File("${paths.homeDir}/pty-bridge.py")
+            if (!ptyBridge.setExecutable(true, true) && !ptyBridge.canExecute()) {
+                throw IllegalStateException("Tidak dapat mengaktifkan executable PTY bridge.")
+            }
         } catch (e: Exception) {
-            appendLog("[4/4] Peringatan sinkronisasi aset jembatan: ${e.message}")
+            _isServerRunning.value = false
+            appendLog("[ERR] Sinkronisasi aset Bridge gagal; startup dibatalkan: ${e.message}")
+            return false
         }
 
         if (!isProcessAlive(bridgeProcess)) {
@@ -1115,6 +1119,7 @@ object LinuxRuntimeManager {
                 } catch (_: Exception) {}
             }
         }
+        return isProcessAlive(bridgeProcess)
     }
 
     // ── Bridge HTTP / SSE Client ───────────────────────────────────────────────
@@ -1231,7 +1236,9 @@ object LinuxRuntimeManager {
         isIntentionalShutdown = false
 
         val paths = BootstrapInstaller.getPaths(ctx)
-        startBackgroundNodeServers(ctx, paths)
+        if (!startBackgroundNodeServers(ctx, paths)) {
+            return@withRuntimeLifecycleLock false
+        }
 
         for (i in 1..15) {
             Thread.sleep(300)
