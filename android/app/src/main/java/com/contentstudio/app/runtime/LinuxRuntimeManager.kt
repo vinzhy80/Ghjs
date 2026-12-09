@@ -672,6 +672,7 @@ object LinuxRuntimeManager {
                     _setupMessage.value = "Mengunduh & memperbarui libc++, Node.js, Python, dan pip..."
                     appendLog("[2/4] Verifikasi awal: nodeOk=$nodeExecOk, npmValid=$npmValid, python=$pythonExists, pip=$pythonPipAvailable. Memasang paket...")
                     val termuxPrefix = "/data/data/com.termux/files/usr"
+                    val packageSymlinkRelocation = buildTermuxPrefixSymlinkRelocationCommand(prefix, termuxPrefix)
                     val installPkgsCmd = """
                         cd "$prefix/tmp" &&
                         rm -rf _stage *.deb "$prefix/var/cache/apt/archives/"*.deb 2>/dev/null || true &&
@@ -696,21 +697,25 @@ object LinuxRuntimeManager {
                                 rm -f "$prefix/lib/libc++_shared.so" 2>/dev/null || true
                             fi &&
                             rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true &&
-                            cp -af _stage$termuxPrefix/* "$prefix/" 2>&1
+                            cp -af "_stage$termuxPrefix/." "$prefix/" 2>&1
                         elif [ -d "_stage/usr" ]; then
                             if [ -f "_stage/usr/lib/libc++_shared.so" ]; then
                                 rm -f "$prefix/lib/libc++_shared.so" 2>/dev/null || true
                             fi &&
                             rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true &&
-                            cp -af _stage/usr/* "$prefix/" 2>&1
+                            cp -af "_stage/usr/." "$prefix/" 2>&1
+                        else
+                            echo "Struktur paket Termux tidak dikenali untuk Node.js/Python." >&2
+                            exit 1
                         fi &&
-                        chmod 755 "$prefix/lib/libc++_shared.so" 2>/dev/null || true;
+                        $packageSymlinkRelocation || exit $?;
+                        chmod 755 "$prefix/lib/libc++_shared.so" 2>/dev/null || true
                         rm -rf _stage *.deb "$prefix/var/cache/apt/archives/"*.deb 2>/dev/null || true
                     """.trimIndent()
                     val code = runInPrefix(context, installPkgsCmd)
                     patchShebangs(File(prefix, "bin"), prefix)
                     if (code != 0) {
-                        appendLog("[2/4] Perintah apt/extract selesai dengan exit=$code")
+                        throw RuntimeException("Instalasi paket Node.js/Python/pip gagal (exit=$code)")
                     }
                     if (!verifyNodeExec(context)) {
                         throw RuntimeException("Gagal menjalankan binary node (cek detail log di bawah)")
