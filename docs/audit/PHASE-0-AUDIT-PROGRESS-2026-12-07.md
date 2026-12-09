@@ -4050,24 +4050,26 @@ PR #57 pada `test/android-device-render-bridge-restart-acceptance-20261209`:
 - Hasil di atas hanya CI; Firebase Test Lab physical-device workflow tetap **NOT RUN**.
 
 
-## 117. Remediasi AUD-111 — kegagalan penyimpanan session memory dilaporkan ke UI, bukan ditelan
 
-### Temuan yang ditutup oleh kandidat
-AUD-111 sebelumnya mencatat bahwa `save_state()` dapat mengembalikan `False`, tetapi `refresh_working_memory()` dan `record_turn()` tidak mempropagasikan kegagalan. Akibatnya, chat dapat tampak sukses tanpa menyimpan riwayat atau working memory. Kandidat lama `fix/context-memory-persistence-contract-20261209` tertinggal dari main dan mengubah `llm_hub.py` sebelum reservasi RPM PR #53; perubahan tidak digabung langsung agar tidak menimpa perbaikan quota yang sudah masuk.
+## 117. Remediasi AUD-111 — session memory persistence failure menjadi sinyal UI yang nyata
 
-### Remediasi kandidat aktif
-PR #59 pada `fix/context-persistence-fail-closed-chat-warning-20261209`:
-- `ContextPersistenceError` dilempar bila mutasi working/visual/session memory gagal disimpan.
-- LLM Hub tetap mengembalikan jawaban AI yang sudah berhasil, tetapi menambahkan `memory_persisted=false` dan peringatan yang dapat dilihat pengguna; request quota tetap memakai reservasi atomik yang sudah ada di main.
-- Android membaca metadata tersebut dan menampilkan peringatan di bawah jawaban asisten.
-- Tes mencakup save failure, readback, warning metadata, serta memastikan jawaban sukses tidak hilang.
+### Implementasi terintegrasi
+- Baseline sebelum perbaikan: `save_state()` mengembalikan `False` saat atomic save gagal, tetapi context mutators mengabaikan hasil tersebut. Riwayat giliran, working memory, atau visual memory bisa hilang tanpa sinyal ke Agent Hub/UI.
+- PR #58 merged ke `main` sebagai `7ae6e9f16f067a545bcff2327d3e43b213ce2631`: https://github.com/vinzhy80/Ghjs/pull/58.
+- `engine/context_manager.py` memperkenalkan `ContextPersistenceError` dan pemeriksaan wajib setelah save untuk working memory, visual memory, serta record turn; kontrak lama `save_state() -> bool` dipertahankan.
+- `engine/llm_hub.py` menangkap kegagalan pada sync working memory, user/assistant turn, dan completed steps. Jawaban provider yang berhasil tetap dikembalikan; metadata menyertakan `memory_persisted=false` dan `memory_warning`.
+- Android membaca metadata dan menampilkan peringatan di bawah jawaban asisten.
+- PR #59 berisi patch yang sama pada branch yang tertinggal dari main. Setelah diff dibandingkan, PR #59 ditutup tanpa merge pada 2026-12-09 agar tidak ada remediasi duplikat. Tidak ada perubahan unik PR #59 yang perlu diambil.
 
-### Validasi dan batas
-- PR #59: https://github.com/vinzhy80/Ghjs/pull/59
-- Exact head terakhir: `db2a5156bac1a47f3714b9b4d515812a47faf8ec`.
-- Python compile/unit tests: **212 tests PASS** (push run `48211816543`); Android Kotlin/JVM/instrumentation-source job masih berjalan. PR belum boleh digabung sebelum exact-head push dan PR checks semuanya sukses.
-- Tidak ada device storage fault-injection atau physical-device E2E; tidak ada APK packaging.
+### Validasi otomatis
+- Exact PR #58 head: `e5a7988909c0f0a3f109450898e4a55fea00bc8e`.
+- Push run `48211579739` dan PR run `48211587824` keduanya **SUCCESS**: **212 Python tests PASS**, Android Kotlin compile, JVM unit tests, dan instrumentation-source compile PASS.
+- Post-merge run `48211944566` pada exact main SHA `7ae6e9f16f067a545bcff2327d3e43b213ce2631`: Python job **SUCCESS**; Android compile/JVM/instrumentation-source masih **IN PROGRESS** ketika catatan ini diperbarui. Update status terminal setelah job selesai.
 
-- Remediasi AUD-111 sudah digabung melalui PR #58, bukan PR #59. PR #58 exact head `e5a7988909c0f0a3f109450898e4a55fea00bc8e`, push run `48211579739` dan PR run `48211587824` **SUCCESS**; merge commit `7ae6e9f16f067a545bcff2327d3e43b213ce2631`.
-- PR #59 ditutup sebagai duplikat agar tidak mengintegrasikan perubahan yang sama dua kali. Tidak ada perubahan unik PR #59 yang perlu dipertahankan.
-- Post-merge main run `48211944566` pada merge commit PR #58 masih berjalan saat catatan ini diperbarui.
+### Batas penerimaan
+- AUD-111 source remediation dan exact-head regression gate telah terintegrasi; jangan membuat ulang audit atau PR untuk temuan yang sama.
+- CI belum melakukan fault injection pada filesystem Android nyata; belum membuktikan kondisi ruang penyimpanan penuh, permission ditolak, atau filesystem rusak pada perangkat.
+- Firebase Test Lab physical-device workflow tetap **NOT RUN**. PR #57 meningkatkan instrumentation source, tetapi compile CI bukan hasil uji perangkat.
+- Live provider pricing/tier/billing/quota/fallback, FFmpeg/FFprobe pada perangkat, Gallery/MediaStore, restart/recovery, dan alur penuh UI → Bridge → asset generation → render → Gallery tetap hard acceptance gates.
+- Tidak ada release APK packaging. Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi.
+- Next: selesaikan post-merge run `48211944566`; lanjutkan hanya pada blocker Fase 0 yang masih terbukti dan belum terintegrasi. Physical-device run membutuhkan workflow dispatch serta Firebase credentials yang diotorisasi.
