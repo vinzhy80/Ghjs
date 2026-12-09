@@ -748,6 +748,17 @@ def provider_models(provider: str, config: Optional[Dict[str, Any]] = None) -> L
         for item in verified:
             if not isinstance(item, dict) or not str(item.get("id") or "").lower().endswith(":free"):
                 continue
+            # A :free suffix or stale boolean is not price evidence. Only
+            # retain a cached model when the official catalogue's prompt AND
+            # completion prices were explicitly observed as zero.
+            price_evidence = item.get("pricing_evidence")
+            if (
+                not isinstance(price_evidence, dict)
+                or price_evidence.get("source") != "openrouter_models_api"
+                or not _price_is_zero(price_evidence.get("prompt"))
+                or not _price_is_zero(price_evidence.get("completion"))
+            ):
+                continue
             evidence = item.get("capability_evidence")
             evidence = evidence if isinstance(evidence, dict) and evidence.get("source") == "openrouter_models_api" else {}
             modality = str(evidence.get("modality") or "")
@@ -940,9 +951,13 @@ def sanitized_settings(cfg: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     }
 
 def _price_is_zero(value: Any) -> bool:
+    # bool is an int subclass in Python; False must not masquerade as an
+    # explicit numeric price supplied by the provider catalogue.
+    if value is None or isinstance(value, bool):
+        return False
     try:
         return float(value) == 0.0
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return False
 
 
@@ -1103,6 +1118,11 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
                         "source": "openrouter_models_api",
                         "modality": modality,
                         "supported_parameters": supported_parameters,
+                    }
+                    model["pricing_evidence"] = {
+                        "source": "openrouter_models_api",
+                        "prompt": str(pricing.get("prompt")),
+                        "completion": str(pricing.get("completion")),
                     }
                     models.append(model)
             if not any(m.get("id") == "openrouter/free" for m in models):

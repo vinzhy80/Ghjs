@@ -40,12 +40,46 @@ class FreeProviderPolicyTests(unittest.TestCase):
         self.assertEqual(ids, {"gemini-4-hydrogen", "gemini-3.8-flash"})
         self.assertTrue(all(model["free"] for model in models))
 
-    def test_openrouter_catalog_only_exposes_free_variants_and_free_router(self):
+    def test_openrouter_catalog_rejects_cached_suffix_without_zero_price_evidence(self):
         cfg = {
             "verified_models": {
                 "openrouter": [
                     {"id": "vendor/paid-model", "free": True},
-                    {"id": "vendor/free-model:free", "free": False},
+                    {"id": "vendor/free-model:free", "free": True},
+                ]
+            }
+        }
+        models = pc.provider_models("openrouter", cfg)
+        self.assertEqual({model["id"] for model in models}, {"openrouter/free"})
+        self.assertTrue(all(model["free"] for model in models))
+
+    def test_openrouter_catalog_requires_both_cached_prices_to_be_zero(self):
+        cfg = {
+            "verified_models": {
+                "openrouter": [
+                    {
+                        "id": "vendor/free-model:free",
+                        "pricing_evidence": {
+                            "source": "openrouter_models_api",
+                            "prompt": "0",
+                            "completion": "0",
+                        },
+                    },
+                    {
+                        "id": "vendor/newly-paid:free",
+                        "pricing_evidence": {
+                            "source": "openrouter_models_api",
+                            "prompt": "0",
+                            "completion": "0.000001",
+                        },
+                    },
+                    {
+                        "id": "vendor/missing-price:free",
+                        "pricing_evidence": {
+                            "source": "openrouter_models_api",
+                            "prompt": "0",
+                        },
+                    },
                 ]
             }
         }
@@ -66,6 +100,10 @@ class FreeProviderPolicyTests(unittest.TestCase):
         self.assertFalse(pc._is_openrouter_free_model({
             "id": "vendor/model",
             "pricing": {"prompt": "0", "completion": "0"},
+        }))
+        self.assertFalse(pc._is_openrouter_free_model({
+            "id": "vendor/model:free",
+            "pricing": {"prompt": False, "completion": "0"},
         }))
 
     def test_groq_cerebras_and_custom_models_are_not_claimed_as_free(self):
@@ -275,6 +313,14 @@ class FreeProviderPolicyTests(unittest.TestCase):
         self.assertFalse(by_id["vendor/text:free"]["capabilities"]["multimodal"])
         self.assertFalse(by_id["vendor/text:free"]["capabilities"]["tools"])
         self.assertEqual(by_id["openrouter/free"]["capabilities"], pc._caps())
+        self.assertEqual(
+            by_id["vendor/vision:free"]["pricing_evidence"],
+            {"source": "openrouter_models_api", "prompt": "0", "completion": "0"},
+        )
+        self.assertEqual(
+            by_id["vendor/text:free"]["pricing_evidence"],
+            {"source": "openrouter_models_api", "prompt": "0", "completion": "0"},
+        )
         self.assertNotIn("secret-openrouter-key", " ".join(requests))
 
 
