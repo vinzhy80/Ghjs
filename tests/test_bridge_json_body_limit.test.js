@@ -34,7 +34,7 @@ test('Bridge subprocess environment points Python at the same canonical media ke
 });
 
 test('JSON body reader accepts a valid body split across Buffer chunks', async () => {
-  const request = fakeRequest({ 'content-length': '13' });
+  const request = fakeRequest({ 'content-length': String(Buffer.byteLength('{\"key\":\"value\"}')) });
   const result = bridge.readJsonBody(request);
   request.emit('data', Buffer.from('{"key":'));
   request.emit('data', Buffer.from('"value"}'));
