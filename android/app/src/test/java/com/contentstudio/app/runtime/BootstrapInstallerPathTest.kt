@@ -19,17 +19,58 @@ class BootstrapInstallerPathTest {
     }
 
     @Test
-    fun rejectsParentTraversalAndAbsolutePaths() {
+    fun acceptsZipEntriesPrefixedWithCurrentDirectorySegments() {
+        val root = Files.createTempDirectory("bootstrap-root").toFile()
+        try {
+            val leadingDot = BootstrapInstaller.resolveArchiveEntryPath(
+                root,
+                "./etc/apt/trusted.gpg.d/thunder-coding.gpg",
+            )
+            val embeddedDot = BootstrapInstaller.resolveArchiveEntryPath(
+                root,
+                "etc/./apt/trusted.gpg.d/thunder-coding.gpg",
+            )
+            val directoryEntry = BootstrapInstaller.resolveArchiveEntryPath(
+                root,
+                "./etc/apt/",
+            )
+
+            assertEquals(
+                File(root.canonicalFile, "etc/apt/trusted.gpg.d/thunder-coding.gpg"),
+                leadingDot,
+            )
+            assertEquals(leadingDot, embeddedDot)
+            assertEquals(File(root.canonicalFile, "etc/apt"), directoryEntry)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsParentTraversalEvenWhenPrefixedByCurrentDirectory() {
+        val root = Files.createTempDirectory("bootstrap-root").toFile()
+        try {
+            listOf(
+                "../outside.txt",
+                "./../outside.txt",
+                "./etc/../../outside.txt",
+                "nested/../outside.txt",
+            ).forEach { entry ->
+                assertThrows(IllegalArgumentException::class.java) {
+                    BootstrapInstaller.resolveArchiveEntryPath(root, entry)
+                }
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsAbsolutePathsAndWindowsDrivePaths() {
         val root = Files.createTempDirectory("bootstrap-root").toFile()
         try {
             assertThrows(IllegalArgumentException::class.java) {
-                BootstrapInstaller.resolveArchiveEntryPath(root, "../outside.txt")
-            }
-            assertThrows(IllegalArgumentException::class.java) {
                 BootstrapInstaller.resolveArchiveEntryPath(root, "/tmp/outside.txt")
-            }
-            assertThrows(IllegalArgumentException::class.java) {
-                BootstrapInstaller.resolveArchiveEntryPath(root, "nested/../outside.txt")
             }
             assertThrows(IllegalArgumentException::class.java) {
                 BootstrapInstaller.resolveArchiveEntryPath(root, "C:/outside.txt")
