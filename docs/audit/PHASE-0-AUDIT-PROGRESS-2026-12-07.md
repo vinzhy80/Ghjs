@@ -4181,3 +4181,36 @@ Pada baseline `main@7ae6e9f16f067a545bcff2327d3e43b213ce2631`, `load_state()` me
 - Stock Worker `_safe_urlopen` tidak sama dengan process-level yt-dlp isolation.
 - Tidak ada physical-device validation, MediaStore/System Gallery UI, user-driven full E2E, atau live provider billing/quota acceptance dari PR ini.
 - Product readiness tetap 37/100 — NOT READY. Fase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi; tidak ada APK release packaging.
+
+## 123. Workspace basename normalization permits parent-path alias — AUD-136 (P1)
+
+### Temuan source-level
+
+Pada baseline `main@8c896d934bc07e22ebeeed1d87d997c1db31d215`, beberapa helper membangun path workspace dengan `os.path.join(get_workspaces_dir(), os.path.basename(project))`. Ini bukan canonical containment validation:
+
+- `engine/reference_dna.py::project_dir()` dan `save_reference_dna()` mengubah input `..` menjadi child path `workspaces/..`; target `reference_dna.json` akhirnya berada di direktori ContentStudio parent.
+- `engine/assets/router.py::project_dir()`, `resolve_assets()`, `engine/assets/local_worker.py::project_dir()`, dan `engine/assets/stock_worker.py::used_assets_path()` memiliki pola normalisasi serupa.
+- Sejumlah command project pada `engine/studio_cli.py` memakai basename sehingga `../demo` dapat berubah menjadi `demo` dan diam-diam mengoperasikan workspace lain. Risiko mencakup pembacaan, penulisan, dan pemetaan aset lintas batas proyek.
+- Ini adalah kesimpulan source-level dari path construction. Tidak dilakukan runtime PoC pada perangkat Android nyata untuk finding ini.
+
+### Remediasi terintegrasi
+
+- PR #65 merged ke `main` sebagai `5201824f1f1714c4c579b0005ef73ed2c60d72fb`: https://github.com/vinzhy80/Ghjs/pull/65.
+- Modul baru `engine/workspace_paths.py` menyediakan `validate_workspace_name()` dan `get_workspace_path()`. Nama wajib berupa satu komponen path; blank, `.`, `..`, separator, control character, root symlink, dan workspace-child symlink ditolak; canonical parent harus tepat sama dengan workspaces root.
+- `studio_cli.get_workspace_dir()`, project-facing CLI commands, Reference DNA, asset router, local worker, dan stock usage ledger menggunakan helper yang sama.
+- `cmd_save_reference_dna` dan `cmd_resolve_assets` mengembalikan error terstruktur pada workspace name invalid; tidak melakukan fallback ke basename alias.
+- Regression tests pada `tests/test_workspace_paths.py` mencakup path valid, traversal, malformed names, symlink root/child, pencegahan write ke parent, serta pemanggilan Reference DNA/router/local/stock/CLI. Mock lama pada `tests/test_project_metadata_persistence.py` diperbarui agar mem-patch sumber root bersama yang baru.
+
+### Validasi
+
+- Exact PR head: `3a8ae73087e31ee5a8485bbedebf3b5a592d91b5`.
+- Push run `48219001386` dan PR run `48219040743`: **SUCCESS 2/2**. Python **244 tests PASS**, Node **78 tests PASS**, Android Kotlin/JVM/instrumentation-source compile **PASS**.
+- Post-merge Engine Tests run `48219303256` pada exact merge SHA `5201824f1f1714c4c579b0005ef73ed2c60d72fb`: **SUCCESS 2/2**.
+- Tidak ada APK packaging.
+
+### Batas dan status
+
+- Temuan source-level AUD-136 telah diperbaiki, exact-head regression gate lulus, dan post-merge CI lulus.
+- Belum dilakukan filesystem symlink/permission fault injection pada Android ARM64 nyata. CI tidak membuktikan perilaku storage perangkat.
+- Acceptance Fase 0 tetap tertahan oleh physical-device runtime/FFmpeg/FFprobe, user-driven UI → AI/assets → render → Gallery/MediaStore → playback/delete/restart, serta provider-live zero-cost/billing/quota/fallback.
+- Product readiness tetap **37/100 — NOT READY**; audit deliverable **84/100** metrik terpisah. Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi.
