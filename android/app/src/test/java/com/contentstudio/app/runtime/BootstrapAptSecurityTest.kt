@@ -14,6 +14,9 @@ class BootstrapAptSecurityTest {
 
         assertTrue(config.contains("Dir::State \"$prefix/var/lib/apt/\";"))
         assertTrue(config.contains("Dir::State::status \"$prefix/var/lib/dpkg/status\";"))
+        assertTrue(config.contains("Acquire::https::CAInfo \"$prefix/etc/tls/cert.pem\";"))
+        assertTrue(config.contains("Acquire::https::Verify-Peer \"true\";"))
+        assertTrue(config.contains("Acquire::https::Verify-Host \"true\";"))
         assertFalse(config.contains("AllowInsecureRepositories"))
         assertFalse(config.contains("AllowDowngradeToInsecureRepositories"))
     }
