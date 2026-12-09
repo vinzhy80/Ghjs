@@ -716,3 +716,15 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Audit remaining zero-cost provider routing, model/catalog pricing provenance and live quota/fallback behavior. Existing unit tests alone do not prove actual provider cost is zero.
 - Review existing physical-device acceptance lane when an authorized ARM64 device or repository-configured Firebase test credentials are available. Never request secrets in chat.
 - Branch housekeeping remains incomplete: 61 refs are present. Classify merged/stale/active refs and document each branch before deleting; no ref-deletion operation was executed in this batch.
+
+
+## Mainline checkpoint — 9 December 2026, after PR #52
+
+- Main baseline: `40dea2e7f19b2f03aa065ae4e19eee5bb9d27f0a`.
+- PR #52 merged: OpenRouter verified catalogue now persists exact prompt/completion price evidence from `openrouter_models_api`; cached `:free` entries without both numeric zero values are rejected; boolean values are not accepted as numeric price proof. OpenRouter Free Router remains available.
+- Exact PR head `696d9481d7bbae3394e1ec34c674a1893233759b`: push run `48207500351` and pull-request run `48207506569` SUCCESS; 189 Python tests and Android Kotlin compile, JVM unit tests, instrumentation-source compile passed. No APK packaging.
+- Audit report updated: `phase-0/audit-progress@68c6ed9d977907c620562b970f1c0a95fbe5c417`, Section 113. Official roadmap updated: `docs/content-studio-roadmap@16be752e31c158e56f68522f4010958473bf6fdc0`.
+- Post-merge main Engine Tests run `48207822940` on exact main SHA `40dea2e7f19b2f03aa065ae4e19eee5bb9d27f0a` was still IN PROGRESS at checkpoint; Python suite completed successfully, Android job was still installing compile SDK. Re-fetch before claiming post-merge CI complete.
+- This closes only the cached OpenRouter price-evidence source gap. It does not prove provider prices cannot change after catalogue verification or replace live provider transaction/pricing/quota/fallback acceptance.
+- Product readiness remains **37/100 — NOT READY**; audit deliverable completion remains 84/100 (separate metric). Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical ARM64 Android, complete UI→provider→assets→render→Gallery E2E, live zero-cost provider and media/restart acceptance remain unverified. No APK was built.
+- Next: verify post-merge run `48207822940`; continue with live provider price/quota/fallback evidence and remaining end-to-end workflow blockers. Do not repeat completed PR #48–#52 work. Branch housekeeping remains outstanding; classify refs before any deletion.
