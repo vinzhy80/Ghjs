@@ -124,6 +124,7 @@ import com.contentstudio.app.ui.theme.StudioPrimary
 import com.contentstudio.app.ui.theme.StudioPrimaryButton
 import com.contentstudio.app.ui.theme.StudioPrimaryText
 import com.contentstudio.app.runtime.ChatSessionSummary
+import com.contentstudio.app.runtime.HubAttachmentContract
 import com.contentstudio.app.ui.theme.StudioSage
 import com.contentstudio.app.ui.theme.StudioSecondaryButton
 import com.contentstudio.app.ui.theme.StudioSurface
@@ -248,16 +249,16 @@ fun ChatScreen(
                 val uploaded = withContext(Dispatchers.IO) {
                     LinuxRuntimeManager.uploadHubAttachment(context, uri)
                 }
-                if (!uploaded.isNullOrBlank()) {
-                    // Only a Bridge-issued workspace path is valid for the
-                    // Termux/Agent process. Never enqueue a display name or an
-                    // app-private cache path as if it were a server attachment.
-                    ChatController.addAttachment(uploaded)
-                } else {
-                    val label = uri.lastPathSegment
-                        ?.substringAfterLast('/')
-                        ?.ifBlank { "file" } ?: "file"
-                    attachmentError = "Gagal mengunggah $label. Lampiran chat mendukung gambar atau video hingga 25 MB. Periksa file/koneksi lalu coba lagi."
+                val displayName = uri.lastPathSegment
+                    ?.substringAfterLast('/')
+                    ?.ifBlank { "file" } ?: "file"
+                when (val result = HubAttachmentContract.resolveUpload(uploaded, displayName)) {
+                    is HubAttachmentContract.UploadResult.Uploaded -> {
+                        ChatController.addAttachment(result.bridgePath)
+                    }
+                    is HubAttachmentContract.UploadResult.Rejected -> {
+                        attachmentError = result.message
+                    }
                 }
             }
         }
@@ -992,7 +993,7 @@ fun ChatScreen(
                                     .background(MatteElevated)
                                     .clickable {
                                         attachmentError = null
-                                        attachLauncher.launch(arrayOf("image/*", "video/*"))
+                                        attachLauncher.launch(HubAttachmentContract.supportedMimeTypes)
                                     }
                                     .padding(horizontal = 8.dp, vertical = 6.dp)
                             ) {
