@@ -173,7 +173,16 @@ class DeviceAcceptanceTest {
             assertTrue("dpkg architecture is not aarch64: $runtimeEvidence", runtimeEvidence.contains("dpkg=aarch64"))
             assertTrue("apt did not execute from the installed bootstrap: $runtimeEvidence", runtimeEvidence.any { it.startsWith("apt=apt ") })
             val projectDir = File(paths.homeDir, "ContentStudio/workspaces/$projectId")
-            assertTrue("Could not reset previous QA workspace", !projectDir.exists() || projectDir.deleteRecursively())
+            if (projectDir.exists()) {
+                StudioRepository.deleteWorkspace(projectId)
+                assertFalse("Previous QA workspace could not be removed", projectDir.exists())
+            }
+            val createdWorkspace = StudioRepository.createWorkspace(projectId)
+            assertEquals("Android repository could not create the QA workspace", "ok", createdWorkspace.optString("status"))
+            assertEquals(projectId, createdWorkspace.optJSONObject("workspace")?.optString("name"))
+            assertTrue("Workspace creation did not create its private directory", projectDir.isDirectory)
+            val refreshedWorkspaces = runBlocking { StudioRepository.refreshWorkspaces() }
+            assertTrue("Workspace repository did not list the newly created project", refreshedWorkspaces.any { it.name == projectId })
             val assetsDir = File(projectDir, "assets")
             assertTrue("Could not create QA assets directory", assetsDir.mkdirs() || assetsDir.isDirectory)
             val sourceClip = File(assetsDir, "device-source.mp4")
