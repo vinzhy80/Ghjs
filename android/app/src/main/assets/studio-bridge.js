@@ -542,9 +542,11 @@ function sendJsonBodyError(res, error, payload, fallbackStatus = 400) {
   });
 }
 
-function rejectOversizedJsonBody(res, error) {
-  if (!error || error.code !== 'BODY_TOO_LARGE') return false;
-  sendJsonBodyError(res, error, { status: 'error', error: 'Body terlalu besar' });
+function rejectJsonBodyReadFailure(res, error) {
+  if (!error || !['BODY_TOO_LARGE', 'INVALID_CONTENT_LENGTH', 'REQUEST_ABORTED'].includes(error.code)) {
+    return false;
+  }
+  sendJsonBodyError(res, error, { status: 'error', error: 'JSON request tidak valid' });
   return true;
 }
 
@@ -4154,7 +4156,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && pathname === '/channels') {
     let body = {};
     try { body = await readJsonBody(req); } catch (error) {
-      if (rejectOversizedJsonBody(res, error)) return;
+      if (rejectJsonBodyReadFailure(res, error)) return;
     }
     try {
       const chan = createChannel(body);
@@ -4169,7 +4171,7 @@ const server = http.createServer(async (req, res) => {
     const chanId = decodeURIComponent(chanMatch[1]);
     let body = {};
     try { body = await readJsonBody(req); } catch (error) {
-      if (rejectOversizedJsonBody(res, error)) return;
+      if (rejectJsonBodyReadFailure(res, error)) return;
     }
     try {
       const updated = updateChannel(chanId, body);
@@ -4194,7 +4196,7 @@ const server = http.createServer(async (req, res) => {
     const chanId = decodeURIComponent(chanDnaMatch[1]);
     let body = {};
     try { body = await readJsonBody(req); } catch (error) {
-      if (rejectOversizedJsonBody(res, error)) return;
+      if (rejectJsonBodyReadFailure(res, error)) return;
     }
     try {
       const updated = await extractChannelDna(chanId, body.reference_text || body.text || '');
@@ -4218,7 +4220,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && pathname === '/workspaces') {
     let body = {};
     try { body = await readJsonBody(req); } catch (error) {
-      if (rejectOversizedJsonBody(res, error)) return;
+      if (rejectJsonBodyReadFailure(res, error)) return;
     }
     try {
       const created = createWorkspace(body.name, body.channel_id || body.channelId || null);
@@ -4247,7 +4249,7 @@ const server = http.createServer(async (req, res) => {
     const wsName = decodeURIComponent(wsProjMatch[1]);
     let body = {};
     try { body = await readJsonBody(req); } catch (error) {
-      if (rejectOversizedJsonBody(res, error)) return;
+      if (rejectJsonBodyReadFailure(res, error)) return;
     }
     try {
       const updated = writeWorkspaceProject(wsName, body.project || body);
@@ -4311,7 +4313,7 @@ const server = http.createServer(async (req, res) => {
 
     let body = {};
     try { body = await readJsonBody(req); } catch (error) {
-      if (rejectOversizedJsonBody(res, error)) return;
+      if (rejectJsonBodyReadFailure(res, error)) return;
     }
 
     const job = createTrackedRenderJob({
@@ -4380,7 +4382,7 @@ const server = http.createServer(async (req, res) => {
     const wsName = decodeURIComponent(wsSavePatMatch[1]);
     let body = {};
     try { body = await readJsonBody(req); } catch (error) {
-      if (rejectOversizedJsonBody(res, error)) return;
+      if (rejectJsonBodyReadFailure(res, error)) return;
     }
     try {
       const pat = saveWorkspaceAsPattern(wsName, body);
@@ -4395,7 +4397,7 @@ const server = http.createServer(async (req, res) => {
     const wsName = decodeURIComponent(wsApplyPatMatch[1]);
     let body = {};
     try { body = await readJsonBody(req); } catch (error) {
-      if (rejectOversizedJsonBody(res, error)) return;
+      if (rejectJsonBodyReadFailure(res, error)) return;
     }
     try {
       const updatedProj = applyPatternToWorkspace(wsName, body);
@@ -4447,7 +4449,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && pathname === '/patterns') {
     let body = {};
     try { body = await readJsonBody(req); } catch (error) {
-      if (rejectOversizedJsonBody(res, error)) return;
+      if (rejectJsonBodyReadFailure(res, error)) return;
     }
     try {
       const created = createPattern(body);
@@ -4490,7 +4492,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && pathname === '/library/copy-to-workspace') {
     let body = {};
     try { body = await readJsonBody(req); } catch (error) {
-      if (rejectOversizedJsonBody(res, error)) return;
+      if (rejectJsonBodyReadFailure(res, error)) return;
     }
     try {
       const result = copyLibraryAssetToWorkspace(
@@ -4531,7 +4533,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && pathname === '/sessions') {
     let body = {};
     try { body = await readJsonBody(req); } catch (error) {
-      if (rejectOversizedJsonBody(res, error)) return;
+      if (rejectJsonBodyReadFailure(res, error)) return;
     }
     if (body.id) {
       const existing = loadSession(body.id);
@@ -4751,7 +4753,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && pathname === '/chat/stop') {
     let body = {};
     try { body = await readJsonBody(req); } catch (error) {
-      if (rejectOversizedJsonBody(res, error)) return;
+      if (rejectJsonBodyReadFailure(res, error)) return;
     }
     const stopSession = String(body.session_id || body.sessionId || query.session_id || '').trim();
     if (!stopSession) {
@@ -4869,7 +4871,7 @@ const server = http.createServer(async (req, res) => {
     try {
       body = await readJsonBody(req);
     } catch (error) {
-      if (rejectOversizedJsonBody(res, error)) return;
+      if (rejectJsonBodyReadFailure(res, error)) return;
     }
     const qProject = (body.project || query.project) ? path.basename(String(body.project || query.project).trim()) : '';
     const memId = String(body.id || query.id || '').trim();
