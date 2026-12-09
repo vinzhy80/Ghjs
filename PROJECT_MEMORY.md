@@ -547,3 +547,15 @@ Readiness scorecard (weights total 100):
 Scoring principles: partial credit requires concrete source implementation and automated-test evidence; source inspection or compilation never earns on-device, live-provider, or E2E acceptance credit. Full readiness requires executed user E2E, real ARM64 runtime, and a live zero-cost provider with verified prompt/completion price, quota and safe fallback. These are hard gates; a numeric score alone cannot override them. Score bands: 0–39 NOT READY; 40–59 INTERNAL ALPHA; 60–79 LIMITED BETA; 80–94 ACCEPTANCE CANDIDATE; 95–100 PRODUCTION READY only when all hard gates pass and no P0/P1 blockers remain.
 
 Current blockers are full UI E2E; physical ARM64 bootstrap/SYMLINKS/Bridge/FFmpeg/FFprobe/Bridge restart; media stream/playback/delete/recovery acceptance; and live free-provider response/pricing/quota/fallback. Keep Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 remains unauthorized. Do not package a release APK as a readiness proxy.
+
+
+## Execution authorization update — 2026-12-09
+
+The owner has explicitly changed the immediate objective from audit-only reporting to getting Content Studio to its stated usable-product criteria as quickly as responsibly possible. This permits **targeted implementation of confirmed Phase 0 blockers**, with regression tests, PR review, and merge only after exact-head CI passes. It does **not** authorize starting Phase 1 as a roadmap phase, broad feature expansion, release packaging, or claiming readiness without runtime acceptance. Keep fixing confirmed defects in consolidated batches against main; do not create overlapping branches.
+
+First implementation batch merged:
+- PR #38 / merge `5645e6738033d477a4f34b0087f51b720ed32945`: Bridge token delegation, CLI Bearer auth, canonical render route/job ID requirement, fail-closed workspace deletion, and missing `subprocess` import fix.
+- Exact PR head CI `48193331957` SUCCESS: 162 Python, 65 Node, bootstrap shell syntax, Kotlin compile, Android JVM unit tests and instrumentation-source compile.
+- Post-merge main CI `48193637696` was queued/in progress at the time of this update; recheck before claiming post-merge regression complete.
+- No physical Android, full UI/provider/render E2E, or live zero-cost provider test was performed. No APK packaged.
+- Next: verify post-merge CI; continue the next confirmed, high-impact workflow defect from the Phase 0 backlog. Phase 0 remains open until hard-gate acceptance evidence is recorded.
