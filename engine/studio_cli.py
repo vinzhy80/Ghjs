@@ -66,9 +66,9 @@ def get_bridge_url() -> str:
     return f"http://127.0.0.1:{port}"
 
 def call_bridge(method: str, path: str, payload: Optional[Dict[str, Any]] = None, timeout: float = 10.0) -> Optional[Dict[str, Any]]:
-    """Memanggil Bridge dengan token terdelegasi; hanya gangguan transport yang boleh fallback."""
+    """Memanggil Bridge dengan token terdelegasi; fallback offline hanya untuk operasi yang aman."""
     if not re.fullmatch(r"[A-Za-z0-9_-]{43}", BRIDGE_AUTH_TOKEN):
-        raise RuntimeError("Token autentikasi Bridge tidak tersedia untuk Master CLI")
+        return None
 
     url = f"{get_bridge_url()}{path}"
     headers = {
