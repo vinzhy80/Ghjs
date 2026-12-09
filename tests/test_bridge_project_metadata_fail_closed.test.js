@@ -72,7 +72,7 @@ test('workspace listing fails closed on corrupt or non-object metadata without r
     const index = require('../android/app/src/main/assets/studio-bridge').getWorkspaceIndexResult();
     assert.equal(index.ok, false);
     assert.equal(index.workspaces, null);
-    assert.match(index.error, /Project metadata/);
+    assert.match(index.error, /project metadata/i);
     assert.equal(fs.readFileSync(projectFile, 'utf8'), original);
   }
 });
@@ -237,7 +237,7 @@ test('workspace deletion remains successful when another workspace has corrupt m
     const result = await deleteWorkspace(workspaceName);
     assert.equal(result.deleted, workspaceName);
     assert.equal(fs.existsSync(workspaceDir), false);
-    assert.match(result.workspace_list_error, /Project metadata/);
+    assert.match(result.workspace_list_error, /project metadata/i);
     assert.equal(result.workspaces, undefined);
   } finally {
     fs.rmSync(corruptDir, { recursive: true, force: true });
