@@ -13,6 +13,19 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
+/**
+ * Do not convert coroutine cancellation into an ordinary refresh failure.
+ */
+internal fun rethrowCancellationIfNeeded(
+    error: Exception,
+    onCancellation: () -> Unit,
+) {
+    if (error is CancellationException) {
+        onCancellation()
+        throw error
+    }
+}
+
 /** Model terverifikasi untuk pemilih model (tidak ada hardcode model BYOK). */
 data class VerifiedModel(
     val provider: String,
@@ -121,9 +134,8 @@ object StudioRepository {
                 )
                 parsed
             } catch (error: Exception) {
-                if (error is CancellationException) {
+                rethrowCancellationIfNeeded(error) {
                     _workspaceRefreshState.value = _workspaceRefreshState.value.copy(loading = false)
-                    throw error
                 }
                 // Keep the last successful list. An HTTP/network/schema failure
                 // must never be presented as a valid empty workspace collection.
@@ -148,6 +160,9 @@ object StudioRepository {
             )
             tree
         } catch (error: Exception) {
+            rethrowCancellationIfNeeded(error) {
+                _galleryRefreshState.value = _galleryRefreshState.value.copy(loading = false)
+            }
             // Keep the last known-good snapshot. An outage must never look like
             // a successful empty Gallery and must not erase previously shown media.
             _galleryRefreshState.value = _galleryRefreshState.value.copy(
