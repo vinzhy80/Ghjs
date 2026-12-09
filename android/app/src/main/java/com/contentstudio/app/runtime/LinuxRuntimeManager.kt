@@ -1061,7 +1061,13 @@ object LinuxRuntimeManager {
             pbBridge.directory(File(paths.homeDir))
             pbBridge.redirectErrorStream(true)
             val processGeneration = ++bridgeGeneration
-            val proc = pbBridge.start()
+            val proc = try {
+                pbBridge.start()
+            } catch (e: Exception) {
+                _isServerRunning.value = false
+                appendLog("[ERR] Proses Bridge gagal dimulai; runtime tetap tidak siap: ${e.message}")
+                return false
+            }
             bridgeProcess = proc
             scope.launch {
                 try {
