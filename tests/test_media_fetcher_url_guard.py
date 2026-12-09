@@ -1,4 +1,3 @@
-import ipaddress
 import socket
 import unittest
 from unittest.mock import patch
@@ -51,7 +50,7 @@ class MediaDownloadUrlGuardTests(unittest.TestCase):
                 media_fetcher._validate_media_download_url("https://missing.example.test/media")
 
     def test_rejects_embedded_credentials_invalid_ports_and_controls(self):
-        urls = ("https://user:pass@example.com/video", "https://example.com:99999/video",
+        urls = ("https://user:pass@example.com/video", "https://example.com:99999/video", "https://example.com:0/video",
                 "https://example.com/video\n--exec=touch")
         for url in urls:
             with self.subTest(url=url):
