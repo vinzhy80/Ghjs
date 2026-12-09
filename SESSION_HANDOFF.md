@@ -839,3 +839,11 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Audit Section 113–114 commit `7a8d5912859f586c4c50ad6b9d53616980df4548`; roadmap update `4d5a193b73afb1d1df0bce1cde02857e687a82f9`.
 - Product readiness 37/100 NOT READY; historical audit deliverable 84/100 is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android ARM64, live provider billing/pricing/quota/fallback, and full user E2E remain unverified. No APK packaging.
 - Next: verify run `48208857838`, then continue the remaining live-provider and physical Android acceptance blockers. Do not duplicate PR #48–#54.
+
+## Handoff — 9 December 2026 (after PR #54 post-merge CI)
+
+- PR #54 post-merge run `48208857838` SUCCESS on `50ff73483aa9d23c0aa2c4ec6f75646a00cffaeb`: 193 Python tests; Kotlin compile, JVM tests, instrumentation-source compile passed.
+- PR #55 active: `fix/gemini-free-tier-unknown-auto-routing-20261209`, head `0718252399a4b0213ebb080eb1fd060f06b138db`. Auto Router excludes Gemini while project Free Tier status is unknown; manual selection remains with an explicit warning. Python exact-head push/PR checks passed (193 tests); Android exact-head checks still running. Do not merge before both pass.
+- Audit Section 115 commit `e18337c29144ad5aa35d3570ab99a5368311a1d0`; official docs support project-tier distinction. See Section 115.
+- Product readiness 37/100 NOT READY; audit deliverable 84/100 separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android, live provider billing/quota, and full UI-to-output E2E remain unverified. No APK.
+- Next: finish/review PR #55 exact-head CI, then continue live-provider and physical-device acceptance. Avoid duplicate Gemini billing-tier work.
