@@ -1,5 +1,6 @@
 package com.contentstudio.app.runtime
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -120,6 +121,7 @@ object StudioRepository {
                 )
                 parsed
             } catch (error: Exception) {
+                if (error is CancellationException) throw error
                 // Keep the last successful list. An HTTP/network/schema failure
                 // must never be presented as a valid empty workspace collection.
                 _workspaceRefreshState.value = _workspaceRefreshState.value.copy(
