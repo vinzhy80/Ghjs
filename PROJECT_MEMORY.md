@@ -904,3 +904,26 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Current code-integrated source fixes #55/#56/#57/#58/#60/#61 include Gemini project-tier safety, asset metadata write-back verification, device acceptance harness expansion, session persistence warnings/corrupt-state preservation, and OpenRouter Free Router visual/tool route availability.
 - Main current at this checkpoint: `f2801fb27b4c102705999cc691fb146f7d6f1b25` (documentation commits may advance independently).
 - Physical Firebase Test Lab, live provider billing/rate/quota/fallback, actual Android FFmpeg/FFprobe, Gallery/MediaStore and end-to-end UI→Bridge→asset→render→Gallery/restart remain NOT RUN. Phase 0 NOT ACCEPTED; Phase 1 unauthorized; no release APK packaging.
+
+## Checkpoint mainline — 9 Desember 2026 (setelah PR #63)
+
+- Baseline kode `main`: `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6`.
+- PR #62 (`fix/gallery-single-refresh-state`) merged sebagai `81827f77e2937bbbf0dc05b07f0e78f6e02e210f`. Gallery memakai `StudioRepository.galleryRefreshState` sebagai sumber state loading/error/retry; local state UI yang duplikat dihapus. Exact-head push/PR CI `48215173139` / `48215216971` PASS; post-merge run `48215618177` PASS.
+- PR #63 (`fix/router-quota-unavailable-fail-closed`) merged sebagai `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6`. `_quota_ok(provider, None)` kini menolak route; quota yang tidak diketahui bukan bukti kapasitas tersedia. Exact-head push/PR CI `48215832572` / `48215879711` PASS; post-merge run `48216179956` PASS pada exact merge SHA (Python dan Android Kotlin/JVM/instrumentation-source).
+- Penelusuran call site produksi: `engine/llm_hub.py` meneruskan `ut.summary()` ke pemilihan route utama dan fallback; CLI `engine/task_router.py` juga mengambil dan meneruskan `usage_tracker.summary()`. Jadi fail-closed berlaku ketika bukti kuota hilang, bukan pada jalur produksi normal yang telah memasok ringkasan.
+- Inventaris sesudah merge: 73 branch refs, 0 open PR. Tidak ada branch yang dihapus; koneksi GitHub yang tersedia tidak menyediakan operasi delete-ref.
+
+### Rekonsiliasi branch lama
+- `fix/chat-attachment-bounded-upload-20261209`: kontrak upload, tes kontrak, dan implementasi staging berbatas byte yang diperiksa sudah identik dengan `main`; tidak perlu cherry-pick.
+- `fix/chat-attachment-upload-fail-closed-20261209`: controller/kontrak/test terkait sudah ada di `main`; alur UI menerima hanya path dari Bridge dan menampilkan kegagalan upload juga sudah ada. Tidak digabung ulang.
+- `fix/chat-sse-truncated-stream-fail-closed-20261209`: kontrak terminal SSE, tes, dan penerapan pemeriksaan EOF sudah ada di `main`. Tidak digabung ulang.
+- `fix/cli-bridge-auth-render-delete-20261209`: delegasi kredensial melalui fd khusus, bearer auth, fail-closed untuk render/delete, serta tes terkait sudah ada di `main`. Tidak digabung ulang.
+- `fix/workspace-refresh-error-state-20261209`: response contract, test, dan filter direktori internal `_attachments` sudah ada di `main`. Branch lama tidak boleh digabung wholesale karena implementasi cancellation-nya tertinggal dari helper `rethrowCancellationIfNeeded` yang kini dipakai main; khususnya jalur Gallery di branch tersebut tidak meneruskan cancellation seperti baseline.
+- `fix/gallery-cancellation-propagation-20261209`: helper umum dan tes `RefreshCancellationContractTest` di `main` sudah mencakup kontrak cancellation; branch lama tidak perlu digabung.
+- PR #62 dan #63 sudah terintegrasi; branch sumbernya dipertahankan sebagai arsip. Branch audit/phase-0/phase-1 lain tetap dikarantina sampai diff unik dan dependensinya direkonsiliasi.
+
+### Batas kesiapan yang belum berubah
+- Product readiness terakhir yang dinilai: 37/100 — NOT READY. Skor kelengkapan deliverable audit 84/100 adalah metrik historis yang berbeda, bukan kesiapan produk. Skor readiness tidak dinaikkan hanya karena dua PR source-level merged.
+- Fase 0 tetap IN PROGRESS / NOT ACCEPTED; Fase 1 belum diotorisasi.
+- Workflow fisik `.github/workflows/android-device-acceptance.yml` masih manual (`workflow_dispatch`) dan memerlukan secret `FIREBASE_SERVICE_ACCOUNT_JSON` serta variable `FIREBASE_PROJECT_ID`. Workflow tersebut belum dijalankan. Suite instrumentation yang tersedia mencakup bootstrap/Bridge health, FFmpeg/FFprobe, direct Bridge render, Bridge Gallery tree, app-process restart, dan Bridge-process restart; suite ini belum membuktikan alur UI produksi/provider live atau Android MediaStore/System Gallery.
+- Live provider zero-cost/billing/usage/quota/fallback belum diterima; E2E UI→Bridge→AI/provider→asset→render→Gallery belum dibuktikan pada perangkat nyata. Tidak ada APK release build.

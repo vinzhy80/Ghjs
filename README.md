@@ -10,15 +10,15 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 - Peta semua branch dan keputusan retensi/pembersihan: [docs/BRANCH-GUIDE.md](docs/BRANCH-GUIDE.md).
 - Aturan kerja lintas sesi: PROJECT_MEMORY.md dan SESSION_HANDOFF.md.
 
-## Status terkini — 9 Desember 2026
+## Status terkini — 9 Desember 2026 (checkpoint setelah PR #63)
 
-- main HEAD sebelum pembaruan dokumen ini: 18a4e8b375fc4c8ecd9807ec8739ad792e2027e1.
-- Baseline kode terakhir yang diuji: 07f8fc71a784058044f9cd818ef11f1e8db77848; 13 commit sesudahnya hanya mengubah dokumentasi, berdasarkan compare langsung terhadap main.
-- Engine Tests run 48111163763: SUCCESS. Hasil: 148/148 Python, 64/64 Node, bootstrap shell syntax, Kotlin compile, Android JVM tests, dan instrumentation-source compile lulus.
-- 46 branch terdaftar; tidak ada PR terbuka dan tidak ada issue terbuka. PR #30–#37 telah terintegrasi ke main.
-- Audit deliverable Fase 0: 84/100 (historical audit completion, IN PROGRESS; bukan readiness).
-- **Product readiness terbaru: 37/100 — NOT READY** berdasarkan scorecard berbobot 100 pada audit Section 104 dan roadmap. Alur inti E2E, runtime Android nyata, dan provider zero-cost live belum lulus.
-
+- Baseline kode `main`: `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6`.
+- PR #62 menyatukan state refresh/error/retry Gallery; merge `81827f77e2937bbbf0dc05b07f0e78f6e02e210f`. Exact-head push/PR CI dan post-merge Engine Tests lulus.
+- PR #63 membuat Auto Router menolak route saat bukti status kuota tidak tersedia; merge `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6`. Exact-head push/PR CI dan post-merge Engine Tests lulus.
+- Engine Tests pasca-merge PR #63 run `48216179956`: Python syntax/unit tests dan Android Kotlin compile, JVM tests, instrumentation-source compile **SUCCESS**. Ini bukan uji perangkat fisik.
+- Branch refs: 73; open PR: 0. Branch lama tetap dipertahankan sambil diff unik direkonsiliasi; belum ada ref yang dihapus.
+- **Product readiness terakhir: 37/100 — NOT READY**. Skor kelengkapan audit 84/100 adalah metrik historis terpisah.
+- Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi. Build APK release tidak diprioritaskan.
 ## Blocker Fase 0
 
 1. Uji bundled Termux ARM64 dan manifest SYMLINKS.txt pada perangkat Android nyata.

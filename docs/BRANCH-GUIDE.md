@@ -231,3 +231,29 @@ Audit deliverable completion tetap 84/100 sebagai metrik historis terpisah. Hard
 
 ### PR #61 post-merge verification
 Run `48214043248` on main SHA `f2801fb27b4c102705999cc691fb146f7d6f1b25` SUCCESS: 221 Python tests, Android Kotlin compile, JVM tests and instrumentation-source compile all passed. PR #61 complete.
+
+## Checkpoint rekonsiliasi — 9 Desember 2026 (setelah PR #63)
+
+- Main HEAD `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6`; branch refs 73; open PR 0.
+- PR #62 Gallery state consolidation merged sebagai `81827f77e2937bbbf0dc05b07f0e78f6e02e210f`; exact-head push/PR runs `48215173139` / `48215216971` serta post-merge run `48215618177` SUCCESS.
+- PR #63 Auto Router quota fail-closed merged sebagai `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6`; exact-head push/PR runs `48215832572` / `48215879711` serta post-merge run `48216179956` SUCCESS.
+
+### Branch lama yang telah dibandingkan dengan main
+| Branch | Temuan pada main | Keputusan |
+|---|---|---|
+| `fix/chat-attachment-bounded-upload-20261209` | Kontrak, tes, dan fungsi staging berbatas byte yang diperiksa identik dengan main | Jangan cherry-pick ulang |
+| `fix/chat-attachment-upload-fail-closed-20261209` | Controller/contract/tests dan alur UI fail-closed sudah tersedia di main | Jangan merge wholesale |
+| `fix/chat-sse-truncated-stream-fail-closed-20261209` | Terminal contract, tes, dan EOF guard sudah tersedia di main | Jangan cherry-pick ulang |
+| `fix/cli-bridge-auth-render-delete-20261209` | fd 3 token delegation, bearer auth, fail-closed render/delete, dan tes terkait ada di main | Jangan cherry-pick ulang |
+| `fix/workspace-refresh-error-state-20261209` | Workspace response contract/test serta pengecualian folder internal sudah ada; handler cancellation branch tertinggal dan refresh Gallery tidak menjaga cancellation setara main | Karantina; jangan merge wholesale |
+| `fix/gallery-cancellation-propagation-20261209` | Kontrak cancellation tercakup helper umum dan `RefreshCancellationContractTest` di main | Jangan cherry-pick ulang |
+| `fix/gallery-single-refresh-state-20261209` | PR #62 sudah merged | Arsip |
+| `fix/router-quota-unavailable-fail-closed-20261209` | PR #63 sudah merged | Arsip |
+
+Tidak ada branch refs yang dihapus. Koneksi GitHub yang tersedia tidak memiliki operasi delete-ref; karena itu cleanup branch belum dinyatakan selesai. Branch audit, phase-0, dan phase-1 yang belum direkonsiliasi tetap dipertahankan/karantina sampai diff unik dan dependency ditelaah.
+
+### Batas acceptance
+- Readiness terakhir tetap 37/100 — NOT READY; audit deliverable 84/100 terpisah. Fase 0 IN PROGRESS / NOT ACCEPTED; Fase 1 belum diotorisasi.
+- Workflow Firebase physical-device acceptance manual dan memerlukan secret `FIREBASE_SERVICE_ACCOUNT_JSON` + variable `FIREBASE_PROJECT_ID`. Tidak ada run perangkat fisik yang diklaim.
+- Instrumentation source mencakup bootstrap, Bridge, FFmpeg/FFprobe, direct Bridge render, Bridge Gallery listing, app-process restart, Bridge-process restart. Itu belum menguji alur UI produksi/provider live atau Android MediaStore/System Gallery.
+- Tidak ada live provider zero-cost/billing/quota/fallback acceptance dan tidak ada release APK.

@@ -988,3 +988,22 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Exact PR #61 push/PR checks `48213545502` and `48213617203` SUCCESS.
 - Latest product source PRs #55/#56/#57/#58/#60/#61 are merged. No open PRs at the last inventory check. Historical branch refs not deleted.
 - Do not claim physical Firebase Test Lab, live provider billing, real device FFmpeg/FFprobe, Gallery/MediaStore or restart acceptance; those remain not run. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no release APK.
+
+## 9 Desember 2026 — Handoff setelah PR #62 dan #63
+
+### Baseline dan merge terverifikasi
+- `main` HEAD: `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6`.
+- PR #62 Gallery state consolidation merged: `81827f77e2937bbbf0dc05b07f0e78f6e02e210f`. Exact-head push/PR runs `48215173139` / `48215216971` dan post-merge Engine Tests `48215618177` SUCCESS.
+- PR #63 quota fail-closed merged: `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6`. Exact-head push/PR runs `48215832572` / `48215879711` dan post-merge Engine Tests `48216179956` SUCCESS.
+- PR #63: route tidak lagi dipilih jika quota tracker hilang. Call site produksi di `llm_hub.py` dan CLI memasok `usage_tracker.summary()`.
+
+### Hasil rekonsiliasi branch
+- 73 refs dan 0 open PR sesudah merge; tidak ada branch refs yang dihapus.
+- Branch chat attachment bounded/fail-closed, SSE terminal, CLI Bridge auth, workspace refresh, dan Gallery cancellation dibandingkan dengan main. Patch/tes inti yang sudah identik atau telah digantikan oleh kontrak lebih baru tidak digabung ulang. Branch workspace yang lebih tua dikarantina karena penanganan cancellation tidak setara dengan helper main.
+- Peta keputusan rinci dicatat di `docs/BRANCH-GUIDE.md`.
+
+### Batas dan next action
+- CI PASS bukan device acceptance. Workflow Firebase Test Lab bersifat manual dan memerlukan secret `FIREBASE_SERVICE_ACCOUNT_JSON` + variable `FIREBASE_PROJECT_ID`; workflow belum dijalankan dan koneksi GitHub saat ini tidak menyediakan aksi workflow-dispatch.
+- Instrumentation source yang tersedia memakai direct Bridge render; belum mencakup user-driven UI/provider flow atau Android MediaStore/System Gallery. Live provider zero-cost/billing/quota/fallback juga belum diuji.
+- Product readiness terakhir 37/100 — NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi. Audit deliverable 84/100 adalah ukuran berbeda. Tidak ada APK release.
+- Lanjutkan rekonsiliasi diff unik tersisa dan audit alur E2E/provider. Jangan menghapus refs tanpa bukti branch tidak menyimpan perubahan unik/dependensi; jangan memprioritaskan build APK.
