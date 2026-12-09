@@ -4355,3 +4355,27 @@ Pada baseline sebelum PR #71, `engine/router.py::enforce_pacing()` membaca `last
 - AUD-143 ditutup pada level source + regression/exact-head/post-merge CI. Tes proses menggunakan POSIX fork di CI; belum ada stress test multi-worker pada Android nyata atau bukti provider-live/rate-limit dari layanan eksternal.
 - Slot pacing dijadwalkan dalam urutan reservasi, tetapi tidak ada klaim jaminan real-time scheduler terhadap penghentian thread arbitrer setelah reservasi. Physical-device, UI-to-provider E2E, Gallery/MediaStore, dan billing/quota acceptance tetap terbuka.
 - Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Product readiness **37/100 — NOT READY**; audit deliverable **84/100** tetap metrik terpisah. Phase 1 tidak diotorisasi; tidak ada APK packaging.
+
+
+## 130. Crash recovery activity dijadwalkan ke main looper yang sedang macet — AUD-144 (P2)
+
+### Temuan source-level
+Pada `ContentStudioApp.installCrashHandler()`, default uncaught-exception handler mem-post peluncuran `CrashActivity` ke main looper, lalu memanggil `Thread.sleep(600)` dan mematikan proses. Bila exception terjadi pada main thread (jalur crash UI yang paling umum), main looper yang sama sedang menjalankan uncaught-exception handler dan tidak dapat mengeksekusi callback yang baru di-post. Handler kemudian mematikan proses sebelum activity dapat dimulai. `CrashActivity` juga sebelumnya berjalan dalam proses aplikasi yang sama, sehingga layar diagnosa bergantung pada proses yang baru saja gagal.
+
+### Remediasi — PR #72
+- PR #72 merged ke `main` sebagai `503e40fd308f4730082e83ff92713624356de010`: https://github.com/vinzhy80/Ghjs/pull/72.
+- `CrashActivity` dipindahkan ke proses terisolasi `:crash`. Handler utama memanggil `startActivity()` langsung dari exception handler (dengan NEW_TASK), bukan mem-post ke main looper yang sedang tertahan; sleep 600 ms dihapus.
+- `ContentStudioApp` menginisialisasi settings, notification channel, dan crash handler hanya pada proses utama. Proses `:crash` tidak memasang handler yang akan membuka CrashActivity lagi jika layar recovery itu sendiri crash.
+- `CrashActivity` tidak lagi menginisialisasi StudioSettings lintas proses; log dibaca dari file aplikasi yang sama.
+
+### Regression dan validasi exact-head
+- Exact PR head: `324dab34ec8ae6f3fa5fe28a56f2a75ee53727b0`.
+- Tiga unit test memverifikasi main process mendapat crash handler, proses `:crash` tidak memasang recursive handler, dan process name unknown/unrelated tidak dianggap main.
+- Push Engine Tests run `48248136949`: **SUCCESS** — Python **265 tests PASS**, Node **78/78 PASS**, Android Kotlin/JVM/instrumentation-source compile **PASS**.
+- Pull-request Engine Tests run `48248182995`: **SUCCESS** — Python **265 tests PASS**, Node **78/78 PASS**, Android Kotlin/JVM/instrumentation-source compile **PASS**.
+- Post-merge Engine Tests run `48248616653` berjalan pada exact merge SHA `503e40fd308f4730082e83ff92713624356de010`; hasil Android pascamerge belum terminal saat catatan ini dibuat.
+
+### Batas dan status fase
+- AUD-144 memperbaiki jalur peluncuran layar diagnostik, bukan akar exception yang menyebabkan aplikasi crash. Belum ada crash injection pada perangkat Android nyata atau bukti bahwa seluruh crash/background-launch scenario akan selalu menampilkan layar; pembatasan background activity launch OS tetap relevan.
+- Belum ada physical-device acceptance, full UI→provider→asset→render→Gallery/MediaStore E2E, atau provider-live billing/quota/fallback dari PR ini. Tidak ada APK packaging.
+- Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Product readiness **37/100 — NOT READY**; audit deliverable **84/100** tetap metrik terpisah. Phase 1 tidak diotorisasi.
