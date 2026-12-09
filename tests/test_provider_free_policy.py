@@ -101,6 +101,10 @@ class FreeProviderPolicyTests(unittest.TestCase):
             "id": "vendor/model",
             "pricing": {"prompt": "0", "completion": "0"},
         }))
+        self.assertFalse(pc._is_openrouter_free_model({
+            "id": "vendor/model:free",
+            "pricing": {"prompt": False, "completion": "0"},
+        }))
 
     def test_groq_cerebras_and_custom_models_are_not_claimed_as_free(self):
         cfg = {
