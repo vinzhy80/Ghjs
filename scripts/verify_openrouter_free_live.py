@@ -134,18 +134,31 @@ def main() -> int:
         raise RuntimeError("ID generation tidak tersedia; biaya aktual tidak dapat diverifikasi.")
 
     generation = None
-    for _ in range(12):
+    last_generation_error = ""
+    generation_data_keys = []
+    # OpenRouter documents this endpoint as asynchronous usage reconciliation;
+    # allow up to one minute for the completed record to become queryable.
+    for attempt in range(30):
         try:
             generation, _ = request_json("GET", "/generation?" + urlencode({"id": generation_id}), key)
             data = generation.get("data") if isinstance(generation, dict) else None
-            if isinstance(data, dict) and data.get("total_cost") is not None:
-                break
-        except RuntimeError:
+            if isinstance(data, dict):
+                generation_data_keys = sorted(str(name) for name in data.keys())
+                if data.get("total_cost") is not None:
+                    break
+        except RuntimeError as exc:
             generation = None
-        time.sleep(2)
+            last_generation_error = str(exc)[:240]
+        if attempt < 29:
+            time.sleep(2)
     gen_data = generation.get("data") if isinstance(generation, dict) else None
     if not isinstance(gen_data, dict) or gen_data.get("total_cost") is None:
-        raise RuntimeError("Biaya aktual generation belum tersedia; acceptance tidak boleh dianggap lulus.")
+        detail = f"; last_api_error={last_generation_error}" if last_generation_error else ""
+        keys = f"; response_data_keys={generation_data_keys}" if generation_data_keys else ""
+        raise RuntimeError(
+            "Biaya aktual generation belum tersedia setelah 60 detik; "
+            f"acceptance tidak boleh dianggap lulus{detail}{keys}."
+        )
     if not zero_price(gen_data.get("total_cost")):
         raise RuntimeError("Biaya aktual generation bukan nol; model/provider tidak memenuhi zero-cost.")
 
