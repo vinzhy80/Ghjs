@@ -185,13 +185,15 @@ fun ProjectBoardScreen(
     var resolutionIndex by remember { mutableIntStateOf(0) } // 0: 720p, 1: 1080p
     val resolutionOptions = listOf("720p Fast", "1080p HD")
 
-    var isRendering by remember { mutableStateOf(false) }
-    var renderProgress by remember { mutableIntStateOf(0) }
-    var renderStep by remember { mutableStateOf("Idle") }
-    var isCancellingRender by remember { mutableStateOf(false) }
-    var outputFile by remember { mutableStateOf<String?>(null) }
-    var outputFileSize by remember { mutableStateOf(0L) }
-    var renderError by remember { mutableStateOf<String?>(null) }
+    // Render state belongs to one workspace. AppShell reuses this composable
+    // call site when Board routes change, so key every render field by workspace.
+    var isRendering by remember(workspaceName) { mutableStateOf(false) }
+    var renderProgress by remember(workspaceName) { mutableIntStateOf(0) }
+    var renderStep by remember(workspaceName) { mutableStateOf("Idle") }
+    var isCancellingRender by remember(workspaceName) { mutableStateOf(false) }
+    var outputFile by remember(workspaceName) { mutableStateOf<String?>(null) }
+    var outputFileSize by remember(workspaceName) { mutableStateOf(0L) }
+    var renderError by remember(workspaceName) { mutableStateOf<String?>(null) }
     var renderStatusError by remember(workspaceName) { mutableStateOf<String?>(null) }
     var renderStatusLoaded by remember(workspaceName) { mutableStateOf(false) }
 
