@@ -681,3 +681,20 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Next: verify post-merge main CI, then select next confirmed P0/P1 defect from audit backlog; maintain one consolidated remediation stream and run exact-head CI for each batch.
 
 - P0-062 and AUD-132 are closed at source + regression-CI level. Physical Android runtime, live provider and complete production E2E remain unverified and keep Phase 0 open.
+
+
+### 2026-12-09 — PR #39 chat attachment/retry bug fix merged
+
+- Source failure: UI allowed `*/*` while Bridge only accepts images/videos up to 25 MiB. On upload failure it enqueued an Android-private cache path or display-name string as if it were a Bridge path, so the Agent process could receive a non-existent attachment.
+- Source failure: `retryLastFailed()` retained prompt but not attachments; transient errors silently caused retries to omit files. Partial assistant output was not always removed before retry.
+- Fix merged as `966e5c53ae89485b41181cccefc255a1bcf24c87` via PR #39:
+  - picker uses Bridge-supported image/video MIME types;
+  - queue only receives a non-empty Bridge-returned path;
+  - upload failure appears beside composer; no private-cache/name fallback;
+  - 25 MiB limit is centralized and shared with uploader;
+  - retry stores/restores same request attachment paths, removes the failed turn including partial assistant output, and clears retained payload on success/session deletion.
+- Added `HubAttachmentContract.kt` and `HubAttachmentContractTest.kt`.
+- Exact PR head `8faaa068b41435902b8141f97556bc9f826a1190`, Engine Tests push run `48197374983` SUCCESS: 162 Python tests, 65 Node tests, shell syntax, Android Kotlin compile, Android JVM tests and instrumentation-source compile. No APK packaging.
+- Post-merge main run `48197810976` pending at handoff update; verify exact main SHA/run before claiming post-merge regression complete.
+- No physical Android picker/upload, provider-live, or complete UI→AI→render E2E test was run. Phase 0 remains IN PROGRESS / NOT ACCEPTED; readiness remains 37/100. Do not raise score on this source/CI fix alone.
+- Next: verify post-merge CI; inspect and fix the next confirmed core workflow failure without repeating already merged work.
