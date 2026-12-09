@@ -4020,3 +4020,23 @@ PR #57 pada `test/android-device-render-bridge-restart-acceptance-20261209`:
 - Bahkan setelah CI compile lulus, physical-device acceptance tetap **NOT RUN** sampai workflow `.github/workflows/android-device-acceptance.yml` benar-benar berjalan di Firebase Test Lab dan hasil video/log diperiksa. Workflow membutuhkan secret `FIREBASE_SERVICE_ACCOUNT_JSON` dan variable `FIREBASE_PROJECT_ID`; tidak ada klaim bahwa keduanya tersedia atau bahwa device run telah dilakukan.
 - Workflow membuat debug APK hanya sebagai input instrumentation test, bukan release APK. Tidak ada APK dibangun oleh batch ini.
 - Product readiness tetap **37/100 — NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 tidak dimulai.
+
+## 116. Remediasi write-back referensi visual asset router (AUD-112) — 2026-12-09
+
+### Implementasi terintegrasi
+- Bukti sebelum perbaikan diverifikasi pada `main@75382379e48e623cba2cf4075351cb6ce29f78fc`: `engine/assets/router.py::resolve_assets()` tidak memeriksa hasil `_write_back_visuals()`; helper menelan error baca/parse/tulis `project.json`, sehingga laporan dapat tetap `ok`.
+- PR #56 merged ke `main` sebagai `ed68fe92126d8a227b636c1154c6b11b3612c006`: https://github.com/vinzhy80/Ghjs/pull/56.
+- `_write_back_visuals()` kini mengembalikan status terstruktur (`updated`, `no_op`, `error`), memvalidasi skema dan indeks scene, menolak path aset di luar workspace, menulis melalui temp file satu direktori + fsync + atomic replace, membaca ulang dan memverifikasi referensi yang tersimpan, serta mencoba rollback bila verifikasi pascatulis gagal.
+- `resolve_assets()` menyertakan status write-back pada report. Kegagalan write-back wajib mengubah status keseluruhan dari `ok` menjadi `partial`; sumber `plan.json` dan opsi `--no-write-back` tetap ditandai tidak memerlukan/tidak meminta write-back.
+
+### Validasi otomatis
+- Exact PR head `ece2fe9e10838397a87fc71ea3c7d2cb58ac7a59`.
+- Push Engine Tests run `48210327047` dan PR run `48210332734` keduanya **SUCCESS**: 203 Python tests, Android Kotlin compile, JVM unit tests, dan instrumentation-source compile lulus.
+- 10 tes regresi baru mencakup write-back sukses + read-back, JSON rusak, struktur `scenes` tidak valid, permission denied, atomic replace gagal, rollback ketika read-back gagal, path di luar workspace, indeks scene salah, sumber `plan.json`, dan write-back nonaktif.
+- Post-merge Engine Tests run `48210659438` pada exact merge SHA `ed68fe92126d8a227b636c1154c6b11b3612c006` masih berjalan pada saat catatan ini ditulis. Perbarui status sesudah kedua job selesai.
+
+### Batas penerimaan
+- AUD-112 source remediation dan regression gate telah diintegrasikan; jangan membuat ulang branch atau PR untuk temuan yang sama.
+- CI compile/unit tidak membuktikan file write-back pada Android nyata, interaksi UI→Bridge→asset router→render, FFmpeg/FFprobe perangkat, Gallery/MediaStore, atau pemulihan setelah restart. Hard gate tersebut masih harus dijalankan sebelum Fase 0 diterima.
+- Tidak ada APK packaging. Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi.
+- Next: verifikasi post-merge run `48210659438`, kemudian tangani AUD-111 (kegagalan persistensi working memory masih diabaikan oleh `record_turn()` dan `refresh_working_memory()` pada baseline yang diperiksa).
