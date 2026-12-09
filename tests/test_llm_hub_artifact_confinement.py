@@ -77,6 +77,14 @@ class ArtifactWorkspaceConfinementTests(unittest.TestCase):
                 self.assertTrue(result.startswith("[ERR]"), result)
         self.assertFalse((self.root / "created.txt").exists())
 
+    def test_rejects_internal_attachment_storage_as_a_workspace(self):
+        result = self._tool(
+            {"path": "upload.txt", "content": "must-not-write"},
+            workspace="_attachments",
+        )
+        self.assertTrue(result.startswith("[ERR]"), result)
+        self.assertFalse((self.workspaces / "_attachments").exists())
+
     def test_rejects_workspace_symlink(self):
         link = self.workspaces / "linked"
         try:
