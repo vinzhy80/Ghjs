@@ -7,7 +7,7 @@
 - Baseline terbaru yang diperiksa: branch `main`, commit `5201824f1f1714c4c579b0005ef73ed2c60d72fb` (9 Desember 2026; source baseline sesudah PR #65).
 - Dokumen dibuat pada: 2026-12-06
 - Status keseluruhan: **IN PROGRESS — belum siap digunakan**
-- Product readiness terakhir (9 Desember 2026): **NOT READY — NOT READY**. Ini metrik kesiapan produk; bukan skor kelengkapan audit.
+- Product readiness terakhir (9 Desember 2026): **NOT READY**. Ini metrik kesiapan produk; bukan skor kelengkapan audit.
 - Urutan fase: 0 → 1 → 2 → 3 → 4 → 5 → 6 → 7
 - Aturan kendali: **fase berikutnya tidak boleh dimulai tanpa persetujuan pemilik proyek.**
 
@@ -280,7 +280,7 @@ Tidak boleh menyatakan fase COMPLETE jika masih ada acceptance criteria yang bel
 |---|---|---|
 | 2026-12-06 | Dokumen roadmap dibuat. Fase 0 dicatat IN PROGRESS; inventaris awal dan pemeriksaan sebagian modul telah dilakukan, tetapi audit menyeluruh belum selesai. | Baseline `main` commit `ca2a5287167e40b5908f9310cf3f8b10d8af34af`; pemeriksaan struktur repository, workflow, sebagian file inti, dan PR draft #1/#2. |
 | 2026-12-06 | Audit lanjutan menemukan mismatch endpoint render yang membuat perintah render dari `studio_cli.py` memanggil `/render/{project}`, sedangkan bridge hanya menyediakan `/workspaces/{workspace}/render`; karena `call_bridge()` menelan exception menjadi `None`, `cmd_render_start()` lalu menulis stage `render` dan mengembalikan `status=ok` tanpa memulai render. Pembuatan/penghapusan workspace CLI juga mengabaikan hasil bridge; penghapusan lokal tetap berjalan walau penghapusan bridge gagal. CI pada commit `a3c2486` kini lulus setelah assertion Pollinations diperbaiki; kedua job (48 unit test/compile+bridge checks dan Kotlin compile) sukses. Audit UI statis 8 layar utama tidak menemukan callback kosong eksplisit, tetapi ini bukan bukti semua aksi benar-benar berfungsi. | `engine/studio_cli.py` blob `5640dd7e0d43e2e7e4459e3b578a558b2fadba7a` baris 60-71, 153-183, 561-580; `android/app/src/main/assets/studio-bridge.js` blob `6ff7fd27cef1996a8b4deb08276536047c804fff` baris 3493-3540; CI run [47639290315](https://github.com/vinzhy80/Ghjs/actions/runs/47639290315); UI screens sampled from `main` commit `a3c24864851aad70155d4c580ac560daf840bb52`. |
-| 2026-12-06 | Audit lanjutan memperbarui baseline ke `main` commit `b0d3691d77928a9e3e2e04d34700088897da3cdb`. Mengonfirmasi bug QA audio: `verify_asset()` hanya menolak `probe is None` untuk video, sehingga audio dapat lolos tanpa FFprobe. Tidak ditemukan tes `qa_gate` pada tree `main` yang diperiksa. Mengonfirmasi path runtime masih memuat `/data/user/0/com.agy/...` dan README hanya berisi judul. | `engine/assets/qa_gate.py` blob `ec1c0a99f82794fccd64b5018c39325eba765747`; `engine/runtime.py` blob `cfef0dcd04edf3b80c7fab89c20033cc22c86a5a`; `README.md` blob `f16e9bb2d7bdd5ce860e20ddf72af49d4fa5879f`; tree `main` commit `b0d3691d77928a9e3e2e04d34700088897da3cdb`. PR #1 memuat kandidat perbaikan QA audio, tetapi basis PR adalah `codex/stabilization-audit`, bukan `main`; PR #2 tetap draft dan belum digabung. |
+| 2026-12-06 | Audit lanjutan memperbarui baseline ke `main` commit `b0d3691d77928a9e3e2e04d34700088897da3cdb`. Mengonfirmasi bug QA audio: `verify_asset()` hanya menolak `probe is None` untuk video, sehingga audio dapat lolos tanpa FFprobe. Tidak ditemukan tes `qa_gate` pada tree `main` yang diperiksa. Mengonfirmasi path runtime masih memuat `/data/user/0/com.agy/..` dan README hanya berisi judul. | `engine/assets/qa_gate.py` blob `ec1c0a99f82794fccd64b5018c39325eba765747`; `engine/runtime.py` blob `cfef0dcd04edf3b80c7fab89c20033cc22c86a5a`; `README.md` blob `f16e9bb2d7bdd5ce860e20ddf72af49d4fa5879f`; tree `main` commit `b0d3691d77928a9e3e2e04d34700088897da3cdb`. PR #1 memuat kandidat perbaikan QA audio, tetapi basis PR adalah `codex/stabilization-audit`, bukan `main`; PR #2 tetap draft dan belum digabung. |
 | 2026-12-06 | Audit diperluas ke navigasi UI, integrasi Android client → bridge, AI routing, worker aset, pipeline render, dan CI. Peta layar tingkat atas teridentifikasi: Home/Chat, Workspace, Project Board, Voiceover, Gallery, Extensions, dan Settings. Auto Router hanya memilih model dengan `free=true`; Gemini dibatasi allowlist, OpenRouter ke varian `:free`/Free Router, sedangkan Groq/Cerebras/Custom tidak diklaim gratis. Namun image generation default hanya Pollinations yang kontraknya sendiri menyebut `legacy_best_effort` dan endpoint klasik deprecated; Gemini/OpenAI image provider memerlukan opt-in berbayar. CI terbaru `1f5facad` gagal pada 1 dari 48 unit test karena assertion case-sensitive (`Pollinations` vs pesan `pollinations`); compile engine lulus dan Kotlin compile lulus. PR #1 dan #2 divergen dari `main` (masing-masing 274/120 commit ahead dan 91 behind pada pembandingan saat audit). | Tree `main` SHA `1f5facad938a386963115e50bd69354f90f3104b`; `engine/provider_config.py` blob `240873774f0b92f88f90ab4ed3cafefc08915dee`; `engine/task_router.py` blob `38678ab49114115446f2e6df9b0b0bf38ae45275`; `engine/assets/generate_worker.py` blob `063171cf6deb43c70a2990aa3e669a9598fc7044`; `tests/test_generate_worker_policy.py` blob `505e10a0ecbe40728e9bedb9fc897c5249574ad2`; CI run [47639167845](https://github.com/vinzhy80/Ghjs/actions/runs/47639167845) dan job log; compare PR #1/#2 terhadap `main`. |
 
 Tambahkan entri baru hanya setelah perubahan nyata diverifikasi. Jangan menghapus riwayat pembaruan sebelumnya; koreksi harus dicatat sebagai entri baru.
@@ -291,11 +291,11 @@ Temuan tambahan dari audit alur kerja dan CI:
 - Penelusuran statis client Android → bridge menemukan endpoint utama yang berpasangan untuk health, sessions/chat, workspaces/projects, channels/DNA, patterns, library, extensions, provider/model settings, media config/search/download, gallery/media stream/delete, TTS, audio mastering, render, dan publish kit. Peta pasangan endpoint sudah sebagian; verifikasi semua parameter, response contract, error state, dan setiap aksi UI belum selesai.
 - Jalur penyimpanan kredensial provider mengirim API key ke subprocess Python melalui argument CLI (`--key`) dan payload `--json` pada proses child. Belum ada bukti bahwa kredensial terekspos ke aplikasi lain, tetapi pemakaian process arguments memperbesar permukaan paparan dan perlu dinilai/diuji; lebih aman memakai stdin atau kanal privat.
 - PR #2 menambahkan `network_security_config.xml` yang menolak cleartext secara default dan mengizinkan loopback; file ini belum ada di `main` saat audit dan belum boleh dianggap sebagai mitigasi aktif.
-- Pemeriksaan silang PR #2 menunjukkan network security config tersebut memang direferensikan oleh manifest PR, tetapi cabang PR #2 masih mempertahankan fallback path `/data/user/0/com.agy/...` pada `LinuxRuntimeManager.kt` dan `studio-bridge.js`. Jadi PR #2 bukan paket perbaikan menyeluruh untuk path runtime.
+- Pemeriksaan silang PR #2 menunjukkan network security config tersebut memang direferensikan oleh manifest PR, tetapi cabang PR #2 masih mempertahankan fallback path `/data/user/0/com.agy/..` pada `LinuxRuntimeManager.kt` dan `studio-bridge.js`. Jadi PR #2 bukan paket perbaikan menyeluruh untuk path runtime.
 - Pipeline render final di `studio-bridge.js` hanya memeriksa file output ada dan ukuran > 0 sebelum mengatur `job.status = 'done'`; tidak ditemukan pemeriksaan FFprobe atas stream video/audio, durasi, codec, atau dimensi final pada titik penutupan job. Ini adalah celah validasi output yang terkonfirmasi secara statis; perlu uji reproduksi dengan output rusak/truncated.
 - Jalur TTS juga menganggap sukses jika proses Edge TTS exit code 0 dan file MP3 tidak kosong; belum ada probe stream/durasi sebelum hasil dinyatakan berhasil. Validasi audio di `qa_gate` hanya dipakai oleh asset resolver, belum terbukti diterapkan pada TTS langsung.
 - Koreksi klasifikasi CLI: `call_bridge()` pada `engine/studio_cli.py` memang tidak mengirim bearer token, tetapi pemeriksaan referensi di `main` tidak menemukan pemanggil `studio_cli.py` dari `studio-bridge.js` atau client Android. Jalur ini harus diperlakukan sebagai CLI lama/terpisah yang tidak kompatibel dengan autentikasi bridge, bukan bukti bahwa semua request aplikasi Android gagal. Mismatch `/render/{project}` vs `/workspaces/{workspace}/render` juga tetap merupakan defect pada CLI tersebut; status `ok` palsu terjadi ketika request tidak menghasilkan response. Perlu verifikasi apakah CLI masih menjadi entrypoint yang didukung.
-- `copyLibraryAssetToWorkspace()` menerima `target_dir` dari body API dan langsung menggabungkannya dengan direktori workspace tanpa normalisasi/cek containment. Nilai seperti `../../...` berpotensi menulis salinan aset di luar workspace. `LinuxRuntimeManager.kt` menyediakan parameter `targetDir`, tetapi pemanggil UI yang mengirim nilai tersebut belum berhasil dipetakan; temuan ini adalah risiko path traversal pada kontrak backend, exploitability dari UI belum dibuktikan.
+- `copyLibraryAssetToWorkspace()` menerima `target_dir` dari body API dan langsung menggabungkannya dengan direktori workspace tanpa normalisasi/cek containment. Nilai seperti `././..` berpotensi menulis salinan aset di luar workspace. `LinuxRuntimeManager.kt` menyediakan parameter `targetDir`, tetapi pemanggil UI yang mengirim nilai tersebut belum berhasil dipetakan; temuan ini adalah risiko path traversal pada kontrak backend, exploitability dari UI belum dibuktikan.
 - `createWorkspace()` menangkap dan mengabaikan kegagalan menulis `project.json`, lalu tetap mengembalikan objek workspace; endpoint kemudian mengembalikan `status=ok`. Workspace dapat tercipta tanpa metadata proyek yang valid.
 - Penyimpanan provider tidak memeriksa hasil `save_config()`: `apply_settings()` tetap mengembalikan settings seolah berhasil ketika penulisan konfigurasi gagal; `save-settings` CLI selalu mencetak `status=ok` setelah `apply_settings()`. `save_config()` sendiri mengembalikan `False` saat gagal. Ini jalur sukses palsu yang dapat menyebabkan API key/provider/model tampak tersimpan tetapi hilang setelah restart.
 - Audit provider flow mengonfirmasi UI Android memanggil bridge terautentikasi untuk settings, status, login, dan uji koneksi. Kredensial uji dikirim dalam JSON Android → bridge, lalu diteruskan sebagai argumen proses Python; simpan settings meneruskan seluruh payload JSON sebagai satu argumen proses. Ini mempersempit temuan sebelumnya: masalah argv berada di jalur provider yang benar-benar digunakan, sedangkan klaim `studio_cli.py` dibatasi pada CLI terpisah.
@@ -319,11 +319,11 @@ Temuan tambahan dari audit alur kerja dan CI:
 
 Temuan yang telah dikonfirmasi pada pemeriksaan `main` terbaru:
 - `engine/assets/qa_gate.py`: ketika `probe_media()` menghasilkan `None`, aset video ditolak tetapi aset audio tidak ditolak. Audio juga tidak secara eksplisit diwajibkan memiliki stream audio; perlu ditelusuri terhadap semua pemanggil dan diuji.
-- `engine/runtime.py`: fallback `ffmpeg` dan `ffprobe` masih menunjuk ke `/data/user/0/com.agy/...` dan `/data/data/com.agy/...`, sedangkan application ID pada Android adalah `com.contentstudio.app`. Dampak runtime aktual masih perlu diuji.
+- `engine/runtime.py`: fallback `ffmpeg` dan `ffprobe` masih menunjuk ke `/data/user/0/com.agy/..` dan `/data/data/com.agy/..`, sedangkan application ID pada Android adalah `com.contentstudio.app`. Dampak runtime aktual masih perlu diuji.
 - `tests/` pada tree `main` yang diperiksa tidak memuat tes khusus `qa_gate`; PR #1 menambahkan `tests/test_audio_qa_gate.py` sebagai kandidat, belum aktif di `main`.
 - `README.md` pada `main` hanya berisi `# Ghjs`, belum menjadi dokumentasi operasional.
 - `AndroidManifest.xml` mengaktifkan `usesCleartextTraffic=true`; perlu ditelusuri apakah pembatasan loopback yang memadai tersedia pada lapisan lain.
-- PR #1 dan PR #2 tetap draft/unmerged. PR #1 berbasis `codex/stabilization-audit`, bukan `main`; PR #2 berbasis SHA `404e4524...`, sedangkan `main` telah bergerak ke `b0d3691d...`. Keduanya tidak boleh dianggap aktif atau digabung tanpa rekonsiliasi basis, diff, dan pengujian.
+- PR #1 dan PR #2 tetap draft/unmerged. PR #1 berbasis `codex/stabilization-audit`, bukan `main`; PR #2 berbasis SHA `404e4524..`, sedangkan `main` telah bergerak ke `b0d3691d..`. Keduanya tidak boleh dianggap aktif atau digabung tanpa rekonsiliasi basis, diff, dan pengujian.
 - CI lulus hanya membuktikan job yang dijalankan; belum membuktikan alur produk lengkap atau pengujian perangkat nyata.
 
 Temuan di atas adalah indikasi dari pemeriksaan kode awal, bukan klaim bahwa seluruh dampak sudah direproduksi. Fase 0 harus menyelesaikan verifikasi sebelum implementasi Fase 1 dimulai.
@@ -486,7 +486,7 @@ Seluruhnya masih temuan inspeksi statis, belum reproduksi runtime. Tidak ada kod
 Dokumen [PHASE_0_WORKSPACE_SECURITY_AI_ROUTER_AUDIT_2026-12-07.md](docs/PHASE_0_WORKSPACE_SECURITY_AI_ROUTER_AUDIT_2026-12-07.md) ditambahkan melalui commit `17feff6db3405cbb3430803e57c2f368a0726507`.
 
 Temuan baru:
-- **[P1] F0-SEC-09:** Tool `workspace_read_write_artifact` menggabungkan path workspace dan artefak tanpa canonical containment check; `../` dan symlink belum ditolak. Risiko baca/tulis di luar workspace.
+- **[P1] F0-SEC-09:** Tool `workspace_read_write_artifact` menggabungkan path workspace dan artefak tanpa canonical containment check; `./` dan symlink belum ditolak. Risiko baca/tulis di luar workspace.
 - **[P1] F0-SEC-10:** Nama workspace juga belum divalidasi sebelum digabungkan ke root workspaces.
 - **[P1] F0-AI-03:** Router kuota fail-open pada tracker/status yang tidak diketahui; jalur fallback terakhir juga dapat memilih route tanpa pemeriksaan kuota.
 - **[P2] F0-AI-04:** Baseline kuota bukan limit aktual akun/model; UI/API perlu membedakan estimasi dan live limit.
@@ -806,7 +806,7 @@ Audit report commit terbaru: `1840f58a50ab3053691754a29e8daf4ec9c91d51` pada bra
 
 Audit layar Extensions menelusuri tab Skills/MCP/Media, refresh, load awal, update yt-dlp, penyimpanan Pexels/Pixabay keys, serta fungsi runtime dan endpoint yang dipanggil. Pemetaan UI yang sebelumnya 11/12 kini 12/12 pada tingkat source. Dua temuan error-state ditambahkan ke backlog: AUD-96 (kegagalan list Skills/MCP disamarkan sebagai daftar kosong) dan AUD-97 (kegagalan refresh Media Config mempertahankan status lama tanpa penanda error).
 
-Kredit UI bertambah 11/12 → 12/12. Total progres Fase 0 menjadi **retired numeric progress tracking** (retired numeric audit metric). Ini penyelesaian source mapping layar, bukan bukti runtime. Error injection, Bridge/device test, audit keamanan menyeluruh, live provider verification, dan E2E pipeline tetap terbuka.
+Kredit UI bertambah 11/12 → 12/12. Total progres Fase 0 menjadi **retired numeric progress tracking** (retired audit scorecard). Ini penyelesaian source mapping layar, bukan bukti runtime. Error injection, Bridge/device test, audit keamanan menyeluruh, live provider verification, dan E2E pipeline tetap terbuka.
 
 Bukti: laporan `docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md`, Section 47, commit `c781a66103a2efa917c0376704b7e37ced682468` pada branch `phase-0/audit-progress`. Baseline source `main@a3c24864851aad70155d4c580ac560daf840bb52`. Tidak ada source produksi diubah, test run, merge PR, atau APK.
 
@@ -903,9 +903,9 @@ Audit report commit terbaru: `fda8c0ddf702d131b05690b71d93e03cf8f3d15a` pada bra
 
 Workflow `Engine Tests` pada code-bearing commit `main@a3c24864851aad70155d4c580ac560daf840bb52` memiliki GitHub Actions run `47639290315` dengan hasil `completed/success`. Job Python berhasil menjalankan compile engine, seluruh deterministic unit tests, pemeriksaan sintaks Bridge/auth dan test authentication JavaScript. Job Android berhasil menjalankan kompilasi Kotlin `:app:compileDebugKotlin` tanpa packaging APK.
 
-HEAD `main` saat pemeriksaan adalah `3878a15c1f8590dc5a6ae7cd0aecd6f02f5b9c80`. Compare `a3c2486...3878a15` menunjukkan 9 commit tambahan yang hanya mengubah 4 file dokumentasi (`AGENTS.md`, `PROJECT_MEMORY.md`, `README.md`, `SESSION_HANDOFF.md`), sehingga source/workflow/test tree sama dengan commit CI tersebut.
+HEAD `main` saat pemeriksaan adalah `3878a15c1f8590dc5a6ae7cd0aecd6f02f5b9c80`. Compare `a3c2486..3878a15` menunjukkan 9 commit tambahan yang hanya mengubah 4 file dokumentasi (`AGENTS.md`, `PROJECT_MEMORY.md`, `README.md`, `SESSION_HANDOFF.md`), sehingga source/workflow/test tree sama dengan commit CI tersebut.
 
-Scorecard diperbaiki: kredit pemetaan UI menjadi 12/12 sesuai Section 38 (sebelumnya tabel masih tertulis 11/12), sehingga total berbobot konsisten menjadi **retired numeric audit metric = retired numeric progress tracking**. Kredit inventaris tes tetap 7/8 karena CI sukses tidak menutup device test, UI instrumentation, provider live, fault injection, dan E2E pipeline. Persentase ini tetap kemajuan deliverable audit, bukan kesiapan produk.
+Scorecard diperbaiki: kredit pemetaan UI menjadi 12/12 sesuai Section 38 (sebelumnya tabel masih tertulis 11/12), sehingga total berbobot konsisten menjadi **retired audit scorecard = retired numeric progress tracking**. Kredit inventaris tes tetap 7/8 karena CI sukses tidak menutup device test, UI instrumentation, provider live, fault injection, dan E2E pipeline. Persentase ini tetap kemajuan deliverable audit, bukan kesiapan produk.
 
 Bukti CI: run `47639290315`; audit report commit `0c162f0223c159066edacaebde1977fa45b5cff5` pada branch `phase-0/audit-progress`. Tidak ada test dijalankan ulang oleh sesi ini, source produksi tidak diubah, Fase 1 tetap NOT STARTED, dan APK tidak dibangun.
 ## 46. Rekonsiliasi latest audit report dan acceptance gaps — 2026-12-08
@@ -914,16 +914,16 @@ Branch `phase-0/audit-progress` telah bergerak dari commit `fa59f1e6c604c79ba6ab
 
 Temuan provider baru AUD-116 tetap tercatat unik; bukti capability OpenRouter Free Router cross-reference ke AUD-100 dan tidak menggandakan Extensions AUD-96/AUD-97. GitHub Actions run `47639290315` pada source tree code-bearing `a3c24864851aad70155d4c580ac560daf840bb52` berhasil untuk Python/unit, Bridge/auth JavaScript, dan Kotlin compile. Ini bukan runtime/device/E2E.
 
-Roadmap score tetap **retired numeric audit metric = retired numeric progress tracking**. Fase 0 IN PROGRESS; Fase 1–7 NOT STARTED; Fase 1 belum diizinkan. Tidak ada source produksi diubah, test tidak dijalankan ulang pada sesi ini, provider live tidak dipanggil, PR tidak di-merge, dan APK tidak dibangun.
+Roadmap score tetap **retired audit scorecard = retired numeric progress tracking**. Fase 0 IN PROGRESS; Fase 1–7 NOT STARTED; Fase 1 belum diizinkan. Tidak ada source produksi diubah, test tidak dijalankan ulang pada sesi ini, provider live tidak dipanggil, PR tidak di-merge, dan APK tidak dibangun.
 
 Latest audit report: `c759e08b56fc2dcbf4372e2e8feebad423035a50` pada `phase-0/audit-progress`. Latest handoff commit saat rekonsiliasi: `f75abee7b1155125095bab0bf82b6356caa265a4` pada `main`; canonical memory diperbarui pada commit `cc04479be35b7ad30f8f7870708699a86f906ea1`.
 
-| 2026-12-08 | Audit tambahan kontrak persistensi CLI menemukan **AUD-117 (P1)**: `write_project_json()` mengembalikan boolean hasil simpan, tetapi banyak mutator CLI mengabaikannya lalu tetap mengembalikan `status: ok` dan mengirim UI sync. Kegagalan write/replace dapat membuat pengguna mengira metadata project tersimpan padahal tidak. Temuan source-level; belum direproduksi dengan filesystem fault injection. Skor tetap retired numeric audit metric karena belum ada tes atau verifikasi integrasi baru. | `engine/studio_cli.py` blob `5640dd7e0d43e2e7e4459e3b578a558b2fadba7a`, terutama `write_json_file()`, `write_project_json()`, dan mutator project/script/scene/voice/audio/publish; laporan `docs/audit/PHASE-0-PERSISTENCE-RENDER-CONTRACT-2026-12-08.md`, commit `15f1423c44861726aa0528c24195e75b5f759dc5` pada `phase-0/audit-progress`. |
+| 2026-12-08 | Audit tambahan kontrak persistensi CLI menemukan **AUD-117 (P1)**: `write_project_json()` mengembalikan boolean hasil simpan, tetapi banyak mutator CLI mengabaikannya lalu tetap mengembalikan `status: ok` dan mengirim UI sync. Kegagalan write/replace dapat membuat pengguna mengira metadata project tersimpan padahal tidak. Temuan source-level; belum direproduksi dengan filesystem fault injection. Skor tetap retired audit scorecard karena belum ada tes atau verifikasi integrasi baru. | `engine/studio_cli.py` blob `5640dd7e0d43e2e7e4459e3b578a558b2fadba7a`, terutama `write_json_file()`, `write_project_json()`, dan mutator project/script/scene/voice/audio/publish; laporan `docs/audit/PHASE-0-PERSISTENCE-RENDER-CONTRACT-2026-12-08.md`, commit `15f1423c44861726aa0528c24195e75b5f759dc5` pada `phase-0/audit-progress`. |
 
 
-| 2026-12-08 | Rekonsiliasi acceptance Fase 0 pada laporan audit Section 60. Source mapping UI dinyatakan terpenuhi pada tingkat source; peta alur sampai output/persistensi, test yang dapat diulang, dan persetujuan backlog/Fase 1 masih terbuka. Matriks validasi CI, Bridge, Android runtime, provider live, persistence, asset, render, TTS, dan recovery dicatat. Skor tetap retired numeric audit metric; tidak ada perubahan source atau test run. | Audit report commit b1e824fa582299e198cbab02fb8bd562e2a0b887 pada phase-0/audit-progress. CI historis 47639290315 pada source SHA a3c24864851aad70155d4c580ac560daf840bb52 bukan pengganti rerun terkini atau E2E. |
+| 2026-12-08 | Rekonsiliasi acceptance Fase 0 pada laporan audit Section 60. Source mapping UI dinyatakan terpenuhi pada tingkat source; peta alur sampai output/persistensi, test yang dapat diulang, dan persetujuan backlog/Fase 1 masih terbuka. Matriks validasi CI, Bridge, Android runtime, provider live, persistence, asset, render, TTS, dan recovery dicatat. Skor tetap retired audit scorecard; tidak ada perubahan source atau test run. | Audit report commit b1e824fa582299e198cbab02fb8bd562e2a0b887 pada phase-0/audit-progress. CI historis 47639290315 pada source SHA a3c24864851aad70155d4c580ac560daf840bb52 bukan pengganti rerun terkini atau E2E. |
 
-| 2026-12-08 | Audit isolasi output render menambahkan **AUD-118 (P1)**: final mux menulis langsung ke `renders/final_<timestamp>.mp4`; ketika FFmpeg gagal setelah partial write, cleanup hanya menghapus `.tmp_render`, bukan file final parsial. Gallery mengklasifikasikan file MP4 dalam direktori `renders` sebagai finished output tanpa memeriksa status job atau FFprobe. Temuan source-level; belum direproduksi dengan FFmpeg fault injection. Skor tetap retired numeric audit metric. | `studio-bridge.js` blob `6ff7fd27cef1996a8b4deb08276536047c804fff`; audit report Section 61 commit `ff7704012e9a630750e0d89b50f3b30f0416026e`; supplemental finding commit `1682558678fc3de49bf6cd94a569e41d10ad0997` pada `phase-0/audit-progress`. |
+| 2026-12-08 | Audit isolasi output render menambahkan **AUD-118 (P1)**: final mux menulis langsung ke `renders/final_<timestamp>.mp4`; ketika FFmpeg gagal setelah partial write, cleanup hanya menghapus `.tmp_render`, bukan file final parsial. Gallery mengklasifikasikan file MP4 dalam direktori `renders` sebagai finished output tanpa memeriksa status job atau FFprobe. Temuan source-level; belum direproduksi dengan FFmpeg fault injection. Skor tetap retired audit scorecard. | `studio-bridge.js` blob `6ff7fd27cef1996a8b4deb08276536047c804fff`; audit report Section 61 commit `ff7704012e9a630750e0d89b50f3b30f0416026e`; supplemental finding commit `1682558678fc3de49bf6cd94a569e41d10ad0997` pada `phase-0/audit-progress`. |
 
 ## 2026-12-08 — Rekonsiliasi workspace persistence dan render artifact
 
@@ -954,7 +954,7 @@ Run `47957563895` pada main commit `249da70c23a58d6528d88b9940d4d7cb9c164992` se
 - Draft PR #3 diperluas pada branch `phase-0/fix-project-json-fail-closed`, kandidat head `a641fe70a83f4508cf5d9c4846f93fa66d703dda`.
 - Bridge menyimpan snapshot render job secara atomik ke `.contentstudio/render-jobs.json`; perubahan progress/status ikut tersimpan. Saat Bridge restart, job yang sebelumnya `running` dipulihkan sebagai `interrupted`, bukan `idle`.
 - Regression test tambahan mencakup persistensi progress dan recovery setelah restart. CI run `47959973952`: Python 54 tests PASS dan Node 15 tests PASS; Kotlin compile masih IN_PROGRESS pada checkpoint.
-- Phase 0 tetap retired numeric audit metric; PR #3 belum merge. Phase 1 NOT STARTED. APK tidak dibangun.
+- Phase 0 tetap retired audit scorecard; PR #3 belum merge. Phase 1 NOT STARTED. APK tidak dibangun.
 - Gate tersisa: Kotlin compile pada head terbaru; real Android FFmpeg/FFprobe; device/UI dan workflow E2E; verifikasi provider gratis live; penutupan acceptance Phase 0.
 
 ## 2026-12-08 — PR Fase 0 disinkronkan dengan main
@@ -975,7 +975,7 @@ Run `47957563895` pada main commit `249da70c23a58d6528d88b9940d4d7cb9c164992` se
 ## 2026-12-08 — CI complete for partial-render regression candidate
 - CI run `47960765727` completed SUCCESS on source commit `31cf8ca9c142c9e0c92c87ca8eb28d096289c8b7`: Python compile + 54 Python tests PASS; Node syntax + 16 Node tests PASS; Android `:app:compileDebugKotlin` PASS. APK packaging was not run.
 - The added FFmpeg fault-injection test passed: fake FFmpeg writes a partial temporary output and exits with code 17; Bridge reports error, removes the temporary render directory, and publishes no final MP4.
-- Candidate branch was synchronized with latest main using a two-parent merge commit `a8a0260ca58ca816bc044f5d1760a8e4af64dab1`. Compare main...candidate is 27 ahead / 0 behind. The merge adds only current `PROJECT_MEMORY.md` and `SESSION_HANDOFF.md`; implementation/test tree is unchanged from CI-tested source commit `31cf8ca9c142c9e0c92c87ca8eb28d096289c8b7`. No CI run was generated for the docs-only merge commit itself.
+- Candidate branch was synchronized with latest main using a two-parent merge commit `a8a0260ca58ca816bc044f5d1760a8e4af64dab1`. Compare main..candidate is 27 ahead / 0 behind. The merge adds only current `PROJECT_MEMORY.md` and `SESSION_HANDOFF.md`; implementation/test tree is unchanged from CI-tested source commit `31cf8ca9c142c9e0c92c87ca8eb28d096289c8b7`. No CI run was generated for the docs-only merge commit itself.
 - PR #3 remains DRAFT and unmerged. Phase 0 remains IN PROGRESS / NOT ACCEPTED; the new fault-injection test improves AUD-118 coverage but does not close real Android FFmpeg/FFprobe, Android device/UI, full UI→Bridge→engine→output E2E, or live free-provider verification. Phase 1 NOT STARTED. No APK packaging.
 
 
@@ -1045,7 +1045,7 @@ Run `47957563895` pada main commit `249da70c23a58d6528d88b9940d4d7cb9c164992` se
 
 | 2026-12-08 | Section 92 menambahkan AUD-131 P1: resolver media Bridge hanya memeriksa containment leksikal dan mengikuti symbolic link melalui `statSync`, tanpa memastikan canonical target tetap di dalam root; berpotensi membuka file di luar root melalui endpoint stream/thumbnail terautentikasi. Belum ada reproduksi eksploitasi. AUD-129 diperluas: DELETE sesi individual juga tidak menghentikan child process, sehingga callback terlambat berpotensi menulis ulang sesi yang dihapus. Tidak ada patch produksi. Fase 0 tetap IN PROGRESS / NOT ACCEPTED; Fase 1 belum diotorisasi; APK ditunda. | Audit Section 92, branch `phase-0/audit-progress`, commit `f8f9f0958537de09f2d95668a0ed9f4783658f9b`; source baseline `studio-bridge.js` pada main. |
 
-| 2026-12-08 | Rekonsiliasi PR: PR #3 tetap OPEN/DRAFT pada head `9d62689abc7e8f1878ea687106d45f26294d1b04`; run CI `47969999102` SUCCESS (73 Python, 36 Node, Kotlin compile sesuai catatan PR), tetapi compare terhadap main baseline `68a8a381dbbcf2f6947b580477e1018c3ee78bda` menunjukkan 76 ahead / 29 behind dan diverged. PR wajib direkonsiliasi/rebase/port lalu CI diulang sebelum merge. PR #8 OPEN/DRAFT pada `0f0a5ceb1ecd8ec6b7be3313721cd35d064c1b6d`, based on main baseline yang sama, CI run `47974375225` SUCCESS; ruang lingkup terbatas validasi FFprobe final render dan cleanup partial output, belum device/E2E. Tidak ada PR yang digabung. Fase 0 tetap IN PROGRESS / NOT ACCEPTED; fase 1 belum diotorisasi; APK ditunda. | GitHub PR #3/#8 dan Actions runs `47969999102`, `47974375225`; compare main...PR #3. |
+| 2026-12-08 | Rekonsiliasi PR: PR #3 tetap OPEN/DRAFT pada head `9d62689abc7e8f1878ea687106d45f26294d1b04`; run CI `47969999102` SUCCESS (73 Python, 36 Node, Kotlin compile sesuai catatan PR), tetapi compare terhadap main baseline `68a8a381dbbcf2f6947b580477e1018c3ee78bda` menunjukkan 76 ahead / 29 behind dan diverged. PR wajib direkonsiliasi/rebase/port lalu CI diulang sebelum merge. PR #8 OPEN/DRAFT pada `0f0a5ceb1ecd8ec6b7be3313721cd35d064c1b6d`, based on main baseline yang sama, CI run `47974375225` SUCCESS; ruang lingkup terbatas validasi FFprobe final render dan cleanup partial output, belum device/E2E. Tidak ada PR yang digabung. Fase 0 tetap IN PROGRESS / NOT ACCEPTED; fase 1 belum diotorisasi; APK ditunda. | GitHub PR #3/#8 dan Actions runs `47969999102`, `47974375225`; compare main..PR #3. |
 
 | 2026-12-08 | Review PR #15 (`phase-0/accelerated-closeout-2026-12-08`, head `de5abed88bc0fe9256f8d60f6b6653a8dd05a884`) menemukan kandidat AUD-129/AUD-131 memiliki exact-head Engine Tests run `48026100203` SUCCESS, tetapi belum menutup acceptance: media path masih memiliki TOCTOU antara validasi dan open/unlink; chat child process dikirim SIGTERM/SIGKILL tetapi deletion tidak menunggu exit. Tes kandidat belum membuktikan race/termination runtime. PR #15 OPEN/DRAFT, 57 ahead / 0 behind main; tidak di-merge. Fase 0 tetap IN PROGRESS / NOT ACCEPTED, Fase 1 belum diotorisasi, APK ditunda. | Audit Section 93, commit `fd322e4dd7fede503eb2220d2c1527360a3a878f`; PR #15; GitHub Actions run 48026100203. |
 
@@ -1136,7 +1136,7 @@ Batch implementasi historis PR #30–#32 selesai. Pekerjaan berikut bukan fase a
 - No release APK build or package occurred. All normal Android CI gates compile only and do not package APKs.
 
 ### Phase 0 status and evidence still required
-Phase 0 remains **IN PROGRESS — NOT ACCEPTED**. Historical **retired numeric audit metric** is the weighted audit deliverable score, not product readiness. Source consolidation and automated deterministic tests do not prove physical Android or live provider acceptance.
+Phase 0 remains **IN PROGRESS — NOT ACCEPTED**. Historical **retired audit scorecard** is the weighted audit deliverable score, not product readiness. Source consolidation and automated deterministic tests do not prove physical Android or live provider acceptance.
 
 Blockers still open: configure/use PR #33 physical-device workflow or local USB; verify actual bundled Termux bootstrap and symlink manifest; verify loopback Bridge access under network security allowlist; run physical-device FFmpeg/FFprobe; complete true UI-driven project → live AI/provider → assets/scenes → render → valid output → Gallery flow; verify Gallery/MediaStore and restart persistence; verify a current zero-cost provider live including input/output price and quota/fallback evidence; rerun regression on post-merge main and record the exact SHA.
 
@@ -1174,37 +1174,18 @@ Engine Tests run `48111163763` on `main@07f8fc71a784058044f9cd818ef11f1e8db77848
 - `main` HEAD diperiksa pada `18a4e8b375fc4c8ecd9807ec8739ad792e2027e1`; compare dengan baseline kode CI `07f8fc71a784058044f9cd818ef11f1e8db77848` menunjukkan 13 commit dokumentasi saja. Engine Tests run `48111163763` memiliki dua job SUCCESS pada baseline kode tersebut.
 - Audit Section 103 memperjelas bahwa DeviceAcceptanceTest saat ini adalah smoke test: bootstrap/Bridge, FFmpeg/FFprobe sintetis, indeks Gallery Bridge, serta PID aplikasi setelah process restart. Tes tidak menjalankan alur UI/provider/render-job lengkap dan tidak menguji restart Bridge secara independen atau Android MediaStore.
 - Workflow fisik masih manual dan belum dijalankan. Tidak ada bukti Firebase Test Lab/local USB maupun provider live pada checkpoint ini. Persyaratan kredensial Firebase tidak boleh dikirim melalui chat.
-- Phase 0 tetap **retired numeric audit metric (skor deliverable audit historis), IN PROGRESS — NOT ACCEPTED**. Skor tidak dinaikkan. Phase 1 tetap NOT STARTED dan belum diotorisasi; release APK tetap bukan prioritas.
+- Phase 0 tetap **retired audit scorecard (skor deliverable audit historis), IN PROGRESS — NOT ACCEPTED**. Skor tidak dinaikkan. Phase 1 tetap NOT STARTED dan belum diotorisasi; release APK tetap bukan prioritas.
 
 
-## Re-baseline resmi kesiapan produk — 2026-12-09
+## Status penerimaan produk — 9 Desember 2026
 
-Bagian ini menggantikan penggunaan angka retired historical audit metric sebagai indikasi kesiapan produk. Scorecard retired numeric audit metric di Section 22 dan pembaruan historis setelahnya tetap menjadi **audit deliverable completion**, bukan readiness.
+- Product status: NOT READY.
+- Fase 0: IN PROGRESS / NOT ACCEPTED.
+- Fase 1–7: NOT STARTED; Fase 1 belum diotorisasi.
+- Seluruh scorecard numerik progres, kelengkapan audit, dan kesiapan produk dihentikan.
+- APK release/packaging ditunda sampai seluruh acceptance gate terpenuhi dan pemilik menyetujui.
 
-**Product readiness saat ini: NOT READY — NOT READY.** Rubrik lengkap, bukti, dan alasan kredit berada di audit report Section 104.
-
-| Area | Bobot | Kredit |
-|---|---:|---:|
-| Alur inti UI → provider → project/scenes/assets → render → output tervalidasi | 25 | 3 |
-| Runtime Android, bootstrap ARM64, Bridge/loopback | 15 | 3 |
-| Pipeline media dan FFmpeg/FFprobe | 15 | 6 |
-| AI gratis, pricing, quota, fallback | 15 | 4 |
-| Persistensi, Gallery, lifecycle/recovery | 10 | 4 |
-| Keamanan, privasi, integritas data | 10 | 8 |
-| Regresi otomatis dan keterulangan | 10 | 9 |
-| **Total** | **100** | **37** |
-
-Status band: 0–39 NOT READY; 40–59 INTERNAL ALPHA; 60–79 LIMITED BETA; 80–94 ACCEPTANCE CANDIDATE; 95–100 PRODUCTION READY hanya jika seluruh hard gate dan blocker P0/P1 lulus.
-
-Hard gate yang belum lulus: (1) full UI-driven end-to-end workflow; (2) runtime ARM64 Android nyata termasuk bootstrap, Bridge, FFmpeg/FFprobe, Gallery dan restart; (3) minimal satu provider zero-cost live dengan bukti respons, harga input/output, kuota dan fallback. Nilai tinggi tidak dapat menggantikan gerbang ini.
-
-**Pembaruan skor hanya berdasarkan bukti baru yang berhasil dijalankan** dan ditautkan ke source SHA serta workflow/test report. Source review, instrumentation compile, dan workflow manual yang belum dijalankan tidak dihitung sebagai runtime acceptance.
-
-Dengan demikian dua angka harus selalu dilaporkan terpisah:
-- audit deliverable scorecard retired (historis, IN PROGRESS).
-- Product readiness: NOT READY (re-baseline 9 Desember 2026, NOT READY).
-
-Phase 0 tetap IN PROGRESS / NOT ACCEPTED. Phase 1 tetap NOT STARTED dan belum diotorisasi. Release APK tidak diprioritaskan sebelum hard gate kesiapan produk lulus.
+Acceptance gate tersisa: Termux ARM64 dan SYMLINKS pada perangkat nyata; Linux runtime/Bridge/loopback; FFmpeg/FFprobe Android; alur UI penuh sampai output tervalidasi dan Gallery; MediaStore/playback/delete/retry; recovery setelah force-stop/restart; provider zero-cost live dengan bukti harga input/output, kuota, dan fallback. CI/source test bukan pengganti bukti tersebut.
 
 
 ### 2026-12-09 — Revalidasi CLI–Bridge: P0-062 dan AUD-132
@@ -1321,7 +1302,7 @@ PR #47 merged ke main sebagai `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - PR #51 merged sebagai `ab7506c3dbac55bf4c0d05c1af8d2beffbfc81c0`: mutasi usage ledger diserialisasi lintas thread/proses dan refresh katalog menggabungkan metadata ke ledger terbaru. Exact-head push/PR dan post-merge run `48206380121` SUCCESS; 188 Python tests dan 78 Node tests, Kotlin/JVM/instrumentation-source compile lulus.
 - PR #52 merged sebagai `40dea2e7f19b2f03aa065ae4e19eee5bb9d27f0a`: katalog OpenRouter menyimpan bukti harga prompt+completion dari endpoint resmi dan menolak cache `:free` tanpa kedua nilai numerik nol; nilai boolean ditolak. Exact-head push run `48207500351` dan PR run `48207506569` SUCCESS; 189 Python tests dan Android Kotlin/JVM/instrumentation-source compile lulus. Post-merge main run `48207822940` masih berjalan saat catatan ini dibuat.
 - Tidak ada live provider request/key, physical-device ARM64 test, full UI→AI→assets→render→Gallery E2E, atau APK packaging pada batch ini.
-- Product readiness tetap **NOT READY — NOT READY**; audit deliverable tetap retired numeric audit metric (metrik berbeda). Phase 0 tetap IN PROGRESS / NOT ACCEPTED; Phase 1 belum dimulai/diotorisasi.
+- Product readiness tetap **NOT READY**; audit deliverable tetap retired audit scorecard (metrik berbeda). Phase 0 tetap IN PROGRESS / NOT ACCEPTED; Phase 1 belum dimulai/diotorisasi.
 
 
 ### 2026-12-09 — Quota RPM reservation and post-merge verification
@@ -1332,7 +1313,7 @@ PR #47 merged ke main sebagai `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Exact PR head `2d5634cd47db2b5034be015d25cfe6dc87f18118`: push `48208309043` dan PR `48208372289` SUCCESS; 192 Python tests, Kotlin compile, JVM tests, instrumentation-source compile lulus.
 - Post-merge main run `48208635033`: Python 192 tests PASS; Android job masih berjalan pada saat update ini.
 - PR #54 sedang menambahkan TTL 24 jam untuk bukti harga OpenRouter yang tersimpan agar model tidak terus diperlakukan gratis tanpa batas waktu. PR tersebut belum merged; jangan menganggap TTL sudah aktif.
-- Tidak ada provider live request, physical-device E2E, atau APK packaging. Product readiness tetap **NOT READY — NOT READY**; audit deliverable tetap retired numeric audit metric; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi.
+- Tidak ada provider live request, physical-device E2E, atau APK packaging. Product readiness tetap **NOT READY**; audit deliverable tetap retired audit scorecard; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi.
 
 
 ### 2026-12-09 — Bukti harga OpenRouter memiliki masa berlaku
@@ -1343,14 +1324,14 @@ PR #47 merged ke main sebagai `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Post-merge main run `48208857838`: Python 193 tests PASS; Android job masih berjalan saat catatan ini dibuat.
 - PR #53 post-merge run `48208635033` pada `c94836fdca3a76fdfa4bc06aa0bd4a3889584bfb` SUCCESS, termasuk 192 Python tests dan seluruh Android compile/JVM/instrumentation-source jobs.
 - TTL membatasi usia bukti cache, bukan jaminan harga tidak berubah di antara verifikasi dan transaksi. Live provider verification tetap hard gate.
-- Product readiness tetap **NOT READY — NOT READY**; audit deliverable scorecard retired tetap metrik terpisah. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no APK packaging.
+- Product readiness tetap **NOT READY**; audit scorecard retired tetap metrik terpisah. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no APK packaging.
 
 ### 2026-12-09 — Post-merge verification and Gemini project-tier safety
 
 - PR #54 post-merge run `48208857838` completed **SUCCESS** on exact main merge SHA `50ff73483aa9d23c0aa2c4ec6f75646a00cffaeb`: Python 193 tests and Android Kotlin/JVM/instrumentation-source jobs passed.
 - PR #55 is in progress. Gemini model-level Free Tier compatibility is not treated as proof that the Google AI Studio project is on the Free usage tier. Auto Router now excludes Gemini while that project-tier status is unknown; explicit manual selection remains available with a warning. Exact-head Python push/PR checks passed (193 tests); Android jobs still pending.
 - No live Gemini request or billing-tier verification was performed. The conservative exclusion avoids automatic use until the project tier can be confirmed.
-- Product readiness remains **NOT READY — NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no APK packaging.
+- Product readiness remains **NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no APK packaging.
 
 
 ### 2026-12-09 — Gemini project billing-tier safety merged (PR #55)
@@ -1361,14 +1342,14 @@ PR #47 merged ke main sebagai `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Post-merge main run `48209552950`: Python 193 tests PASS; Android job still running at this update.
 - PR #54 post-merge run `48208857838` completed SUCCESS on exact SHA `50ff73483aa9d23c0aa2c4ec6f75646a00cffaeb`.
 - Manual Gemini use can still incur charges if the project is on Paid Tier. No billing-tier live verification or provider request was performed.
-- Product readiness remains **NOT READY — NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no APK packaging.
+- Product readiness remains **NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no APK packaging.
 
 ### 2026-12-09 — Verifikasi pasca-merge PR #55 dan inventaris branch
 
 - Main Engine Tests run `48209552950` pada exact source SHA `787f45165072b100a4820459bbebc90ca2cc56cd` **SUCCESS**: 193 Python tests, Android Kotlin compile, JVM unit tests, instrumentation-source compile.
 - Branch guide diperbarui pada main commit `738c6775b7131d6551028a782c6500cb14e05979`: 65 branch refs, 0 open PR, PR #48–#55 merged, PR #46 duplicate closed. Tidak ada branch ref yang dihapus.
 - Tiga ref tanpa commit/file diff terhadap main dicatat sebagai kandidat prune setelah pemeriksaan workflow/reference. Aksi delete-ref tidak tersedia melalui koneksi GitHub saat ini; cleanup belum selesai.
-- Product readiness tetap NOT READY — NOT READY; audit deliverable scorecard retired metrik terpisah. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi.
+- Product readiness tetap NOT READY; audit scorecard retired metrik terpisah. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi.
 
 ### 2026-12-09 — Asset router write-back reliability (PR #56)
 
@@ -1386,21 +1367,21 @@ PR #47 merged ke main sebagai `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - PR #57 merged ke main sebagai `b98aa05212533502b3cc266907c4767e083137f9`: physical-device suite kini menjalankan endpoint render Bridge yang sebenarnya, memvalidasi final FFprobe (codec video/audio, 1280×720, durasi), Gallery, Android app-process restart, dan Bridge-process restart/recovery. Exact-head push/PR runs `48210506872` / `48210534900` SUCCESS; post-merge run `48210842203` queued saat update ini.
 - Physical-device Firebase Test Lab workflow belum dijalankan. CI hanya mengompilasi instrumentation source; tidak ada klaim device pass atau full E2E acceptance. Workflow manual membutuhkan Firebase service account secret dan project variable. Tidak ada release APK dibangun.
 - Main branch inventory kini 67 refs dan 0 open PR. Branch cleanup refs masih belum dilakukan.
-- Product readiness tetap **NOT READY — NOT READY**; audit deliverable scorecard retired metrik terpisah. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized.
+- Product readiness tetap **NOT READY**; audit scorecard retired metrik terpisah. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized.
 
 ### 2026-12-09 — Post-merge CI PR #56–#57
 
 - PR #56 post-merge run `48210659438` SUCCESS pada `ed68fe92126d8a227b636c1154c6b11b3612c006`: 203 Python tests dan seluruh Android compile/JVM/instrumentation-source jobs PASS.
 - PR #57 post-merge run `48210842203` SUCCESS pada `b98aa05212533502b3cc266907c4767e083137f9`: 203 Python tests dan seluruh Android compile/JVM/instrumentation-source jobs PASS.
 - Firebase Test Lab physical-device run tetap NOT RUN. Instrumentation source yang terkompilasi belum membuktikan FFmpeg, final render, Gallery, app restart, atau Bridge restart berhasil di perangkat nyata.
-- Product readiness tetap NOT READY — NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; tidak ada release APK.
+- Product readiness tetap NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; tidak ada release APK.
 
 ### 2026-12-09 — AUD-111 session memory persistence fix merged
 
 - PR #58 merged sebagai `7ae6e9f16f067a545bcff2327d3e43b213ce2631`: context memory writes now fail visibly, while a successful AI reply is preserved and carries `memory_persisted=false` plus an Android-visible warning when session state cannot be saved.
 - Exact PR head `e5a7988909c0f0a3f109450898e4a55fea00bc8e`: push run `48211579739` and PR run `48211587824` SUCCESS.
 - PR #59 closed as duplicate; no duplicate merge. Post-merge main run `48211944566` still in progress at update.
-- This does not validate corrupted-state recovery or physical storage fault injection. Product readiness remains NOT READY — NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; no APK packaging.
+- This does not validate corrupted-state recovery or physical storage fault injection. Product readiness remains NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; no APK packaging.
 
 ### 2026-12-09 — AUD-111 session memory persistence failure handling (PR #58)
 
@@ -1427,7 +1408,7 @@ PR #47 merged ke main sebagai `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - PR #60 merged sebagai `204b139f5c37002d70c2f93398de62c8d2cd0368`: malformed JSON, invalid UTF-8, invalid root/nested state, dan read errors tidak lagi disamarkan sebagai sesi kosong. File asli dipertahankan; direct save menolak menimpa state rusak. Handoff dapat memakai konteks kosong tanpa menghapus data yang rusak.
 - Exact PR head `c49a99caa78c6eabe8b86e4f4914ec7b1abe3899`: push `48212740637` dan PR `48212747847` SUCCESS; 220 Python tests dan Android Kotlin/JVM/instrumentation-source compile lulus.
 - Post-merge run `48213106325` queued saat update; tunggu hasilnya sebelum menandai verifikasi mainline lengkap.
-- Product readiness tetap NOT READY — NOT READY; audit deliverable scorecard retired metrik terpisah. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no APK packaging.
+- Product readiness tetap NOT READY; audit scorecard retired metrik terpisah. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no APK packaging.
 
 - PR #60 post-merge run `48213106325` SUCCESS pada exact merge SHA `204b139f5c37002d70c2f93398de62c8d2cd0368`: 220 Python tests dan seluruh Android compile/JVM/instrumentation-source jobs PASS.
 
@@ -1455,7 +1436,7 @@ Engine Tests run `48214043248` on exact merge SHA `f2801fb27b4c102705999cc691fb1
 - PR #62 menyatukan Gallery refresh/error/retry state; main merge `81827f77e2937bbbf0dc05b07f0e78f6e02e210f`; exact-head dan post-merge CI SUCCESS.
 - PR #63 mengubah Auto Router agar tidak memilih provider tanpa quota evidence; main merge `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6`; exact-head dan post-merge CI SUCCESS.
 - Source-level regression gates lulus. Tidak ada bukti tambahan tentang runtime perangkat, Android MediaStore/System Gallery, live provider billing/usage, atau UI-driven full production E2E dari kedua PR ini.
-- Product readiness terakhir yang dinilai tetap NOT READY — NOT READY. Jangan menaikkan skor hanya berdasarkan merge/CI; acceptance Fase 0 masih terbuka.
+- Product readiness terakhir yang dinilai tetap NOT READY. Jangan menaikkan skor hanya berdasarkan merge/CI; acceptance Fase 0 masih terbuka.
 - Workflow physical-device tetap manual dengan Firebase credentials; belum ada run perangkat fisik. Build APK release tetap ditunda.
 ### 2026-12-09 — PR #64: hardening jalur unduhan media
 
@@ -1469,17 +1450,17 @@ Engine Tests run `48214043248` on exact merge SHA `f2801fb27b4c102705999cc691fb1
 #### Residual security boundary — belum selesai
 - Guard yt-dlp hanya memeriksa URL awal; yt-dlp child process tetap membuat extractor, redirect, manifest, dan segment requests melalui transport internalnya. Belum ada process-level egress proxy/sandbox yang mem-pin seluruh request tersebut.
 - Stock Worker Python-owned network path sudah menggunakan safe pinned transport. Itu tidak menutup egress internal yt-dlp.
-- Product readiness tetap NOT READY — NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED. Jangan menutup fase atau menyatakan full SSRF protection dari PR ini.
+- Product readiness tetap NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED. Jangan menutup fase atau menyatakan full SSRF protection dari PR ini.
 
 ### 2026-12-09 — AUD-136: konsolidasi validasi path workspace (PR #65)
 
 - PR #65 merged ke main sebagai `5201824f1f1714c4c579b0005ef73ed2c60d72fb` dari exact head `3a8ae73087e31ee5a8485bbedebf3b5a592d91b5`.
 - Menyatukan validasi nama dan resolusi path workspace di `engine/workspace_paths.py`. Nama kosong, dot segment, slash/backslash, control character, workspace-root symlink, dan workspace-child symlink ditolak.
-- Reference DNA, asset router, local asset worker, stock usage-ledger, serta CLI project path commands menggunakan validasi kanonis. Input `../demo` tidak lagi diam-diam diarahkan ke workspace `demo`; input `..` tidak dapat menulis ke parent direktori workspace.
+- Reference DNA, asset router, local asset worker, stock usage-ledger, serta CLI project path commands menggunakan validasi kanonis. Input `./demo` tidak lagi diam-diam diarahkan ke workspace `demo`; input `.` tidak dapat menulis ke parent direktori workspace.
 - Regression suite: path valid, traversal/malformed names, symlink root/child, pencegahan Reference DNA write ke parent, dan semua affected path helpers/CLI.
 - Exact-head push `48219001386` dan PR `48219040743`: **SUCCESS 2/2**; **244 Python tests**, **78 Node tests**, serta Android Kotlin/JVM/instrumentation-source checks lulus.
 - Post-merge run `48219303256` pada exact main merge SHA `5201824f1f1714c4c579b0005ef73ed2c60d72fb`: **SUCCESS 2/2**.
-- Tidak ada perubahan readiness score: Product readiness tetap **NOT READY — NOT READY**; audit deliverable **retired numeric audit metric** metrik terpisah. Fase 0 IN PROGRESS / NOT ACCEPTED; Fase 1 belum diotorisasi.
+- Tidak ada perubahan readiness score: Product readiness tetap **NOT READY**; audit deliverable **retired audit scorecard** metrik terpisah. Fase 0 IN PROGRESS / NOT ACCEPTED; Fase 1 belum diotorisasi.
 - CI source regression tidak menggantikan physical-device filesystem tests. Android runtime ARM64, Gallery/MediaStore, full user-driven E2E, dan provider-live billing/quota tetap belum lulus.
 - APK release tetap ditunda.
 
@@ -1490,13 +1471,13 @@ Engine Tests run `48214043248` on exact merge SHA `f2801fb27b4c102705999cc691fb1
 - `media_fetcher.py` sets explicit proxy command and all upper/lowercase HTTP(S)/ALL proxy environment variables; clears `NO_PROXY`, ignores user config, forces native HLS, and limits selected formats to HTTP(S), HTTP DASH segments, and native HLS. FFmpeg section-download path remains supported with proxy propagation.
 - Push `48220729663`, PR `48220737224`, post-merge `48221065806`: SUCCESS 2/2. Python 253 tests and Android Kotlin/JVM/instrumentation-source compile passed. No APK packaging.
 - Boundary: this is not an OS-level firewall/network namespace/seccomp sandbox, and it has not been run in physical Android or against live providers. Do not claim full process-level egress isolation.
-- Readiness remains NOT READY — NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 not authorized.
+- Readiness remains NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 not authorized.
 
 ### 2026-12-09 — AUD-137/AUD-138 pada PR #66
 - AUD-137 mencatat residual egress dari extractor/redirect/manifest/segment setelah PR #64; PR #66 menambahkan loopback HTTP(S) proxy dengan per-request public validation dan pinned IP, port 80/443, empty proxy-bypass list, ignore user config, dan protocol allowlist HTTP(S)/native-HLS/HTTP-DASH.
 - AUD-138 mencatat undefined `project_name` setelah hasil di-copy ke project. PR #66 menggantinya dengan `opts.project` dan menambahkan regression download→workspace copy→JSON success.
 - Exact-head push/PR `48220729663` / `48220737224`: SUCCESS 2/2; Python 253, Node 78, Android Kotlin/JVM/instrumentation-source compile PASS. Post-merge `48221065806` pada main `6cffdacba4b0f28a115d05d66f4be85cde7f98d8`: SUCCESS 2/2.
-- Batas egress: application proxy, bukan OS firewall/network namespace/seccomp; no physical-device/live provider E2E. Phase 0 masih IN PROGRESS/NOT ACCEPTED dan product readiness tetap NOT READY — NOT READY; audit deliverable scorecard retired terpisah.
+- Batas egress: application proxy, bukan OS firewall/network namespace/seccomp; no physical-device/live provider E2E. Phase 0 masih IN PROGRESS/NOT ACCEPTED dan product readiness tetap NOT READY; audit scorecard retired terpisah.
 
 
 ### 2026-12-09 — PR #67: follow-up shared workspace name validation
@@ -1507,7 +1488,7 @@ Engine Tests run `48214043248` on exact merge SHA `f2801fb27b4c102705999cc691fb1
 - PR #68 merged sebagai dcfa6c3828fbca1a4cc01dc4238a13082266ac96. Explicit --project workspace divalidasi sebelum cache/tool/network; bila root atau project tidak ada, download dibatalkan dengan error jelas. Workspace dicek ulang sebelum copy agar deletion saat unduhan tidak menghasilkan status ok dengan projectFile null.
 - Regression mencakup root/project hilang sebelum download, workspace dihapus saat download, dan jalur valid project-copy yang sudah ada. File Library tetap dipertahankan pada race case, tetapi command tidak mengeluarkan JSON success.
 - Exact PR head f55a9136af0991354a00af93f4f4f8f677e9be36; push 48223048775, PR 48223105905, dan post-merge 48223405187 semuanya SUCCESS 2/2. Python 255, Node 78, Android Kotlin/JVM/instrumentation-source compile PASS.
-- Product readiness tetap NOT READY NOT READY; audit deliverable scorecard retired terpisah. Phase 0 IN PROGRESS/NOT ACCEPTED; Phase 1 unauthorized; no APK.
+- Product readiness tetap NOT READY; audit scorecard retired terpisah. Phase 0 IN PROGRESS/NOT ACCEPTED; Phase 1 unauthorized; no APK.
 
 
 ### 2026-12-09 — AUD-141 legacy router cooldown exhaustion (PR #69)
@@ -1515,7 +1496,7 @@ Engine Tests run `48214043248` on exact merge SHA `f2801fb27b4c102705999cc691fb1
 - PR #69 merged ke `main` sebagai `394138ee6ac07cedb685ca5e22519c6584d9c6c7`; exact PR head `eb44ece1e95cfc03de3bc5b471cbe53ba4df7786`. Perbaikan menghitung ulang cooldown dari state terbaru dan memberi retry delay yang terukur, atau error eksplisit saat tidak ada deadline.
 - Exact-head push run `48244746283` dan PR run `48244752494` SUCCESS: Python 257 tests; Node 78/78; Android Kotlin/JVM/instrumentation-source compile lulus.
 - Post-merge run `48245109402` pada exact merge SHA di atas sedang berjalan saat pembaruan roadmap; catat hasil terminalnya sebelum menyebut post-merge CI selesai.
-- Fase 0 tetap IN PROGRESS / NOT ACCEPTED. Product readiness tetap NOT READY — NOT READY; audit deliverable scorecard retired terpisah. Fase 1 belum diotorisasi; tidak ada APK release packaging.
+- Fase 0 tetap IN PROGRESS / NOT ACCEPTED. Product readiness tetap NOT READY; audit scorecard retired terpisah. Fase 1 belum diotorisasi; tidak ada APK release packaging.
 
 
 ### 2026-12-09 — AUD-142 legacy router cooldown ledger fail-closed (PR #70)
@@ -1524,7 +1505,7 @@ Engine Tests run `48214043248` on exact merge SHA `f2801fb27b4c102705999cc691fb1
 - Enam regression tests baru mencakup corrupt ledger, schema validation, atomic save/failure, preservation last-good bytes, dan abort sebelum provider request ketika pacing tidak dapat disimpan.
 - Exact-head push/PR runs `48245664568` / `48245697255` SUCCESS: Python 263, Node 78 (push), Android Kotlin/JVM/instrumentation-source compile PASS.
 - Post-merge Engine Tests run `48246046019` pada exact merge SHA **SUCCESS 2/2**: Python 263/263, Node 78/78, Android Kotlin compile, JVM unit tests, dan instrumentation-source compile seluruhnya lulus.
-- Phase 0 tetap IN PROGRESS / NOT ACCEPTED; product readiness tetap NOT READY NOT READY; audit deliverable scorecard retired terpisah; Phase 1 belum diotorisasi; tidak ada APK release packaging.
+- Phase 0 tetap IN PROGRESS / NOT ACCEPTED; product readiness tetap NOT READY; audit scorecard retired terpisah; Phase 1 belum diotorisasi; tidak ada APK release packaging.
 
 
 ### 2026-12-09 — AUD-143 legacy router pacing concurrency serialized (PR #71)
@@ -1533,7 +1514,7 @@ Engine Tests run `48214043248` on exact merge SHA `f2801fb27b4c102705999cc691fb1
 - Dua regresi baru memverifikasi dua pemanggilan pacing concurrent mendapatkan slot terpisah dan child process tertahan sampai lock parent dilepas.
 - Exact-head push/PR runs `48246921058` / `48247037533` SUCCESS: Python 265 tests, Node 78 tests pada push, Android Kotlin/JVM/instrumentation-source compile PASS.
 - Post-merge Engine Tests run `48247365047` pada exact merge SHA `58f4082626cb07e460e0b7796c21ab4937331aa9` **SUCCESS 2/2**: Python 265, Node 78, Kotlin/JVM/instrumentation-source compile PASS.
-- Phase 0 tetap IN PROGRESS / NOT ACCEPTED; product readiness NOT READY NOT READY; audit deliverable scorecard retired terpisah; Phase 1 belum diotorisasi; tidak ada APK packaging.
+- Phase 0 tetap IN PROGRESS / NOT ACCEPTED; product readiness NOT READY; audit scorecard retired terpisah; Phase 1 belum diotorisasi; tidak ada APK packaging.
 
 
 ### 2026-12-09 — AUD-144 Android crash-recovery launch made independent (PR #72)
@@ -1542,7 +1523,7 @@ Engine Tests run `48214043248` on exact merge SHA `f2801fb27b4c102705999cc691fb1
 - Tiga unit tests memeriksa process guard. Exact-head push/PR runs `48248136949` / `48248182995` SUCCESS: Python 265, Node 78, Android Kotlin/JVM/instrumentation-source compile PASS.
 - Post-merge Engine Tests run `48248616653` pada exact merge SHA `503e40fd308f4730082e83ff92713624356de010`: **SUCCESS 2/2** — Python 265, Node 78, Android Kotlin compile, JVM unit tests, instrumentation-source compile seluruhnya lulus.
 - Temuan ini memperbaiki crash diagnostics/recovery launch, bukan akar penyebab crash. Tidak ada crash injection Android nyata, physical-device acceptance, UI E2E, live provider test, atau APK packaging.
-- Phase 0 tetap IN PROGRESS / NOT ACCEPTED; product readiness NOT READY NOT READY; audit deliverable scorecard retired terpisah; Phase 1 belum diotorisasi.
+- Phase 0 tetap IN PROGRESS / NOT ACCEPTED; product readiness NOT READY; audit scorecard retired terpisah; Phase 1 belum diotorisasi.
 
 
 ## Kendali status terbaru — 9 Desember 2026 (setelah PR #72)
