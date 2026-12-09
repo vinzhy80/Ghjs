@@ -51,6 +51,53 @@ class MediaDownloadIsolationTests(unittest.TestCase):
         finally:
             os.chdir(previous)
 
+    def test_download_with_missing_requested_project_fails_before_yt_dlp(self):
+        previous = os.getcwd()
+        try:
+            for name, create_root in (("missing-root", False), ("missing-project", True)):
+                with self.subTest(name=name):
+                    isolated = self.root / name
+                    isolated.mkdir()
+                    (isolated / "library" / "media").mkdir(parents=True)
+                    if create_root:
+                        (isolated / "workspaces").mkdir()
+                    os.chdir(isolated)
+                    with patch.object(
+                        media_fetcher,
+                        "_ensure_cache_bin",
+                        side_effect=AssertionError("yt-dlp setup must not run for a missing project"),
+                    ):
+                        with self.assertRaisesRegex(ValueError, "Workspace project.*tidak ditemukan"):
+                            media_fetcher.download([
+                                "--url", "https://93.184.216.34/project-video",
+                                "--project", "missing",
+                            ])
+                    self.assertEqual(list((isolated / "library" / "media").glob("download-*")), [])
+        finally:
+            os.chdir(previous)
+
+    def test_project_removed_during_download_does_not_return_success(self):
+        workspace = self.work / "workspaces" / "demo"
+        workspace.mkdir(parents=True)
+        previous = os.getcwd()
+        os.chdir(self.work)
+        output = io.StringIO()
+        try:
+            with patch.object(media_fetcher, "_ensure_cache_bin", return_value=self.bin), \
+                 patch.object(media_fetcher, "_resolve_download_project_dir", side_effect=[workspace, None]), \
+                 patch.object(media_fetcher, "run_qa", return_value={"ok": True, "passed": True, "issues": []}), \
+                 patch.object(media_fetcher, "_log_step"), \
+                 contextlib.redirect_stdout(output):
+                with self.assertRaisesRegex(RuntimeError, "tidak tersedia lagi"):
+                    media_fetcher.download([
+                        "--url", "https://93.184.216.34/project-video",
+                        "--project", "demo",
+                    ])
+        finally:
+            os.chdir(previous)
+        self.assertEqual(output.getvalue(), "")
+        self.assertEqual(len(list((self.work / "library" / "media").glob("download-*"))), 1)
+
     def test_project_copy_rejects_traversal_and_symlinked_workspace_or_media_folder(self):
         previous = os.getcwd()
         os.chdir(self.work)
