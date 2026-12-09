@@ -752,3 +752,14 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Next source-level lifecycle issue found on main: Gallery refresh catches `CancellationException` and converts cancellation to an ordinary error; WorkspaceListScreen and WorkspaceDetailsScreen `LaunchedEffect` wrap suspend refresh calls in `runCatching`, which swallows cancellation. Once PR #43 is settled, fix `refreshGallery()` to reset loading and rethrow cancellation and remove those `runCatching` wrappers so a leaving screen cannot carry on with the next refresh call. Add focused tests where possible; do not overlap PR #43 changes to `StudioRepository.kt`.
 - Readiness remains **37/100 — NOT READY**. Historical audit deliverable score 84/100 is distinct. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 NOT STARTED/unauthorized. Release APK is out of scope until hard acceptance gates pass.
 - Physical-device acceptance workflow `.github/workflows/android-device-acceptance.yml` needs repo secret `FIREBASE_SERVICE_ACCOUNT_JSON` and variable `FIREBASE_PROJECT_ID`, or local ARM64 USB access. The available GitHub actions connector has no workflow-dispatch operation and no device is attached here; do not claim device acceptance or request credentials in chat.
+
+
+### 2026-12-09 — PR #43 canonical workspace creation navigation merged
+
+- Bug: Bridge normalizes workspace names (e.g. spaces to underscores) and returns the real name, but Android ignored that response and navigated using raw input. A workspace could be created successfully, then the app would open a non-existent name.
+- PR #43 merged as `fe65713f94892b34022b6a609f4544d9e182440d`.
+- Repository active-workspace pointer and dialog navigation now use the canonical `workspace.name` returned by Bridge; success without a valid name fails closed.
+- Added `WorkspaceCreationContract` and `WorkspaceCreationContractTest`.
+- Exact PR head `64f7c5639783d18894f09c8cd1b0132c7e855c26`, run `48201373530` SUCCESS: 168 Python, 66 Node, shell syntax, Kotlin compile, JVM test, instrumentation-source compile.
+- Post-merge main run `48201770843` pending at handoff update; verify before claiming.
+- No physical-device create/navigate acceptance or APK release. Product readiness remains 37/100; Phase 0 IN PROGRESS / NOT ACCEPTED.
