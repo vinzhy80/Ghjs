@@ -62,12 +62,19 @@ fun StudioCreateWorkspaceDialog(
                 runCatching { StudioRepository.createWorkspace(clean) }.getOrNull()
             }
             busy = false
-            val failed = result == null || result.optString("status") == "error"
+            val canonicalName = result
+                ?.optJSONObject("workspace")
+                ?.optString("name")
+                ?.trim()
+                .orEmpty()
+            val failed = result == null ||
+                result.optString("status") == "error" ||
+                canonicalName.isBlank()
             if (failed) {
                 error = result?.optString("error")?.takeIf { it.isNotBlank() }
-                    ?: "Workspace gagal dibuat. Pastikan mesin lokal aktif."
+                    ?: "Bridge tidak mengembalikan nama workspace yang valid. Coba muat ulang daftar workspace."
             } else {
-                onCreated(clean)
+                onCreated(canonicalName)
             }
         }
     }
