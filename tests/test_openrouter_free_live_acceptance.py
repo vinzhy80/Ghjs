@@ -160,6 +160,39 @@ class OpenRouterLiveAcceptanceHelpersTests(unittest.TestCase):
 
         self.assertEqual(request.call_count, 3)
 
+    def test_paid_or_unlisted_response_model_is_rejected_even_if_reported_cost_is_zero(self):
+        key_data = {"data": {"limit_remaining": 0, "is_free_tier": True}}
+        models = {
+            "data": [{
+                "id": "vendor/acceptance-model:free",
+                "pricing": {"prompt": "0", "completion": "0"},
+            }]
+        }
+        completion = {
+            "id": "gen-outside-free-chain",
+            "model": "vendor/paid-model",
+            "choices": [{"message": {"content": "CONTENTSTUDIO_FREE_PROVIDER_OK"}}],
+            "usage": {
+                "prompt_tokens": 6,
+                "completion_tokens": 1,
+                "total_tokens": 7,
+                "cost": "0",
+            },
+        }
+        with patch.dict("os.environ", {"OPENROUTER_API_KEY": "test-key"}):
+            with patch(
+                "scripts.verify_openrouter_free_live.request_json",
+                side_effect=[
+                    (key_data, {}),
+                    (models, {}),
+                    (completion, {}),
+                ],
+            ) as request:
+                with self.assertRaisesRegex(RuntimeError, "di luar rantai kandidat :free"):
+                    main()
+
+        self.assertEqual(request.call_count, 3)
+
     def test_actual_provider_402_remains_a_hard_failure(self):
         key_data = {"data": {"limit_remaining": 0, "is_free_tier": True}}
         models = {
