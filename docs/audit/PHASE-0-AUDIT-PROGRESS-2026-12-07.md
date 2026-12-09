@@ -4215,7 +4215,7 @@ Pada baseline `main@8c896d934bc07e22ebeeed1d87d997c1db31d215`, beberapa helper m
 - Acceptance Fase 0 tetap tertahan oleh physical-device runtime/FFmpeg/FFprobe, user-driven UI → AI/assets → render → Gallery/MediaStore → playback/delete/restart, serta provider-live zero-cost/billing/quota/fallback.
 - Product readiness tetap **37/100 — NOT READY**; audit deliverable **84/100** metrik terpisah. Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi.
 
-## 123. Force yt-dlp downloader HTTP(S) through public egress proxy — PR #66
+## 124. Internal yt-dlp egress belum dibatasi pada public-address policy — AUD-137 (P1), PR #66
 
 ### Temuan dan risiko
 - PR #64 memvalidasi URL awal yt-dlp, tetapi request extractor/redirect/manifest/segment masih memakai request stack yt-dlp. Ini belum menegakkan pemeriksaan public IP pada setiap tujuan jaringan.
@@ -4236,3 +4236,23 @@ Pada baseline `main@8c896d934bc07e22ebeeed1d87d997c1db31d215`, beberapa helper m
 - Proxy ini memaksa HTTP(S) pada downloader paths yang dikonfigurasi, tetapi bukan kernel/OS-level firewall, network namespace, atau seccomp sandbox. Direct socket path tak terduga dari kode masa depan tidak dibuktikan mustahil.
 - Belum ada physical Android runtime, actual video download, production user UI→provider→render→Gallery E2E, Android MediaStore/System Gallery, atau live provider billing/zero-cost/quota acceptance.
 - Product readiness tetap 37/100 — NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 tidak diotorisasi.
+
+## 125. Project media download melaporkan NameError setelah file tersimpan — AUD-138 (P2)
+
+### Temuan source-level
+Pada `engine/media_fetcher.py::download()`, setelah file hasil yt-dlp lolos QA dan berhasil disalin ke `workspaces/<project>/assets` atau `audio`, log sukses lama merujuk identifier `project_name`. Identifier tersebut bukan parameter atau variabel lokal fungsi `download()`; nilai project dari CLI tersedia sebagai `opts.project`. Pada jalur dengan `--project`, fungsi dapat menulis file tetapi melempar `NameError` sebelum mengembalikan JSON sukses, sehingga UI/CLI menerima false failure meski file sudah tersimpan.
+
+### Remediasi terintegrasi
+- PR #66 merged ke `main` sebagai `6cffdacba4b0f28a115d05d66f4be85cde7f98d8`: https://github.com/vinzhy80/Ghjs/pull/66.
+- Log sukses memakai `opts.project`.
+- Regression di `tests/test_media_fetcher_download_isolation.py` menjalankan fake yt-dlp dengan `--project demo`, memastikan output tersimpan pada `workspaces/demo/assets`, bytes sesuai, dan JSON memuat `status=ok`, `project=demo`, serta `projectFile`.
+
+### Validasi
+- Exact PR head `98b850f2060fd164631ec1b4fd32cba985a32eef`; push run `48220729663` dan PR run `48220737224` **SUCCESS 2/2**.
+- Python **253 tests PASS**, Node **78 tests PASS**, Android Kotlin/JVM/instrumentation-source compile **PASS**.
+- Post-merge run `48221065806` pada exact main SHA `6cffdacba4b0f28a115d05d66f4be85cde7f98d8` **SUCCESS 2/2**.
+
+### Batas dan status
+- Fake-downloader regression membuktikan command contract, file copy dan JSON result secara deterministic; belum membuktikan network/media provider live, output video sungguhan, Android storage, Gallery/MediaStore atau UI E2E.
+- AUD-138 source defect dan regression gate ditutup. Fase 0 tetap IN PROGRESS / NOT ACCEPTED karena hard gates lain belum lulus.
+- Product readiness tetap **37/100 — NOT READY**; audit deliverable **84/100** terpisah. Fase 1 belum diotorisasi; tidak ada APK packaging.
