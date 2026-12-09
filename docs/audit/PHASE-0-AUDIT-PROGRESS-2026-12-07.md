@@ -3933,3 +3933,28 @@ PR #52 pada `fix/openrouter-cached-price-evidence-20261209`:
 - PR #52 exact head `696d9481d7bbae3394e1ec34c674a1893233759b`: push run `48207500351` **SUCCESS**, pull-request run `48207506569` **SUCCESS**. Python: 189 tests; Android Kotlin compile, JVM unit tests, dan instrumentation-source compile: PASS.
 - PR #52 merged ke main sebagai `40dea2e7f19b2f03aa065ae4e19eee5bb9d27f0a`. Post-merge main CI belum tersedia pada saat pembaruan ini; verifikasi post-merge tetap wajib.
 - Product readiness tetap **37/100 — NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 tidak dimulai dan APK tidak dipaketkan.
+
+
+## 114. Batas RPM provider tidak ditegakkan dan preflight kuota mengalami race — 2026-12-09
+
+### Temuan source-level
+Pada baseline `main@817c5681d90a33a7378932317e95274331aed139`:
+- `engine/usage_tracker.py` sudah mendefinisikan `rpm` untuk provider (termasuk OpenRouter 20 RPM), tetapi `quota_status()` hanya mengevaluasi batas harian/bulanan, token, dan `retry_after_until`. Tidak ada rolling-window counter yang membaca field RPM.
+- `engine/llm_hub.py::run_agent_turn()` memeriksa `quota_status()` sebelum request, tetapi baru menambah hitungan request setelah provider selesai/gagal. Beberapa worker paralel dapat membaca status yang sama lalu semuanya mengirim request sebelum penghitung diperbarui.
+- Dokumentasi resmi OpenRouter menyatakan free variants dibatasi 20 request/menit dan 50 request/hari pada akun Free: https://openrouter.ai/collections/free-models/ dan https://openrouter.ai/pricing.
+
+### Remediasi kandidat
+PR #53 pada `fix/provider-rpm-quota-reservation-20261209`:
+- Menyimpan riwayat timestamp request 60 detik secara terbatas dan memvalidasi bentuk ledger saat dibaca.
+- Menghitung `requests_last_minute` dan menegakkan RPM saat menghitung status kuota.
+- Menambahkan `reserve_request()` yang memeriksa ulang serta memesan satu request secara atomik di bawah lock ledger sebelum I/O provider.
+- Mengubah LLM Hub agar request dicatat pada saat reservasi; hasil sukses/error hanya memperbarui token/error sehingga tidak menghitung request dua kali.
+- Tes regresi mencakup batas 20 RPM, pemulihan setelah 60 detik, 32 reservasi paralel (tepat 20 diterima), no-double-count, ledger timestamp rusak, dan jalur fail-closed LLM Hub.
+
+### Validasi dan batas
+- PR #53: https://github.com/vinzhy80/Ghjs/pull/53
+- Exact head saat catatan dibuat: `2d5634cd47db2b5034be015d25cfe6dc87f18118`.
+- Python compile/unit tests pada exact head: **192 tests PASS** (push run `48208309043`).
+- Pull-request Android Kotlin/JVM/instrumentation-source job masih berjalan saat catatan ini dibuat; PR belum boleh digabung sebelum push dan pull-request checks exact-head seluruhnya sukses.
+- Tidak ada live provider API/key atau physical-device E2E. Batas RPM lokal mengikuti katalog yang tersedia dan header live bila dikirim provider; ini bukan bukti kuota provider tidak berubah.
+- Product readiness tetap **37/100 — NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 tidak dimulai dan APK tidak dipaketkan.
