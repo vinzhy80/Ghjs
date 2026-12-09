@@ -1401,3 +1401,13 @@ PR #47 merged ke main sebagai `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Exact PR head `e5a7988909c0f0a3f109450898e4a55fea00bc8e`: push run `48211579739` and PR run `48211587824` SUCCESS.
 - PR #59 closed as duplicate; no duplicate merge. Post-merge main run `48211944566` still in progress at update.
 - This does not validate corrupted-state recovery or physical storage fault injection. Product readiness remains 37/100 — NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; no APK packaging.
+
+### 2026-12-09 — AUD-111 session memory persistence failure handling (PR #58)
+
+- PR #58 merged to main as `7ae6e9f16f067a545bcff2327d3e43b213ce2631`.
+- Context mutations now raise a typed persistence error when atomic save returns false. Agent Hub reports `memory_persisted=false` plus a user-readable warning without discarding a successful AI response; Android Chat UI displays the warning.
+- Exact PR head `e5a7988909c0f0a3f109450898e4a55fea00bc8e`: push run `48211579739` and PR run `48211587824` SUCCESS, 212 Python tests and Android Kotlin/JVM/instrumentation-source compile passed.
+- Post-merge Engine Tests run `48211944566`: Python job SUCCESS; Android compile/JVM/instrumentation-source still running when updated.
+- Duplicate PR #59 was closed unmerged after confirming it carried the same AUD-111 changes as merged PR #58.
+- Firebase Test Lab physical-device workflow remains NOT RUN. No physical-device pass or release APK is claimed.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; release APK packaging deferred.
