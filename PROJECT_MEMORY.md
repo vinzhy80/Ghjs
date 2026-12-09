@@ -848,3 +848,13 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Audit Section 117 post-merge evidence commit: `5d735b7a1d945376378dde9d17305139413f62f6`; roadmap update: `f39ef4abc5331b7ee0fa428af2bf8a2e064386b0`.
 - PR #59 remains closed duplicate. No open PR from this remediation batch.
 - This closes only the save-failure propagation/UI-warning gap; corrupt session-state read recovery and physical storage fault injection remain unverified.
+
+## Active follow-up — 9 December 2026, PR #60
+
+- Main source baseline: `7ae6e9f16f067a545bcff2327d3e43b213ce2631`; current main HEAD after docs: `50d41170a6b181ebaab035d5b0b1cff04e1594b9`.
+- PR #60 (`fix/context-state-corruption-preserve-20261209`) addresses AUD-134: corrupted/unreadable session state must raise a typed error and preserve the original file instead of silently resetting and overwriting it. Exact head `1b701fbd946efff4caff0b7bd09f9782ab3c348c`.
+- PR #60 Python compile/unit tests: **219 PASS** (push `48212566302`, PR `48212591589`). Android Kotlin/JVM/instrumentation-source jobs are still running; do not merge until both exact-head runs complete successfully.
+- Audit Section 118 commit `c9cb4d0be0e5d6da7478f9db49bf9adcc90cbf57`. No post-merge CI yet.
+- Branch refs: 70; open PRs: 1 (#60). No branch deletions.
+- Product readiness 37/100 NOT READY; audit deliverable 84/100 separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical ARM64, live provider billing/quota, and full UI→render→Gallery acceptance remain unverified. No APK packaging.
+- Next: finish exact-head Android checks for PR #60; then continue physical-device and live-provider acceptance.
