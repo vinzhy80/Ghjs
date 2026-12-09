@@ -4103,23 +4103,25 @@ Pada baseline `main@7ae6e9f16f067a545bcff2327d3e43b213ce2631`, `load_state()` me
 - PR #60 post-merge Engine Tests run `48213106325` pada exact merge SHA `204b139f5c37002d70c2f93398de62c8d2cd0368` selesai **SUCCESS**; 220 Python tests, Android Kotlin compile, JVM tests, instrumentation-source compile lulus.
 
 
+
 ## 119. OpenRouter Free Router tidak dapat dipakai untuk visual/tools dan hilang pada cache kosong — AUD-135
 
 ### Temuan
-- Kode provider menambahkan `openrouter/free` setelah katalog model individual diproses, tetapi kondisi awal mengembalikan `[]` ketika `verified_models.openrouter` kosong. Pengguna yang baru memasang provider atau cache-nya belum terisi kehilangan satu-satunya jalur Auto Router gratis.
-- Kedua jalur katalog (cached provider_models dan hasil live verify_and_fetch_models) memberi kapabilitas generic `_caps()` yang berarti text-only. Auto Router kemudian menolak rute `multimodal_visual` maupun `pipeline_execution` yang memerlukan tools, walaupun Free Router resmi dapat memilih model gratis yang sesuai.
+- Cache model individual OpenRouter yang kosong sebelumnya menyebabkan `provider_models()` mengembalikan daftar kosong sebelum menambahkan router gratis.
+- Cached catalog dan hasil live verification sebelumnya memberi kapabilitas generik text-only pada `openrouter/free`, sehingga Auto Router menolak tugas visual dan pipeline/tools.
 
-### Remediasi aktif
-- PR #61: https://github.com/vinzhy80/Ghjs/pull/61
-- Branch `fix/openrouter-free-router-capabilities-20261209`, exact head `e968936acff28845c13069f2d96a03a5ec4ecac1`.
-- `openrouter/free` kini tersedia sekalipun cache model kosong. Cached catalog dan hasil verifikasi live sama-sama mendeklarasikan image understanding dan tool calling, tetapi tidak mengklaim reasoning support.
-- Model individual `:free` tetap hanya diterima dengan bukti resmi prompt=0 dan completion=0 yang masih segar; Auto Router tidak boleh mengikutkan model berbayar ke fallback chain.
+### Remediasi terintegrasi
+- PR #61 merged ke `main` sebagai `f2801fb27b4c102705999cc691fb146f7d6f1b25`: https://github.com/vinzhy80/Ghjs/pull/61.
+- `openrouter/free` kini tetap tersedia meskipun verified model cache kosong. Hasil live verification dan cached catalog menggunakan capability contract yang sama: image understanding dan tool calling tersedia; reasoning tidak diasumsikan.
+- Model individual `:free` tetap harus memiliki bukti harga resmi prompt=0 dan completion=0 yang segar. Auto Router tidak boleh menyertakan paid model dalam fallback.
 
-### Validasi saat catatan dibuat
-- Exact-head push run `48213545502` dan PR run `48213617203`: Python **221 tests PASS**.
-- Android Kotlin compile, JVM tests dan instrumentation-source compile masih **IN PROGRESS** pada kedua run. Jangan merge sampai keduanya selesai SUCCESS.
-- Acceptance provider-live (request aktual, biaya nol, quota/rate limit dan fallback) masih belum dijalankan. Hasil unit test tidak sama dengan bukti billing aktual.
+### Validasi
+- Exact PR head `e968936acff28845c13069f2d96a03a5ec4ecac1`.
+- Push run `48213545502` dan PR run `48213617203` **SUCCESS**: **221 Python tests PASS**, Android Kotlin compile, JVM unit tests, dan instrumentation-source compile PASS.
+- Post-merge run `48214043248` pada exact merge SHA `f2801fb27b4c102705999cc691fb146f7d6f1b25` queued ketika catatan diperbarui; perbarui status terminal setelah selesai.
+- Unit/regression tests tidak membuktikan billing aktual. Live request, zero-dollar invoice/usage evidence, rate limit, quota, dan fallback provider masih acceptance gate.
 
-### Fase
-- PR #61 bukan bukti physical-device acceptance dan tidak mengubah status Fase 0. Firebase Test Lab, FFmpeg/FFprobe nyata, Gallery/MediaStore, restart/recovery, serta full UI→Bridge→asset→render→Gallery masih open gates.
-- Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 tidak diotorisasi; APK release tidak diprioritaskan.
+### Fase dan batas
+- PR #61 hanya menutup source-level routing/capability defect.
+- Firebase Test Lab, FFmpeg/FFprobe runtime Android, Gallery/MediaStore, restart/recovery, dan full UI→Bridge→asset→render→Gallery masih belum diuji di perangkat fisik.
+- Fase 0 **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi; tidak ada release APK packaging.
