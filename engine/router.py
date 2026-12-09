@@ -30,6 +30,8 @@ import base64
 import hashlib
 import argparse
 import mimetypes
+import math
+import tempfile
 import urllib.request
 import urllib.parse
 import urllib.error
@@ -104,33 +106,94 @@ def get_key_id(key: str, index: int) -> str:
     h = hashlib.sha256(key.encode()).hexdigest()[:12]
     return f"key_{index + 1}_{h}"
 
-def load_state(cache_dir: Optional[str] = None) -> Dict[str, Any]:
-    """Membaca quota_state.json dari cache."""
-    path = get_state_file_path(cache_dir)
-    if os.path.exists(path):
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                if isinstance(data, dict):
-                    return data
-        except Exception:
-            pass
-    return {"providers": {}}
+def _validate_state(state: Any) -> Dict[str, Any]:
+    """Validate only the fields consumed by this legacy router."""
+    if not isinstance(state, dict):
+        raise ValueError("root must be a JSON object")
 
-def save_state(state: Dict[str, Any], cache_dir: Optional[str] = None):
-    """Menyimpan quota_state.json secara atomic."""
+    providers = state.get("providers", {})
+    if not isinstance(providers, dict):
+        raise ValueError("'providers' must be an object")
+
+    def _valid_timestamp(value: Any) -> bool:
+        return (
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and math.isfinite(float(value))
+        )
+
+    for provider, record in providers.items():
+        if not isinstance(provider, str) or not isinstance(record, dict):
+            raise ValueError("provider records must be objects")
+        last_call_ts = record.get("last_call_ts", 0.0)
+        if not _valid_timestamp(last_call_ts):
+            raise ValueError(f"provider '{provider}' has an invalid last_call_ts")
+        keys = record.get("keys", {})
+        if not isinstance(keys, dict):
+            raise ValueError(f"provider '{provider}' keys must be an object")
+        for key_id, key_record in keys.items():
+            if not isinstance(key_id, str) or not isinstance(key_record, dict):
+                raise ValueError(f"provider '{provider}' has an invalid key record")
+            cooldown_until = key_record.get("cooldown_until", 0.0)
+            if not _valid_timestamp(cooldown_until):
+                raise ValueError(f"provider '{provider}' has an invalid cooldown deadline")
+    return state
+
+
+def load_state(cache_dir: Optional[str] = None) -> Dict[str, Any]:
+    """Read cooldown/pacing state; never reset an existing unreadable ledger."""
     path = get_state_file_path(cache_dir)
-    tmp_path = path + ".tmp"
+    if not os.path.exists(path):
+        return {"providers": {}}
     try:
-        with open(tmp_path, "w", encoding="utf-8") as f:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return _validate_state(data)
+    except Exception as exc:
+        raise RuntimeError(
+            "State cooldown/rate-limit provider tidak dapat dibaca atau tidak valid; "
+            "request dihentikan agar batas provider tidak terlewati."
+        ) from exc
+
+
+def save_state(state: Dict[str, Any], cache_dir: Optional[str] = None) -> None:
+    """Persist cooldown/pacing state with a unique same-directory atomic file."""
+    path = get_state_file_path(cache_dir)
+    try:
+        _validate_state(state)
+    except Exception as exc:
+        raise RuntimeError("State cooldown/rate-limit tidak valid; perubahan dibatalkan.") from exc
+
+    directory = os.path.dirname(path)
+    temp_fd = None
+    temp_path = None
+    try:
+        temp_fd, temp_path = tempfile.mkstemp(
+            prefix=".quota_state-",
+            suffix=".tmp",
+            dir=directory,
+        )
+        with os.fdopen(temp_fd, "w", encoding="utf-8") as f:
+            temp_fd = None
             json.dump(state, f, indent=2)
-        os.replace(tmp_path, path)
-    except Exception as e:
-        if os.path.exists(tmp_path):
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temp_path, path)
+        temp_path = None
+    except Exception as exc:
+        if temp_fd is not None:
             try:
-                os.remove(tmp_path)
-            except Exception:
+                os.close(temp_fd)
+            except OSError:
                 pass
+        if temp_path and os.path.exists(temp_path):
+            try:
+                os.remove(temp_path)
+            except OSError:
+                pass
+        raise RuntimeError(
+            "State cooldown/rate-limit gagal disimpan; request dibatalkan."
+        ) from exc
 
 def get_provider_status(provider: str, keys: List[str], state: Dict[str, Any]) -> Dict[str, Any]:
     """Menghitung status ready/cooldown untuk suatu provider."""
