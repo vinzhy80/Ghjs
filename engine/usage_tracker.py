@@ -557,6 +557,12 @@ def refresh_live_catalog_and_limits() -> Dict[str, Any]:
 
     cfg = load_config()
     updates: Dict[str, Any] = {"synced": [], "failed": [], "models_added": {}}
+
+    # Preserve the previous fail-closed behavior: validate the persisted
+    # ledger before making provider requests, but do not hold the lock while
+    # waiting on network I/O.
+    with _ledger_file_lock():
+        load_ledger()
     ledger_updates: Dict[str, Dict[str, Any]] = {}
 
     for provider, url in LIVE_MODEL_ENDPOINTS.items():
