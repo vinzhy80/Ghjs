@@ -13,4 +13,6 @@ internal object RuntimeSetupGate {
         prepareRuntime()
         return true
     }
+
+    fun shouldAllowBridgeEnsure(setupInProgress: Boolean): Boolean = !setupInProgress
 }
