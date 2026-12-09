@@ -1491,3 +1491,9 @@ Engine Tests run `48214043248` on exact merge SHA `f2801fb27b4c102705999cc691fb1
 - Push `48220729663`, PR `48220737224`, post-merge `48221065806`: SUCCESS 2/2. Python 253 tests and Android Kotlin/JVM/instrumentation-source compile passed. No APK packaging.
 - Boundary: this is not an OS-level firewall/network namespace/seccomp sandbox, and it has not been run in physical Android or against live providers. Do not claim full process-level egress isolation.
 - Readiness remains 37/100 — NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 not authorized.
+
+### 2026-12-09 — AUD-137/AUD-138 pada PR #66
+- AUD-137 mencatat residual egress dari extractor/redirect/manifest/segment setelah PR #64; PR #66 menambahkan loopback HTTP(S) proxy dengan per-request public validation dan pinned IP, port 80/443, empty proxy-bypass list, ignore user config, dan protocol allowlist HTTP(S)/native-HLS/HTTP-DASH.
+- AUD-138 mencatat undefined `project_name` setelah hasil di-copy ke project. PR #66 menggantinya dengan `opts.project` dan menambahkan regression download→workspace copy→JSON success.
+- Exact-head push/PR `48220729663` / `48220737224`: SUCCESS 2/2; Python 253, Node 78, Android Kotlin/JVM/instrumentation-source compile PASS. Post-merge `48221065806` pada main `6cffdacba4b0f28a115d05d66f4be85cde7f98d8`: SUCCESS 2/2.
+- Batas egress: application proxy, bukan OS firewall/network namespace/seccomp; no physical-device/live provider E2E. Phase 0 masih IN PROGRESS/NOT ACCEPTED dan product readiness tetap 37/100 — NOT READY; audit deliverable 84/100 terpisah.
