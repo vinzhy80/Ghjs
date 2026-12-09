@@ -29,22 +29,20 @@ class UsageLedgerConcurrencyTests(unittest.TestCase):
             barrier = threading.Barrier(workers)
 
             def write_batch():
-                with patch("engine.usage_tracker.get_ledger_path", return_value=ledger_path):
-                    barrier.wait(timeout=20)
-                    for _ in range(writes_per_worker):
-                        usage_tracker.record_usage(
-                            "gemini",
-                            model="gemini-test",
-                            tokens=2,
-                            requests=1,
-                        )
-
-            with ThreadPoolExecutor(max_workers=workers) as executor:
-                futures = [executor.submit(write_batch) for _ in range(workers)]
-                for future in futures:
-                    future.result(timeout=60)
+                barrier.wait(timeout=20)
+                for _ in range(writes_per_worker):
+                    usage_tracker.record_usage(
+                        "gemini",
+                        model="gemini-test",
+                        tokens=2,
+                        requests=1,
+                    )
 
             with patch("engine.usage_tracker.get_ledger_path", return_value=ledger_path):
+                with ThreadPoolExecutor(max_workers=workers) as executor:
+                    futures = [executor.submit(write_batch) for _ in range(workers)]
+                    for future in futures:
+                        future.result(timeout=60)
                 entry = usage_tracker.load_ledger()["providers"]["gemini"]
 
             expected = workers * writes_per_worker
