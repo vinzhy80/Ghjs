@@ -34,6 +34,7 @@ for _p in (_engine_dir, _root_dir):
 
 import glob
 import json
+import tempfile
 from typing import Any, Callable, Dict, List, Optional
 
 from engine.runtime import get_workspaces_dir
@@ -410,11 +411,15 @@ def resolve_assets(
     skipped = [r for r in results if r.get("status") == "skipped"]
     failed = [r for r in results if r.get("status") == "failed"]
 
+    write_back_result: Dict[str, Any] = {"status": "not_required", "updated": 0}
     if write_back and scene_source == "project.json":
-        _write_back_visuals(clean_project, results)
+        write_back_result = _write_back_visuals(clean_project, results)
+    elif not write_back:
+        write_back_result = {"status": "not_requested", "updated": 0}
 
+    report_status = "ok" if not failed and write_back_result.get("status") != "error" else "partial"
     report = {
-        "status": "ok" if not failed else "partial",
+        "status": report_status,
         "project": clean_project,
         "format_scale": dna.get("format_scale"),
         "aspect_ratio": dna.get("aspect_ratio"),
@@ -423,6 +428,7 @@ def resolve_assets(
         "resolved": len(resolved),
         "skipped": len(skipped),
         "failed": len(failed),
+        "write_back": write_back_result,
         "results": results,
     }
     try:
@@ -433,35 +439,138 @@ def resolve_assets(
     return report
 
 
-def _write_back_visuals(project: str, results: List[Dict[str, Any]]) -> None:
-    """Update field `visual` di project.json agar render langsung memakai aset hasil router."""
+def _write_back_visuals(project: str, results: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Persist visual references atomically and verify them by reading project.json back."""
     project_path = os.path.join(project_dir(project), "project.json")
+    project_root = os.path.realpath(project_dir(project))
+    eligible = [
+        item for item in results
+        if isinstance(item, dict)
+        and item.get("status") in ("resolved", "skipped")
+        and item.get("file")
+    ]
+    if not eligible:
+        return {
+            "status": "no_op",
+            "updated": 0,
+            "message": "Tidak ada aset scene yang perlu ditautkan.",
+        }
+
+    temporary_path = ""
+    original_bytes = b""
+    replaced = False
     try:
-        with open(project_path, "r", encoding="utf-8") as f:
-            pj = json.load(f)
-    except Exception:
-        return
-    scenes = pj.get("scenes")
-    if not isinstance(scenes, list):
-        return
-    by_index = {r.get("index"): r for r in results if r.get("file")}
-    changed = False
-    for idx, scene in enumerate(scenes):
-        item = by_index.get(idx)
-        if not item or not isinstance(scene, dict):
-            continue
-        rel = os.path.relpath(str(item["file"]), project_dir(project))
-        scene["visual"] = rel
-        if item.get("motion"):
-            scene["motion"] = item["motion"]
-        changed = True
-    if changed:
-        pj["stage"] = pj.get("stage") or "visual"
+        with open(project_path, "rb") as source:
+            original_bytes = source.read()
         try:
-            with open(project_path, "w", encoding="utf-8") as f:
-                json.dump(pj, f, indent=2, ensure_ascii=False)
-        except Exception:
-            pass
+            project_data = json.loads(original_bytes.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError("project.json tidak valid; referensi visual tidak disimpan") from exc
+
+        if not isinstance(project_data, dict):
+            raise ValueError("project.json harus berupa object JSON")
+        scenes = project_data.get("scenes")
+        if not isinstance(scenes, list):
+            raise ValueError("project.json.scenes harus berupa list")
+
+        expected: Dict[int, str] = {}
+        for item in eligible:
+            index = item.get("index")
+            if type(index) is not int or index < 0 or index >= len(scenes):
+                raise ValueError("Indeks scene hasil resolusi tidak valid")
+            scene = scenes[index]
+            if not isinstance(scene, dict):
+                raise ValueError("Data scene pada project.json bukan object")
+
+            source_path = os.path.realpath(os.path.abspath(str(item["file"])))
+            try:
+                inside_project = os.path.commonpath((project_root, source_path)) == project_root
+            except ValueError:
+                inside_project = False
+            if not inside_project or not os.path.isfile(source_path):
+                raise ValueError("File aset tidak ada atau berada di luar folder proyek")
+
+            relative_path = os.path.relpath(source_path, project_root).replace(os.sep, "/")
+            scene["visual"] = relative_path
+            if item.get("motion"):
+                scene["motion"] = item["motion"]
+            expected[index] = relative_path
+
+        if not expected:
+            return {
+                "status": "no_op",
+                "updated": 0,
+                "message": "Tidak ada referensi visual yang berubah.",
+            }
+
+        project_data["stage"] = project_data.get("stage") or "visual"
+        encoded = (json.dumps(project_data, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+        fd, temporary_path = tempfile.mkstemp(
+            prefix=".project.json.",
+            suffix=".tmp",
+            dir=project_root,
+        )
+        with os.fdopen(fd, "wb") as temporary:
+            temporary.write(encoded)
+            temporary.flush()
+            os.fsync(temporary.fileno())
+
+        os.replace(temporary_path, project_path)
+        temporary_path = ""
+        replaced = True
+
+        with open(project_path, "r", encoding="utf-8") as saved:
+            verified_data = json.load(saved)
+        verified_scenes = verified_data.get("scenes") if isinstance(verified_data, dict) else None
+        if not isinstance(verified_scenes, list):
+            raise OSError("Verifikasi project.json gagal: daftar scene tidak ditemukan")
+        for index, relative_path in expected.items():
+            if index >= len(verified_scenes) or not isinstance(verified_scenes[index], dict):
+                raise OSError("Verifikasi project.json gagal: scene hasil resolusi hilang")
+            if verified_scenes[index].get("visual") != relative_path:
+                raise OSError("Verifikasi project.json gagal: referensi visual tidak cocok")
+
+        return {
+            "status": "updated",
+            "updated": len(expected),
+            "message": "Referensi visual tersimpan dan terverifikasi.",
+        }
+    except Exception as exc:
+        rollback_error = ""
+        if replaced:
+            rollback_path = ""
+            try:
+                fd, rollback_path = tempfile.mkstemp(
+                    prefix=".project.json.rollback.",
+                    suffix=".tmp",
+                    dir=project_root,
+                )
+                with os.fdopen(fd, "wb") as rollback:
+                    rollback.write(original_bytes)
+                    rollback.flush()
+                    os.fsync(rollback.fileno())
+                os.replace(rollback_path, project_path)
+                rollback_path = ""
+            except Exception as rollback_exc:
+                rollback_error = "; pemulihan file asli juga gagal: %s" % rollback_exc
+            finally:
+                if rollback_path and os.path.exists(rollback_path):
+                    try:
+                        os.remove(rollback_path)
+                    except OSError:
+                        pass
+        return {
+            "status": "error",
+            "updated": 0,
+            "message": "%s%s" % (str(exc) or exc.__class__.__name__, rollback_error),
+        }
+    finally:
+        if temporary_path and os.path.exists(temporary_path):
+            try:
+                os.remove(temporary_path)
+            except OSError:
+                pass
 
 
 def cli_main(argv=None) -> int:
