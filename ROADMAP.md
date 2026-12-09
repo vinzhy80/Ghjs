@@ -1537,3 +1537,12 @@ Pemilik proyek menghentikan seluruh persentase progres dan scorecard numerik, te
 - CI post-merge PR #72 run `48248616653`: SUCCESS — Python 265, Node 78, Android Kotlin compile, JVM tests, instrumentation-source compile.
 - Acceptance yang masih terbuka: Termux ARM64/bootstrap/symlink, Linux runtime/Bridge/loopback, FFmpeg/FFprobe pada Android, alur UI penuh hingga Gallery, MediaStore/playback/delete/retry, pemulihan setelah restart, dan provider zero-cost live termasuk harga/kuota/fallback.
 - Workflow perangkat manual memerlukan `FIREBASE_SERVICE_ACCOUNT_JSON` dan `FIREBASE_PROJECT_ID`, atau perangkat ARM64 via USB. CI tidak menggantikan bukti perangkat nyata.
+
+
+### 2026-12-09 — AUD-145 Bridge asset sync fail-closed (PR #73)
+- Temuan source-level: asset Bridge ditulis langsung ke destination sehingga copy error bisa merusak last-good; kegagalan sinkronisasi asset wajib hanya menjadi warning dan Node tetap dijalankan. ProcessBuilder.start() error juga dapat keluar sebagai exception tak tertangani.
+- PR #73 merged ke `main` sebagai `23d04adda2c199a7bb1a619013b92312bc1fc150`; exact PR head `ff2ee4cb30554a5c8924292500e58a0e9b9b4738`. Asset kini dipublikasikan melalui unique same-directory temp + flush/fsync + atomic rename; Node tidak start saat asset wajib gagal. ProcessBuilder launch failure dikembalikan sebagai kegagalan runtime terstruktur.
+- Empat JVM regression tests mencakup atomic publish, failed rename/last-good preservation, empty asset rejection, dan stream failure cleanup.
+- Exact-head push/PR Engine Tests runs `48249852102` / `48249858769`: SUCCESS; Python 265, Node 78, Android Kotlin/JVM/instrumentation-source compile PASS.
+- Post-merge main Engine Tests run `48250243890` sedang berjalan saat pembaruan roadmap; tunggu hasil terminal sebelum menyebut post-merge CI selesai.
+- Phase 0 tetap IN PROGRESS / NOT ACCEPTED; product readiness 37/100 NOT READY; audit deliverable 84/100 terpisah; Phase 1 belum diotorisasi; tidak ada APK packaging.
