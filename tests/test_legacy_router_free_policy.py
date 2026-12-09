@@ -233,7 +233,6 @@ class LegacyRouterStatePersistenceTests(unittest.TestCase):
     def test_pacing_persistence_failure_aborts_before_provider_request(self):
         keys = {"gemini": "gemini-secret", "openrouter": "openrouter-secret"}
         with tempfile.TemporaryDirectory() as cache_dir:
-            with tempfile.TemporaryDirectory() as cache_dir:
             with (
                 patch("engine.router.load_env", return_value={}),
                 patch(
