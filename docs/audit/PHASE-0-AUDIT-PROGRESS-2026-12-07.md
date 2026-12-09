@@ -3753,3 +3753,33 @@ PR #38: https://github.com/vinzhy80/Ghjs/pull/38
 
 
 - **Acceptance boundary:** penutupan source/code-test untuk P0-062/AUD-132 tidak sama dengan acceptance runtime Android. Phase 0 keseluruhan tetap IN PROGRESS / NOT ACCEPTED; perangkat fisik, provider live, dan E2E produk masih blocker.
+
+
+## 107. Perbaikan alur lampiran chat dan retry — 2026-12-09
+
+### Temuan source-level
+Pada `ChatScreen.kt`, pemilih dokumen menggunakan `arrayOf("*/*")`, padahal endpoint Bridge `POST /api/upload-attachment` hanya menerima gambar/video tertentu dengan batas 25 MiB. Jika upload gagal, UI menggunakan fallback `copyUriToAttachmentCache()` atau bahkan nama file tampilan, lalu memasukkannya ke antrean `pendingAttachments`. Referensi cache privat Android/nama file bukan path yang disimpan Bridge pada workspace Termux; akibatnya pengguna dapat melihat chip lampiran padahal file tidak tersedia pada proses Agent/Bridge.
+
+Temuan terkait pada `ChatController.retryLastFailed()`: prompt yang gagal disimpan, tetapi attachment path tidak disimpan untuk retry. Tombol retry mengirim ulang teks saja. Jika respons parsial sudah terbentuk sebelum error, retry juga sebelumnya tidak selalu menghapus seluruh turn gagal.
+
+### Perbaikan masuk main
+PR #39 di-merge melalui commit `966e5c53ae89485b41181cccefc255a1bcf24c87`.
+- Pemilih chat kini hanya menawarkan MIME image/video yang sejalan dengan allowlist Bridge.
+- UI hanya mengantrekan path non-empty yang benar-benar dikembalikan Bridge. Fallback ke cache privat/nama file dihapus.
+- Kegagalan upload ditampilkan di dekat composer; tidak lagi disamarkan sebagai attachment berhasil.
+- Batas 25 MiB dipusatkan di `HubAttachmentContract` dan dipakai uploader.
+- `ChatController` menyimpan attachment paths per sesi untuk permintaan gagal; retry memulihkan payload yang sama, membersihkan turn user/assistant gagal beserta teks parsial, lalu mengirim ulang. State dibawa ketika local session ID dimigrasi dan dibersihkan saat sukses atau sesi dihapus.
+- Tes JVM `HubAttachmentContractTest` memeriksa null/blank upload ditolak, hanya Bridge path diterima, tipe MIME, dan ukuran maksimum.
+
+### Validasi
+- PR #39 exact head: `8faaa068b41435902b8141f97556bc9f826a1190`.
+- Engine Tests push run `48197374983`: **SUCCESS** pada exact PR head.
+- Python: 162 tests passed.
+- Node: 65 passed, 0 failed.
+- Bootstrap shell syntax, Bridge JavaScript syntax/auth contract lulus.
+- Android `:app:compileDebugKotlin`, `:app:testDebugUnitTest` (termasuk `HubAttachmentContractTest`), dan `:app:compileDebugAndroidTestKotlin` lulus.
+- Main squash commit: `966e5c53ae89485b41181cccefc255a1bcf24c87`. Post-merge Engine Tests run `48197810976` sedang berjalan saat catatan ini dibuat.
+- Tidak ada pengujian pada perangkat Android fisik, provider live, atau full UI E2E dalam batch ini. Tidak ada release APK.
+
+### Status penerimaan
+Perbaikan source dan regresi CI untuk alur upload/retry telah masuk baseline. Ini belum membuktikan upload melalui pemilih Android nyata dan provider membaca file tersebut sampai selesai. Product readiness tetap **37/100 — NOT READY** karena tidak ada acceptance E2E/device/provider baru. Fase 0 tetap IN PROGRESS / NOT ACCEPTED.
