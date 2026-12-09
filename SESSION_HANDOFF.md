@@ -935,3 +935,12 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Run `48211944566` SUCCESS on exact merge SHA `7ae6e9f16f067a545bcff2327d3e43b213ce2631`: 212 Python tests and all Android compile/JVM/instrumentation-source jobs passed.
 - Audit update `5d735b7a1d945376378dde9d17305139413f62f6`; roadmap `f39ef4abc5331b7ee0fa428af2bf8a2e064386b0`.
 - PR #59 closed duplicate; do not repeat AUD-111 implementation. Session-state corruption recovery and physical storage fault injection remain open.
+
+## Handoff — 9 December 2026 (active PR #60)
+
+- Main source baseline `7ae6e9f16f067a545bcff2327d3e43b213ce2631`; current main docs HEAD `50d41170a6b181ebaab035d5b0b1cff04e1594b9`.
+- PR #60 active, exact head `1b701fbd946efff4caff0b7bd09f9782ab3c348c`: AUD-134 preserves malformed/unreadable session-state files and prevents silent reset/overwrite.
+- Python tests 219 PASS on push/PR runs `48212566302` / `48212591589`; Android compile/JVM/instrumentation-source checks still running. No merge until exact-head checks pass.
+- Audit Section 118 commit `c9cb4d0be0e5d6da7478f9db49bf9adcc90cbf57`.
+- Branch refs 70, open PR 1. Product readiness 37/100 NOT READY; audit deliverable 84/100 separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android and live provider acceptance remain unverified. No APK packaging.
+- Next: complete PR #60 CI, then continue remaining Phase 0 gates.
