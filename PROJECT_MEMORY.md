@@ -858,3 +858,11 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Branch refs: 70; open PRs: 1 (#60). No branch deletions.
 - Product readiness 37/100 NOT READY; audit deliverable 84/100 separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical ARM64, live provider billing/quota, and full UI→render→Gallery acceptance remain unverified. No APK packaging.
 - Next: finish exact-head Android checks for PR #60; then continue physical-device and live-provider acceptance.
+
+## Verification correction — 9 December 2026
+
+- PR #58 post-merge main run `48211944566` completed **SUCCESS** on `7ae6e9f16f067a545bcff2327d3e43b213ce2631`: 212 Python tests and all Android Kotlin/JVM/instrumentation-source checks passed. This supersedes the earlier in-progress handoff note.
+- PR #60 current head `c49a99caa78c6eabe8b86e4f4914ec7b1abe3899` includes the direct `save_state()` overwrite guard and 8 new AUD-134 regressions. Exact push run `48212740637` and PR run `48212747847`: Python **220 tests PASS**; Android Kotlin/JVM/instrumentation-source checks still running. Do not merge until both exact-head Android jobs are successful.
+- Audit Section 118 updated at `phase-0/audit-progress` commit `c893c50ed4fa0df2965f78030704b20fac5edcbb`.
+- Inventory: 70 branch refs, 1 open PR (#60). No branch deletion is claimed.
+- Physical Firebase Test Lab remains NOT RUN; live provider billing/tier/zero-cost and complete UI→Bridge→asset→render→Gallery/restart remain open acceptance gates. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. No release APK.
