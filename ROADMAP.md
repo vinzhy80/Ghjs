@@ -1333,3 +1333,14 @@ PR #47 merged ke main sebagai `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Post-merge main run `48208635033`: Python 192 tests PASS; Android job masih berjalan pada saat update ini.
 - PR #54 sedang menambahkan TTL 24 jam untuk bukti harga OpenRouter yang tersimpan agar model tidak terus diperlakukan gratis tanpa batas waktu. PR tersebut belum merged; jangan menganggap TTL sudah aktif.
 - Tidak ada provider live request, physical-device E2E, atau APK packaging. Product readiness tetap **37/100 — NOT READY**; audit deliverable tetap 84/100; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi.
+
+
+### 2026-12-09 — Bukti harga OpenRouter memiliki masa berlaku
+
+- PR #54 merged ke main sebagai `50ff73483aa9d23c0aa2c4ec6f75646a00cffaeb`.
+- Bukti harga prompt/completion dari katalog OpenRouter sekarang menyertakan waktu verifikasi. Cache hanya dapat dipakai selama 24 jam; bukti yang hilang, malformed, boolean, timestamp masa depan, atau kedaluwarsa ditolak. OpenRouter Free Router tetap tersedia.
+- Exact PR head `1381266ac1756cd2788ccc02ad33de83be484e06`: push `48208496395` dan PR `48208502817` SUCCESS; 190 Python tests dan Android Kotlin/JVM/instrumentation-source compile lulus.
+- Post-merge main run `48208857838`: Python 193 tests PASS; Android job masih berjalan saat catatan ini dibuat.
+- PR #53 post-merge run `48208635033` pada `c94836fdca3a76fdfa4bc06aa0bd4a3889584bfb` SUCCESS, termasuk 192 Python tests dan seluruh Android compile/JVM/instrumentation-source jobs.
+- TTL membatasi usia bukti cache, bukan jaminan harga tidak berubah di antara verifikasi dan transaksi. Live provider verification tetap hard gate.
+- Product readiness tetap **37/100 — NOT READY**; audit deliverable 84/100 tetap metrik terpisah. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no APK packaging.
