@@ -1627,13 +1627,10 @@ function listWorkspaces() {
       dirMtime = fs.statSync(wsPath).mtimeMs;
     } catch (_) {}
 
-    let project = null;
-    try {
-      const projPath = path.join(wsPath, 'project.json');
-      if (fs.existsSync(projPath)) {
-        project = JSON.parse(fs.readFileSync(projPath, 'utf8'));
-      }
-    } catch (_) {}
+    const projPath = path.join(wsPath, 'project.json');
+    const project = projectMetadataExists(projPath)
+      ? readProjectMetadataFile(projPath)
+      : null;
 
     list.push({
       name: wsName,
@@ -1656,6 +1653,18 @@ function listWorkspaces() {
 
   list.sort((a, b) => b.updated_at - a.updated_at);
   return list;
+}
+
+function getWorkspaceIndexResult() {
+  try {
+    return { ok: true, workspaces: listWorkspaces(), error: null };
+  } catch (error) {
+    return {
+      ok: false,
+      workspaces: null,
+      error: error && error.message ? error.message : 'Daftar workspace tidak dapat dibaca',
+    };
+  }
 }
 
 function createWorkspace(rawName, channelId = null) {
@@ -1823,7 +1832,17 @@ async function deleteWorkspace(rawName) {
       stateChanged = true;
     }
     if (stateChanged) writeState(st);
-    return { deleted: cleanName, workspaces: listWorkspaces() };
+    const result = { deleted: cleanName };
+    try {
+      result.workspaces = listWorkspaces();
+    } catch (error) {
+      // Deletion has already completed. Do not report it as a failed delete
+      // merely because a different workspace has unreadable metadata.
+      result.workspace_list_error = error && error.message
+        ? error.message
+        : 'Workspace berhasil dihapus, tetapi daftar workspace perlu dimuat ulang';
+    }
+    return result;
   } finally {
     deletingWorkspaces.delete(cleanName);
   }
@@ -4208,12 +4227,19 @@ const server = http.createServer(async (req, res) => {
 
   // ── Workspace Endpoints ───────────────────────────────────────────────────
   if (req.method === 'GET' && pathname === '/workspaces') {
-    const workspaces = listWorkspaces();
+    const index = getWorkspaceIndexResult();
+    if (!index.ok) {
+      return sendJson(res, 503, {
+        status: 'error',
+        code: 'WORKSPACE_INDEX_UNAVAILABLE',
+        error: index.error,
+      });
+    }
     const st = readState();
     return sendJson(res, 200, {
       status: 'ok',
       active_workspace: st.active_workspace || '',
-      workspaces,
+      workspaces: index.workspaces,
     });
   }
 
@@ -4925,7 +4951,15 @@ const server = http.createServer(async (req, res) => {
 
   // ── Projects API Alias (V3.8) ─────────────────────────────────────────────
   if (req.method === 'GET' && pathname === '/api/projects') {
-    return sendJson(res, 200, { status: 'ok', projects: listWorkspaces() });
+    const index = getWorkspaceIndexResult();
+    if (!index.ok) {
+      return sendJson(res, 503, {
+        status: 'error',
+        code: 'WORKSPACE_INDEX_UNAVAILABLE',
+        error: index.error,
+      });
+    }
+    return sendJson(res, 200, { status: 'ok', projects: index.workspaces });
   }
 
   const projApiDeleteMatch = pathname.match(/^\/api\/projects\/([^\/]+)$/);
@@ -4973,6 +5007,7 @@ module.exports = {
   cleanStderr,
   resolveRenderDimensions,
   listWorkspaces,
+  getWorkspaceIndexResult,
   scanMediaFiles,
   createWorkspace,
   deleteWorkspace,
