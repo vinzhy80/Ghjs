@@ -818,3 +818,15 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Physical Firebase Test Lab/device run remains **NOT RUN**. Workflow requires Firebase service account secret `FIREBASE_SERVICE_ACCOUNT_JSON` and project variable `FIREBASE_PROJECT_ID`; no claim is made that those credentials are configured.
 - Product readiness remains **37/100 — NOT READY**; audit deliverable 84/100 is a separate metric. Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. No release APK packaging.
 - Next: complete PR #58 exact-head Android CI, merge only when push + PR workflows both pass, verify post-merge CI, then continue the next remaining Phase 0 blocker. Keep prioritizing source reliability and end-to-end acceptance, not APK packaging.
+
+## Verification update — 9 December 2026 (AUD-111 integrated; PR #58)
+
+- Main source checkpoint: `7ae6e9f16f067a545bcff2327d3e43b213ce2631`.
+- PR #58 merged AUD-111 as `7ae6e9f16f067a545bcff2327d3e43b213ce2631`: context persistence mutators now surface failed atomic saves as a typed error; Agent Hub preserves a successful AI answer while exposing `memory_persisted=false` and a clear warning; Android Chat UI displays that warning.
+- PR #58 exact-head `e5a7988909c0f0a3f109450898e4a55fea00bc8e`: push run `48211579739` and PR run `48211587824` **SUCCESS**. Python: **212 tests PASS**; Android Kotlin, JVM unit tests, and instrumentation-source compilation PASS. No APK packaging.
+- Post-merge Engine Tests run `48211944566` on the exact main merge SHA: Python job **SUCCESS**; Android Kotlin compile/JVM/instrumentation-source job still **IN PROGRESS** at this checkpoint. Update this record after terminal result.
+- Duplicate PR #59 contained the same AUD-111 change on a base behind main. It was closed unmerged with an explicit duplicate explanation; do not merge or cherry-pick that branch.
+- Current inventory: 69 branch refs, 0 open PRs after closing #59. No branch deletion claimed; connector does not expose a delete-ref action.
+- PR #56 and #57 remain integrated; post-merge CI runs `48210659438` and `48210842203` both **SUCCESS**. PR #57 only improves instrumentation harness; Firebase Test Lab physical-device workflow remains **NOT RUN**.
+- Physical ARM64 device behavior, live provider billing/price/quota/fallback evidence, and full UI-to-render-to-Gallery/restart workflow remain hard acceptance gates. Phase 0 remains **IN PROGRESS / NOT ACCEPTED**; Phase 1 is unauthorized. No release APK packaging.
+- Continue from current main; do not re-audit or duplicate completed PRs. Next work must target remaining confirmed Phase 0 blockers.
