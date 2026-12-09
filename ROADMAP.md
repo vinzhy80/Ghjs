@@ -1534,3 +1534,12 @@ Engine Tests run `48214043248` on exact merge SHA `f2801fb27b4c102705999cc691fb1
 - Exact-head push/PR runs `48246921058` / `48247037533` SUCCESS: Python 265 tests, Node 78 tests pada push, Android Kotlin/JVM/instrumentation-source compile PASS.
 - Post-merge Engine Tests run `48247365047` pada exact merge SHA `58f4082626cb07e460e0b7796c21ab4937331aa9` **SUCCESS 2/2**: Python 265, Node 78, Kotlin/JVM/instrumentation-source compile PASS.
 - Phase 0 tetap IN PROGRESS / NOT ACCEPTED; product readiness 37/100 NOT READY; audit deliverable 84/100 terpisah; Phase 1 belum diotorisasi; tidak ada APK packaging.
+
+
+### 2026-12-09 — AUD-144 Android crash-recovery launch made independent (PR #72)
+- Temuan: crash handler mem-post peluncuran CrashActivity ke main looper, lalu tidur 600 ms dan kill process. Jika exception terjadi pada main thread, queued activity callback tidak dapat dieksekusi sebelum process dimatikan; CrashActivity juga berbagi process dengan aplikasi yang gagal.
+- PR #72 merged ke `main` sebagai `503e40fd308f4730082e83ff92713624356de010`; exact PR head `324dab34ec8ae6f3fa5fe28a56f2a75ee53727b0`. CrashActivity kini berjalan pada `:crash` process; launch diminta langsung dari uncaught handler; main settings/notification/handler hanya di primary app process untuk menghindari recursion; sleep dan main-looper post dihapus.
+- Tiga unit tests memeriksa process guard. Exact-head push/PR runs `48248136949` / `48248182995` SUCCESS: Python 265, Node 78, Android Kotlin/JVM/instrumentation-source compile PASS.
+- Post-merge Engine Tests run `48248616653` pada exact merge SHA masih berjalan saat pembaruan roadmap; tunggu hasil terminal Android sebelum menutup verifikasi pascamerge.
+- Temuan ini memperbaiki crash diagnostics/recovery launch, bukan akar penyebab crash. Tidak ada crash injection Android nyata, physical-device acceptance, UI E2E, live provider test, atau APK packaging.
+- Phase 0 tetap IN PROGRESS / NOT ACCEPTED; product readiness 37/100 NOT READY; audit deliverable 84/100 terpisah; Phase 1 belum diotorisasi.
