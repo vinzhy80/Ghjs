@@ -1266,3 +1266,14 @@ PR #40 telah di-merge ke main melalui `b1aa8395b4e33d660883e8a4924a009d05bb2a07`
 
 ### Post-merge regression completion — bounded-memory upload
 Engine Tests run `48198512708` pada exact main merge SHA `b1aa8395b4e33d660883e8a4924a009d05bb2a07` selesai **SUCCESS**. Kedua job Python dan Android lulus. Tidak ada physical-device large-file test atau heap measurement; Phase 0 tetap NOT ACCEPTED.
+
+
+### 2026-12-09 — Chat stream false-success fix merged (PR #41)
+
+PR #41 merged into main as `b6b0a65a1aa8675f06b9c57a9670585c86dfa521`.
+
+- EOF without explicit SSE `done` or `error` previously called `onDone("")`, allowing a truncated AI response to be marked successful and losing retry state.
+- EOF without terminal now reports a retryable stream error; the reader stops after the first terminal event to prevent duplicate/contradictory callbacks.
+- Added `ChatStreamTerminalContractTest` covering truncated EOF and explicit terminal state.
+- Exact-head Engine Tests run `48198999873` SUCCESS: Python 162, Node 65, shell syntax, Kotlin compile, Android JVM tests, instrumentation-source compile.
+- Post-merge run `48199320915` is pending at this update. No physical-device disconnect/reconnect or provider-live E2E was performed. Product readiness remains 37/100; Phase 0 remains IN PROGRESS / NOT ACCEPTED.
