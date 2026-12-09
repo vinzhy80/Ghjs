@@ -638,3 +638,15 @@ PR #42 merged ke main as `960faadf0f8e8b400eac218483876d99322c2ae8`.
 - Product readiness remains **37/100 — NOT READY**; historical audit deliverable completion remains 84/100 and is not product readiness. Phase 0 remains IN PROGRESS / NOT ACCEPTED. Phase 1 is unauthorized.
 - No physical Android ARM64 acceptance, full UI→provider→assets→render→Gallery E2E, or live zero-cost provider validation was run. Normal CI is not device acceptance. No APK or release package was built.
 - Next action: finish/review PR #43, then fix the confirmed Gallery/UI cancellation swallowing issue without creating overlapping branches. Continue source/test batches, then run the existing physical-device acceptance lane when required Firebase credentials/device access are available and execute live zero-cost provider verification.
+
+
+## Sixth product blocker batch merged — PR #43 — 2026-12-09
+
+PR #43 merged to main as `fe65713f94892b34022b6a609f4544d9e182440d`.
+
+- Fixed canonical workspace creation navigation. Bridge sanitizes names (e.g. `my project` becomes `my_project`); Android previously retained raw input for active workspace and `onCreated`, creating a route to a non-existent workspace after successful disk creation.
+- `WorkspaceCreationContract` now requires a non-empty canonical name from the Bridge; repository state and dialog navigation use that name.
+- JVM tests cover canonical name, missing returned name, and Bridge error.
+- Exact PR head `64f7c5639783d18894f09c8cd1b0132c7e855c26`, run `48201373530` SUCCESS: Python 168, Node 66, shell syntax, Kotlin compile, JVM tests, instrumentation source compile.
+- Post-merge run `48201770843` pending at memory update; verify before claiming.
+- No physical-device create/navigate E2E. Product readiness remains 37/100; Phase 0 IN PROGRESS / NOT ACCEPTED.
