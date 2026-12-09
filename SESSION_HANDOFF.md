@@ -875,3 +875,14 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - PR #55 post-merge main CI run `48209552950` SUCCESS on `787f45165072b100a4820459bbebc90ca2cc56cd`: Python 193 tests and Android Kotlin/JVM/instrumentation-source jobs passed.
 - Next: finish PR #56 exact-head Android jobs, merge only after push and PR workflows are green, verify post-merge CI, then remediate AUD-111 (working-memory persistence failures are still ignored by `record_turn` / `refresh_working_memory`).
 - Physical ARM64 Android, FFmpeg/FFprobe on-device, live zero-cost provider billing/quota/fallback, and full UI-to-render-to-Gallery/restart acceptance remain unverified. Phase 0 remains NOT ACCEPTED; no APK packaging.
+
+## Handoff — 9 December 2026 (after PR #57)
+
+- Main source: `b98aa05212533502b3cc266907c4767e083137f9`; branch guide docs commit `72af911885399d94f4d102f013eda9f56205fdce`.
+- PR #56 asset write-back fix merged as `ed68fe92126d8a227b636c1154c6b11b3612c006`; exact-head push/PR CI passed; post-merge run `48210659438` still running at checkpoint.
+- PR #57 physical-device acceptance harness improvement merged as `b98aa05212533502b3cc266907c4767e083137f9`; actual Bridge render, FFprobe final validation, Gallery, Android app restart, Bridge restart/recovery. Exact-head push/PR runs `48210506872` / `48210534900` SUCCESS; post-merge run `48210842203` queued.
+- Firebase Test Lab physical-device workflow has NOT been run. No physical device result is claimed; manual workflow requires Firebase secret/variable. No release APK built.
+- Audit Section 116 / AUD-133 commit `c1adcaa4d87ec4f7262936c86839d21508133805`; roadmap `eb0819526d5b965cab457e817452666d7876880a`; branch guide `72af911885399d94f4d102f013eda9f56205fdce`.
+- Branch inventory 67 refs, 0 open PR. Three stale 0-ahead refs remain candidates; deletion unavailable through this connector.
+- Product readiness 37/100 NOT READY; audit deliverable 84/100 separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Live provider and physical Android/full E2E remain unverified.
+- Next: verify `48210659438` and `48210842203`, then execute physical acceptance only with authorized Firebase access. Continue Phase 0; do not build release APK prematurely.
