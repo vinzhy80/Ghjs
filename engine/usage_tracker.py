@@ -669,7 +669,11 @@ def refresh_live_catalog_and_limits() -> Dict[str, Any]:
                 if isinstance(delta.get("live_limits"), dict):
                     current_live = entry.get("live_limits")
                     merged_live = dict(current_live) if isinstance(current_live, dict) else {}
-                    merged_live.update(delta["live_limits"])
+                    merged_live.update({
+                        key: value
+                        for key, value in delta["live_limits"].items()
+                        if value is not None
+                    })
                     entry["live_limits"] = merged_live
                 if delta.get("synced_at"):
                     entry["synced_at"] = delta["synced_at"]
