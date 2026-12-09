@@ -4468,6 +4468,6 @@ Pada `LinuxRuntimeManager.copyAssetToHome()`, file script Bridge disalin langsun
 - Physical-device retest pada branch QA terpisah: run `48320408445`, commit `3e007563ec5f618d4fff0a5d44a51128e02f2cc1`; saat checkpoint ini dicatat, build QA debug/test APK sedang berlangsung dan hasil perangkat belum tersedia.
 
 ### Status dan batas penerimaan
-- AUD-146 ditutup pada level source + regression CI setelah PR #81 diintegrasikan; validasi perangkat masih menunggu hasil run QA di atas.
+- Remediasi source dan regression CI untuk AUD-146 lulus pada exact head PR #81; integrasi ke main dan validasi perangkat masih menunggu.
 - Tidak ada klaim bahwa FFmpeg/FFprobe, Bridge render, Gallery/MediaStore, playback/delete, atau restart sudah lulus.
 - Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Phase 1 tetap belum diotorisasi; APK rilis tetap ditunda.
