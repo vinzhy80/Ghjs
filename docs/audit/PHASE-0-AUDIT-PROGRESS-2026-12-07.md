@@ -4331,3 +4331,27 @@ Pada baseline `main@5f7652f4feebe04968c0bd7c7b86f22195df2c41`, `engine/router.py
 - AUD-142 ditutup pada level source + regression/exact-head CI. Belum ada Android storage fault injection atau pengujian concurrent legacy-router processes; legacy state update concurrency belum dinyatakan tertutup oleh PR ini.
 - Tidak ada live provider/billing/quota request, physical-device test, full UI production E2E, atau APK packaging dari PR ini.
 - Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Product readiness **37/100 — NOT READY**; audit deliverable **84/100** metrik terpisah. Phase 1 tidak diotorisasi.
+
+
+## 129. Legacy router pacing dan cooldown read-modify-write tidak diserialisasi — AUD-143 (P1)
+
+### Temuan source-level
+Pada baseline sebelum PR #71, `engine/router.py::enforce_pacing()` membaca `last_call_ts`, menghitung jeda, menunggu, lalu menulis timestamp tanpa lock bersama. Dua thread/proses dapat membaca timestamp identik, keduanya menghitung wait nol, dan mengirim request ke provider yang sama tanpa jarak minimum yang dikonfigurasi. Pola `load_state() → mutate → save_state()` pada `mark_key_cooldown()` juga memungkinkan dua kegagalan provider pada key berbeda saling menimpa saat menulis ledger, meski penulisan file masing-masing atomic. Atomic replace saja tidak mengamankan read-modify-write concurrency.
+
+### Remediasi terintegrasi — PR #71
+- PR #71 merged ke `main` sebagai `58f4082626cb07e460e0b7796c21ab4937331aa9`: https://github.com/vinzhy80/Ghjs/pull/71.
+- Menambahkan lock file adjacent yang stabil dengan process-local `threading.RLock` dan POSIX `fcntl.flock`; symlink lock ditolak dan lock path harus regular file. Jika cross-process locking tidak tersedia, jalur ini fail-closed.
+- `enforce_pacing()` kini mereservasi slot start berikutnya saat berada di dalam lock dan menyimpan timestamp reservasi sebelum melepas lock. Waktu tunggu dilakukan di luar lock agar provider lain tidak ikut tertahan.
+- `mark_key_cooldown()` kini menyerialisasi seluruh read-modify-write di bawah lock yang sama agar cooldown key berbeda tidak saling hilang.
+
+### Regression dan validasi exact-head
+- Exact PR head: `6b0c40511b9d2d9434b77357629889cf2dbdaa5b`.
+- Dua regresi baru: concurrent same-provider pacing calls mereservasi slot berbeda; child process tidak dapat masuk critical section saat parent masih memegang state lock.
+- Push Engine Tests run `48246921058`: **SUCCESS** — Python **265 tests PASS**, Node **78/78 PASS**, Android Kotlin/JVM/instrumentation-source compile **PASS**.
+- Pull-request Engine Tests run `48247037533`: **SUCCESS** — Python **265 tests PASS**, Android Kotlin/JVM/instrumentation-source compile **PASS**.
+- Post-merge Engine Tests run `48247365047` pada exact merge SHA `58f4082626cb07e460e0b7796c21ab4937331aa9`: **SUCCESS 2/2** — Python **265 tests PASS**, Node **78/78 PASS**, Android Kotlin compile, JVM unit tests, instrumentation-source compile **PASS**.
+
+### Batas dan status fase
+- AUD-143 ditutup pada level source + regression/exact-head/post-merge CI. Tes proses menggunakan POSIX fork di CI; belum ada stress test multi-worker pada Android nyata atau bukti provider-live/rate-limit dari layanan eksternal.
+- Slot pacing dijadwalkan dalam urutan reservasi, tetapi tidak ada klaim jaminan real-time scheduler terhadap penghentian thread arbitrer setelah reservasi. Physical-device, UI-to-provider E2E, Gallery/MediaStore, dan billing/quota acceptance tetap terbuka.
+- Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Product readiness **37/100 — NOT READY**; audit deliverable **84/100** tetap metrik terpisah. Phase 1 tidak diotorisasi; tidak ada APK packaging.
