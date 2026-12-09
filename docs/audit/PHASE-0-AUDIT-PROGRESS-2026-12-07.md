@@ -4325,7 +4325,7 @@ Pada baseline `main@5f7652f4feebe04968c0bd7c7b86f22195df2c41`, `engine/router.py
 - Enam regresi baru mencakup missing ledger default, corrupt ledger preservation, nested schema rejection, successful atomic save/no temp leftovers, failed atomic replace with last-good bytes preserved, dan pacing write failure abort-before-provider-call.
 - Push Engine Tests run `48245664568`: **SUCCESS** — Python **263 tests PASS**, Node **78/78 PASS**, Android Kotlin/JVM/instrumentation-source compile **PASS**.
 - Pull-request Engine Tests run `48245697255`: **SUCCESS** — Python **263 tests PASS**, Android Kotlin/JVM/instrumentation-source compile **PASS**.
-- Merge SHA: `8ea642c17c4174978c689812e7c352302844d072`. Post-merge Engine Tests run `48246046019` Python job **SUCCESS (263 tests)**; Android compile job masih berjalan saat catatan audit ini ditulis.
+- Merge SHA: `8ea642c17c4174978c689812e7c352302844d072`. Post-merge Engine Tests run `48246046019` pada exact merge SHA **SUCCESS 2/2**: Python **263 tests PASS**, Node **78/78 PASS**, Android Kotlin compile, JVM unit tests, dan instrumentation-source compile **PASS**.
 
 ### Batas dan status fase
 - AUD-142 ditutup pada level source + regression/exact-head CI. Belum ada Android storage fault injection atau pengujian concurrent legacy-router processes; legacy state update concurrency belum dinyatakan tertutup oleh PR ini.
