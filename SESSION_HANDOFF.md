@@ -2,11 +2,11 @@
 
 > Compact continuation point for the next ChatGPT session. Read `PROJECT_MEMORY.md` for the full rules and project context.
 
-## Current checkpoint — 9 December 2026 (revalidated after PR #72)
+## Current checkpoint — 9 December 2026 (revalidated after PR #73)
 
 - Authorized work: Phase 0 source remediation, regression tests, CI validation, integration of verified fixes, and durable documentation.
-- Main HEAD: `d1933bfcb5189f432c2efd1d91cb132cef2c5662`; product-source merge for PR #72: `503e40fd308f4730082e83ff92713624356de010`.
-- PR #69–#72 are merged. Post-merge Engine Tests run `48248616653` on the exact PR #72 merge SHA completed SUCCESS: Python 265, Node 78, Android Kotlin compile, JVM unit tests, and instrumentation-source compile.
+- Latest product-source merge: PR #73, `23d04adda2c199a7bb1a619013b92312bc1fc150`; subsequent main commits in this checkpoint are docs-only.
+- PR #69–#73 are merged. PR #73 exact-head runs `48249852102` / `48249858769` and post-merge Engine Tests run `48250243890` completed SUCCESS: Python 265, Node 78, Android Kotlin compile, JVM unit tests, and instrumentation-source compile.
 - Phase 0: IN PROGRESS / NOT ACCEPTED. Phase 1: unauthorized. APK packaging: deferred.
 - Numeric progress percentages and readiness/audit scorecards are retired; do not calculate or repeat them. Record only verified changes, exact test outcomes, and acceptance gates.
 - Physical-device acceptance, Android FFmpeg/FFprobe, full UI→provider→assets→render→Gallery E2E, MediaStore/System Gallery, force-stop/restart, and live zero-cost provider billing/quota/fallback remain unverified.
@@ -1183,9 +1183,17 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Next: continue non-duplicate source-level Phase 0 remediation and targeted regression tests, while treating physical-device FFmpeg/FFprobe, full user-driven UI→provider→asset→render→Gallery/restart, and live zero-cost-provider acceptance as separate hard gates. Do not label crash recovery as proof that the app's root crash issue is resolved.
 
 
-### Current continuation checkpoint — 2026-12-09 after PR #72
+### Current continuation checkpoint — 2026-12-09 after PR #73
 
-- Revalidated `main` at `d1933bfcb5189f432c2efd1d91cb132cef2c5662`; product-source merge SHA `503e40fd308f4730082e83ff92713624356de010`.
-- PR #72 crash-recovery launch fix is merged. Post-merge CI run `48248616653` passed Python 265, Node 78, Kotlin compile, JVM tests, and instrumentation-source compile.
+- Revalidated latest product-source merge PR #73 at `23d04adda2c199a7bb1a619013b92312bc1fc150`; later main changes in this checkpoint are documentation-only.
+- PR #72 crash-recovery launch fix remains merged; PR #73 (AUD-145) adds atomic Bridge-asset publication and fail-closed startup. Post-merge CI run `48250243890` passed Python 265, Node 78, Kotlin compile, JVM tests, and instrumentation-source compile.
 - This is source/CI evidence only. Real Android crash injection, physical-device runtime, FFmpeg/FFprobe, UI E2E, MediaStore, restart, and live provider checks remain open.
 - Numeric phase-progress and readiness scorecards are retired. Phase 0 is IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; APK deferred.
+
+
+### 2026-12-09 — PR #73 Bridge startup reliability
+- PR #73 merged to main: `23d04adda2c199a7bb1a619013b92312bc1fc150`.
+- Fixed non-atomic Bridge asset copy that could truncate last-good runtime scripts; Node startup now stops on required asset-sync failure, and process spawn errors are surfaced safely.
+- Exact-head CI runs `48249852102` / `48249858769` and post-merge run `48250243890` SUCCESS: Python 265, Node 78, Android Kotlin/JVM/instrumentation-source compile PASS.
+- No physical-device storage fault injection or actual Android Bridge restart was run. Other device/provider/E2E hard gates remain open.
+- Phase 0 IN PROGRESS / NOT ACCEPTED. Numeric scorecards retired; Phase 1 unauthorized; APK deferred.
