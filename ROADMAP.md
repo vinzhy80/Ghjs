@@ -4,7 +4,7 @@
 
 - Repository: `vinzhy80/Ghjs`
 - Baseline audit awal: branch `main`, commit `ca2a5287167e40b5908f9310cf3f8b10d8af34af`.
-- Baseline terbaru yang diperiksa: branch `main`, commit `a3c24864851aad70155d4c580ac560daf840bb52` (2026-12-06 10:35:45 UTC).
+- Baseline terbaru yang diperiksa: branch `main`, commit `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6` (9 Desember 2026 02:49:52 UTC; source baseline sesudah PR #63).
 - Dokumen dibuat pada: 2026-12-06
 - Status keseluruhan: **IN PROGRESS — belum siap digunakan**
 - Product readiness terakhir (9 Desember 2026): **37/100 — NOT READY**. Ini metrik kesiapan produk; bukan skor kelengkapan audit.
@@ -1448,3 +1448,12 @@ PR #47 merged ke main sebagai `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 
 ### Post-merge verification — PR #61
 Engine Tests run `48214043248` on exact merge SHA `f2801fb27b4c102705999cc691fb146f7d6f1b25` completed **SUCCESS**: 221 Python tests, Kotlin compile, Android JVM tests, and instrumentation-source compile passed. Physical-device and live provider billing acceptance remain NOT RUN.
+
+### 2026-12-09 — Update baseline setelah PR #62 dan #63
+
+- Mainline baseline: `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6`.
+- PR #62 menyatukan Gallery refresh/error/retry state; main merge `81827f77e2937bbbf0dc05b07f0e78f6e02e210f`; exact-head dan post-merge CI SUCCESS.
+- PR #63 mengubah Auto Router agar tidak memilih provider tanpa quota evidence; main merge `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6`; exact-head dan post-merge CI SUCCESS.
+- Source-level regression gates lulus. Tidak ada bukti tambahan tentang runtime perangkat, Android MediaStore/System Gallery, live provider billing/usage, atau UI-driven full production E2E dari kedua PR ini.
+- Product readiness terakhir yang dinilai tetap 37/100 — NOT READY. Jangan menaikkan skor hanya berdasarkan merge/CI; acceptance Fase 0 masih terbuka.
+- Workflow physical-device tetap manual dengan Firebase credentials; belum ada run perangkat fisik. Build APK release tetap ditunda.
