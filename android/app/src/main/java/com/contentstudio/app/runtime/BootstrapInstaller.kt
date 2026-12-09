@@ -96,8 +96,12 @@ object BootstrapInstaller {
     }
 
     /**
-     * Resolve an archive member without allowing absolute paths, traversal, or
-     * canonical-path escape from the fresh staging directory.
+     * Resolve an archive member without allowing absolute paths, parent traversal,
+     * or canonical-path escape from the fresh staging directory.
+     *
+     * Termux SYMLINKS.txt commonly prefixes relative link paths with "./".
+     * A current-directory segment is harmless and canonicalizes within staging;
+     * ".." is always rejected before canonicalization to prevent extraction escape.
      */
     internal fun resolveArchiveEntryPath(stagingRoot: File, entryName: String): File {
         require(entryName.isNotBlank()) { "Nama entry bootstrap kosong" }
@@ -110,8 +114,8 @@ object BootstrapInstaller {
         require(!entryName.any { it.code == 0 } && !entryName.contains("\\")) {
             "Path entry bootstrap mengandung karakter tidak valid"
         }
-        require(entryName.split('/').none { it == ".." || it == "." }) {
-            "Segmen traversal ditolak dalam arsip bootstrap: $entryName"
+        require(entryName.split('/').none { it == ".." }) {
+            "Segmen parent traversal ditolak dalam arsip bootstrap: $entryName"
         }
 
         val root = stagingRoot.canonicalFile
