@@ -200,3 +200,9 @@ Audit deliverable completion tetap 84/100 sebagai metrik historis terpisah. Hard
 - test/android-device-render-bridge-restart-acceptance-20261209 (#57) merged sebagai b98aa05212533502b3cc266907c4767e083137f9; arsip, jangan cherry-pick ulang.
 - PR #56 exact-head push/PR CI lulus; post-merge run 48210659438 masih berjalan saat snapshot. PR #57 exact-head push/PR CI lulus; post-merge run 48210842203 queued. Tidak ada physical Firebase Test Lab run.
 - Branch refs kini 67 dan open PR 0. Tiga kandidat prune yang telah diidentifikasi sebelumnya tetap belum dihapus; aksi delete-ref tidak tersedia.
+
+### Addendum PR #58–#59 — 9 Desember 2026
+- fix/context-memory-persistence-contract-20261209 (#58) merged sebagai 7ae6e9f16f067a545bcff2327d3e43b213ce2631; arsip, jangan cherry-pick ulang.
+- fix/context-persistence-fail-closed-chat-warning-20261209 (#59) ditutup sebagai duplikat PR #58; tidak merged.
+- PR #58 exact-head push/PR checks 48211579739 / 48211587824 SUCCESS. Post-merge run 48211944566 masih berjalan pada snapshot.
+- Branch refs kini 69; open PR 0. Branch #59 dan kandidat lama tetap arsip; no branch refs deleted.
