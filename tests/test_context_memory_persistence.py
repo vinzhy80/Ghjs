@@ -103,9 +103,7 @@ class AgentHubContextPersistenceTests(unittest.TestCase):
             "fallback_chain": [],
         }
         record_side_effect = (
-            cm.ContextPersistenceError("record_turn")
-            if record_turn_error
-            else {"recent_turns": []}
+            cm.ContextPersistenceError("record_turn") if record_turn_error else None
         )
         event_payloads = []
 
@@ -126,7 +124,12 @@ class AgentHubContextPersistenceTests(unittest.TestCase):
                  "multimodal": False,
              }), \
              patch.object(llm_hub.ut, "record_usage"), \
-             patch.object(llm_hub.cm, "record_turn", side_effect=record_side_effect), \
+             patch.object(
+                 llm_hub.cm,
+                 "record_turn",
+                 side_effect=record_side_effect,
+                 return_value={"recent_turns": []},
+             ), \
              patch.object(llm_hub, "_emit_meta"), \
              patch.object(llm_hub, "_emit_step"):
             return llm_hub.run_agent_turn(
