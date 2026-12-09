@@ -2558,6 +2558,10 @@ object LinuxRuntimeManager {
                     } else if (trimmed.isEmpty()) {
                         currentEvent = null
                     }
+                    // A terminal event closes the logical response. Do not
+                    // read past it: a late socket error must not invoke a
+                    // second, contradictory callback after done/error.
+                    if (finished) break
                     line = reader.readLine()
                 }
                 // EOF is not a successful completion signal. Without an
