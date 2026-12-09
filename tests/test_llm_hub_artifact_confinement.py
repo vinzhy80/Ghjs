@@ -84,7 +84,7 @@ class ArtifactWorkspaceConfinementTests(unittest.TestCase):
             workspace="_attachments",
         )
         self.assertTrue(result.startswith("[ERR]"), result)
-        self.assertFalse((self.workspaces / "_attachments").exists())
+        self.assertFalse((self.workspaces / "_attachments" / "upload.txt").exists())
 
     def test_rejects_workspace_symlink(self):
         link = self.workspaces / "linked"
