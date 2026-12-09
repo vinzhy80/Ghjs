@@ -35,6 +35,8 @@ import uuid
 from pathlib import Path
 from typing import Optional
 
+from engine.egress_proxy import PublicEgressProxy
+
 def _get_ffmpeg_bin() -> str:
     cache_bin = _ensure_cache_bin() / "ffmpeg"
     if cache_bin.exists():
@@ -571,7 +573,11 @@ def _validate_media_download_url(raw_url: str) -> str:
             or any(ord(char) < 32 or ord(char) == 127 for char in url)):
         raise ValueError("URL unduhan kosong, terlalu panjang, atau mengandung karakter kontrol")
     from engine.fetch import _resolve_public_http_target
-    _resolve_public_http_target(url)
+    parsed, _pinned_ip = _resolve_public_http_target(url)
+    default_port = 443 if parsed.scheme == "https" else 80
+    port = parsed.port if parsed.port is not None else default_port
+    if port != default_port:
+        raise ValueError("Unduhan yt-dlp hanya mendukung port HTTP 80 dan HTTPS 443")
     return url
 
 def _resolve_download_project_dir(project_name: str) -> Optional[Path]:
@@ -639,15 +645,47 @@ def download(args):
     # ke file dengan mtime terbaru yang mungkin berasal dari job lain.
     with tempfile.TemporaryDirectory(prefix=".download-", dir=str(lib_media_dir)) as staging:
         out_template = str(Path(staging) / safe_name)
-        cmd = [str(ytdlp), safe_url, "--no-playlist", "-o", out_template]
-        if opts.audio_only:
-            cmd.extend(["-x", "--audio-format", "mp3"])
-        if opts.start and opts.end:
-            cmd.extend(["--download-sections", f"*{opts.start}-{opts.end}"])
-        cmd.append(f"--ffmpeg-location={cache_bin}")
-        _log_step("Menjalankan yt-dlp pada staging terisolasi")
+        _log_step("Menjalankan yt-dlp melalui proxy egress publik terisolasi")
+        child_env = os.environ.copy()
+        safe_protocols = r'^(https?|http_dash_segments|m3u8_native)$'
+        safe_format = (
+            'bestvideo[protocol~="' + safe_protocols + '"]+'
+            'bestaudio[protocol~="' + safe_protocols + '"]/'
+            'best[protocol~="' + safe_protocols + '"]'
+        )
         try:
-            subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=600)
+            with PublicEgressProxy() as proxy:
+                cmd = [
+                    str(ytdlp),
+                    "--ignore-config",
+                    "--hls-prefer-native",
+                    "--format", safe_format,
+                    "--proxy", proxy.proxy_url,
+                    safe_url,
+                    "--no-playlist",
+                    "-o", out_template,
+                ]
+                if opts.audio_only:
+                    cmd.extend(["-x", "--audio-format", "mp3"])
+                if opts.start and opts.end:
+                    cmd.extend(["--download-sections", f"*{opts.start}-{opts.end}"])
+                cmd.append(f"--ffmpeg-location={cache_bin}")
+                for proxy_key in (
+                    "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
+                    "http_proxy", "https_proxy", "all_proxy",
+                ):
+                    child_env[proxy_key] = proxy.proxy_url
+                child_env["NO_PROXY"] = ""
+                child_env["no_proxy"] = ""
+                subprocess.run(
+                    cmd,
+                    check=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    timeout=600,
+                    env=child_env,
+                )
         except subprocess.CalledProcessError as exc:
             detail = (exc.stderr or str(exc)).strip()[:300]
             raise RuntimeError("Unduhan yt-dlp gagal: " + detail) from exc
@@ -695,7 +733,7 @@ def download(args):
                         tmp_dest.unlink()
                 except OSError:
                     pass
-            _log_step(f"Media disalin ke project '{project_name}'")
+            _log_step(f"Media disalin ke project '{opts.project}'")
 
     res_out = {"status": "ok", "file": str(final_file), "projectFile": project_saved_path,
                "project": opts.project, "qa": qa_res}

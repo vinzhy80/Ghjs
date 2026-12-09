@@ -1,4 +1,6 @@
 import contextlib
+import io
+import json
 import os
 import tempfile
 import unittest
@@ -21,7 +23,7 @@ class MediaDownloadIsolationTests(unittest.TestCase):
             "#!/usr/bin/env python3\n"
             "import pathlib, sys\n"
             "args=sys.argv[1:]\n"
-            "url=args[0]\n"
+            "url=args[args.index('--no-playlist')-1]\n"
             "if url.endswith('/no-file'): sys.exit(0)\n"
             "out=pathlib.Path(args[args.index('-o')+1])\n"
             "name=url.replace(':','_')\n"
@@ -94,6 +96,39 @@ class MediaDownloadIsolationTests(unittest.TestCase):
         self.assertEqual(len(files), 1)
         self.assertEqual(files[0].read_bytes(), b"artifact:https://93.184.216.34/video-one")
         self.assertEqual(old.read_bytes(), b"old artifact")
+
+    def test_project_copy_reports_success_and_returns_the_saved_workspace_file(self):
+        workspace = self.work / "workspaces" / "demo"
+        workspace.mkdir(parents=True)
+        previous = os.getcwd()
+        os.chdir(self.work)
+        output = io.StringIO()
+        try:
+            with patch.object(media_fetcher, "_ensure_cache_bin", return_value=self.bin), \
+                 patch.object(media_fetcher, "run_qa", return_value={"ok": True, "passed": True, "issues": []}), \
+                 patch.object(media_fetcher, "_log_step"), \
+                 contextlib.redirect_stdout(output):
+                media_fetcher.download([
+                    "--url", "https://93.184.216.34/project-video",
+                    "--project", "demo",
+                ])
+        finally:
+            os.chdir(previous)
+
+        result = json.loads(output.getvalue())
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["project"], "demo")
+        self.assertTrue(result["projectFile"])
+        project_file = Path(result["projectFile"])
+        if not project_file.is_absolute():
+            project_file = self.work / project_file
+        self.assertEqual(project_file.parent, workspace / "assets")
+        self.assertTrue(project_file.is_file())
+        self.assertEqual(
+            project_file.read_bytes(),
+            b"artifact:https://93.184.216.34/project-video",
+        )
+
 
     def test_zero_exit_without_new_file_does_not_select_stale_media(self):
         old = self.work / "library" / "media" / "old.mp4"

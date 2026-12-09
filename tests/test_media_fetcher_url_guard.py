@@ -49,6 +49,12 @@ class MediaDownloadUrlGuardTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "tidak dapat di-resolve"):
                 media_fetcher._validate_media_download_url("https://missing.example.org/media")
 
+    def test_rejects_nonstandard_http_and_https_ports(self):
+        for url in ("https://93.184.216.34:8443/video", "http://93.184.216.34:8080/video"):
+            with self.subTest(url=url):
+                with self.assertRaisesRegex(ValueError, "port HTTP 80"):
+                    media_fetcher._validate_media_download_url(url)
+
     def test_rejects_embedded_credentials_invalid_ports_and_controls(self):
         urls = ("https://user:pass@example.com/video", "https://example.com:99999/video", "https://example.com:0/video",
                 "https://example.com/video\n--exec=touch")
