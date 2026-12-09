@@ -21,7 +21,7 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 - PR #72 (AUD-144): crash handler tidak lagi menunggu main looper yang mungkin sedang crash; CrashActivity berjalan di proses :crash, sementara handler/settings hanya dipasang di proses utama. Exact-head push/PR 48248136949 / 48248182995 SUCCESS; post-merge 48248616653 SUCCESS 2/2.
 - CI post-merge PR #72: **265 Python tests**, **78 Node tests**, Android Kotlin compile, JVM unit tests, dan instrumentation-source compile PASS. No APK packaging.
 - Repository: **82 branch refs**, **72 PR historis** (41 merged, 31 closed-unmerged), **0 open**. Branch hasil PR #69–#72 dipertahankan sebagai arsip; tidak ada branch ref yang dihapus.
-- Audit deliverable Phase 0: 84/100 (bukan readiness). Product readiness: 37/100 — NOT READY. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized.
+- Penilaian numerik audit/progres dihentikan; status fase mengikuti acceptance gate.. Product readiness: NOT READY — NOT READY. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized.
 - Physical Android/ARM64 acceptance, FFmpeg/FFprobe, full user-driven render→Gallery/MediaStore/restart, dan provider-live zero-cost/billing/quota/fallback tetap belum diuji. Egress proxy PR #66 adalah application-level, bukan OS-level sandbox.
 
 ## Blocker Fase 0
@@ -44,4 +44,4 @@ main adalah satu-satunya baseline produk. Jangan merge branch lama secara wholes
 
 APK bukan metrik kesiapan dan bukan prioritas selama blocker Fase 0 masih terbuka. Debug APK hanya boleh dipakai sebagai input workflow QA perangkat yang diotorisasi; jangan membuat release APK untuk menyamarkan kegagalan alur produk. Fase 1 tetap belum diotorisasi sampai Fase 0 diterima dan pengguna mengonfirmasi.
 
-Checkpoint readiness 9 Desember 2026: skor kesiapan produk dihitung ulang menjadi 37/100 — NOT READY. Skor audit 84/100 tetap sebagai metrik kelengkapan audit yang terpisah. Audit Sections 103–104 menjelaskan batas tes perangkat, metodologi, kredit per area, dan hard gate yang belum lulus.
+Status proyek ditetapkan berdasarkan acceptance gate dan bukti eksekusi, bukan skor numerik.
