@@ -3783,3 +3783,28 @@ PR #39 di-merge melalui commit `966e5c53ae89485b41181cccefc255a1bcf24c87`.
 
 ### Status penerimaan
 Perbaikan source dan regresi CI untuk alur upload/retry telah masuk baseline. Ini belum membuktikan upload melalui pemilih Android nyata dan provider membaca file tersebut sampai selesai. Product readiness tetap **37/100 — NOT READY** karena tidak ada acceptance E2E/device/provider baru. Fase 0 tetap IN PROGRESS / NOT ACCEPTED.
+
+
+## 108. Upload lampiran dibatasi sebelum penggunaan RAM dan request Bridge — 2026-12-09
+
+### Temuan dan perubahan
+Review lanjutan setelah Section 107 menemukan bahwa `LinuxRuntimeManager.uploadHubAttachment()` masih menggunakan `readBytes()` untuk seluruh file, baru kemudian memeriksa batas 25 MiB. File besar dengan demikian dapat menghabiskan RAM aplikasi sebelum ditolak.
+
+PR #40 dibuat dan di-merge:
+- File dari ContentResolver distaging ke unique temporary file di `cacheDir/attachment-upload` dengan buffer 8 KiB dan hard maximum `HubAttachmentContract.MAX_BYTES`.
+- Bila input kosong atau melewati limit, staging mengembalikan null; tidak ada koneksi HTTP dibuat, tidak ada partial upload yang dikirim.
+- Setelah staging sukses dan ukuran file sama dengan byte count, file di-stream ke Bridge memakai fixed content length.
+- Koneksi HTTP dan file staging dibersihkan dalam `finally` untuk sukses/gagal/exception.
+- Tes JVM baru membuktikan valid copy, empty rejection, oversize rejection, dan output partial tidak pernah melampaui batas.
+
+### Bukti integrasi dan tes
+- PR #40: https://github.com/vinzhy80/Ghjs/pull/40
+- Exact PR head: `f79cf1f2800b349ac8e5294d56dacd6cdf3d4594`.
+- Engine Tests push run `48198116275`: **SUCCESS** pada exact PR head.
+- Python: 162 passed; Node: 65 passed, 0 failed; Bridge syntax/auth dan bootstrap shell syntax lulus.
+- Android `:app:compileDebugKotlin`, `:app:testDebugUnitTest` (termasuk bounded-stream test baru), dan `:app:compileDebugAndroidTestKotlin` lulus.
+- Squash merge SHA: `b1aa8395b4e33d660883e8a4924a009d05bb2a07`.
+- Post-merge main run `48198512708` pada merge SHA sedang berjalan saat Section ini dicatat.
+
+### Status dan batas penerimaan
+Perbaikan pengendalian memori sumber-level dan regression CI PR lulus. Belum ada pengukuran heap/large-file upload pada perangkat Android nyata atau pengujian HTTP upload aktual terhadap Bridge Android. Tidak ada APK release yang dibangun. Product readiness tetap 37/100; Fase 0 tetap IN PROGRESS / NOT ACCEPTED.
