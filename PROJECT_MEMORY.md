@@ -841,3 +841,10 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Branch refs: 69; open PRs: 0. PR #48–#58 integrated except #59 duplicate closed; no branch deletion performed.
 - Product readiness remains **37/100 — NOT READY**; audit deliverable 84/100 is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical ARM64, live provider pricing/billing/quota, and full UI→assets→render→Gallery acceptance remain hard gates. No release APK.
 - Next: verify post-merge run `48211944566`; continue unresolved storage-corruption, live-provider and physical-device acceptance gaps. Do not duplicate PR #58.
+
+## Verification update — PR #58 post-merge
+
+- Main Engine Tests run `48211944566` completed **SUCCESS** on exact merge SHA `7ae6e9f16f067a545bcff2327d3e43b213ce2631`: 212 Python tests, Android Kotlin compile, JVM unit tests, instrumentation-source compile.
+- Audit Section 117 post-merge evidence commit: `5d735b7a1d945376378dde9d17305139413f62f6`; roadmap update: `f39ef4abc5331b7ee0fa428af2bf8a2e064386b0`.
+- PR #59 remains closed duplicate. No open PR from this remediation batch.
+- This closes only the save-failure propagation/UI-warning gap; corrupt session-state read recovery and physical storage fault injection remain unverified.
