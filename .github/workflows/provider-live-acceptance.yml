@@ -1,0 +1,47 @@
+name: Live Zero-Cost Provider Acceptance
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  openrouter-zero-cost:
+    name: Verify live free model, actual cost, quota and model fallback route
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Validate provider secret
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          test -n "$OPENROUTER_API_KEY" || {
+            echo "::error::Add repository secret OPENROUTER_API_KEY before running live provider acceptance."
+            exit 1
+          }
+
+      - name: Execute live zero-cost acceptance
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          mkdir -p artifacts
+          set -o pipefail
+          python scripts/verify_openrouter_free_live.py | tee artifacts/openrouter-free-live.json
+
+      - name: Upload sanitized live provider evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: openrouter-zero-cost-live-evidence
+          path: artifacts/openrouter-free-live.json
+          if-no-files-found: ignore
+          retention-days: 14
