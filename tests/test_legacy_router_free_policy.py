@@ -27,6 +27,57 @@ class LegacyRouterFreePolicyTests(unittest.TestCase):
             self.assertNotIn("groq", chain, task)
             self.assertTrue(set(chain).issubset({"gemini", "openrouter"}))
 
+    def test_route_call_reports_remaining_time_when_all_keys_are_already_cooling_down(self):
+        fixed_now = 1_000.0
+        keys = {"gemini": "gemini-secret", "openrouter": "openrouter-secret"}
+        state = {"providers": {}}
+        for provider, key in keys.items():
+            state["providers"][provider] = {
+                "keys": {
+                    router.get_key_id(key, 0): {"cooldown_until": fixed_now + 45}
+                }
+            }
+
+        with (
+            patch("engine.router.load_env", return_value={}),
+            patch("engine.router.load_state", return_value=state),
+            patch(
+                "engine.router.parse_keys_for_provider",
+                side_effect=lambda provider, _env: [keys[provider]],
+            ),
+            patch("engine.router.time.time", return_value=fixed_now),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "45 detik"):
+                router.route_call("json", "prompt", raise_on_error=True)
+
+    def test_route_call_reports_cooldown_created_by_failed_provider_attempts(self):
+        fixed_now = 2_000.0
+        keys = {"gemini": "gemini-secret", "openrouter": "openrouter-secret"}
+        state = {"providers": {}}
+
+        def mark_cooldown(provider, key, index, error_msg, retry_after=None, cache_dir=None):
+            provider_state = state.setdefault("providers", {}).setdefault(provider, {"keys": {}})
+            provider_state["keys"][router.get_key_id(key, index)] = {
+                "cooldown_until": fixed_now + 65,
+                "reason": error_msg,
+            }
+
+        with (
+            patch("engine.router.load_env", return_value={}),
+            patch("engine.router.load_state", side_effect=lambda _cache_dir=None: state),
+            patch(
+                "engine.router.parse_keys_for_provider",
+                side_effect=lambda provider, _env: [keys[provider]],
+            ),
+            patch("engine.router.enforce_pacing"),
+            patch("engine.router.mark_key_cooldown", side_effect=mark_cooldown),
+            patch("engine.router.call_gemini_api", side_effect=RuntimeError("provider unavailable")),
+            patch("engine.router.call_openrouter_api", side_effect=RuntimeError("provider unavailable")),
+            patch("engine.router.time.time", return_value=fixed_now),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "65 detik"):
+                router.route_call("json", "prompt", raise_on_error=True)
+
     def test_retry_after_supports_delta_seconds_and_http_dates(self):
         now = datetime(2026, 12, 6, 12, 0, 0, tzinfo=timezone.utc)
         self.assertEqual(router.parse_retry_after_seconds("120", now), 120)
