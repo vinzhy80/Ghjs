@@ -85,6 +85,14 @@ class ContextManagerPersistenceContractTests(unittest.TestCase):
 
 
 class AgentHubContextPersistenceTests(unittest.TestCase):
+    def test_working_memory_sync_converts_typed_save_failure_to_false(self):
+        with patch.object(
+            llm_hub.cm,
+            "refresh_working_memory",
+            side_effect=cm.ContextPersistenceError("refresh_working_memory"),
+        ):
+            self.assertFalse(llm_hub._sync_working_memory("", "s1"))
+
     def run_turn(self, sync_ok=True, record_turn_error=False):
         route = {
             "provider": "groq",
