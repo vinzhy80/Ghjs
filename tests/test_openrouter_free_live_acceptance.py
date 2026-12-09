@@ -86,6 +86,80 @@ class OpenRouterLiveAcceptanceHelpersTests(unittest.TestCase):
         self.assertEqual(request.call_args_list[2].args[:2], ("POST", "/chat/completions"))
         self.assertTrue(request.call_args_list[2].args[3]["model"].endswith(":free"))
 
+    def test_completion_usage_cost_is_used_as_actual_billing_evidence(self):
+        key_data = {"data": {"limit_remaining": 0, "is_free_tier": True}}
+        models = {
+            "data": [{
+                "id": "vendor/acceptance-model:free",
+                "pricing": {"prompt": "0", "completion": "0"},
+            }]
+        }
+        completion = {
+            "id": "gen-completion-usage",
+            "model": "vendor/acceptance-model:free",
+            "choices": [{"message": {"content": "CONTENTSTUDIO_FREE_PROVIDER_OK"}}],
+            "usage": {
+                "prompt_tokens": 6,
+                "completion_tokens": 1,
+                "total_tokens": 7,
+                "cost": "0",
+            },
+        }
+        output = io.StringIO()
+        responses = [
+            (key_data, {}),
+            (models, {}),
+            (completion, {}),
+            (key_data, {}),
+        ]
+        with patch.dict("os.environ", {"OPENROUTER_API_KEY": "test-key"}):
+            with patch(
+                "scripts.verify_openrouter_free_live.request_json",
+                side_effect=responses,
+            ) as request:
+                with redirect_stdout(output):
+                    result = main()
+
+        report = json.loads(output.getvalue())
+        self.assertEqual(result, 0)
+        self.assertEqual(report["generation_cost_usd"], "0")
+        self.assertEqual(report["cost_evidence_source"], "completion_usage")
+        self.assertEqual(request.call_count, 4)
+        self.assertEqual(report["selected_model"], "vendor/acceptance-model:free")
+
+    def test_nonzero_completion_usage_cost_is_rejected(self):
+        key_data = {"data": {"limit_remaining": 0, "is_free_tier": True}}
+        models = {
+            "data": [{
+                "id": "vendor/acceptance-model:free",
+                "pricing": {"prompt": "0", "completion": "0"},
+            }]
+        }
+        completion = {
+            "id": "gen-completion-usage",
+            "model": "vendor/acceptance-model:free",
+            "choices": [{"message": {"content": "CONTENTSTUDIO_FREE_PROVIDER_OK"}}],
+            "usage": {
+                "prompt_tokens": 6,
+                "completion_tokens": 1,
+                "total_tokens": 7,
+                "cost": "0.0001",
+            },
+        }
+        with patch.dict("os.environ", {"OPENROUTER_API_KEY": "test-key"}):
+            with patch(
+                "scripts.verify_openrouter_free_live.request_json",
+                side_effect=[
+                    (key_data, {}),
+                    (models, {}),
+                    (completion, {}),
+                ],
+            ) as request:
+                with self.assertRaisesRegex(RuntimeError, "Biaya aktual request bukan nol"):
+                    main()
+
+        self.assertEqual(request.call_count, 3)
+
     def test_actual_provider_402_remains_a_hard_failure(self):
         key_data = {"data": {"limit_remaining": 0, "is_free_tier": True}}
         models = {
