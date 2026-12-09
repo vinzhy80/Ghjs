@@ -4385,9 +4385,18 @@ Pada `LinuxRuntimeManager.copyAssetToHome()`, file script Bridge disalin langsun
 - Empat JVM regression tests: atomic replacement success/cleanup; rename failure mempertahankan last-good; empty asset ditolak; input-stream failure mempertahankan last-good dan membersihkan temp.
 - Exact push Engine Tests run `48249852102`: **SUCCESS** — Python **265/265**, Node **78/78**, Android Kotlin/JVM/instrumentation-source compile **PASS**.
 - Exact PR Engine Tests run `48249858769`: **SUCCESS** — Python **265/265**, Node **78/78**, Android Kotlin/JVM/instrumentation-source compile **PASS**.
-- Merge SHA: `23d04adda2c199a7bb1a619013b92312bc1fc150`. Post-merge Engine Tests run `48250243890` masih berjalan saat catatan ini ditambahkan; update hasil final setelah workflow terminal.
+- Merge SHA: `23d04adda2c199a7bb1a619013b92312bc1fc150`. Post-merge Engine Tests run `48250243890` pada exact merge SHA selesai **SUCCESS** — Python 265, Node 78, Kotlin compile, JVM unit tests, instrumentation-source compile.
 
 ### Batas dan status fase
 - AUD-145 memperbaiki publikasi asset dan source-level startup failure. Belum dilakukan fault injection ruang penyimpanan penuh/permission/filesystem pada Android ARM64 nyata, Bridge restart runtime pada perangkat, atau user-driven E2E.
 - Tidak ada physical-device acceptance, live provider/billing/quota/fallback, atau APK packaging dari PR ini.
 - Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Acceptance perangkat nyata, alur UI penuh, Gallery/MediaStore, dan provider-live belum terbukti. Phase 1 tidak diotorisasi.
+
+
+## 132. Verifikasi post-merge AUD-145 / PR #73 — 2026-12-09
+
+- Exact PR head `ff2ee4cb30554a5c8924292500e58a0e9b9b4738`; exact-head push/PR Engine Tests `48249852102` dan `48249858769`: SUCCESS.
+- Merge SHA `23d04adda2c199a7bb1a619013b92312bc1fc150`; post-merge run `48250243890`: SUCCESS pada merge SHA yang sama.
+- Kedua job lulus: Python 265 tests, Node 78 tests, Android Kotlin compile, JVM unit tests, instrumentation-source compile.
+- AUD-145 ditutup pada level source + regression CI. Fault injection storage dan Bridge restart pada Android ARM64 nyata belum dilakukan.
+- Phase 0 IN PROGRESS / NOT ACCEPTED. Device/runtime, full UI production E2E, Gallery/MediaStore, restart recovery, dan zero-cost provider live tetap acceptance gate terbuka. Phase 1 tidak diotorisasi; APK ditunda.
