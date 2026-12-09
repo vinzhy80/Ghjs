@@ -1249,3 +1249,16 @@ PR #39 merged into main as `966e5c53ae89485b41181cccefc255a1bcf24c87`.
 - Exact-head Engine Tests run `48197374983` SUCCESS: 162 Python, 65 Node, shell syntax, Kotlin compile, Android JVM tests (including new attachment contract tests), instrumentation-source compile.
 - Post-merge run `48197810976` started on main merge commit; record result after completion.
 - No physical Android upload, provider-live, or full UI E2E was performed. Product readiness stays 37/100; Phase 0 remains IN PROGRESS / NOT ACCEPTED.
+
+
+### 2026-12-09 — Bounded-memory upload lampiran terintegrasi (PR #40)
+
+PR #40 telah di-merge ke main melalui `b1aa8395b4e33d660883e8a4924a009d05bb2a07`.
+
+- Menghapus `readBytes()` yang membaca seluruh file sebelum pemeriksaan limit.
+- Upload kini distaging dengan buffer 8 KiB dan batas 25 MiB di temp file, diverifikasi ukurannya, kemudian di-stream ke Bridge dengan fixed content length.
+- File staging dan koneksi selalu dibersihkan pada semua jalur keluar.
+- Tes JVM mencakup valid, kosong, dan oversized stream.
+- Exact-head Engine Tests `48198116275` SUCCESS: 162 Python, 65 Node, shell syntax, Kotlin compile, JVM tests, instrumentation-source compile.
+- Post-merge Engine Tests `48198512708` pada main merge SHA masih berjalan saat update.
+- Tidak ada pengujian heap/file besar pada perangkat nyata atau Bridge upload live; tidak ada APK release. Product readiness tetap 37/100 dan Fase 0 tetap IN PROGRESS / NOT ACCEPTED.
