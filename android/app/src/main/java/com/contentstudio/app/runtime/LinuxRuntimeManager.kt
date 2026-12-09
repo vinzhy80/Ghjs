@@ -2363,7 +2363,7 @@ object LinuxRuntimeManager {
             if (stagedSize <= 0L || tempFile.length() != stagedSize) return@withContext null
 
             val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "lampiran" }
-            conn = openBridgeConnection("$BRIDGE_BASE_URL/api/upload-attachment").apply {
+            val uploadConnection = openBridgeConnection("$BRIDGE_BASE_URL/api/upload-attachment").apply {
                 requestMethod = "POST"
                 connectTimeout = 5000
                 readTimeout = 90000
@@ -2372,11 +2372,12 @@ object LinuxRuntimeManager {
                 setRequestProperty("Content-Type", "application/octet-stream")
                 setRequestProperty("X-File-Name", safeName)
             }
+            conn = uploadConnection
             tempFile.inputStream().use { input ->
-                conn.outputStream.use { output -> input.copyTo(output, bufferSize = 8 * 1024) }
+                uploadConnection.outputStream.use { output -> input.copyTo(output, bufferSize = 8 * 1024) }
             }
-            val code = conn.responseCode
-            val responseText = (if (code in 200..299) conn.inputStream else conn.errorStream)
+            val code = uploadConnection.responseCode
+            val responseText = (if (code in 200..299) uploadConnection.inputStream else uploadConnection.errorStream)
                 ?.bufferedReader()?.use { it.readText() } ?: "{}"
             val obj = JSONObject(responseText)
             if (code in 200..299) obj.optString("path", "").ifBlank { null } else null
