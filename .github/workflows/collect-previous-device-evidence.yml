@@ -1,0 +1,47 @@
+name: Collect Previous Android Device Evidence
+
+on:
+  push:
+    branches:
+      - test/collect-previous-device-evidence-20261209
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          project_id: ${{ vars.FIREBASE_PROJECT_ID }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ vars.FIREBASE_PROJECT_ID }}
+
+      - name: Retrieve existing Test Lab JUnit and per-test logs
+        env:
+          RAW_RESULTS_BASE: gs://test-lab-0ya2axh79d7tw-w7qs2kczuwtn2/2026-12-09_15:07:16.580715_umGS
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/firebase-raw/test_cases
+          DEVICE_PATH="${RAW_RESULTS_BASE}/akita-35-en-portrait"
+          gcloud storage cp "${DEVICE_PATH}/test_result_1.xml" artifacts/firebase-raw/
+          gcloud storage cp "${DEVICE_PATH}/instrumentation.results" artifacts/firebase-raw/
+          for index in 0000 0001 0002 0003; do
+            gcloud storage cp "${DEVICE_PATH}/test_cases/${index}_logcat" "artifacts/firebase-raw/test_cases/${index}_logcat"
+          done
+          test -s artifacts/firebase-raw/test_result_1.xml
+          echo "Collected JUnit:"
+          ls -lR artifacts/firebase-raw
+
+      - name: Upload focused device evidence
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-device-junit-and-test-logs
+          path: artifacts/firebase-raw/**
+          if-no-files-found: error
