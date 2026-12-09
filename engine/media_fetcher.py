@@ -325,17 +325,8 @@ def search(args):
     parser.add_argument("--limit", type=int, default=8)
     opts = parser.parse_args(args)
 
-    # Resolve BYOK keys
-    key_path = Path(os.getenv("HOME", "~")) / ".cache" / "media_keys.json"
-    pexels_key = pixabay_key = None
-    if key_path.exists():
-        try:
-            keys = json.load(open(key_path))
-            pexels_key = keys.get("pexelsKey")
-            pixabay_key = keys.get("pixabayKey")
-        except Exception:
-            pass
-
+    pexels_key, pixabay_key = _load_stock_keys()
+    
     results = []
     sources = []
     if opts.source == "auto":
@@ -361,18 +352,44 @@ def search(args):
     json.dump(results, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.flush()
 
+def _stock_media_keys_path() -> Path:
+    """Resolve the shared Bridge/Python stock-media key file.
+
+    The explicit Bridge path wins. Standalone engine use prefers the
+    ContentStudio canonical path, then reads the legacy ~/.cache file only
+    when no canonical file exists, preserving existing user installations.
+    """
+    explicit = str(os.getenv("CONTENTSTUDIO_MEDIA_KEYS_FILE") or "").strip()
+    if explicit:
+        return Path(explicit).expanduser()
+
+    home = Path(os.getenv("HOME", "~")).expanduser()
+    root = str(os.getenv("CONTENTSTUDIO_ROOT") or "").strip()
+    content_root = Path(root).expanduser() if root else home / "ContentStudio"
+    canonical = content_root / ".cache" / "media_keys.json"
+    legacy = home / ".cache" / "media_keys.json"
+    if canonical.is_file() or not legacy.is_file():
+        return canonical
+    return legacy
+
+
 def _load_stock_keys() -> tuple:
-    """Baca BYOK stok visual dari ~/.cache/media_keys.json (tanpa mencetak key)."""
-    key_path = Path(os.getenv("HOME", "~")) / ".cache" / "media_keys.json"
-    pexels_key = pixabay_key = None
-    if key_path.exists():
-        try:
-            keys = json.load(open(key_path))
-            pexels_key = keys.get("pexelsKey")
-            pixabay_key = keys.get("pixabayKey")
-        except Exception:
-            pass
-    return pexels_key, pixabay_key
+    """Load Pexels/Pixabay keys without exposing them in logs or output."""
+    key_path = _stock_media_keys_path()
+    try:
+        with key_path.open("r", encoding="utf-8") as stream:
+            keys = json.load(stream)
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return None, None
+
+    if not isinstance(keys, dict):
+        return None, None
+    pexels = keys.get("pexelsKey")
+    pixabay = keys.get("pixabayKey")
+    return (
+        pexels.strip() if isinstance(pexels, str) and pexels.strip() else None,
+        pixabay.strip() if isinstance(pixabay, str) and pixabay.strip() else None,
+    )
 
 
 def search_media(query: str, media_type: str = "video", limit: int = 6,
