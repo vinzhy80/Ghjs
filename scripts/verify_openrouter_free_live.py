@@ -60,6 +60,19 @@ def extract_generation_id(response: dict, headers: dict) -> str:
     return body_id if body_id.startswith("gen-") else ""
 
 
+def extract_answer_text(content) -> str:
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts = [
+            str(part.get("text") or "").strip()
+            for part in content
+            if isinstance(part, dict) and part.get("type") in ("text", "output_text")
+        ]
+        return " ".join(part for part in parts if part).strip()
+    return ""
+
+
 def main() -> int:
     key = os.environ.get("OPENROUTER_API_KEY", "").strip()
     if not key:
@@ -107,7 +120,7 @@ def main() -> int:
             {"role": "system", "content": "Reply with the exact token requested."},
             {"role": "user", "content": "Reply exactly: CONTENTSTUDIO_FREE_PROVIDER_OK"},
         ],
-        "max_tokens": 48,
+        "max_tokens": 256,
         "temperature": 0,
         "usage": {"include": True},
     })
@@ -115,9 +128,7 @@ def main() -> int:
     if not choices or not isinstance(choices[0], dict):
         raise RuntimeError("Provider live tidak mengembalikan completion.")
     message = choices[0].get("message") or {}
-    answer = str(message.get("content") or "").strip()
-    if not answer:
-        raise RuntimeError("Provider live mengembalikan jawaban kosong.")
+    answer = extract_answer_text(message.get("content"))
     generation_id = extract_generation_id(response, headers)
     if not generation_id:
         raise RuntimeError("ID generation tidak tersedia; biaya aktual tidak dapat diverifikasi.")
@@ -141,6 +152,18 @@ def main() -> int:
     usage = response.get("usage") or {}
     if not isinstance(usage, dict) or int(usage.get("total_tokens") or 0) <= 0:
         raise RuntimeError("Usage token tidak tersedia untuk audit request live.")
+
+    if not answer:
+        finish_reason = str(choices[0].get("finish_reason") or "unknown")
+        selected_model = str(response.get("model") or gen_data.get("model") or "unknown")
+        reasoning_present = bool(message.get("reasoning") or message.get("reasoning_details"))
+        tool_calls_present = bool(message.get("tool_calls"))
+        raise RuntimeError(
+            "Provider live tidak mengembalikan teks jawaban "
+            f"(model={selected_model}, finish_reason={finish_reason}, "
+            f"reasoning_present={reasoning_present}, tool_calls_present={tool_calls_present}, "
+            f"total_tokens={int(usage.get('total_tokens') or 0)})."
+        )
 
     after, _ = request_json("GET", "/auth/key", key)
     after_data = after.get("data") if isinstance(after, dict) else {}
