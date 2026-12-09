@@ -268,10 +268,28 @@ object StudioRepository {
             if (!channelId.isNullOrBlank()) put("channel_id", channelId)
         }
         val res = StudioApiClient.postBlocking("/workspaces", payload)
-        if (res.isOk) {
-            LinuxRuntimeManager.setActiveWorkspace(name)
-            scope.launch { refreshWorkspaces() }
+        if (!res.isOk) return res.body
+
+        val createdName = try {
+            WorkspaceCreationContract.parse(
+                WorkspaceCreationPayload(
+                    successful = true,
+                    httpStatus = res.status,
+                    workspaceName = res.body.optJSONObject("workspace")?.optString("name"),
+                    error = res.error,
+                ),
+            )
+        } catch (error: Exception) {
+            return JSONObject().apply {
+                put("status", "error")
+                put("error", error.message ?: "Bridge tidak mengembalikan nama workspace yang valid")
+            }
         }
+
+        // The Bridge canonicalizes names (for example, spaces become underscores).
+        // Keep the active-workspace pointer aligned with the actual directory it created.
+        LinuxRuntimeManager.setActiveWorkspace(createdName)
+        scope.launch { refreshWorkspaces() }
         return res.body
     }
 
