@@ -28,7 +28,6 @@ class OpenRouterLiveAcceptanceHelpersTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertFalse(zero_price(value))
 
-
     def test_zero_paid_spend_budget_still_attempts_zero_priced_free_model(self):
         key_data = {
             "data": {
@@ -63,10 +62,10 @@ class OpenRouterLiveAcceptanceHelpersTests(unittest.TestCase):
         ]
 
         output = io.StringIO()
-        with patch.dict("os.environ", {"OPENROUTER_API_KEY": "test-key"}), \\
-             patch("scripts.verify_openrouter_free_live.request_json", side_effect=responses) as request, \\
-             redirect_stdout(output):
-            result = main()
+        with patch.dict("os.environ", {"OPENROUTER_API_KEY": "test-key"}):
+            with patch("scripts.verify_openrouter_free_live.request_json", side_effect=responses) as request:
+                with redirect_stdout(output):
+                    result = main()
 
         report = json.loads(output.getvalue())
         self.assertEqual(result, 0)
@@ -83,17 +82,17 @@ class OpenRouterLiveAcceptanceHelpersTests(unittest.TestCase):
                 "pricing": {"prompt": "0", "completion": "0"},
             }]
         }
-        with patch.dict("os.environ", {"OPENROUTER_API_KEY": "test-key"}), \\
-             patch(
-                 "scripts.verify_openrouter_free_live.request_json",
-                 side_effect=[
-                     (key_data, {}),
-                     (models, {}),
-                     RuntimeError("OpenRouter HTTP 402: account credit restriction"),
-                 ],
-             ) as request:
-            with self.assertRaisesRegex(RuntimeError, "OpenRouter HTTP 402"):
-                main()
+        with patch.dict("os.environ", {"OPENROUTER_API_KEY": "test-key"}):
+            with patch(
+                "scripts.verify_openrouter_free_live.request_json",
+                side_effect=[
+                    (key_data, {}),
+                    (models, {}),
+                    RuntimeError("OpenRouter HTTP 402: account credit restriction"),
+                ],
+            ) as request:
+                with self.assertRaisesRegex(RuntimeError, "OpenRouter HTTP 402"):
+                    main()
 
         self.assertEqual(request.call_count, 3)
         self.assertEqual(request.call_args_list[2].args[:2], ("POST", "/chat/completions"))
