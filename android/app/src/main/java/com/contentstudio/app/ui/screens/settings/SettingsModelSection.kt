@@ -241,15 +241,20 @@ fun SettingsModelSection(onOpenAiKeys: () -> Unit) {
 
                 val freeModelCount = models.verified.count { it.provider == id && it.free }
                 Text(
-                    text = if (freeModelCount > 0) "$freeModelCount model gratis terverifikasi" else "Tidak ada model gratis terverifikasi",
+                    text = when {
+                        id == "gemini" && freeModelCount > 0 ->
+                            "$freeModelCount model kompatibel Free Tier · status billing project belum diverifikasi"
+                        freeModelCount > 0 -> "$freeModelCount model gratis terverifikasi"
+                        else -> "Tidak ada model gratis terverifikasi"
+                    },
                     fontSize = 10.sp,
-                    color = if (freeModelCount > 0) colors.successText else colors.textMuted,
+                    color = if (freeModelCount > 0 && id != "gemini") colors.successText else colors.textMuted,
                     modifier = Modifier.padding(top = 3.dp)
                 )
 
                 val billingNote = when (id) {
-                    "gemini" -> "Auto hanya memakai model Gemini Free Tier; pastikan project API tetap di Free Tier agar tidak ditagih."
-                    "openrouter" -> "Auto hanya memakai varian :free atau Free Router; batas pemakaian provider tetap berlaku."
+                    "gemini" -> "Status Free Tier Gemini ditentukan per project dan tidak dibuktikan oleh daftar model. Auto tidak memakai Gemini; pemilihan manual hanya setelah memastikan project Free Tier di AI Studio."
+                    "openrouter" -> "Auto hanya memakai varian :free dengan bukti harga terbaru atau Free Router; batas pemakaian provider tetap berlaku."
                     "groq", "cerebras" -> "BYOK opsional. Tier akun tidak dapat dideteksi; pemilihan manual dapat dikenai biaya."
                     "custom" -> "Biaya endpoint pihak ketiga tidak dapat diverifikasi; tidak dipakai oleh Auto Router."
                     else -> ""
