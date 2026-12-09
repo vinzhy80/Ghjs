@@ -676,3 +676,17 @@ PR #43 merged to main as `fe65713f94892b34022b6a609f4544d9e182440d`.
 - Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Phase 1 belum diotorisasi. Hard gates belum lulus: full UI→AI→assets→render→Gallery E2E, perangkat ARM64 nyata (bootstrap/SYMLINKS/Bridge/FFmpeg/FFprobe/Gallery/restart), serta provider zero-cost live dengan bukti harga/kuota/fallback.
 - Seluruh batch source/CI di atas tidak menggantikan uji Android nyata. Jangan membuat APK rilis atau menaikkan readiness dari CI saja.
 - Next: verify post-merge CI run `48203900428`; kemudian lanjutkan blocker source berikutnya hanya setelah audit main/current code, satu alur konsolidasi, tes regresi, dan CI exact-head. Siapkan acceptance device lane yang sudah ada saat ada akses ARM64 atau kredensial Firebase di repository; jangan minta secret dikirim lewat chat.
+
+
+## Seventh product blocker batch merged — PR #47 — 2026-12-09
+
+PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
+
+- Project Board retries initial render-status lookup and keeps polling through transient status failures; last known progress is retained and UI explains auto-retry.
+- Bridge HTTP error envelopes without job identity are treated as status-request failures, not FFmpeg job errors. Real failed jobs require ID; all non-idle states require job identity.
+- Render UI state is keyed by workspace to prevent progress/output/cancel state leaking across project navigation.
+- JVM tests cover polling policy and response-envelope/job identity distinctions.
+- Exact PR head `6e821ce23fd69830f3b4da583dac3302870257a2`, CI `48203480613` SUCCESS: 179 Python, 66 Node, shell syntax, Kotlin compile, JVM tests, instrumentation-source compile.
+- Post-merge main run `48203900428` completed SUCCESS on exact SHA `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
+- No physical Android network interruption or FFmpeg device E2E. Product readiness remains 37/100; Phase 0 IN PROGRESS / NOT ACCEPTED.
+- Current unrelated open PR #48 addresses Bridge media key storage and JSON body bounds; do not create duplicate work in that area.
