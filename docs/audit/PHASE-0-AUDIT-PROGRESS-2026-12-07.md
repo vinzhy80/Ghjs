@@ -3834,3 +3834,28 @@ PR #41 di-merge ke `main` melalui `b6b0a65a1aa8675f06b9c57a9670585c86dfa521`.
 
 ### Batas penerimaan
 Perbaikan source dan tes kontrak CI tidak membuktikan pemutusan jaringan secara langsung pada perangkat Android atau full UI→provider E2E. Belum ada physical-device/provider-live acceptance. Product readiness tetap **37/100 — NOT READY**; Fase 0 tetap IN PROGRESS / NOT ACCEPTED.
+
+
+## 110. Workspace index fail-closed dan isolasi direktori upload internal — 2026-12-09
+
+### Temuan source-level
+- `StudioRepository.refreshWorkspaces()` sebelumnya tidak memvalidasi status HTTP/API Bridge; parser mengembalikan daftar cache jika array hilang, tanpa status error. `WorkspaceListScreen` dan `WorkspaceDetailsScreen` menelan exception, sehingga gangguan Bridge/network/schema dapat tampak sebagai daftar kosong atau data stale tanpa penjelasan.
+- `studio-bridge.js:listWorkspaces()` dan `scanMediaFiles()` memperlakukan semua direktori di `workspaces/` sebagai workspace pengguna. Folder internal `workspaces/_attachments` dari upload chat bisa muncul sebagai proyek palsu dan sumber media. Gallery tree sudah mengecualikannya, tetapi dua indeks lain belum.
+
+### Perbaikan masuk main
+PR #42 di-merge ke `main` melalui `960faadf0f8e8b400eac218483876d99322c2ae8`.
+- Respons workspace hanya diterima jika HTTP/API sukses dan array workspace valid. Array kosong yang benar tetap diterima sebagai daftar kosong.
+- Refresh diserialisasi. Kegagalan mempertahankan last-known-good list dan dicatat di `WorkspaceRefreshState`; layar Workspace dan detail menampilkan error serta retry. Cancellation mengembalikan flag loading sebelum cancellation diteruskan.
+- Adapter JSON Android dipisah dari validasi DTO Kotlin murni agar kontrak dapat dites pada JVM tanpa Android JSON stubs.
+- Set `INTERNAL_WORKSPACE_DIRS` yang sama mengecualikan `_attachments` dari workspace list, media scan, dan Gallery tree.
+- Tes JVM `WorkspaceResponseContractTest` memvalidasi empty success, populated metadata, HTTP 503, missing array, malformed row. Tes Node memastikan `_attachments` tidak menjadi workspace atau sumber media proyek.
+
+### Validasi
+- PR #42 exact head: `299fffb190d81b4026805f3985675a560ba22fc2`.
+- Engine Tests push run `48200703975`: **SUCCESS** pada exact PR head.
+- Python: 162 passed; Node: 66 passed, 0 failed; bootstrap shell dan Bridge JS syntax/auth lulus.
+- Android `:app:compileDebugKotlin`, `:app:testDebugUnitTest`, dan `:app:compileDebugAndroidTestKotlin` lulus.
+- Post-merge main run `48201058701` pada exact merge SHA `960faadf0f8e8b400eac218483876d99322c2ae8`: **SUCCESS**, kedua job lulus.
+
+### Batas penerimaan
+Tidak ada pengujian device Android nyata untuk putus-sambung Bridge atau upload chat sampai daftar workspace/media. Tidak ada full production E2E atau APK release. Product readiness tetap **37/100 — NOT READY**; Fase 0 IN PROGRESS / NOT ACCEPTED.
