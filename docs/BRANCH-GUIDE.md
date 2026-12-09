@@ -130,3 +130,19 @@ Audit deliverable completion tetap 84/100 sebagai metrik historis terpisah. Hard
 - PR #43 (`fix/workspace-create-canonical-name-20261209`) is OPEN/DRAFT at `64f7c5639783d18894f09c8cd1b0132c7e855c26`. It changes `StudioRepository.kt` and the create dialog/contract/tests so the app navigates using Bridge's canonical workspace name. At checkpoint runs `48201373530` and `48201432502` are still in progress (Python job success; Android job in progress). Review exact-head Android CI before merge.
 - Keep the next refresh cancellation fix behind PR #43 because both touch `StudioRepository.kt`: `refreshGallery()` currently swallows cancellation; WorkspaceListScreen/WorkspaceDetailsScreen use `runCatching` around suspend refresh calls and swallow cancellation. Avoid a parallel overlapping PR.
 - Current product readiness 37/100 — NOT READY; historical audit deliverable 84/100 is a separate measure. Phase 0 remains IN PROGRESS / NOT ACCEPTED. Physical ARM64 runtime, full UI production E2E, live zero-cost provider and Gallery/restart acceptance remain required. No release APK.
+
+
+## Update mainline — 9 Desember 2026 (setelah PR #47)
+
+- Main source baseline: `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
+- PR #43 merged: canonical Bridge workspace name used after creation.
+- PR #44 merged: AI artifact filesystem confinement, symlink/traversal rejection, `project.json` reservation, selected workspace passed to provider tool execution.
+- PR #45 merged: refresh cancellation cleanup/propagation; screen lifecycle no longer swallows cancellation.
+- PR #46 closed as a duplicate of PR #45; do not resurrect.
+- PR #47 merged: render polling automatically retries Bridge failures; non-idle status requires job identity; render UI state is keyed by workspace to prevent cross-workspace leakage.
+- Exact PR #47 CI on head `6e821ce23fd69830f3b4da583dac3302870257a2`: runs `48203480613` and `48203489374` both SUCCESS; 179 Python, 66 Node, Kotlin compile, JVM tests and instrumentation-source compile all passed.
+- Main post-merge run `48203900428` on `cbde20c`: Python SUCCESS, Android compile/JVM/instrumentation job still running at this checkpoint. Verify before marking post-merge green.
+- PR #43/#44/#45 post-merge runs `48201770843`, `48202275370`, `48202841912` all SUCCESS.
+- No open PRs at checkpoint. 57 branches remain; no refs were deleted. Do not prune stacked historical branches without checking unique diff/PR/workflow dependencies.
+- Product readiness **37/100 — NOT READY**; historical audit deliverable completion 84/100 is not product readiness. Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical ARM64, full user E2E, and live zero-cost provider gates remain open. No APK release or distribution.
+- Next action: verify post-merge run `48203900428`, then pick the next confirmed mainline blocker with tests; keep one consolidated remediation stream.
