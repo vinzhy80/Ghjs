@@ -4215,6 +4215,11 @@ Pada baseline `main@8c896d934bc07e22ebeeed1d87d997c1db31d215`, beberapa helper m
 - Acceptance Fase 0 tetap tertahan oleh physical-device runtime/FFmpeg/FFprobe, user-driven UI → AI/assets → render → Gallery/MediaStore → playback/delete/restart, serta provider-live zero-cost/billing/quota/fallback.
 - Product readiness tetap **37/100 — NOT READY**; audit deliverable **84/100** metrik terpisah. Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi.
 
+
+### Follow-up — PR #67 shared name contract
+- PR #67 juga menyelaraskan engine/media_fetcher.py::_resolve_download_project_dir() ke validate_workspace_name() yang sama; input dengan backslash tunggal atau nested backslash alias ditolak konsisten dengan AUD-136.
+- Exact push/PR checks 48222186218 / 48222355070 dan post-merge run 48222656348 SUCCESS 2/2; Python 253, Node 78, Android Kotlin/JVM/instrumentation-source compile PASS.
+
 ## 124. Internal yt-dlp egress belum dibatasi pada public-address policy — AUD-137 (P1), PR #66
 
 ### Temuan dan risiko
@@ -4256,3 +4261,26 @@ Pada `engine/media_fetcher.py::download()`, setelah file hasil yt-dlp lolos QA d
 - Fake-downloader regression membuktikan command contract, file copy dan JSON result secara deterministic; belum membuktikan network/media provider live, output video sungguhan, Android storage, Gallery/MediaStore atau UI E2E.
 - AUD-138 source defect dan regression gate ditutup. Fase 0 tetap IN PROGRESS / NOT ACCEPTED karena hard gates lain belum lulus.
 - Product readiness tetap **37/100 — NOT READY**; audit deliverable **84/100** terpisah. Fase 1 belum diotorisasi; tidak ada APK packaging.
+
+
+## 126. Requested media project workspace missing is silently treated as download success — AUD-140 (P2)
+
+### Temuan source-level
+Pada baseline main sebelum PR #68, media_fetcher.download() hanya melakukan project copy bila _resolve_download_project_dir(opts.project) mengembalikan Path. Jika root workspaces atau project yang diminta tidak ada, helper mengembalikan None; unduhan tetap masuk shared Library, lalu command mengembalikan JSON status=ok dengan projectFile=null. Jika workspace hilang saat unduhan berjalan, hasil yang sama bisa terjadi. Dengan demikian tujuan project yang diminta tidak pernah menerima file, tetapi UI/CLI mendapat sinyal sukses.
+
+### Remediasi terintegrasi — PR #68
+- PR #68 merged ke main sebagai dcfa6c3828fbca1a4cc01dc4238a13082266ac96: https://github.com/vinzhy80/Ghjs/pull/68.
+- Jika --project diberikan, workspace diperiksa sebelum cache/yt-dlp setup dan sebelum network download. Root atau project yang hilang menyebabkan ValueError yang jelas; tidak ada unduhan dimulai.
+- Workspace diperiksa ulang setelah download dan sebelum copy. Jika project dihapus selama pekerjaan, fungsi mengembalikan RuntimeError eksplisit dan tidak mengirim JSON sukses; file hasil download yang sudah ada di Library dipertahankan.
+- Jalur project valid tetap melakukan temporary copy, verifikasi ukuran, atomic replace, lalu projectFile success.
+
+### Validasi
+- Exact PR head f55a9136af0991354a00af93f4f4f8f677e9be36.
+- Push run 48223048775 dan PR run 48223105905: SUCCESS 2/2.
+- Post-merge Engine Tests run 48223405187 pada exact main SHA dcfa6c3828fbca1a4cc01dc4238a13082266ac96: SUCCESS 2/2.
+- Python 255 tests PASS, Node 78 tests PASS, Android Kotlin compile, JVM tests dan instrumentation-source compile PASS.
+
+### Batas dan status
+- Regression membuktikan deterministic CLI contract saat workspace missing/deleted; belum dilakukan live media provider download pada Android nyata atau UI-driven end-to-end acceptance.
+- AUD-140 source fix dan regression gate terintegrasi. Phase 0 tetap IN PROGRESS / NOT ACCEPTED sampai hard gates perangkat/provider/E2E lulus.
+- Product readiness 37/100 — NOT READY; audit deliverable 84/100 terpisah; Phase 1 belum diotorisasi; tidak ada APK packaging.
