@@ -4451,3 +4451,23 @@ Pada `LinuxRuntimeManager.copyAssetToHome()`, file script Bridge disalin langsun
 - Android physical Test Lab attempt `48252981548`, attempt 2, passed credential/target validation, SDK setup, bootstrap ARM64 download+hash verification, QA app and instrumentation APK build, Google auth, and gcloud setup. It failed before device allocation with HTTP 403 `Not authorized for project` on project `constu-b3b10`. No real-device instrumentation was run.
 - Owner-side IAM/API work remains required: enable Testing API and authorize the CI service-account principal on the dedicated QA project. Firebase default results bucket via gcloud requires Editor scoped only to that isolated QA project; a user-owned results bucket supports narrower Firebase Test Lab Admin + Firebase Analytics Viewer roles. Never grant Editor on production.
 - Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Physical-device FFmpeg/FFprobe, full UI-driven AI→assets→render→Gallery/MediaStore flow, playback/delete/retry, and restart/recovery remain unverified. Phase 1 unauthorized; release APK deferred.
+
+ 
+## 136. AUD-146 — Bootstrap symlink manifest path rejects safe `./` prefix (2026-12-09)
+
+### Temuan terkonfirmasi pada perangkat fisik
+- Firebase Test Lab Android Physical Device Acceptance run `48313945785`, attempt 3, menjalankan matrix `7099146439733329341` pada `akita-35-en-portrait`.
+- JUnit `test_result_1.xml`: `test00_cleartextPolicyAllowsOnlyLocalBridgeLoopback` PASS; `test01_bootstrap_real_render_ffprobe_and_publish_to_gallery`, `test02_gallery_and_rendered_file_survive_app_process_restart`, dan `test03_bridge_process_restart_recovers_persisted_gallery_output` FAIL dengan pesan identik: `Segmen traversal ditolak dalam arsip bootstrap: ./etc/apt/trusted.gpg.d/thunder-coding.gpg`.
+- Inspeksi asset bootstrap yang benar-benar dikemas dalam APK membuktikan `SYMLINKS.txt` berisi link path relatif dengan prefix `./`, termasuk `./etc/apt/trusted.gpg.d/thunder-coding.gpg`. Kegagalan terjadi pada `resolveSymlinkPath()` yang memakai `resolveArchiveEntryPath()`; bukan karena file ZIP utama memiliki path traversal.
+- Ini satu akar masalah yang menggagalkan tiga test bergantung-bootstrap. FFmpeg/FFprobe, Bridge render, Gallery, MediaStore, dan restart belum dieksekusi sehingga status fungsionalnya belum dapat dinilai dari run tersebut.
+
+### Remediasi dan regresi
+- PR #81 pada branch `fix/bootstrap-zip-dot-paths-20261209`: mengizinkan segmen current-directory `.` yang aman, sambil tetap menolak setiap segmen parent `..`, path absolut/drive, backslash, NUL, dan canonical path yang keluar dari staging root. Canonical containment tetap menjadi batas akhir.
+- Menambahkan regresi untuk path manifest Termux yang persis, segmen `.` di tengah path, path direktori, serta traversal yang diawali `./`.
+- Exact-head Engine Tests run `48319834486` pada commit `fc2000d23386715b85b052288a077cafba505ef6`: SUCCESS — Python/unit, Node syntax/auth contract, Android Kotlin compile, JVM unit tests, dan instrumentation-source compile. Tidak ada release APK packaging.
+- Physical-device retest pada branch QA terpisah: run `48320408445`, commit `3e007563ec5f618d4fff0a5d44a51128e02f2cc1`; saat checkpoint ini dicatat, build QA debug/test APK sedang berlangsung dan hasil perangkat belum tersedia.
+
+### Status dan batas penerimaan
+- AUD-146 ditutup pada level source + regression CI setelah PR #81 diintegrasikan; validasi perangkat masih menunggu hasil run QA di atas.
+- Tidak ada klaim bahwa FFmpeg/FFprobe, Bridge render, Gallery/MediaStore, playback/delete, atau restart sudah lulus.
+- Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Phase 1 tetap belum diotorisasi; APK rilis tetap ditunda.
