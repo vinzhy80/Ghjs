@@ -256,13 +256,13 @@ fun StudioAssetSheet(
                         Text("Simpan ke Galeri Android")
                     }
                 }
-                exportMessage?.let {
-                    Text(
-                        text = it,
-                        fontSize = 12.sp,
-                        color = colors.textSecondary,
-                    )
-                }
+            }
+            exportMessage?.let {
+                Text(
+                    text = it,
+                    fontSize = 12.sp,
+                    color = colors.textSecondary,
+                )
             }
         }
     if (showDeleteConfirmation) {
