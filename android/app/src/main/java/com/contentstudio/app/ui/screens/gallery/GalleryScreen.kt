@@ -378,7 +378,8 @@ fun GalleryScreen(modifier: Modifier = Modifier) {
         StudioAssetSheet(
             item = asset,
             workspaceName = albumProject.orEmpty(),
-            onDismiss = { activeAsset = null }
+            onDismiss = { activeAsset = null },
+            onDeleted = { activeAsset = null },
         )
     }
 }
