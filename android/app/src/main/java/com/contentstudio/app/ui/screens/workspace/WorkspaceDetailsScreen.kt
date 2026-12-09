@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.contentstudio.app.runtime.StudioRepository
 import com.contentstudio.app.ui.theme.StudioPalette
+import kotlinx.coroutines.launch
 
 @Composable
 fun WorkspaceDetailsScreen(
@@ -62,6 +64,9 @@ fun WorkspaceDetailsScreen(
     val colors = StudioPalette.current
     val workspaces by StudioRepository.workspaces.collectAsState()
     val galleryTree by StudioRepository.galleryTree.collectAsState()
+    val workspaceRefreshState by StudioRepository.workspaceRefreshState.collectAsState()
+    val galleryRefreshState by StudioRepository.galleryRefreshState.collectAsState()
+    val scope = rememberCoroutineScope()
 
     var tabIndex by remember(workspaceName) { mutableIntStateOf(0) }
     var searchOpen by remember { mutableStateOf(false) }
@@ -127,6 +132,54 @@ fun WorkspaceDetailsScreen(
                     imageVector = Icons.Outlined.Search,
                     contentDescription = "Cari",
                     tint = if (searchOpen) colors.textSecondary else colors.textPrimary
+                )
+            }
+        }
+
+        val refreshErrors = listOfNotNull(
+            workspaceRefreshState.error,
+            galleryRefreshState.error,
+        ).distinct()
+        if (refreshErrors.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.pill)
+                    .clickable {
+                        scope.launch {
+                            StudioRepository.refreshWorkspaces()
+                            StudioRepository.refreshGallery()
+                        }
+                    }
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Sebagian data workspace belum diperbarui",
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.dangerText,
+                    )
+                    Text(
+                        text = refreshErrors.joinToString(" · "),
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 11.sp,
+                        color = colors.textSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = "COBA LAGI",
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textPrimary,
                 )
             }
         }

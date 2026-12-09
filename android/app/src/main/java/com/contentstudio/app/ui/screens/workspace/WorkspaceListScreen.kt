@@ -27,6 +27,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.contentstudio.app.runtime.StudioRepository
 import com.contentstudio.app.runtime.WorkspaceSummary
 import com.contentstudio.app.ui.theme.StudioPalette
+import kotlinx.coroutines.launch
 
 @Composable
 fun WorkspaceListScreen(
@@ -47,6 +49,8 @@ fun WorkspaceListScreen(
 ) {
     val colors = StudioPalette.current
     val workspaces by StudioRepository.workspaces.collectAsState()
+    val refreshState by StudioRepository.workspaceRefreshState.collectAsState()
+    val scope = rememberCoroutineScope()
     var showCreate by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -111,6 +115,47 @@ fun WorkspaceListScreen(
             )
         }
 
+        if (!refreshState.error.isNullOrBlank() && workspaces.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.pill)
+                    .clickable {
+                        scope.launch { StudioRepository.refreshWorkspaces() }
+                    }
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Daftar workspace belum berhasil diperbarui",
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.dangerText,
+                    )
+                    Text(
+                        text = refreshState.error.orEmpty(),
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 11.sp,
+                        color = colors.textSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = "COBA LAGI",
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textPrimary,
+                )
+            }
+        }
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -130,18 +175,43 @@ fun WorkspaceListScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "Belum ada workspace",
+                            text = when {
+                                refreshState.loading -> "Memuat workspace..."
+                                !refreshState.error.isNullOrBlank() -> "Workspace tidak dapat dimuat"
+                                !refreshState.hasLoaded -> "Memuat workspace..."
+                                else -> "Belum ada workspace"
+                            },
                             fontFamily = FontFamily.SansSerif,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Medium,
-                            color = colors.textPrimary
+                            color = if (refreshState.error.isNullOrBlank()) colors.textPrimary else colors.dangerText
                         )
                         Text(
-                            text = "Buat workspace pertama untuk menampung proyek, aset, dan panduan kreatif.",
+                            text = when {
+                                refreshState.loading -> "Mengambil daftar proyek dari engine lokal."
+                                !refreshState.error.isNullOrBlank() -> refreshState.error.orEmpty()
+                                !refreshState.hasLoaded -> "Mengambil daftar proyek dari engine lokal."
+                                else -> "Buat workspace pertama untuk menampung proyek, aset, dan panduan kreatif."
+                            },
                             fontFamily = FontFamily.SansSerif,
                             fontSize = 12.sp,
                             color = colors.textSecondary
                         )
+                        if (!refreshState.error.isNullOrBlank()) {
+                            Text(
+                                text = "COBA LAGI",
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textPrimary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        scope.launch { StudioRepository.refreshWorkspaces() }
+                                    }
+                                    .padding(vertical = 6.dp, horizontal = 8.dp)
+                            )
+                        }
                     }
                 }
             }

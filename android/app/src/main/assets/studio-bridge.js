@@ -1545,7 +1545,7 @@ function listWorkspaces() {
   const list = [];
 
   for (const ent of entries) {
-    if (!ent.isDirectory()) continue;
+    if (!ent.isDirectory() || INTERNAL_WORKSPACE_DIRS.has(ent.name)) continue;
     const wsName = ent.name;
     const wsPath = path.join(WORKSPACES_DIR, wsName);
     const { count, latestMtime } = countFilesRecursive(wsPath);
@@ -1852,6 +1852,7 @@ function mediaCategoryPriority(category) {
   return 4;
 }
 
+const INTERNAL_WORKSPACE_DIRS = new Set(['_attachments']);
 const IGNORED_MEDIA_DIRS = new Set(['tmp', '__pycache__', 'qa_frames', 'thumbs']);
 const THUMB_DIR = path.join(CONTENT_STUDIO_DIR, '.cache', 'thumbs');
 const thumbInflight = new Map();
@@ -1871,7 +1872,7 @@ function scanMediaFiles(projectFilter) {
   if (fs.existsSync(WORKSPACES_DIR)) {
     const wsEntries = fs.readdirSync(WORKSPACES_DIR, { withFileTypes: true });
     for (const ent of wsEntries) {
-      if (!ent.isDirectory()) continue;
+      if (!ent.isDirectory() || INTERNAL_WORKSPACE_DIRS.has(ent.name)) continue;
       const wsName = ent.name;
       if (cleanProject && wsName !== cleanProject) continue;
       const wsPath = path.join(WORKSPACES_DIR, wsName);
@@ -2011,7 +2012,7 @@ function buildGalleryTree() {
     const wsEntries = readGalleryDir(WORKSPACES_DIR);
     for (const we of wsEntries) {
       if (!we.isDirectory()) continue;
-      if (we.name.startsWith('.') || we.name === '_attachments') continue;
+      if (we.name.startsWith('.') || INTERNAL_WORKSPACE_DIRS.has(we.name)) continue;
       const projFolder = we.name;
       const projDir = path.join(WORKSPACES_DIR, projFolder);
 
@@ -4867,6 +4868,7 @@ module.exports = {
   cleanStderr,
   resolveRenderDimensions,
   listWorkspaces,
+  scanMediaFiles,
   createWorkspace,
   deleteWorkspace,
   scanWorkspaceFiles,
