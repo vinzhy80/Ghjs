@@ -10,14 +10,15 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 - Peta semua branch dan keputusan retensi/pembersihan: [docs/BRANCH-GUIDE.md](docs/BRANCH-GUIDE.md).
 - Aturan kerja lintas sesi: PROJECT_MEMORY.md dan SESSION_HANDOFF.md.
 
-## Status terkini — 9 Desember 2026 (setelah PR #68)
+## Status terkini — 9 Desember 2026 (setelah PR #69)
 
-- Main source baseline: dcfa6c3828fbca1a4cc01dc4238a13082266ac96.
+- Main source baseline: 394138ee6ac07cedb685ca5e22519c6584d9c6c7.
 - PR #67: media download memakai shared workspace name validator; backslash alias ditolak konsisten dengan AUD-136. Exact push/PR dan post-merge CI 48222656348 SUCCESS 2/2.
 - PR #68 (AUD-140): explicit --project dengan workspace hilang/dihapus sekarang fail-closed sebelum download atau sebelum copy; tidak mengeluarkan status ok/projectFile null. Exact push/PR 48223048775 / 48223105905 dan post-merge 48223405187 SUCCESS 2/2.
-- CI post-merge PR #68: 255 Python tests, 78 Node tests, Android Kotlin compile, JVM tests, instrumentation-source compile PASS. No APK packaging.
-- Repository: 78 branch refs; 68 PR historis (37 merged,31 closed-unmerged), 0 open. No branch refs deleted.
-- Audit deliverable Phase 0: 84/100 (bukan readiness). Product readiness: 37/100 — NOT READY. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase1 unauthorized.
+- PR #69 (AUD-141): legacy router tidak lagi melempar NameError saat seluruh provider cooldown/gagal; router menghitung ulang deadline dari state terbaru dan memberi retry/error yang eksplisit. Exact-head push/PR runs 48244746283 / 48244752494 SUCCESS; post-merge run 48245109402 SUCCESS 2/2.
+- CI post-merge PR #69: 257 Python tests, 78 Node tests, Android Kotlin compile, JVM tests, dan instrumentation-source compile PASS. No APK packaging.
+- Repository: 79 branch refs; 69 PR historis (38 merged, 31 closed-unmerged), 0 open. Branch hasil PR #69 dipertahankan sebagai arsip; tidak ada branch ref yang dihapus.
+- Audit deliverable Phase 0: 84/100 (bukan readiness). Product readiness: 37/100 — NOT READY. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized.
 - Physical Android/ARM64 acceptance, FFmpeg/FFprobe, full user-driven render→Gallery/MediaStore/restart, dan provider-live zero-cost/billing/quota/fallback tetap belum diuji. Egress proxy PR #66 adalah application-level, bukan OS-level sandbox.
 
 ## Blocker Fase 0
