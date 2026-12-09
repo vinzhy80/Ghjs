@@ -297,10 +297,20 @@ class FreeProviderPolicyTests(unittest.TestCase):
             },
             "custom": {"model_id": "custom", "base_url": "https://example.invalid", "multimodal": True},
         }
-        for provider in ("gemini", "groq", "cerebras", "openrouter"):
+        for provider in ("gemini", "groq", "cerebras"):
             models = pc.provider_models(provider, cfg)
             self.assertTrue(models)
             self.assertTrue(all(model["capabilities"] == pc._caps() for model in models))
+
+        openrouter_models = pc.provider_models("openrouter", cfg)
+        self.assertTrue(openrouter_models)
+        self.assertTrue(all(
+            model["capabilities"] == pc._caps()
+            for model in openrouter_models if model["id"] != "openrouter/free"
+        ))
+        free_router = next(model for model in openrouter_models if model["id"] == "openrouter/free")
+        self.assertTrue(free_router["capabilities"]["multimodal"])
+        self.assertTrue(free_router["capabilities"]["tools"])
         self.assertFalse(pc.provider_models("custom", cfg)[0]["capabilities"]["tools"])
 
     def test_openrouter_free_router_covers_multimodal_and_tool_profiles(self):
