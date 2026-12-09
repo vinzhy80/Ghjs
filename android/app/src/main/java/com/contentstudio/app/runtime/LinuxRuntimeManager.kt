@@ -2561,7 +2561,10 @@ object LinuxRuntimeManager {
                     line = reader.readLine()
                 }
                 if (!finished) {
-                    onDone("")
+                    // EOF is not a successful completion signal. Without an
+                    // explicit terminal SSE event, treat the response as
+                    // truncated so partial AI output is never marked "done".
+                    onError(ChatStreamTerminalContract.incompleteEofError)
                 }
             }
         } catch (e: Exception) {
