@@ -1322,3 +1322,14 @@ PR #47 merged ke main sebagai `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - PR #52 merged sebagai `40dea2e7f19b2f03aa065ae4e19eee5bb9d27f0a`: katalog OpenRouter menyimpan bukti harga prompt+completion dari endpoint resmi dan menolak cache `:free` tanpa kedua nilai numerik nol; nilai boolean ditolak. Exact-head push run `48207500351` dan PR run `48207506569` SUCCESS; 189 Python tests dan Android Kotlin/JVM/instrumentation-source compile lulus. Post-merge main run `48207822940` masih berjalan saat catatan ini dibuat.
 - Tidak ada live provider request/key, physical-device ARM64 test, full UI→AI→assets→render→Gallery E2E, atau APK packaging pada batch ini.
 - Product readiness tetap **37/100 — NOT READY**; audit deliverable tetap 84/100 (metrik berbeda). Phase 0 tetap IN PROGRESS / NOT ACCEPTED; Phase 1 belum dimulai/diotorisasi.
+
+
+### 2026-12-09 — Quota RPM reservation and post-merge verification
+
+- PR #53 merged ke main sebagai `c94836fdca3a76fdfa4bc06aa0bd4a3889584bfb`.
+- Usage tracker kini menegakkan rolling 60-second RPM yang sebelumnya hanya didefinisikan di konfigurasi. `reserve_request()` melakukan recheck dan reservasi request atomik di bawah lock ledger sebelum I/O; worker paralel tidak dapat lolos dari satu snapshot kuota yang sama. Request count tidak digandakan ketika token/error dicatat setelah respons.
+- Tes mencakup 20 RPM OpenRouter, jendela 60 detik, 32 reservasi paralel (tepat 20 diterima), malformed ledger, dan fail-closed LLM Hub.
+- Exact PR head `2d5634cd47db2b5034be015d25cfe6dc87f18118`: push `48208309043` dan PR `48208372289` SUCCESS; 192 Python tests, Kotlin compile, JVM tests, instrumentation-source compile lulus.
+- Post-merge main run `48208635033`: Python 192 tests PASS; Android job masih berjalan pada saat update ini.
+- PR #54 sedang menambahkan TTL 24 jam untuk bukti harga OpenRouter yang tersimpan agar model tidak terus diperlakukan gratis tanpa batas waktu. PR tersebut belum merged; jangan menganggap TTL sudah aktif.
+- Tidak ada provider live request, physical-device E2E, atau APK packaging. Product readiness tetap **37/100 — NOT READY**; audit deliverable tetap 84/100; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi.
