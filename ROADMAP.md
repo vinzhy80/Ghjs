@@ -1394,3 +1394,10 @@ PR #47 merged ke main sebagai `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - PR #57 post-merge run `48210842203` SUCCESS pada `b98aa05212533502b3cc266907c4767e083137f9`: 203 Python tests dan seluruh Android compile/JVM/instrumentation-source jobs PASS.
 - Firebase Test Lab physical-device run tetap NOT RUN. Instrumentation source yang terkompilasi belum membuktikan FFmpeg, final render, Gallery, app restart, atau Bridge restart berhasil di perangkat nyata.
 - Product readiness tetap 37/100 — NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; tidak ada release APK.
+
+### 2026-12-09 — AUD-111 session memory persistence fix merged
+
+- PR #58 merged sebagai `7ae6e9f16f067a545bcff2327d3e43b213ce2631`: context memory writes now fail visibly, while a successful AI reply is preserved and carries `memory_persisted=false` plus an Android-visible warning when session state cannot be saved.
+- Exact PR head `e5a7988909c0f0a3f109450898e4a55fea00bc8e`: push run `48211579739` and PR run `48211587824` SUCCESS.
+- PR #59 closed as duplicate; no duplicate merge. Post-merge main run `48211944566` still in progress at update.
+- This does not validate corrupted-state recovery or physical storage fault injection. Product readiness remains 37/100 — NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; no APK packaging.
