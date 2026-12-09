@@ -629,6 +629,13 @@ def download(args):
 
     safe_url = _validate_media_download_url(opts.url)
 
+    # A requested project is a required destination, not an optional hint.
+    # Fail before any network/decoder work rather than silently saving only to Library.
+    if opts.project and _resolve_download_project_dir(opts.project) is None:
+        raise ValueError(
+            f"Workspace project '{opts.project}' tidak ditemukan; unduhan dibatalkan."
+        )
+
     cache_bin = _ensure_cache_bin()
     ytdlp = cache_bin / "yt-dlp"
     if not ytdlp.exists():
@@ -716,24 +723,27 @@ def download(args):
     project_saved_path = None
     if opts.project:
         ws_dir = _resolve_download_project_dir(opts.project)
-        if ws_dir is not None:
-            media_folder = "audio" if opts.audio_only or final_file.suffix.lower() in {".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg", ".opus"} else "assets"
-            target_dir = _ensure_project_media_dir(ws_dir, media_folder)
-            dest = target_dir / final_file.name
-            tmp_dest = dest.with_name(dest.name + "." + uuid.uuid4().hex + ".part")
+        if ws_dir is None:
+            raise RuntimeError(
+                f"Workspace project '{opts.project}' tidak tersedia lagi; media tidak dapat disalin ke project."
+            )
+        media_folder = "audio" if opts.audio_only or final_file.suffix.lower() in {".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg", ".opus"} else "assets"
+        target_dir = _ensure_project_media_dir(ws_dir, media_folder)
+        dest = target_dir / final_file.name
+        tmp_dest = dest.with_name(dest.name + "." + uuid.uuid4().hex + ".part")
+        try:
+            shutil.copy2(final_file, tmp_dest)
+            if not tmp_dest.is_file() or tmp_dest.stat().st_size != final_file.stat().st_size:
+                raise RuntimeError("Salinan media project tidak lengkap")
+            os.replace(str(tmp_dest), str(dest))
+            project_saved_path = str(dest)
+        finally:
             try:
-                shutil.copy2(final_file, tmp_dest)
-                if not tmp_dest.is_file() or tmp_dest.stat().st_size != final_file.stat().st_size:
-                    raise RuntimeError("Salinan media project tidak lengkap")
-                os.replace(str(tmp_dest), str(dest))
-                project_saved_path = str(dest)
-            finally:
-                try:
-                    if tmp_dest.exists():
-                        tmp_dest.unlink()
-                except OSError:
-                    pass
-            _log_step(f"Media disalin ke project '{opts.project}'")
+                if tmp_dest.exists():
+                    tmp_dest.unlink()
+            except OSError:
+                pass
+        _log_step(f"Media disalin ke project '{opts.project}'")
 
     res_out = {"status": "ok", "file": str(final_file), "projectFile": project_saved_path,
                "project": opts.project, "qa": qa_res}
