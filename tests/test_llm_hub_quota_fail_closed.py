@@ -22,7 +22,12 @@ class LlmHubQuotaFailClosedTests(unittest.TestCase):
             patch.object(llm_hub, "_resolve_route", return_value=self._route()),
             patch.object(llm_hub, "_fallback_chain_for", return_value=[]),
             patch.object(llm_hub, "_probe_candidate", return_value=(True, "")),
-            patch.object(llm_hub.ut, "quota_status", side_effect=quota_result if isinstance(quota_result, Exception) else None, return_value=quota_result if not isinstance(quota_result, Exception) else None),
+            patch.object(
+                llm_hub.ut,
+                "reserve_request",
+                side_effect=quota_result if isinstance(quota_result, Exception) else None,
+                return_value=(False, quota_result) if not isinstance(quota_result, Exception) else None,
+            ),
         ], patch.object(llm_hub, "direct_chat", return_value={"text": "should not run"})
 
     def test_last_candidate_exhausted_is_never_called(self):

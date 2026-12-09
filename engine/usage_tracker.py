@@ -143,6 +143,7 @@ def _empty_provider() -> Dict[str, Any]:
         "limits": {},
         "live_limits": {},
         "retry_after_until": 0,
+        "request_timestamps": [],
         "synced_at": "",
         "errors": 0,
     }
@@ -190,6 +191,19 @@ def load_ledger() -> Dict[str, Any]:
                 raise RuntimeError(
                     f"Data kuota provider {pid} tidak valid pada {field}; pemilihan provider dihentikan."
                 )
+        timestamps = val.get("request_timestamps", [])
+        if (
+            not isinstance(timestamps, list)
+            or any(
+                isinstance(item, bool)
+                or not isinstance(item, (int, float))
+                or item < 0
+                for item in timestamps
+            )
+        ):
+            raise RuntimeError(
+                f"Data kuota provider {pid} tidak valid pada request_timestamps; pemilihan provider dihentikan."
+            )
 
         base = _empty_provider()
         base.update(val)
@@ -275,27 +289,66 @@ def _provider_entry(ledger: Dict[str, Any], provider: str) -> Dict[str, Any]:
     return entry
 
 
+def _apply_usage(
+    entry: Dict[str, Any],
+    model: str = "",
+    tokens: int = 0,
+    requests: int = 0,
+    error: bool = False,
+) -> None:
+    request_count = max(0, int(requests))
+    token_count = max(0, int(tokens))
+    now = time.time()
+    now_iso = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+    entry["requests_today"] = int(entry.get("requests_today") or 0) + request_count
+    entry["requests_month"] = int(entry.get("requests_month") or 0) + request_count
+    entry["tokens_today"] = int(entry.get("tokens_today") or 0) + token_count
+    entry["tokens_month"] = int(entry.get("tokens_month") or 0) + token_count
+    entry["last_used_at"] = now_iso
+    if error:
+        entry["errors"] = int(entry.get("errors") or 0) + 1
+
+    if request_count:
+        recent = [
+            float(ts) for ts in (entry.get("request_timestamps") or [])
+            if float(ts) > now - 60
+        ]
+        recent.extend([now] * request_count)
+        entry["request_timestamps"] = recent[-240:]
+
+    if model:
+        models = entry.get("models")
+        if not isinstance(models, dict):
+            models = {}
+        model_entry = models.get(model) if isinstance(models.get(model), dict) else {}
+        model_entry["requests"] = int(model_entry.get("requests") or 0) + request_count
+        model_entry["tokens"] = int(model_entry.get("tokens") or 0) + token_count
+        model_entry["last_used_at"] = now_iso
+        models[model] = model_entry
+        entry["models"] = models
+
+
+def reserve_request(provider: str, model: str = "") -> Tuple[bool, Dict[str, Any]]:
+    """Atomically reserve one provider request before network I/O.
+
+    This closes the quota-check/request race between concurrent chat workers.
+    A rejected reservation does not increment usage or call the provider.
+    """
+    with _ledger_transaction() as ledger:
+        entry = _provider_entry(ledger, provider)
+        status = _quota_status_from_entry(provider, model, entry)
+        if status.get("status") not in ("ok", "warning"):
+            return False, status
+        _apply_usage(entry, model=model, requests=1)
+        return True, status
+
+
 def record_usage(provider: str, model: str = "", tokens: int = 0, requests: int = 1,
                  error: bool = False) -> Dict[str, Any]:
     with _ledger_transaction() as ledger:
         entry = _provider_entry(ledger, provider)
-        entry["requests_today"] = int(entry.get("requests_today") or 0) + max(0, requests)
-        entry["requests_month"] = int(entry.get("requests_month") or 0) + max(0, requests)
-        entry["tokens_today"] = int(entry.get("tokens_today") or 0) + max(0, tokens)
-        entry["tokens_month"] = int(entry.get("tokens_month") or 0) + max(0, tokens)
-        entry["last_used_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-        if error:
-            entry["errors"] = int(entry.get("errors") or 0) + 1
-        if model:
-            models = entry.get("models")
-            if not isinstance(models, dict):
-                models = {}
-            model_entry = models.get(model) if isinstance(models.get(model), dict) else {}
-            model_entry["requests"] = int(model_entry.get("requests") or 0) + max(0, requests)
-            model_entry["tokens"] = int(model_entry.get("tokens") or 0) + max(0, tokens)
-            model_entry["last_used_at"] = entry["last_used_at"]
-            models[model] = model_entry
-            entry["models"] = models
+        _apply_usage(entry, model=model, tokens=tokens, requests=requests, error=error)
     return entry
 
 
@@ -417,9 +470,7 @@ def _limits_for(provider: str, entry: Dict[str, Any]) -> Dict[str, Any]:
     return limits
 
 
-def quota_status(provider: str, model: str = "") -> Dict[str, Any]:
-    ledger = load_ledger()
-    entry = _provider_entry(ledger, provider)
+def _quota_status_from_entry(provider: str, model: str, entry: Dict[str, Any]) -> Dict[str, Any]:
     limits = _limits_for(provider, entry)
     period = limits.get("period") or "dynamic"
 
@@ -435,11 +486,26 @@ def quota_status(provider: str, model: str = "") -> Dict[str, Any]:
     elif limits.get("requests_per_month"):
         used, limit = int(entry.get("requests_month") or 0), int(limits["requests_per_month"])
 
+    now = time.time()
+    rpm = max(0, int(limits.get("rpm") or 0))
+    timestamps = entry.get("request_timestamps")
+    if not isinstance(timestamps, list):
+        timestamps = []
+    recent = [
+        float(ts) for ts in timestamps
+        if isinstance(ts, (int, float)) and not isinstance(ts, bool)
+        and now - 60 < float(ts) <= now
+    ]
+    requests_last_minute = len(recent)
+    rpm_exhausted = rpm > 0 and requests_last_minute >= rpm
+    rpm_retry_until = int(min(recent) + 60) if rpm_exhausted and recent else 0
+
     percent = round((used / limit) * 100.0, 1) if limit > 0 else 0.0
-    retry_until = int(entry.get("retry_after_until") or 0)
-    now = int(time.time())
+    retry_until = max(int(entry.get("retry_after_until") or 0), rpm_retry_until)
     exhausted = bool(retry_until and retry_until > now)
     if limit > 0 and used >= limit:
+        exhausted = True
+    if rpm_exhausted:
         exhausted = True
     if exhausted:
         status = "exhausted"
@@ -452,6 +518,8 @@ def quota_status(provider: str, model: str = "") -> Dict[str, Any]:
         label = f"{used} / {limit} {unit}"
     else:
         label = f"{used} {unit} (dinamis)"
+    if rpm > 0:
+        label += f" | {requests_last_minute}/{rpm} req/menit"
     if exhausted and retry_until > now:
         mins = max(1, int((retry_until - now) / 60))
         label += f" | tunggu {mins}m"
@@ -469,15 +537,23 @@ def quota_status(provider: str, model: str = "") -> Dict[str, Any]:
         "period": period,
         "label": label,
         "requests_today": int(entry.get("requests_today") or 0),
+        "requests_last_minute": requests_last_minute,
+        "rpm": rpm,
         "tokens_today": int(entry.get("tokens_today") or 0),
         "requests_month": int(entry.get("requests_month") or 0),
         "tokens_month": int(entry.get("tokens_month") or 0),
         "last_used_at": entry.get("last_used_at") or "",
         "synced_at": entry.get("synced_at") or "",
-        "retry_after_until": retry_until,
+        "retry_after_until": int(retry_until),
         "limits": limits,
         "live_limits": entry.get("live_limits") or {},
     }
+
+
+def quota_status(provider: str, model: str = "") -> Dict[str, Any]:
+    ledger = load_ledger()
+    entry = _provider_entry(ledger, provider)
+    return _quota_status_from_entry(provider, model, entry)
 
 
 def summary(provider_ids: Optional[List[str]] = None) -> Dict[str, Any]:

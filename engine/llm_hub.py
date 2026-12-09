@@ -1633,27 +1633,31 @@ def run_agent_turn(
             last_error = f"{pid}: {probe_error}"
             _emit_think(f"Lewati {pid} - {probe_error}")
             continue
-        try:
-            quota_result = ut.quota_status(pid)
-            quota = quota_result if isinstance(quota_result, dict) else {}
-        except Exception as quota_error:
-            quota = {"status": "unavailable", "error": str(quota_error)}
-        quota_status = quota.get("status")
-        if not isinstance(quota_status, str) or quota_status.lower() not in ("ok", "warning"):
-            last_error = f"{pid} kuota tidak tersedia ({quota_status or 'unknown'})"
-            failures.append(f"{pid}: {last_error}")
-            next_pid = str((candidates[idx + 1] or {}).get("provider") or "") if idx + 1 < len(candidates) else ""
-            switched_from = switched_from or pid
-            if next_pid:
-                _emit_think(f"Kuota {pid} tidak tersedia, mengalihkan otomatis ke {next_pid}")
-            else:
-                _emit_think(f"Kuota {pid} tidak tersedia; kandidat terakhir dilewati")
-            continue
         stream_state["partial"] = False
+        reserved = False
         try:
             handoff = cm.build_handoff_payload(
                 session_id, pid, mid, workspace, extra_system=_base_system_prompt(mode)
             )
+            try:
+                reservation = ut.reserve_request(pid, mid)
+                if not isinstance(reservation, tuple) or len(reservation) != 2:
+                    raise RuntimeError("Hasil reservasi kuota tidak valid")
+                reserved, quota = reservation
+            except Exception as quota_error:
+                reserved = False
+                quota = {"status": "unavailable", "error": str(quota_error)[:120]}
+            if not reserved:
+                quota_status = quota.get("status") if isinstance(quota, dict) else "unknown"
+                last_error = f"{pid} kuota tidak tersedia ({quota_status or 'unknown'})"
+                failures.append(f"{pid}: {last_error}")
+                next_pid = str((candidates[idx + 1] or {}).get("provider") or "") if idx + 1 < len(candidates) else ""
+                switched_from = switched_from or pid
+                if next_pid:
+                    _emit_think(f"Kuota {pid} tidak tersedia, mengalihkan otomatis ke {next_pid}")
+                else:
+                    _emit_think(f"Kuota {pid} tidak tersedia; kandidat terakhir dilewati")
+                continue
             if pid in pc.CLI_PROVIDERS:
                 result = run_cli_agent(pid, mid, handoff.get("handoff_block", ""),
                                        user_prompt, effort,
@@ -1669,7 +1673,8 @@ def run_agent_turn(
             failures.append(f"{pid}/{mid or 'default'}: {last_error}")
             # Teks parsial kandidat ini TIDAK boleh bercampur dengan fallback.
             _reset_partial_stream()
-            ut.record_usage(pid, mid, requests=1, error=True)
+            if reserved:
+                ut.record_usage(pid, mid, requests=0, error=True)
             if isinstance(exc, HubError) and exc.retry_after:
                 ut.mark_retry_after(pid, exc.retry_after)
             elif isinstance(exc, HubError) and exc.status == 429:
@@ -1695,7 +1700,9 @@ def run_agent_turn(
     tokens = int(result.get("tokens") or 0)
     used_provider = used.get("provider") or route.get("provider") or ""
     used_model = used.get("model") or route.get("model") or ""
-    ut.record_usage(used_provider, used_model, tokens=tokens, requests=1)
+    # Request count was atomically reserved before network I/O. Persist only
+    # the returned token usage here so one attempt is never counted twice.
+    ut.record_usage(used_provider, used_model, tokens=tokens, requests=0)
 
     visual_summaries: Dict[str, str] = {}
     if attachments and result.get("multimodal"):

@@ -79,6 +79,8 @@ class CorruptQuotaLedgerTests(unittest.TestCase):
             ("retry_after_until", "later"),
             ("models", []),
             ("live_limits", None),
+            ("request_timestamps", [True]),
+            ("request_timestamps", "not-a-list"),
         ):
             with self.subTest(field=field, value=value):
                 record = dict(complete)
