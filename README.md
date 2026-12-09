@@ -21,10 +21,10 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 - PR #72 (AUD-144): crash handler tidak lagi menunggu main looper yang mungkin sedang crash; CrashActivity berjalan di proses :crash, sementara handler/settings hanya dipasang di proses utama. Exact-head push/PR 48248136949 / 48248182995 SUCCESS; post-merge 48248616653 SUCCESS 2/2.
 - PR #73 (AUD-145): atomic Bridge asset publication dan fail-closed startup. Exact-head dan post-merge CI SUCCESS.
 - PR #74: setup retry tidak lagi mengganggu proses Bridge yang sedang aktif. Exact-head CI run 48251106101 SUCCESS.
-- PR #75: Gallery mendukung buka/putar media, penghapusan terkonfirmasi, ekspor MP4 ke Android MediaStore, dan acceptance untuk ARM64, workspace creation, FFmpeg/FFprobe, MediaStore, restart, serta Gallery deletion. Exact-head push/PR CI runs 48252560385 / 48252573781 SUCCESS.
+- PR #75: Gallery mendukung buka/putar media, penghapusan terkonfirmasi, ekspor MP4 ke Android MediaStore, dan acceptance untuk ARM64, workspace creation, FFmpeg/FFprobe, MediaStore, restart, serta Gallery deletion. Exact-head push/PR CI runs 48252560385 / 48252573781 SUCCESS; post-merge main run 48252921241 SUCCESS.
 - PR #76: acceptance live OpenRouter memeriksa harga katalog, respons, biaya aktual, kuota, dan kandidat fallback. Post-merge CI run 48252096539 SUCCESS.
 - PR #77: validasi bootstrap lengkap; shell/APT/DPKG, apt.conf, dpkg state, dan symlink wajib harus sehat. Post-merge CI run 48252275866 SUCCESS.
-- PR #78: generation ID audit OpenRouter memakai header X-Generation-Id yang otoritatif. Exact-head push/PR CI runs 48252799124 / 48252812741 SUCCESS.
+- PR #78: generation ID audit OpenRouter memakai header X-Generation-Id yang otoritatif. Exact-head push/PR CI runs 48252799124 / 48252812741 SUCCESS; post-merge main run 48253150073 SUCCESS.
 - PR #75 exact-head CI: Python suite, Node suite, Android Kotlin compile, JVM unit tests, dan instrumentation-source compile PASS. No release APK packaged.
 - Repository: **90 branch refs**, **78 PR historis** (47 merged, 31 closed-unmerged), **0 open**. Branch hasil PR #69–#78 dipertahankan sebagai arsip; dua branch one-shot hanya digunakan untuk memicu acceptance workflow dan bukan baseline produk.
 - Phase 0 IN PROGRESS / NOT ACCEPTED; product belum siap digunakan. Phase 1 belum diotorisasi.
