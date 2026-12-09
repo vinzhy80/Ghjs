@@ -73,6 +73,7 @@ class FreeProviderPolicyTests(unittest.TestCase):
                             "source": "openrouter_models_api",
                             "prompt": "0",
                             "completion": "0.000001",
+                            "verified_at": verified_at,
                         },
                     },
                     {
@@ -80,6 +81,7 @@ class FreeProviderPolicyTests(unittest.TestCase):
                         "pricing_evidence": {
                             "source": "openrouter_models_api",
                             "prompt": "0",
+                            "verified_at": verified_at,
                         },
                     },
                 ]
