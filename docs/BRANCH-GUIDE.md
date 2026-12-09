@@ -6,10 +6,11 @@ Fase aktif: Fase 0 — IN PROGRESS / NOT ACCEPTED
 
 ## Snapshot terkini (menggantikan inventaris historis di bawah)
 
-- Last product-source merge: PR #73, `23d04adda2c199a7bb1a619013b92312bc1fc150`; subsequent main commits in this checkpoint are documentation-only.
-- PR #69–#73 sudah merged; pencarian PR terkini menunjukkan 0 PR terbuka.
-- Branch refs: 84; PR historis: 73 (42 merged, 31 closed-unmerged). Branch remediation hasil merge tetap arsip sampai rekonsiliasi patch unik membuktikan aman dihapus.
-- PR #73 (AUD-145) lulus exact-head push/PR dan post-merge CI: 265 Python, 78 Node, Android Kotlin/JVM/instrumentation-source compile.
+- Last product-source merge: PR #78, `0cdf14e6f444caaba49cd32bf9d40b256b89222b`; subsequent main commits in this checkpoint are documentation-only.
+- PR #69–#78 sudah merged; pencarian PR terkini menunjukkan 0 PR terbuka.
+- Branch refs: 90; PR historis: 78 (47 merged, 31 closed-unmerged). Branch remediation hasil merge tetap arsip sampai rekonsiliasi patch unik membuktikan aman dihapus. Two one-shot QA trigger branches are temporary evidence runners, not product baselines.
+- PR #74–#78 merged. PR #75 Gallery/MediaStore + device acceptance source CI SUCCESS; PR #76 live provider workflow and PR #77 bootstrap validation post-merge CI SUCCESS; PR #78 provider generation ID exact-head CI SUCCESS.
+- Physical run `48252981548` and provider live run `48253172692` both stopped at preflight because required repository credentials are absent.
 - Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi. APK release/build bukan prioritas.
 - Penilaian numerik progres, kelengkapan audit, dan kesiapan produk dihentikan. Status hanya ditentukan berdasarkan acceptance gate dan bukti uji.
 
