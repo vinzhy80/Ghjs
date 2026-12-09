@@ -103,7 +103,7 @@ internal fun buildTermuxPackageExtractionCommand(
     }
 
     val termuxPrefix = "/data/data/com.termux/files/usr"
-    val verifyExecutables = executables.joinToString("\\n") { executable ->
+    val verifyExecutables = executables.joinToString("\n") { executable ->
         """
         chmod 755 "$prefix/bin/$executable"
         test -x "$prefix/bin/$executable" || {
