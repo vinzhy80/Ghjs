@@ -39,6 +39,15 @@ class FreeProviderPolicyTests(unittest.TestCase):
         ids = {model["id"] for model in models}
         self.assertEqual(ids, {"gemini-4-hydrogen", "gemini-3.8-flash"})
         self.assertTrue(all(model["free"] for model in models))
+        self.assertTrue(all(model["auto_free"] is False for model in models))
+        self.assertTrue(all(model["billing_tier_status"] == "unknown" for model in models))
+
+        # Explicit manual model selection remains available; only Auto Router
+        # is blocked while the project billing tier cannot be proven.
+        selected = pc.get_model("gemini", "gemini-3.8-flash", cfg)
+        self.assertIsNotNone(selected)
+        self.assertTrue(selected["free"])
+        self.assertFalse(selected["auto_free"])
 
     def test_openrouter_catalog_rejects_cached_suffix_without_zero_price_evidence(self):
         cfg = {
@@ -151,7 +160,7 @@ class FreeProviderPolicyTests(unittest.TestCase):
             self.assertTrue(models)
             self.assertTrue(all(model["free"] is False for model in models))
 
-    def test_auto_router_skips_configured_but_unverified_paid_models(self):
+    def test_auto_router_excludes_gemini_when_project_free_tier_is_unverified(self):
         catalog = {
             "providers": [
                 {
@@ -162,7 +171,8 @@ class FreeProviderPolicyTests(unittest.TestCase):
                 {
                     "id": "gemini", "kind": "direct", "configured": True,
                     "models": [{"id": "gemini-3.5-flash-lite", "free": True,
-                                "capabilities": {"multimodal": True, "tools": True}}],
+                                "auto_free": False, "billing_tier_status": "unknown",
+                                "capabilities": {"multimodal": False, "tools": False}}],
                 },
             ],
             "fallback_order": ["groq", "gemini"],
@@ -172,7 +182,8 @@ class FreeProviderPolicyTests(unittest.TestCase):
              "requires_tools": False},
             catalog,
         )
-        self.assertEqual(route["provider"], "gemini")
+        self.assertEqual(route["provider"], "")
+        self.assertIn("Belum ada model AI gratis", route["no_provider_reason"])
 
     @patch("engine.provider_config.is_configured", return_value=False)
     def test_auto_router_does_not_fall_back_to_a_paid_only_provider(self, _configured):

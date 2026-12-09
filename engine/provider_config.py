@@ -737,7 +737,22 @@ def provider_models(provider: str, config: Optional[Dict[str, Any]] = None) -> L
         # establish image-input or function-calling support. Old cached flags
         # are not trusted as capability evidence.
         return [
-            dict(m, free=True, capabilities=_caps(), multimodal=False)
+            dict(
+                m,
+                free=True,
+                # Model-level Free Tier pricing does not prove this Google
+                # project is on the Free usage tier. Keep manual selection
+                # available, but never let Auto Router send a potentially
+                # billable request until project-tier eligibility is verified.
+                auto_free=False,
+                billing_tier_status="unknown",
+                billing_note=(
+                    "Gemini API Free Tier is project-specific; the models endpoint "
+                    "does not verify billing tier. Confirm the project tier in AI Studio."
+                ),
+                capabilities=_caps(),
+                multimodal=False,
+            )
             for m in verified
             if isinstance(m, dict) and str(m.get("id") or "") in GEMINI_FREE_CHAT_MODELS
         ]
