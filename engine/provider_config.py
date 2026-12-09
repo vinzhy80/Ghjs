@@ -729,10 +729,12 @@ def provider_models(provider: str, config: Optional[Dict[str, Any]] = None) -> L
             return [_model(mid, mid, _caps(bool(custom.get("multimodal")), False, False, "fast"), free=False)]
         return []
     verified = (cfg.get("verified_models") or {}).get(provider)
-    if not isinstance(verified, list) or not verified:
-        return []
+    if not isinstance(verified, list):
+        verified = []
 
     if provider == "gemini":
+        if not verified:
+            return []
         # The Gemini models endpoint exposes generateContent but does not
         # establish image-input or function-calling support. Old cached flags
         # are not trusted as capability evidence.
@@ -799,6 +801,9 @@ def provider_models(provider: str, config: Optional[Dict[str, Any]] = None) -> L
                 None, free=True
             ))
         return free_models
+
+    if not verified:
+        return []
 
     # Groq/Cerebras catalogues do not provide model-level capability evidence.
     # Keep them selectable for text chat, but never infer tools/multimodal from
