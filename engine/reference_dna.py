@@ -27,7 +27,7 @@ if _root_dir not in sys.path:
 import json
 from typing import Any, Dict, List, Optional, Tuple
 
-from engine.runtime import get_workspaces_dir
+from engine.workspace_paths import get_workspace_path, validate_workspace_name
 
 DNA_FILENAME = "reference_dna.json"
 
@@ -180,7 +180,7 @@ def is_portrait(aspect_ratio: Any) -> bool:
 # ---------------------------------------------------------------------------
 
 def project_dir(project: str) -> str:
-    return os.path.join(get_workspaces_dir(), os.path.basename(str(project or "").strip()))
+    return get_workspace_path(project)
 
 
 def dna_path(project: str) -> str:
@@ -365,7 +365,7 @@ def load_reference_dna(project: str, allow_missing: bool = True) -> Dict[str, An
 
 def save_reference_dna(project: str, payload: Any) -> Dict[str, Any]:
     """Validasi lalu tulis reference_dna.json. Mengembalikan kontrak final."""
-    clean_project = os.path.basename(str(project or "").strip())
+    clean_project = validate_workspace_name(project)
     if not clean_project:
         raise ValueError("Nama proyek wajib diisi")
     fallback_aspect = project_aspect_ratio(clean_project)

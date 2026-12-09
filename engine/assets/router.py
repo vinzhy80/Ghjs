@@ -37,7 +37,7 @@ import json
 import tempfile
 from typing import Any, Callable, Dict, List, Optional
 
-from engine.runtime import get_workspaces_dir
+from engine.workspace_paths import get_workspace_path, validate_workspace_name
 from engine.reference_dna import (
     SOURCE_TYPES,
     load_reference_dna,
@@ -62,7 +62,7 @@ def _emit_think(message: str) -> None:
 
 
 def project_dir(project: str) -> str:
-    return os.path.join(get_workspaces_dir(), os.path.basename(str(project or "").strip()))
+    return get_workspace_path(project)
 
 
 def assets_dir(project: str) -> str:
@@ -388,7 +388,7 @@ def resolve_assets(
     write_back: bool = True,
 ) -> Dict[str, Any]:
     """Resolusi aset seluruh scene proyek dengan checkpoint resume."""
-    clean_project = os.path.basename(str(project or "").strip())
+    clean_project = validate_workspace_name(project)
     scenes, scene_source = _load_scenes(clean_project)
     if not scenes:
         return {"status": "error", "message": "Tidak ada scene di plan.json maupun project.json"}
