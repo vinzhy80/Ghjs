@@ -886,3 +886,13 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Branch inventory: 71 refs, 1 open PR (#61). Historical branches have not been deleted; there is no delete-ref action exposed by the connector.
 - Physical Firebase Test Lab remains NOT RUN; provider-live usage/billing/limit/fallback evidence and full UI→Bridge→assets→render→Gallery/restart remain open Phase 0 acceptance gates.
 - Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 unauthorized. No release APK packaging.
+
+## Verified checkpoint — 9 December 2026 (PR #61 merged)
+
+- PR #60 AUD-134 merged as `204b139f5c37002d70c2f93398de62c8d2cd0368`; post-merge run `48213106325` SUCCESS (220 Python tests plus Android Kotlin/JVM/instrumentation-source checks).
+- PR #61 AUD-135 merged as `f2801fb27b4c102705999cc691fb146f7d6f1b25`: `openrouter/free` stays available when the verified model cache is empty, cached and live catalog capabilities include image/tool support (reasoning not assumed), and automatic route tests verify visual/pipeline selection without paid fallbacks.
+- Exact PR #61 head `e968936acff28845c13069f2d96a03a5ec4ecac1`: push run `48213545502` and PR run `48213617203` both SUCCESS: **221 Python tests**, Android Kotlin compile, JVM tests, and instrumentation-source compile all passed.
+- Post-merge run `48214043248` on exact main merge SHA `f2801fb27b4c102705999cc691fb146f7d6f1b25` was queued at checkpoint; confirm terminal result before treating integration fully complete.
+- Branch inventory: 71 refs, 0 open PRs (after #61 merge); no refs deleted. Do not re-create branches or PRs for merged AUD-112, AUD-111, AUD-134, AUD-135.
+- Physical Firebase Test Lab remains NOT RUN; live provider real request / zero-dollar billing / rate-quota / fallback, and UI→Bridge→asset→render→Gallery→restart remain open Phase 0 acceptance gates.
+- Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 unauthorized. No release APK packaging.
