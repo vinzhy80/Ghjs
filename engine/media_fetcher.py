@@ -359,11 +359,15 @@ def _stock_media_keys_path() -> Path:
     ContentStudio canonical path, then reads the legacy ~/.cache file only
     when no canonical file exists, preserving existing user installations.
     """
+    home = Path(os.getenv("HOME", "~")).expanduser()
     explicit = str(os.getenv("CONTENTSTUDIO_MEDIA_KEYS_FILE") or "").strip()
     if explicit:
-        return Path(explicit).expanduser()
+        preferred = Path(explicit).expanduser()
+        if preferred.is_file():
+            return preferred
+        legacy = home / ".cache" / "media_keys.json"
+        return legacy if legacy.is_file() else preferred
 
-    home = Path(os.getenv("HOME", "~")).expanduser()
     root = str(os.getenv("CONTENTSTUDIO_ROOT") or "").strip()
     content_root = Path(root).expanduser() if root else home / "ContentStudio"
     canonical = content_root / ".cache" / "media_keys.json"
