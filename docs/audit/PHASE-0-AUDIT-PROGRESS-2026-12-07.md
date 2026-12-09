@@ -3743,10 +3743,13 @@ PR #38: https://github.com/vinzhy80/Ghjs/pull/38
 - Bootstrap shell syntax lulus.
 - Android `:app:compileDebugKotlin`, `:app:testDebugUnitTest`, dan `:app:compileDebugAndroidTestKotlin` lulus.
 - Main merge commit: `5645e6738033d477a4f34b0087f51b720ed32945`.
-- Post-merge Engine Tests run `48193637696` pada merge commit sedang berjalan saat Section ini dicatat; perbarui kesimpulan setelah run tersebut selesai.
+- Post-merge Engine Tests run `48193637696` pada exact main merge commit `5645e6738033d477a4f34b0087f51b720ed32945`: **SUCCESS**. Job Python dan Android selesai sukses; Python/Node/shell checks, Kotlin compile, Android JVM tests, dan instrumentation-source compile seluruhnya lulus.
 
 ### Batas bukti dan status
-- Source-level P0-062 dan AUD-132 telah diperbaiki dan test contract-nya lulus pada exact PR head; penutupan permanen pada audit menunggu hasil regresi pasca-merge.
+- P0-062 dan AUD-132: **SOURCE FIX + REGRESSION CI PASS** pada exact PR head dan exact post-merge main SHA. Keduanya dapat ditutup sebagai temuan source-level; batas runtime tetap dicatat: tidak ada request HTTP pada Android nyata, uji delete-vs-real-render race, atau full UI→render E2E dalam batch ini.
 - Tidak ada uji perangkat Android nyata, full UI→provider→render E2E, provider zero-cost live, atau Gallery/restart E2E yang dijalankan pada batch ini.
 - Tidak ada release APK yang dibangun.
 - Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Jangan mengubahnya menjadi selesai atau menaikkan readiness hanya berdasarkan batch ini.
+
+
+- **Acceptance boundary:** penutupan source/code-test untuk P0-062/AUD-132 tidak sama dengan acceptance runtime Android. Phase 0 keseluruhan tetap IN PROGRESS / NOT ACCEPTED; perangkat fisik, provider live, dan E2E produk masih blocker.
