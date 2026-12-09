@@ -15,6 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # The verifier allows enough output tokens for reasoning models to finalize a reply.
+    # Billing reconciliation is polled for up to 60 seconds before acceptance fails closed.
     steps:
       - name: Checkout source
         uses: actions/checkout@v6
