@@ -10,14 +10,15 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 - Peta semua branch dan keputusan retensi/pembersihan: [docs/BRANCH-GUIDE.md](docs/BRANCH-GUIDE.md).
 - Aturan kerja lintas sesi: PROJECT_MEMORY.md dan SESSION_HANDOFF.md.
 
-## Status terkini — 9 Desember 2026 (setelah PR #69)
+## Status terkini — 9 Desember 2026 (setelah PR #70)
 
-- Main source baseline: 394138ee6ac07cedb685ca5e22519c6584d9c6c7.
+- Main source baseline: 8ea642c17c4174978c689812e7c352302844d072.
 - PR #67: media download memakai shared workspace name validator; backslash alias ditolak konsisten dengan AUD-136. Exact push/PR dan post-merge CI 48222656348 SUCCESS 2/2.
 - PR #68 (AUD-140): explicit --project dengan workspace hilang/dihapus sekarang fail-closed sebelum download atau sebelum copy; tidak mengeluarkan status ok/projectFile null. Exact push/PR 48223048775 / 48223105905 dan post-merge 48223405187 SUCCESS 2/2.
 - PR #69 (AUD-141): legacy router tidak lagi melempar NameError saat seluruh provider cooldown/gagal; router menghitung ulang deadline dari state terbaru dan memberi retry/error yang eksplisit. Exact-head push/PR runs 48244746283 / 48244752494 SUCCESS; post-merge run 48245109402 SUCCESS 2/2.
-- CI post-merge PR #69: 257 Python tests, 78 Node tests, Android Kotlin compile, JVM tests, dan instrumentation-source compile PASS. No APK packaging.
-- Repository: 79 branch refs; 69 PR historis (38 merged, 31 closed-unmerged), 0 open. Branch hasil PR #69 dipertahankan sebagai arsip; tidak ada branch ref yang dihapus.
+- PR #70 (AUD-142): legacy router sekarang fail-closed ketika ledger cooldown existing rusak/tidak valid atau gagal ditulis; state good terakhir dipertahankan dan request dibatalkan jika pacing/cooldown tidak dapat disimpan. Exact-head push/PR runs 48245664568 / 48245697255 SUCCESS.
+- Post-merge PR #70 run 48246046019: Python 263/263 dan Node 78/78 PASS; Android Kotlin/JVM/instrumentation-source compile masih berjalan pada checkpoint README ini. No APK packaging.
+- Repository: 80 branch refs; 70 PR historis (39 merged, 31 closed-unmerged), 0 open. Branch hasil PR #69 dan #70 dipertahankan sebagai arsip; tidak ada branch ref yang dihapus.
 - Audit deliverable Phase 0: 84/100 (bukan readiness). Product readiness: 37/100 — NOT READY. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized.
 - Physical Android/ARM64 acceptance, FFmpeg/FFprobe, full user-driven render→Gallery/MediaStore/restart, dan provider-live zero-cost/billing/quota/fallback tetap belum diuji. Egress proxy PR #66 adalah application-level, bukan OS-level sandbox.
 
