@@ -10,13 +10,13 @@ class MediaDownloadUrlGuardTests(unittest.TestCase):
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))]
 
     def test_accepts_https_url_with_public_dns_and_preserves_input(self):
-        url = "https://media.example.test/video.mp4?token=opaque"
-        with patch.object(media_fetcher.socket, "getaddrinfo", side_effect=self.public_dns):
+        url = "https://media.example.org/video.mp4?token=opaque"
+        with patch("engine.fetch.socket.getaddrinfo", side_effect=self.public_dns):
             self.assertEqual(media_fetcher._validate_media_download_url(url), url)
 
     def test_accepts_public_ip_literal_without_dns_lookup(self):
         url = "https://93.184.216.34/video.mp4"
-        with patch.object(media_fetcher.socket, "getaddrinfo") as resolver:
+        with patch("engine.fetch.socket.getaddrinfo") as resolver:
             self.assertEqual(media_fetcher._validate_media_download_url(url), url)
             resolver.assert_not_called()
 
@@ -42,12 +42,12 @@ class MediaDownloadUrlGuardTests(unittest.TestCase):
         ]
         with patch.object(media_fetcher.socket, "getaddrinfo", return_value=mixed):
             with self.assertRaisesRegex(ValueError, "non-publik"):
-                media_fetcher._validate_media_download_url("https://mixed.example.test/media")
+                media_fetcher._validate_media_download_url("https://mixed.example.org/media")
 
     def test_dns_failure_fails_closed(self):
         with patch.object(media_fetcher.socket, "getaddrinfo", side_effect=OSError("DNS unavailable")):
             with self.assertRaisesRegex(ValueError, "tidak dapat di-resolve"):
-                media_fetcher._validate_media_download_url("https://missing.example.test/media")
+                media_fetcher._validate_media_download_url("https://missing.example.org/media")
 
     def test_rejects_embedded_credentials_invalid_ports_and_controls(self):
         urls = ("https://user:pass@example.com/video", "https://example.com:99999/video", "https://example.com:0/video",
@@ -56,6 +56,17 @@ class MediaDownloadUrlGuardTests(unittest.TestCase):
             with self.subTest(url=url):
                 with self.assertRaises(ValueError):
                     media_fetcher._validate_media_download_url(url)
+
+
+    def test_rejects_reserved_internal_dns_suffixes(self):
+        for host in ("host.internal", "host.test", "host.invalid", "host.home.arpa"):
+            with self.subTest(host=host):
+                with self.assertRaises(ValueError):
+                    media_fetcher._validate_media_download_url(f"https://{host}/media")
+
+    def test_rejects_explicit_zero_port(self):
+        with self.assertRaises(ValueError):
+            media_fetcher._validate_media_download_url("https://example.org:0/media")
 
     def test_rejects_invalid_url_before_bootstrapping_or_creating_downloads(self):
         with patch.object(media_fetcher, "_ensure_cache_bin", side_effect=AssertionError("must not bootstrap")):

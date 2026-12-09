@@ -23,8 +23,6 @@ if _root_dir not in sys.path:
 
 import json
 import hashlib
-import ipaddress
-import socket
 import subprocess
 import shutil
 import argparse
@@ -560,11 +558,11 @@ def qa(args):
 # ---------------------------------------------------------------------------
 
 def _validate_media_download_url(raw_url: str) -> str:
-    """Reject non-HTTP(S), credentialed, and non-public initial download targets.
+    """Validate the caller-supplied URL before invoking yt-dlp.
 
-    This validates only the URL supplied by the caller. yt-dlp may issue
-    additional extractor, redirect, manifest, and segment requests using its
-    own transport; those requests still require a separate egress boundary.
+    This uses the same public-address policy as Python-owned network fetches.
+    yt-dlp may still issue independent extractor, redirect, manifest, and
+    segment requests; those need a separate process egress boundary.
     """
     if not isinstance(raw_url, str):
         raise ValueError("URL unduhan harus berupa teks HTTP(S)")
@@ -572,40 +570,8 @@ def _validate_media_download_url(raw_url: str) -> str:
     if (not url or url != raw_url or len(url) > 4096
             or any(ord(char) < 32 or ord(char) == 127 for char in url)):
         raise ValueError("URL unduhan kosong, terlalu panjang, atau mengandung karakter kontrol")
-
-    parsed = urllib.parse.urlsplit(url)
-    scheme = parsed.scheme.lower()
-    if scheme not in {"http", "https"} or not parsed.hostname:
-        raise ValueError("URL unduhan hanya boleh memakai HTTP atau HTTPS dengan host valid")
-    if parsed.username is not None or parsed.password is not None:
-        raise ValueError("URL unduhan tidak boleh menyertakan kredensial tertanam")
-    try:
-        explicit_port = parsed.port
-        port = explicit_port if explicit_port is not None else (443 if scheme == "https" else 80)
-    except ValueError as exc:
-        raise ValueError("Port URL unduhan tidak valid") from exc
-    if not 1 <= port <= 65535:
-        raise ValueError("Port URL unduhan tidak valid")
-
-    host = parsed.hostname.rstrip(".").lower()
-    if (host == "localhost" or host.endswith(".localhost")
-            or host == "localhost.localdomain" or host.endswith(".local")):
-        raise ValueError("Host lokal tidak diizinkan untuk unduhan media")
-    try:
-        addresses = [ipaddress.ip_address(host)]
-    except ValueError:
-        try:
-            infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-        except OSError as exc:
-            raise ValueError("Host URL unduhan tidak dapat di-resolve") from exc
-        addresses = []
-        for info in infos:
-            try:
-                addresses.append(ipaddress.ip_address(info[4][0].split("%", 1)[0]))
-            except (ValueError, IndexError, TypeError):
-                continue
-    if not addresses or any(not address.is_global for address in addresses):
-        raise ValueError("URL unduhan menuju alamat IP non-publik tidak diizinkan")
+    from engine.fetch import _resolve_public_http_target
+    _resolve_public_http_target(url)
     return url
 
 def _resolve_download_project_dir(project_name: str) -> Optional[Path]:
