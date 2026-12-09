@@ -1378,3 +1378,12 @@ PR #47 merged ke main sebagai `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Post-merge Engine Tests run `48210659438` was still running at this update. No physical-device workflow, FFmpeg/FFprobe E2E, Gallery/MediaStore or restart acceptance is claimed.
 - Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. APK packaging remains deferred.
 - Next source remediation: AUD-111 working-memory persistence failures being ignored by context-manager callers.
+
+
+### 2026-12-09 — Asset write-back dan physical-device acceptance harness
+
+- PR #56 merged ke main sebagai `ed68fe92126d8a227b636c1154c6b11b3612c006`: asset visual write-back kini atomik, dibaca ulang untuk verifikasi, dan melaporkan `partial/error` alih-alih false success. Exact-head push/PR runs `48210327047` / `48210332734` SUCCESS; post-merge run `48210659438` masih berjalan saat update ini.
+- PR #57 merged ke main sebagai `b98aa05212533502b3cc266907c4767e083137f9`: physical-device suite kini menjalankan endpoint render Bridge yang sebenarnya, memvalidasi final FFprobe (codec video/audio, 1280×720, durasi), Gallery, Android app-process restart, dan Bridge-process restart/recovery. Exact-head push/PR runs `48210506872` / `48210534900` SUCCESS; post-merge run `48210842203` queued saat update ini.
+- Physical-device Firebase Test Lab workflow belum dijalankan. CI hanya mengompilasi instrumentation source; tidak ada klaim device pass atau full E2E acceptance. Workflow manual membutuhkan Firebase service account secret dan project variable. Tidak ada release APK dibangun.
+- Main branch inventory kini 67 refs dan 0 open PR. Branch cleanup refs masih belum dilakukan.
+- Product readiness tetap **37/100 — NOT READY**; audit deliverable 84/100 metrik terpisah. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized.
