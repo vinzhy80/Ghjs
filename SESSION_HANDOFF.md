@@ -971,3 +971,13 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - 71 branch refs, 1 open PR (#61). No branch refs deleted.
 - Physical device Firebase Test Lab NOT RUN. Workflow dispatch + Firebase credentials are not available in this connector context; no real-device pass is claimed.
 - Live provider zero-dollar usage/quota/fallback and complete UI→Bridge→asset→render→Gallery/restart remain hard acceptance gates. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no release APK.
+
+## Handoff — 9 December 2026 (PR #61 merged)
+
+- Main merge SHA: `f2801fb27b4c102705999cc691fb146f7d6f1b25`.
+- PR #61 AUD-135 merged: OpenRouter Free Router is included with an empty verified-model cache, supports Auto Router visual and tool/pipeline profiles, and does not claim reasoning support. Paid model fallback remains excluded.
+- Exact PR #61 head `e968936acff28845c13069f2d96a03a5ec4ecac1`: push run `48213545502`, PR run `48213617203` both SUCCESS; 221 Python tests and Kotlin/JVM/instrumentation-source compile passed.
+- Post-merge Engine Tests run `48214043248` was queued at handoff. Verify exact main merge SHA and both job results.
+- PR #60 AUD-134 post-merge Engine Tests `48213106325` SUCCESS; 220 Python tests + Android compile/JVM/instrumentation-source pass.
+- PR #56/#57/#58 and all earlier fixes remain integrated. No open PRs were expected at this checkpoint; no branch refs deleted.
+- Hard gates still open: dispatch Firebase Test Lab with authorized repo secret/variable, run actual FFmpeg/FFprobe render through Bridge on Android, Gallery/MediaStore, app/Bridge restart, live provider zero-cost/limits/fallback, and full UI workflow. No physical-device pass claimed. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no release APK.
