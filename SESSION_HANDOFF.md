@@ -51,7 +51,7 @@
 - Added AUD-111 (P2): `context_manager.save_state()` exposes a boolean failure, but `record_turn()` and `refresh_working_memory()` ignore it; `run_agent_turn()` still returns success. Source-level only; no storage fault injection.
 - AUD-110 and AUD-111 are recorded in audit report commit `4005c6416ee40d8e663aba3401d2df56a00a9c4a` on `phase-0/audit-progress`.
 - The earlier attachment trace (AUD-110) remains source-only; no device or E2E test was run.
-- No production source code changed. Roadmap and phase percentage unchanged (retired numeric progress tracking checkpoint); Phase 1 remains NOT STARTED.
+- No production source code changed. Roadmap and numeric progress tracking is retired; Phase 1 remains NOT STARTED.
 - Next: inspect generation/render job state transitions and output validation; then consolidate findings and test gaps before considering Phase 0 review readiness.
 
 
@@ -110,7 +110,7 @@
 - Added AUD-116: `usage_tracker.refresh_live_catalog_and_limits()` filters OpenRouter models by zero prompt price but does not verify zero completion price; `provider_config._is_openrouter_free_model()` does check both. This affects `dynamic_models`, which currently is not consumed by the selector (AUD-78), so direct Auto-routing impact is not claimed.
 - Reconciled finding IDs: OpenRouter Free Router capability evidence is cross-referenced to existing AUD-100; existing Extensions AUD-96/AUD-97 are not reused. AUD-116 is the unique new ID.
 - Verified GitHub Actions `Engine Tests` run `47639290315` on code-bearing `main@a3c24864851aad70155d4c580ac560daf840bb52`: Python compile + unittest discovery, Bridge/auth JS syntax and node test, and Android Kotlin compile all succeeded. No APK was packaged. `main` HEAD at check was `3878a15c1f8590dc5a6ae7cd0aecd6f02f5b9c80`; compare shows 9 documentation-only commits and no source/workflow/test changes after the CI code baseline.
-- Reconciled scorecard: UI mapping is 12/12 per roadmap Section 38; weighted Phase 0 total is **retired numeric audit metric = retired numeric progress tracking**. Test inventory stays 7/8; CI success does not prove Android device, provider live, fault-injection, render/TTS E2E, or media output validation.
+- Reconciled scorecard: UI mapping is 12/12 per roadmap Section 38; numeric Phase 0 scoring has been retired. Test inventory stays 7/8; CI success does not prove Android device, provider live, fault-injection, render/TTS E2E, or media output validation.
 - Audit report latest commit: `fa59f1e6c604c79ba6ab4ed235d4c2bffb04ab7f` on `phase-0/audit-progress`. Roadmap latest commit: `4ff16ffc46f8d5603c988f22100ef7d207f28c78` on `docs/content-studio-roadmap`.
 - Updated `PROJECT_MEMORY.md` as canonical checkpoint in main commit `5d48d1fbd562e272b8b222fddf117dc2e0a9565f`.
 - No product source code changed; no tests were executed by this session; no provider live request/key was used; no PR was merged; no APK built. Phase 0 remains IN PROGRESS at retired numeric progress tracking; Phase 1 remains NOT STARTED and unauthorized.
@@ -169,7 +169,7 @@
 - Added non-production CI marker `tests/ci-trigger.md` on `main`; commit `249da70c23a58d6528d88b9940d4d7cb9c164992` triggered Engine Tests run `47957563895`.
 - Python compile, Python unittest discovery, Bridge/auth JS syntax, and Bridge auth Node tests PASS on that exact main SHA.
 - Android Kotlin compile job has completed SDK setup and is still IN_PROGRESS at checkpoint; do not mark it PASS until the workflow reports completed/success.
-- No APK packaging. Fase 0 remains retired numeric audit metric. Fase 1 remains NOT STARTED.
+- No APK packaging. Fase 0 remains retired audit scorecard. Fase 1 remains NOT STARTED.
 ### 2026-12-08 — Main baseline CI completed
 - Run `47957563895` completed SUCCESS on `main` commit `249da70c23a58d6528d88b9940d4d7cb9c164992`.
 - PASS: Python compile, Python unittest discovery, Bridge/auth JS syntax and tests, Android Kotlin `:app:compileDebugKotlin`.
@@ -211,7 +211,7 @@
 ## 2026-12-08 — CI complete for partial-render regression candidate
 - CI run `47960765727` completed SUCCESS on source commit `31cf8ca9c142c9e0c92c87ca8eb28d096289c8b7`: Python compile + 54 Python tests PASS; Node syntax + 16 Node tests PASS; Android `:app:compileDebugKotlin` PASS. APK packaging was not run.
 - The added FFmpeg fault-injection test passed: fake FFmpeg writes a partial temporary output and exits with code 17; Bridge reports error, removes the temporary render directory, and publishes no final MP4.
-- Candidate branch was synchronized with latest main using a two-parent merge commit `a8a0260ca58ca816bc044f5d1760a8e4af64dab1`. Compare main...candidate is 27 ahead / 0 behind. The merge adds only current `PROJECT_MEMORY.md` and `SESSION_HANDOFF.md`; implementation/test tree is unchanged from CI-tested source commit `31cf8ca9c142c9e0c92c87ca8eb28d096289c8b7`. No CI run was generated for the docs-only merge commit itself.
+- Candidate branch was synchronized with latest main using a two-parent merge commit `a8a0260ca58ca816bc044f5d1760a8e4af64dab1`. Compare main..candidate is 27 ahead / 0 behind. The merge adds only current `PROJECT_MEMORY.md` and `SESSION_HANDOFF.md`; implementation/test tree is unchanged from CI-tested source commit `31cf8ca9c142c9e0c92c87ca8eb28d096289c8b7`. No CI run was generated for the docs-only merge commit itself.
 - PR #3 remains DRAFT and unmerged. Phase 0 remains IN PROGRESS / NOT ACCEPTED; the new fault-injection test improves AUD-118 coverage but does not close real Android FFmpeg/FFprobe, Android device/UI, full UI→Bridge→engine→output E2E, or live free-provider verification. Phase 1 NOT STARTED. No APK packaging.
 
 
@@ -302,7 +302,7 @@
 ## 2026-12-08 — Media QA regression CI checkpoint
 - Candidate `a757e53c1375ee78295e7a82352ecb511546b098` corrects the subprocess stub in the new QA regression tests.
 - Engine Tests run #250 (`47969193109`): Python compile + **73 tests PASS**; Node syntax/auth + **26/26 PASS**. Android Kotlin compile remains IN_PROGRESS at last check.
-- Runs #246/#247 on previous candidate `51ed5932...` had Python test failures (4 failures, 2 errors); the test harness was corrected and the new Python/Node run is green.
+- Runs #246/#247 on previous candidate `51ed5932..` had Python test failures (4 failures, 2 errors); the test harness was corrected and the new Python/Node run is green.
 - Do not mark full CI green until Kotlin completes. AUD-103/AUD-104 code and test coverage are candidate-only, not merged to main. Device FFmpeg/FFprobe, full project-to-video E2E, Gallery/restart and live free-provider gates remain open.
 - Phase 0 retired numeric progress tracking; PR #3 OPEN/DRAFT/unmerged; Phase 1 NOT STARTED; no APK.
 
@@ -347,7 +347,7 @@
 
 
 ### 2026-12-08 — AUD-122 multimodal attachment delivery
-- Traced Android upload → Bridge `--file` → operator `run_agent_turn(attachments=...)` → `llm_hub.build_vision_content/encode_attachment`. Found a source-level functional gap: uploads accept up to 25 MiB, but multimodal encoding rejects source files >6 MiB before resize; video is silently omitted when FFmpeg/contact-sheet extraction is unavailable; absent/invalid attachment encoding can still proceed as text-only; CLI fallback ignores attachments entirely. This can make UI look as though an attachment was analyzed when it was not.
+- Traced Android upload → Bridge `--file` → operator `run_agent_turn(attachments=..)` → `llm_hub.build_vision_content/encode_attachment`. Found a source-level functional gap: uploads accept up to 25 MiB, but multimodal encoding rejects source files >6 MiB before resize; video is silently omitted when FFmpeg/contact-sheet extraction is unavailable; absent/invalid attachment encoding can still proceed as text-only; CLI fallback ignores attachments entirely. This can make UI look as though an attachment was analyzed when it was not.
 - Added AUD-122 / Section 82 to `phase-0/audit-progress`, commit `de7c5ceb76cbf3a5bae962943bf637054e2a23ab`. OPEN, source-level only; no production patch/tests/device/provider run.
 - Phase 0 remains IN PROGRESS / NOT ACCEPTED; no percentage change, no APK, no PR merge. Existing AUD-121, AUD-53, AUD-54 remain open.
 - Next: inspect generation/render orchestration for state transitions, cancellation, and restart recovery; then prepare a deterministic remediation/test sequence for open P1 findings.
@@ -395,7 +395,7 @@
 - Found AUD-124 / Section 85: both `DELETE /workspaces/:name` and `DELETE /api/projects/:name` call `deleteWorkspace()` without checking or cancelling an active render. The deletion recursively removes the workspace while `executeRenderPipeline()` can still be running asynchronously against paths under that workspace; the render job remains in the in-memory Map. Recreating the same workspace name before the old process exits creates a path/identity race. Static source finding only; no race test/device reproduction.
 - Recorded finding on `phase-0/audit-progress`, commit `2b38f9635a6a08c9038727f434b9e64dcc23bd8e`. No production code changed.
 - Revalidated AUD-123 candidate PR #8 exact head `0f0a5ceb1ecd8ec6b7be3313721cd35d064c1b6d`: Engine Tests run `47974375225` completed SUCCESS (run #299); candidate CI evidence only. PR #8 remains draft/open/unmerged. PR #4–#8 remain separate draft candidates and must not be assumed present on main.
-- Fase 0 remains **retired numeric audit metric**. Open evidence gates include physical Android FFmpeg/FFprobe, full UI→Bridge→engine→output workflow, Gallery/restart, live free-provider behavior, and deterministic concurrency/fault-injection tests for persistence and lifecycle findings. Fase 1 NOT STARTED/unauthorized. No APK packaging.
+- Fase 0 remains **retired audit scorecard**. Open evidence gates include physical Android FFmpeg/FFprobe, full UI→Bridge→engine→output workflow, Gallery/restart, live free-provider behavior, and deterministic concurrency/fault-injection tests for persistence and lifecycle findings. Fase 1 NOT STARTED/unauthorized. No APK packaging.
 - Next: continue Phase 0 audit of Android startup/Bridge lifecycle and workspace/session cleanup interactions; prepare a single prioritized acceptance matrix. Do not modify production code or begin Phase 1 until explicitly authorized.
 
 ### 2026-12-08 — AUD-125/AUD-126 Android runtime audit checkpoint
@@ -413,13 +413,13 @@
 - Source review menemukan blok fallback terakhir pada `engine/task_router.py::select_best_route()` mengabaikan `_quota_ok()` setelah kandidat prioritas/fallback kosong. Jika semua provider terkonfigurasi berstatus exhausted, router masih dapat mengembalikan provider pertama yang modelnya cocok.
 - Dicatat sebagai AUD-128 / Section 89 pada `phase-0/audit-progress`, commit `79d3135b525fedd439a72e551568b0e131833c56`. Source-level finding; belum ada patch atau regression test.
 - Audit lanjutan memeriksa Android lifecycle entry points dan AI routing. `MainActivity.onResume()` dapat memanggil `ensureServerRunning()` dari thread terpisah, sedangkan service start/stop juga mengendalikan runtime; ini memperkuat kebutuhan single lifecycle coordinator pada AUD-126. `StudioRepository.deleteWorkspace()` membentuk URL dengan nama workspace tanpa URL encoding; perlu validasi batas nama pada API sebelum diputuskan sebagai temuan terpisah.
-- Phase 0 tetap **retired numeric audit metric**. Phase 1 NOT STARTED/unauthorized. No production changes, no APK.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED. Phase 1 NOT STARTED/unauthorized. No production changes, no APK.
  
 
 ### 2026-12-08 — AUD-129 workspace deletion while AI chat is active
 - Source review menemukan `deleteWorkspace()` menghapus file sesi yang terhubung workspace, tetapi tidak menghentikan child process di `activeChatProcs`. Handler child process masih dapat memanggil `saveSession()` setelah delete dan membuat kembali file JSON sesi; ini dapat menghasilkan sesi yatim dan callback chat terlambat.
 - Dicatat sebagai AUD-129 / Section 90 di `phase-0/audit-progress`, commit `b6239b5f684c2688c9315d9ae32ce1bbdb4599ee`. AUD-128 juga diperluas: execution loop `llm_hub.py` hanya melewati kandidat exhausted jika masih ada kandidat berikutnya; kandidat terakhir yang exhausted masih bisa dipanggil. Bukti tambahan ada di commit `71b38d549363d5e8f734d7f2de2c6e893728c0b0`.
-- Tidak ada production patch atau reproduksi test pada checkpoint ini. Phase 0 tetap retired numeric audit metric; Phase 1 unauthorized; no APK.
+- Tidak ada production patch atau reproduksi test pada checkpoint ini. Phase 0 remains IN PROGRESS / NOT ACCEPTED.
  
 
 ### 2026-12-08 — AUD-130 Gallery refresh failure state
@@ -451,7 +451,7 @@
 
 ### 2026-12-08 — AUD-128 candidate CI green; docs ancestry pending
 - PR #9 candidate `37a17f657f4f4040f77118becaeff5d2c2ca84f0`: Engine Tests run `48006916881` SUCCESS (Python compile + 54 tests; Node syntax/authentication; Android Kotlin compile). No APK packaging.
-- Current main after progress docs: `7cf1c8939a37344e0032bdefd912f359ebbd519a`. Compare main...PR #9: 7 ahead / 2 behind, diverged. The 2 behind commits are documentation-only (`PROJECT_MEMORY.md`, `SESSION_HANDOFF.md`); implementation diff is limited to router/hub plus regression tests. Reconcile docs ancestry and rerun checks on the final candidate before merge.
+- Current main after progress docs: `7cf1c8939a37344e0032bdefd912f359ebbd519a`. Compare main..PR #9: 7 ahead / 2 behind, diverged. The 2 behind commits are documentation-only (`PROJECT_MEMORY.md`, `SESSION_HANDOFF.md`); implementation diff is limited to router/hub plus regression tests. Reconcile docs ancestry and rerun checks on the final candidate before merge.
 - PR #9 remains OPEN/DRAFT/unmerged. Do not merge yet. The automated candidate gate is green; live provider/quota behavior is still unverified. Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 NOT STARTED/unauthorized; APK deferred.
 - Next: reconcile PR #9 docs ancestry, then continue Phase 0 remediation AUD-131 (canonical media resolver), AUD-129 (active chat/session deletion lifecycle), and AUD-130 (Gallery error/stale-data contract). Keep all source-only work separate from device acceptance claims.
 
@@ -628,7 +628,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Updated docs/BRANCH-GUIDE.md (commit 4ee239ee87eeb7ffb987b49f49ca3869f7b30f83) with a 45-ref map and current Fase 0 acceptance gates. Updated README.md (commit 528ba25e6b029bb61d1a14fda2a22a168f255d0d) so baseline, roadmap, audit, branch guide, CI evidence, and blockers agree.
 - Physical Android acceptance remains NOT RUN. Local runtime has no adb, fastboot, Android emulator, gcloud, or attached USB device. The manual workflow .github/workflows/android-device-acceptance.yml requires FIREBASE_SERVICE_ACCOUNT_JSON and FIREBASE_PROJECT_ID; this session cannot inspect secret values or dispatch the workflow. No physical Termux manifest, on-device FFmpeg/FFprobe, Gallery/MediaStore, force-stop/restart, or UI-to-final-video E2E result is claimed.
 - Live zero-cost provider acceptance remains NOT RUN; no provider credential or real provider execution was used. Do not infer live response or zero input/output price from static catalog/tests.
-- Fase 0 remains retired numeric audit metric on the historical audit deliverable score, IN PROGRESS — NOT ACCEPTED. Phase 1 remains unauthorized. No production source changed; no APK was built.
+- Fase 0 remains retired audit scorecard on the historical audit deliverable score, IN PROGRESS — NOT ACCEPTED. Phase 1 remains unauthorized. No production source changed; no APK was built.
 - Next action: obtain a supported ARM64 Android device through the existing Firebase Test Lab workflow or documented local USB lane, execute the physical acceptance checklist, capture logs/results, then run a real zero-cost provider acceptance and update only the blockers backed by evidence. Do not create another overlapping fix branch or rebuild APKs as a readiness shortcut.
  
 ### 2026-12-09 — Phase 0 device-acceptance reconciliation
@@ -646,7 +646,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 ### 2026-12-09 — Product readiness score re-baseline
 
 - Owner requested that the historical 84 score become a product-readiness basis. Recalculated using a separate evidence-weighted product-readiness rubric; did not simply relabel 84.
-- **Product readiness: NOT READY — NOT READY.** Historical audit deliverable completion remains retired numeric audit metric and is explicitly kept as a separate metric.
+- **Product readiness: NOT READY.** Historical audit deliverable completion remains retired audit scorecard and is explicitly kept as a separate metric.
 - Score basis (credits/weights): core user E2E 3/25; Android ARM64 runtime/bootstrap/Bridge 3/15; media pipeline/FFmpeg/FFprobe 6/15; zero-cost AI live path 4/15; persistence/Gallery/recovery 4/10; security/privacy/data integrity 8/10; repeatable automated regression 9/10. Total NOT READY.
 - Rationale: code-level pathways and automated tests earn partial credit only. No physical Android execution, full UI-driven provider→assets→render→Gallery E2E, Bridge PID restart verification, or live zero-cost provider response/pricing/quota/fallback was evidenced. See audit report Section 104 for point-by-point reasoning and scoring thresholds.
 - Hard gates: full UI E2E, real ARM64 bootstrap/runtime/Bridge/FFmpeg/FFprobe and restart acceptance, and at least one live zero-cost provider with verified zero input/output prices, quota and safe fallback. A numeric score cannot override these gates.
@@ -657,10 +657,10 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 ### 2026-12-09 — Re-baseline consistency verification
 
 - Verified main at `323cb1e4563e7e641d1e340011175cee4185e314`. Compare from code-bearing CI SHA `07f8fc71a784058044f9cd818ef11f1e8db77848`: 21 commits ahead, 0 behind; all changed paths are documentation only (`PROJECT_MEMORY.md`, `README.md`, `SESSION_HANDOFF.md`, `docs/BRANCH-GUIDE.md`). Product source tree remains identical to the CI-tested code baseline.
-- Re-fetched all six current source-of-truth documents (README, Branch Guide, Project Memory, Session Handoff, roadmap branch, audit branch). All show the new **NOT READY product readiness** and distinguish **retired numeric audit metric audit deliverable completion**.
+- Re-fetched all six current source-of-truth documents (README, Branch Guide, Project Memory, Session Handoff, roadmap branch, audit branch). All show the new **NOT READY product readiness** and distinguish **retired audit scorecard audit deliverable completion**.
 - Arithmetic check: weights 25+15+15+15+10+10+10 = 100; credits 3+3+6+4+4+8+9 = 37.
 - Rechecked run `48111163763`: both CI jobs completed SUCCESS; Python/Node suites and Android compile/JVM/instrumentation-source steps succeeded. No physical device or provider-live test is implied.
-- No product code changed and no tests were run in this re-baseline session. Phase 0 remains IN PROGRESS / NOT ACCEPTED. Readiness remains **NOT READY — NOT READY** until fresh runtime/E2E/provider evidence is delivered.
+- No product code changed and no tests were run in this re-baseline session. Phase 0 remains IN PROGRESS / NOT ACCEPTED. Readiness remains **NOT READY** until fresh runtime/E2E/provider evidence is delivered.
 
 
 ### 2026-12-09 — First source remediation merged (PR #38)
@@ -747,7 +747,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - No APK packaging, Android device run, actual ARM64/Termux bootstrap, on-device FFmpeg/FFprobe, Gallery/restart/media acceptance, live provider request, or full UI-driven production E2E occurred.
 - PR #43 is the only known open PR at handoff: `fix/workspace-create-canonical-name-20261209`, exact head `64f7c5639783d18894f09c8cd1b0132c7e855c26`, still OPEN/DRAFT. It fixes Android navigation to use Bridge's canonical workspace name. Runs `48201373530` and `48201432502` were IN_PROGRESS at last check; Python jobs passed, Android jobs were still compiling. Re-fetch exact PR status/runs before any merge.
 - Next source-level lifecycle issue found on main: Gallery refresh catches `CancellationException` and converts cancellation to an ordinary error; WorkspaceListScreen and WorkspaceDetailsScreen `LaunchedEffect` wrap suspend refresh calls in `runCatching`, which swallows cancellation. Once PR #43 is settled, fix `refreshGallery()` to reset loading and rethrow cancellation and remove those `runCatching` wrappers so a leaving screen cannot carry on with the next refresh call. Add focused tests where possible; do not overlap PR #43 changes to `StudioRepository.kt`.
-- Readiness remains **NOT READY — NOT READY**. Historical audit deliverable scorecard retired is distinct. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 NOT STARTED/unauthorized. Release APK is out of scope until hard acceptance gates pass.
+- Readiness remains **NOT READY**. Historical audit scorecard retired is distinct. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 NOT STARTED/unauthorized. Release APK is out of scope until hard acceptance gates pass.
 - Physical-device acceptance workflow `.github/workflows/android-device-acceptance.yml` needs repo secret `FIREBASE_SERVICE_ACCOUNT_JSON` and variable `FIREBASE_PROJECT_ID`, or local ARM64 USB access. The available GitHub actions connector has no workflow-dispatch operation and no device is attached here; do not claim device acceptance or request credentials in chat.
 
 
@@ -774,7 +774,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - PR #47 post-merge run `48203900428` is at exact main SHA `cbde20c`; Python job passed, Android job was still running at handoff. Re-fetch final result.
 - PR #43/#44/#45 post-merge runs are SUCCESS: `48201770843`, `48202275370`, `48202841912` respectively. Provider SSE source fix `ac2b3db`, PR #42 workspace refresh `960faad` remain integrated; their post-merge runs are green.
 - PR #46 is closed duplicate; at checkpoint there are no open PRs and no branches deleted.
-- Product readiness remains **NOT READY — NOT READY**, historical audit docs completion **retired numeric audit metric** separate; Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 unauthorized.
+- Product readiness remains **NOT READY**, historical audit docs completion **retired audit scorecard** separate; Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 unauthorized.
 - Still unverified: physical Android ARM64 bootstrap/SYMLINKS, Termux/Bridge startup and restart, on-device FFmpeg/FFprobe, real Gallery/media playback/range/delete/recovery, full UI→provider→assets→render→Gallery E2E, and live zero-cost provider price/quota/fallback. CI is not device acceptance; no APK release packaged.
 - Immediate next action: verify run `48203900428`; then continue next concrete source blocker after auditing current main. Do not reopen old PR branches or create overlapping work. Use existing physical acceptance lane when repository Firebase secret/variable or local ARM64 access exists; no secrets sent in chat.
 
@@ -801,7 +801,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - PR #50 merged `8dcea1d`: render status polling effect now keys on `isRendering` and stops after terminal state. Exact push/PR CI `48205615903` / `48205655003` SUCCESS; post-merge `48206063948` SUCCESS.
 - PR #51 merged `ab7506c`: usage/quota ledger now serializes read-modify-write through thread + process locks; avoids lost updates between workers. Exact PR head `c64537f300e92b4ac7b4800bc285933072c0d3e1`; push/PR CI `48205535088` / `48206053974` SUCCESS; post-merge `48206380121` SUCCESS (188 Python / 78 Node + Kotlin/JVM/instrumentation-source compile).
 - Earlier merged: PR #42 workspace false-empty-state repair; #43 canonical workspace creation name; #44 AI artifact filesystem confinement + protect `project.json`; #45 refresh cancellation propagation; #47 render status retries and per-workspace state; provider SSE terminal validation commit `ac2b3db`. PR #46 duplicate closed.
-- Product readiness remains **NOT READY NOT READY**; historical audit output retired numeric audit metric is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized.
+- Product readiness remains **NOT READY**; historical audit output retired audit scorecard is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized.
 - No APK packaged. Not yet verified on a physical Android ARM64 device: Termux/bootstrap/SYMLINKS, Bridge startup/restart, FFmpeg/FFprobe, Gallery media lifecycle, full user-driven UI→provider→assets→render flow, or real zero-cost-provider billing/quota/fallback.
 - Next: audit actual free-provider routing/catalog provenance and live quota/fallback constraints; do not claim zero cost from static allowlists alone. Continue one consolidated remediation stream with exact-head CI. Device lane only when actual ARM64 device or approved Firebase repo configuration is available. Branch cleanup remains outstanding; classify all 61 refs before deleting any.
 
@@ -813,7 +813,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Audit report Section 113 commit: `68c6ed9d977907c620562b970f1c0a95fbe5c417` on `phase-0/audit-progress`. Roadmap update: `16be752e31c158e56f68522f4010958473bf6fdc0` on `docs/content-studio-roadmap`.
 - Post-merge main run `48207822940` on exact SHA `40dea2e7f19b2f03aa065ae4e19eee5bb9d27f0a`: Python passed; Android compile job was still running at checkpoint. Recheck before finalizing.
 - Earlier batches #48–#51 remain integrated and their post-merge checks passed. Do not reopen or duplicate them.
-- Product readiness remains NOT READY NOT READY; historical audit deliverable scorecard retired is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. No physical Android ARM64, live provider billing/quota/fallback, full user E2E, or release APK acceptance.
+- Product readiness remains NOT READY; historical audit scorecard retired is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. No physical Android ARM64, live provider billing/quota/fallback, full user E2E, or release APK acceptance.
 - Next action: verify run `48207822940`, then continue live free-provider and full workflow acceptance gaps. No APK packaging. Branch cleanup remains incomplete; inspect and classify all refs before deletion.
 
 ## Handoff — 9 December 2026 (after PR #53)
@@ -824,7 +824,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Main post-merge run `48208635033`: Python 192 PASS; Android job was still running at checkpoint.
 - PR #54 is an active follow-up on `fix/openrouter-pricing-evidence-freshness-20261209`, exact head `1381266ac1756cd2788ccc02ad33de83be484e06`; adds 24h TTL for persisted OpenRouter price evidence. Its base is before PR #53; verify mergeability and exact-head checks. Do not duplicate its work.
 - Audit Section 114 commit `b286a3a3ee50905d99a5187e9db8cb1ded4577ca`; roadmap update `1daa216c4a9342d382291d171284fc1f37688156`.
-- Product readiness NOT READY NOT READY; audit deliverable scorecard retired is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android/device E2E and live provider pricing/quota/fallback remain unverified. No APK packaging.
+- Product readiness NOT READY; audit scorecard retired is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android/device E2E and live provider pricing/quota/fallback remain unverified. No APK packaging.
 - Next: verify `48208635033`; finish PR #54; continue the real Android ARM64 and full user E2E/live-provider acceptance blockers.
 
 ## Handoff — 9 December 2026 (after PR #54)
@@ -834,7 +834,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - PR #54 merged as `50ff73483aa9d23c0aa2c4ec6f75646a00cffaeb`: OpenRouter price evidence includes `verified_at` and expires after 24 hours; stale/missing/future/boolean timestamps fail closed. Exact PR head `1381266ac1756cd2788ccc02ad33de83be484e06`; push/PR runs `48208496395` / `48208502817` SUCCESS (190 Python tests and Android jobs).
 - Main post-merge run `48208857838`: Python 193 tests PASS; Android job was still running at checkpoint.
 - Audit Section 113–114 commit `7a8d5912859f586c4c50ad6b9d53616980df4548`; roadmap update `4d5a193b73afb1d1df0bce1cde02857e687a82f9`.
-- Product readiness NOT READY NOT READY; historical audit deliverable scorecard retired is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android ARM64, live provider billing/pricing/quota/fallback, and full user E2E remain unverified. No APK packaging.
+- Product readiness NOT READY; historical audit scorecard retired is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android ARM64, live provider billing/pricing/quota/fallback, and full user E2E remain unverified. No APK packaging.
 - Next: verify run `48208857838`, then continue the remaining live-provider and physical Android acceptance blockers. Do not duplicate PR #48–#54.
 
 ## Handoff — 9 December 2026 (after PR #54 post-merge CI)
@@ -842,7 +842,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - PR #54 post-merge run `48208857838` SUCCESS on `50ff73483aa9d23c0aa2c4ec6f75646a00cffaeb`: 193 Python tests; Kotlin compile, JVM tests, instrumentation-source compile passed.
 - PR #55 active: `fix/gemini-free-tier-unknown-auto-routing-20261209`, head `0718252399a4b0213ebb080eb1fd060f06b138db`. Auto Router excludes Gemini while project Free Tier status is unknown; manual selection remains with an explicit warning. Python exact-head push/PR checks passed (193 tests); Android exact-head checks still running. Do not merge before both pass.
 - Audit Section 115 commit `e18337c29144ad5aa35d3570ab99a5368311a1d0`; official docs support project-tier distinction. See Section 115.
-- Product readiness NOT READY NOT READY; audit deliverable scorecard retired separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android, live provider billing/quota, and full UI-to-output E2E remain unverified. No APK.
+- Product readiness NOT READY; audit scorecard retired separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android, live provider billing/quota, and full UI-to-output E2E remain unverified. No APK.
 - Next: finish/review PR #55 exact-head CI, then continue live-provider and physical-device acceptance. Avoid duplicate Gemini billing-tier work.
 
 ## Handoff — 9 December 2026 (after PR #55)
@@ -852,7 +852,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Main post-merge run `48209552950`: Python 193 PASS; Android job still running at checkpoint.
 - PR #54 post-merge run `48208857838` SUCCESS (193 Python tests and Android jobs).
 - Audit Section 115 commit `eaef1f5ccbda26d96b2953d8ab619255dd8a5604`; roadmap update `b3d070c5daa6847dfa0c1a04f4891980d571de5a`.
-- Product readiness NOT READY NOT READY; audit deliverable scorecard retired separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android, live provider billing/pricing/quota/fallback, and full UI-to-output E2E remain unverified. No APK packaging.
+- Product readiness NOT READY; audit scorecard retired separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android, live provider billing/pricing/quota/fallback, and full UI-to-output E2E remain unverified. No APK packaging.
 - Next: verify `48209552950`, then continue real-device and live-provider acceptance. Avoid duplicating merged PR #48–#55 work.
 
 ## Handoff — 9 December 2026 (PR #55 post-merge verification)
@@ -861,7 +861,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - PR #55 post-merge run `48209552950` SUCCESS: 193 Python tests, Android Kotlin compile, JVM unit tests, instrumentation-source compile.
 - Branch inventory refreshed: 65 refs, 0 open PRs. PR #48–#55 merged; PR #46 duplicate closed. Three refs are 0 ahead / no diff candidates for pruning after workflow-reference checks. No refs deleted; connector has no delete-branch action.
 - Audit report Section 115 evidence commit `8909dd1c7efbbd3f08ff8ed11350a3971b3c2d23`.
-- Product readiness NOT READY NOT READY; audit deliverable scorecard retired separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android, live provider billing/quota, and full UI-to-output E2E remain unverified. No APK packaging.
+- Product readiness NOT READY; audit scorecard retired separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android, live provider billing/quota, and full UI-to-output E2E remain unverified. No APK packaging.
 - Next: continue physical Android and live provider acceptance. Do not duplicate PR #48–#55. Branch cleanup requires an authorized GitHub ref-delete operation unavailable in this connection.
 
 ## Handoff — 9 December 2026 (Phase 0 remediation active; PR #56)
@@ -881,7 +881,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Firebase Test Lab physical-device workflow has NOT been run. No physical device result is claimed; manual workflow requires Firebase secret/variable. No release APK built.
 - Audit Section 116 / AUD-133 commit `c1adcaa4d87ec4f7262936c86839d21508133805`; roadmap `eb0819526d5b965cab457e817452666d7876880a`; branch guide `72af911885399d94f4d102f013eda9f56205fdce`.
 - Branch inventory 67 refs, 0 open PR. Three stale 0-ahead refs remain candidates; deletion unavailable through this connector.
-- Product readiness NOT READY NOT READY; audit deliverable scorecard retired separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Live provider and physical Android/full E2E remain unverified.
+- Product readiness NOT READY; audit scorecard retired separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Live provider and physical Android/full E2E remain unverified.
 - Next: verify `48210659438` and `48210842203`, then execute physical acceptance only with authorized Firebase access. Continue Phase 0; do not build release APK prematurely.
 
 ## Handoff — 9 December 2026 (PR #56–#57 post-merge CI complete)
@@ -891,7 +891,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - PR #57 post-merge run `48210842203` SUCCESS: 203 Python tests and Android Kotlin/JVM/instrumentation-source compile.
 - Physical Firebase Test Lab workflow NOT RUN. CI did not execute instrumentation on a physical device; no device acceptance claim and no release APK packaging.
 - Audit report update `f53b321d28daa88c231cb25248caef967f334c05`; roadmap update `5e677772faf6ea50875cd8276dfc67645254063b`.
-- Product readiness NOT READY NOT READY; audit deliverable scorecard retired separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Live provider billing/quota and physical Android/full UI E2E remain hard gates.
+- Product readiness NOT READY; audit scorecard retired separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Live provider billing/quota and physical Android/full UI E2E remain hard gates.
 - Next: run physical device workflow only through an authorized workflow-dispatch path with Firebase credentials; continue remaining Phase 0 source and live-provider acceptance. Do not prioritize release APK.
 
 ## Handoff — 9 December 2026 (PR #58 validation active)
@@ -902,7 +902,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - PR #58: https://github.com/vinzhy80/Ghjs/pull/58, branch `fix/context-memory-persistence-contract-20261209`, exact head `e5a7988909c0f0a3f109450898e4a55fea00bc8e`. Context-manager writes now raise a typed persistence error; Agent Hub returns a successful model answer with explicit `memory_persisted=false` / `memory_warning` metadata when history or working-memory persistence fails; Android shows the warning. Exact-head push run `48211579739`: Python 212 tests SUCCESS; Android compile in progress. PR run `48211587824`: Python SUCCESS; Android compile in progress. Do not merge until both exact-head workflows pass.
 - Latest inventory: 69 branch refs, one open PR (#58). No ref cleanup performed; connector exposes no delete-branch operation.
 - Firebase Test Lab workflow still requires `FIREBASE_SERVICE_ACCOUNT_JSON` and `FIREBASE_PROJECT_ID`; physical execution NOT RUN, and no device pass is claimed.
-- Product readiness NOT READY NOT READY; audit deliverable scorecard retired separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. No release APK.
+- Product readiness NOT READY; audit scorecard retired separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. No release APK.
 - Next: finish PR #58 Android CI and post-merge CI; continue Phase 0 only after verified evidence. Do not repeat completed audits or duplicate merged changes.
 
 ## Handoff — 9 December 2026 (AUD-111 merged through PR #58)
@@ -924,7 +924,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - PR #59 closed as duplicate; no duplicate merge.
 - Main post-merge run `48211944566` was still running at checkpoint.
 - Audit Section 117 commit `72d88af1ad700816dad02ac405072c8bad4e52e5`; roadmap `e56bf2f73b3feead7bff20593571901cb55d9306`; branch guide `f885cbf19b9df6d6e5ef73ac4f5f752354f50bd4`.
-- Product readiness NOT READY NOT READY; audit deliverable scorecard retired separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android, live provider billing/quota, and full E2E remain unverified. No APK packaging.
+- Product readiness NOT READY; audit scorecard retired separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android, live provider billing/quota, and full E2E remain unverified. No APK packaging.
 - Next: verify `48211944566`; continue physical-device and live-provider acceptance, plus context-state corruption recovery. Avoid duplicate PR #58.
 
 ## Verification update — PR #58 post-merge CI
@@ -939,7 +939,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - PR #60 active, exact head `1b701fbd946efff4caff0b7bd09f9782ab3c348c`: AUD-134 preserves malformed/unreadable session-state files and prevents silent reset/overwrite.
 - Python tests 219 PASS on push/PR runs `48212566302` / `48212591589`; Android compile/JVM/instrumentation-source checks still running. No merge until exact-head checks pass.
 - Audit Section 118 commit `c9cb4d0be0e5d6da7478f9db49bf9adcc90cbf57`.
-- Branch refs 70, open PR 1. Product readiness NOT READY NOT READY; audit deliverable scorecard retired separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android and live provider acceptance remain unverified. No APK packaging.
+- Branch refs 70, open PR 1. Product readiness NOT READY; audit scorecard retired separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android and live provider acceptance remain unverified. No APK packaging.
 - Next: complete PR #60 CI, then continue remaining Phase 0 gates.
 
 ## Handoff correction — 9 December 2026
@@ -957,7 +957,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Post-merge main run `48213106325` queued at checkpoint.
 - Audit Section 118 commit `b53105e050d1caa4b2f76771f27b6825b62d4f84`; roadmap `60f626a745b8e7803a2861134f284e5db78e1b93`.
 - Branch inventory 71 refs / 0 open PR. PR #59 duplicate closed; no refs deleted.
-- Product readiness NOT READY NOT READY; audit deliverable scorecard retired separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android, live provider billing/quota, and full UI-to-output E2E remain unverified. No APK.
+- Product readiness NOT READY; audit scorecard retired separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android, live provider billing/quota, and full UI-to-output E2E remain unverified. No APK.
 - Next: verify `48213106325`, then continue remaining physical-device and live-provider acceptance. Avoid duplicate PR #58–#60.
 
 ## Handoff — 9 December 2026 (PR #60 merged; PR #61 active)
@@ -1002,7 +1002,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 ### Batas dan next action
 - CI PASS bukan device acceptance. Workflow Firebase Test Lab bersifat manual dan memerlukan secret `FIREBASE_SERVICE_ACCOUNT_JSON` + variable `FIREBASE_PROJECT_ID`; workflow belum dijalankan dan koneksi GitHub saat ini tidak menyediakan aksi workflow-dispatch.
 - Instrumentation source yang tersedia memakai direct Bridge render; belum mencakup user-driven UI/provider flow atau Android MediaStore/System Gallery. Live provider zero-cost/billing/quota/fallback juga belum diuji.
-- Product readiness terakhir NOT READY — NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi. audit deliverable scorecard retired adalah ukuran berbeda. Tidak ada APK release.
+- Product readiness terakhir NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi. audit scorecard retired adalah ukuran berbeda. Tidak ada APK release.
 - Lanjutkan rekonsiliasi diff unik tersisa dan audit alur E2E/provider. Jangan menghapus refs tanpa bukti branch tidak menyimpan perubahan unik/dependensi; jangan memprioritaskan build APK.
 ### Branch audit lanjutan — 9 Desember 2026
 
@@ -1038,7 +1038,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Jalankan physical-device acceptance manual dan buktikan Bootstrap, FFmpeg/FFprobe, user-driven UI render, Gallery/MediaStore, playback, delete, restart, dan persistence.
 - Buktikan provider live gratis: harga input/output nol, kuota, billing, rate limit, fallback dan usage evidence.
 - 74 branch refs; 64 PR historis (33 merged, 31 closed-unmerged), 0 open. Branch fix PR #64 tetap sebagai arsip; delete refs belum dilakukan.
-- Product readiness tetap NOT READY NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi. Tidak ada APK release build.
+- Product readiness tetap NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi. Tidak ada APK release build.
 
 ## Handoff — setelah PR #65 (9 Desember 2026)
 
@@ -1054,7 +1054,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Branch `fix/ytdlp-forced-public-egress-proxy-20261209` sedang mengembangkan proxy loopback yang mem-pin public destinations. Re-fetch current branch head and CI, review protocol coverage and bypass paths, and do not merge docs from that divergent branch wholesale.
 - Physical-device acceptance tetap NOT RUN: Firebase Test Lab memerlukan secret `FIREBASE_SERVICE_ACCOUNT_JSON` dan variable `FIREBASE_PROJECT_ID`; tidak tersedia action dispatch dari koneksi GitHub saat ini. Jangan mengklaim FFmpeg/FFprobe, Gallery/MediaStore, app/Bridge restart, atau full UI E2E telah berjalan di device nyata.
 - Live provider request, actual zero-dollar billing, account-specific quota/rate limits, dan fallback belum terbukti.
-- Product readiness tetap NOT READY — NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. No APK release build.
+- Product readiness tetap NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. No APK release build.
 - Next: close/review residual yt-dlp egress with exact-head tests, then pursue authorized physical-device and provider-live acceptance. Avoid repeating AUD-136/AUD-135/#64 work.
 
 ## Handoff — 9 Desember 2026 setelah PR #66
@@ -1075,7 +1075,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Run manual Firebase Test Lab lane after required secret/variable are configured and available through an authorized workflow-dispatch action; that action is not exposed by the current GitHub connector.
 - Validate on physical Android: actual bootstrap, FFmpeg/FFprobe, UI-driven render, Gallery/MediaStore/System Gallery, playback, delete, kill/restart and persistence.
 - Verify live provider zero-cost claims from actual price/quota/billing/usage evidence and exercise fallback/RPM handling.
-- Maintain product readiness NOT READY — NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 not authorized. Audit completeness retired numeric audit metric is not product readiness.
+- Maintain product readiness NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 not authorized. Audit completeness retired audit scorecard is not product readiness.
 - Keep release APK packaging deferred.
 
 ## Handoff — AUD-137/AUD-138 dicatat (9 Desember 2026)
@@ -1084,7 +1084,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - AUD-137 merekam PR #66 egress proxy pada jalur yt-dlp HTTP(S), exact-head + post-merge tests hijau. Jangan klaim OS-level sandbox; physical device/live provider belum dijalankan.
 - AUD-138 merekam false failure di project-copy success log; fix project_name → opts.project dan regression copy-to-workspace + JSON success ada pada PR #66.
 - PR #66 main merge SHA 6cffdacba4b0f28a115d05d66f4be85cde7f98d8; exact PR checks 253 Python / 78 Node / Android compile pass; post-merge Engine Tests run 48221065806 SUCCESS 2/2.
-- Phase 0 IN PROGRESS / NOT ACCEPTED; Product readiness NOT READY NOT READY; audit deliverable scorecard retired terpisah; Phase 1 unauthorized; no APK build.
+- Phase 0 IN PROGRESS / NOT ACCEPTED; Product readiness NOT READY; audit scorecard retired terpisah; Phase 1 unauthorized; no APK build.
 - Remaining hard gates: physical Android ARM64 bootstrap/runtime, FFmpeg/FFprobe, user-driven UI→AI/assets→render→Gallery/MediaStore/playback/delete/restart, dan provider-live zero-cost billing/quota/fallback.
 
 
@@ -1094,7 +1094,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - PR #67 shared path-name validation pada media download merged; backslash aliases ditolak via engine.workspace_paths.validate_workspace_name(). Exact push/PR + post-merge CI SUCCESS 2/2; 253 Python / 78 Node / Android compile/JVM/instrumentation.
 - PR #68 AUD-140 merged. Missing --project workspace fails before yt-dlp/network; workspace is revalidated before copy, and deletion during download yields error rather than JSON success while Library artifact remains. Exact push/PR + post-merge CI SUCCESS 2/2; 255 Python / 78 Node / Android compile/JVM/instrumentation.
 - Audit Section126 = AUD-140; PR #67 is a follow-up to AUD-136. Inventory 78 branch refs; 68 PR historical (37 merged,31 closed-unmerged), 0 open; no branch refs deleted.
-- Product readiness NOT READY NOT READY; audit deliverable scorecard retired separate; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase1 unauthorized. Physical device/runtime and provider-live gates remain unverified. No APK.
+- Product readiness NOT READY; audit scorecard retired separate; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase1 unauthorized. Physical device/runtime and provider-live gates remain unverified. No APK.
 
 
 ### 2026-12-09 11:13 WIB — Continuation checkpoint after PR #68
@@ -1104,7 +1104,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Re-read the current Phase 0 audit report on `phase-0/audit-progress` (blob `6d4a22697537e25e5e5aee0552bcb109801b42df`), current device acceptance workflow, instrumentation suite, and device acceptance procedure. Existing device suite covers bootstrap/Bridge health, local FFmpeg/FFprobe smoke, direct Bridge render, output metadata, Gallery repository listing, app-process restart, and Bridge-process restart. It does not establish full user-driven UI/provider workflow or Android System Gallery/MediaStore behavior.
 - Confirmed Firebase Test Lab workflow is manual and requires repository secret `FIREBASE_SERVICE_ACCOUNT_JSON` plus variable `FIREBASE_PROJECT_ID`. This session did not dispatch the workflow; no physical-device, live provider/billing, or full UI E2E test was run. No APK packaging was run.
 - No production source or test code was changed in this continuation. No new source defect was established by the checks performed; avoid creating another overlapping remediation branch or repeating already-merged fixes.
-- Phase 0 remains IN PROGRESS / NOT ACCEPTED. Product readiness remains NOT READY; historical audit score retired numeric audit metric is not product readiness. Phase 1 remains unauthorized. APK remains deferred.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED. Product readiness remains NOT READY; historical audit score retired audit scorecard is not product readiness. Phase 1 remains unauthorized. APK remains deferred.
 - Next concrete work: continue only from current main with a source-backed, non-duplicate defect and exact-head regression/CI; separately obtain authorized Firebase QA configuration to run the existing physical-device suite, then close the explicit UI→provider→asset→render→Gallery/MediaStore acceptance gap. Do not claim any device/provider gate closed until evidence is captured.
 
 
@@ -1118,7 +1118,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Durable documentation updated: Phase 0 audit branch now contains Section 127 / AUD-141 (commit `456801e345be9b6d14d28f321f26e3cf6af6e18c`); official roadmap branch records the same evidence (commit `a31f54a78bab20dc67c9677550c01e2028ee1a80`); README and branch guide on main include PR #69 and current inventory.
 - Repository inventory after PR #69: **79 branch refs**, **69 historical PRs** (38 merged, 31 closed-unmerged), **0 open PRs**. The merged feature branch remains as an archive; no branch refs were deleted.
 - No physical Android device workflow was dispatched, no live provider/billing/quota request was made, no full UI-driven production workflow was run, and no release APK was packaged. Firebase Test Lab still requires repository secret `FIREBASE_SERVICE_ACCOUNT_JSON` and variable `FIREBASE_PROJECT_ID` (or a connected physical ARM64 device for the local test lane).
-- Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Product readiness remains **NOT READY — NOT READY**; audit deliverable score **retired numeric audit metric** remains separate. Phase 1 is unauthorized. APK packaging remains deferred.
+- Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Product readiness remains **NOT READY**; audit deliverable score **retired audit scorecard** remains separate. Phase 1 is unauthorized. APK packaging remains deferred.
 - Next: continue from this current mainline with a new, non-duplicate Phase 0 source defect and exact-head regression; separately obtain authorized physical-device QA execution and live free-provider evidence. Do not claim device/provider/UI end-to-end acceptance from CI-only results.
 
 
@@ -1133,7 +1133,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Main README and `docs/BRANCH-GUIDE.md` reflect PR #69/#70, inventory, and test evidence. Latest README update `1f30b1228625826d78a21238ab49e6c77bad1387`; latest branch-guide update/current main pre-handoff `3f68ec2d93b83f2a4f211f2f1518501139f195a9`.
 - Current repository inventory: **80 branch refs**, **70 PRs** (39 merged, 31 closed-unmerged), **0 open PRs**. Merged source branches remain as archives; no branch ref deleted.
 - No Firebase Test Lab run, local USB physical-device run, actual Android FFmpeg/FFprobe runtime acceptance, MediaStore/System Gallery validation, full user-driven UI→provider→assets→render→Gallery E2E, restart acceptance on a physical device, or live zero-cost provider/billing/quota/fallback test was run in these two PRs. CI compile/source tests must not be reported as those acceptance results. No release APK was built.
-- Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Product readiness remains **NOT READY — NOT READY**; audit deliverable score **retired numeric audit metric** is separate. Phase 1 remains unauthorized; APK packaging deferred.
+- Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Product readiness remains **NOT READY**; audit deliverable score **retired audit scorecard** is separate. Phase 1 remains unauthorized; APK packaging deferred.
 - Next: continue source-backed, non-duplicate Phase 0 remediation and regression work. In parallel, close actual Android/provider/user-flow acceptance gates only when a physical-device run and live-provider evidence are available. Note legacy router process-concurrency serialization remains outside PR #70 and must not be treated as closed by its atomic-write fix.
 
 
@@ -1149,7 +1149,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - README and branch guide reflect source baseline PR #70 and the final post-merge pass. README update `1f30b1228625826d78a21238ab49e6c77bad1387`; branch-guide update / main at this checkpoint `3f68ec2d93b83f2a4f211f2f1518501139f195a9`.
 - Repository inventory: **80 branch refs**, **70 PRs** (39 merged, 31 closed-unmerged), **0 open PRs**. Merged remediation branches remain archived; no branch refs were deleted.
 - Boundary: no Android physical-device acceptance, Android filesystem fault injection, concurrent legacy-router process test, live-provider billing/quota/fallback, or full UI→provider→assets→render→Gallery/MediaStore E2E was executed by PR #70. The atomic-write fix does **not** close concurrent read-modify-write serialization; record this as a separate remaining source review/test target. No release APK was built.
-- Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Product readiness **NOT READY — NOT READY**; audit deliverable **retired numeric audit metric** is a separate metric. Phase 1 remains unauthorized; APK packaging remains deferred.
+- Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Product readiness **NOT READY**; audit deliverable **retired audit scorecard** is a separate metric. Phase 1 remains unauthorized; APK packaging remains deferred.
 - Next: inspect and test concurrent legacy-router pacing/ledger updates as a separate, non-overlapping issue; continue Phase 0 only and do not claim device/provider acceptance from CI evidence.
 
 
@@ -1164,7 +1164,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Main README updated with PR #71 and current counts in commit `6a2348be092ab3b0b17dbb65340c17a9cc0f8614`; main branch guide includes the PR #71 inventory row in commit `afd1d0fd89f16fc17b78c7162e167257a79613b3`.
 - Inventory after PR #71: **81 branch refs**, **71 historical PRs** (40 merged, 31 closed-unmerged), **0 open PRs**. Merged feature branches remain archived; no branch refs were deleted.
 - Boundaries: no physical-device Android stress test, actual provider rate-limit/billing/quota request, full UI→provider→assets→render→Gallery/MediaStore E2E, or APK build. The cross-process lock regression uses POSIX fork in GitHub CI; this is not device acceptance. Runtime scheduler delays after a reserved slot are not a hard real-time guarantee.
-- Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Product readiness remains **NOT READY — NOT READY**; historical audit deliverable score **retired numeric audit metric** remains separate. Phase 1 unauthorized; APK packaging deferred.
+- Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Product readiness remains **NOT READY**; historical audit deliverable score **retired audit scorecard** remains separate. Phase 1 unauthorized; APK packaging deferred.
 - Next source-backed issue identified for follow-up: Android crash-recovery handler posts CrashActivity launch onto the main looper and then blocks/sleeps before killing the process. When the uncaught exception occurs on the main thread, the posted launch cannot execute while that same thread sleeps; investigate and fix recovery launch in a separate Android process with a non-recursive crash-process guard. Do not claim this is a root-cause fix for any user-observed crash; it only makes crash diagnostics more reliable.
 
 
@@ -1179,7 +1179,7 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Main README updated with PR #72 and current inventory in commit `5062ea6771ca5eb3662d4e0914e755107f724221`; branch guide includes PR #72 in commit `619c9f43338702a2f4360c30ba38799fd1f0be7e`.
 - Repository inventory: **82 branch refs**, **72 PRs** (41 merged, 31 closed-unmerged), **0 open PRs**. Merged remediation branches remain archived; no branch refs were deleted.
 - Boundaries: no crash injection on a physical Android device, no evidence that background-activity-launch restrictions always permit the recovery screen, and no diagnosis/fix for the underlying exception that caused any particular crash. No physical-device full workflow, live provider/billing/quota/fallback, MediaStore/System Gallery E2E, or APK packaging was run.
-- Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Product readiness remains **NOT READY — NOT READY**; audit deliverable score **retired numeric audit metric** remains separate. Phase 1 unauthorized; APK packaging deferred.
+- Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Product readiness remains **NOT READY**; audit deliverable score **retired audit scorecard** remains separate. Phase 1 unauthorized; APK packaging deferred.
 - Next: continue non-duplicate source-level Phase 0 remediation and targeted regression tests, while treating physical-device FFmpeg/FFprobe, full user-driven UI→provider→asset→render→Gallery/restart, and live zero-cost-provider acceptance as separate hard gates. Do not label crash recovery as proof that the app's root crash issue is resolved.
 
 
