@@ -580,7 +580,8 @@ def _validate_media_download_url(raw_url: str) -> str:
     if parsed.username is not None or parsed.password is not None:
         raise ValueError("URL unduhan tidak boleh menyertakan kredensial tertanam")
     try:
-        port = parsed.port or (443 if scheme == "https" else 80)
+        explicit_port = parsed.port
+        port = explicit_port if explicit_port is not None else (443 if scheme == "https" else 80)
     except ValueError as exc:
         raise ValueError("Port URL unduhan tidak valid") from exc
     if not 1 <= port <= 65535:
