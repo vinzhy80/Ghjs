@@ -121,7 +121,10 @@ object StudioRepository {
                 )
                 parsed
             } catch (error: Exception) {
-                if (error is CancellationException) throw error
+                if (error is CancellationException) {
+                    _workspaceRefreshState.value = _workspaceRefreshState.value.copy(loading = false)
+                    throw error
+                }
                 // Keep the last successful list. An HTTP/network/schema failure
                 // must never be presented as a valid empty workspace collection.
                 _workspaceRefreshState.value = _workspaceRefreshState.value.copy(

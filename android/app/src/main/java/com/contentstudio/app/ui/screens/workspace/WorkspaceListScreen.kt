@@ -176,8 +176,9 @@ fun WorkspaceListScreen(
                     ) {
                         Text(
                             text = when {
-                                refreshState.loading || !refreshState.hasLoaded -> "Memuat workspace..."
+                                refreshState.loading -> "Memuat workspace..."
                                 !refreshState.error.isNullOrBlank() -> "Workspace tidak dapat dimuat"
+                                !refreshState.hasLoaded -> "Memuat workspace..."
                                 else -> "Belum ada workspace"
                             },
                             fontFamily = FontFamily.SansSerif,
@@ -187,8 +188,9 @@ fun WorkspaceListScreen(
                         )
                         Text(
                             text = when {
-                                refreshState.loading || !refreshState.hasLoaded -> "Mengambil daftar proyek dari engine lokal."
+                                refreshState.loading -> "Mengambil daftar proyek dari engine lokal."
                                 !refreshState.error.isNullOrBlank() -> refreshState.error.orEmpty()
+                                !refreshState.hasLoaded -> "Mengambil daftar proyek dari engine lokal."
                                 else -> "Buat workspace pertama untuk menampung proyek, aset, dan panduan kreatif."
                             },
                             fontFamily = FontFamily.SansSerif,
