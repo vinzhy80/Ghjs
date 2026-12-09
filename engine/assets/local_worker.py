@@ -26,7 +26,8 @@ import json
 import shutil
 from typing import Any, Dict, List, Optional
 
-from engine.runtime import get_assets_dir, get_root_dir, get_workspaces_dir
+from engine.runtime import get_assets_dir, get_root_dir
+from engine.workspace_paths import get_workspace_path
 from engine.reference_dna import scene_contract
 
 MEDIA_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".mp4", ".mov", ".webm", ".mkv", ".m4v")
@@ -38,7 +39,7 @@ def _emit_step(message: str) -> None:
 
 
 def project_dir(project: str) -> str:
-    return os.path.join(get_workspaces_dir(), os.path.basename(str(project or "").strip()))
+    return get_workspace_path(project)
 
 
 def search_roots(project: str) -> List[str]:

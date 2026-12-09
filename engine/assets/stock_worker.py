@@ -31,7 +31,8 @@ import tempfile
 import urllib.request
 from typing import Any, Dict, List, Optional
 
-from engine.runtime import get_ffmpeg_bin, get_workspaces_dir
+from engine.runtime import get_ffmpeg_bin
+from engine.workspace_paths import get_workspace_path
 from engine.reference_dna import dimensions_for, normalize_aspect_ratio, stock_orientation
 
 USED_FILENAME = "used_assets.json"
@@ -49,7 +50,7 @@ def _emit_think(message: str) -> None:
 
 
 def used_assets_path(project: str) -> str:
-    return os.path.join(get_workspaces_dir(), os.path.basename(str(project or "").strip()), USED_FILENAME)
+    return os.path.join(get_workspace_path(project), USED_FILENAME)
 
 
 def load_used(project: str) -> List[Dict[str, Any]]:
