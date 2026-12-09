@@ -806,3 +806,15 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Branch inventory remains 67 refs / 0 open PR. No branches deleted; connector lacks delete-ref action.
 - Product readiness 37/100 NOT READY; audit deliverable 84/100 separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical ARM64 runtime, live provider billing/quota, and complete user-flow acceptance remain outstanding.
 - Next: pursue actual Firebase Test Lab run if authorized access can be provided to a workflow-dispatch-capable connection; continue source remediation for remaining Phase 0 gaps. No release APK priority.
+
+## Verification update — 9 December 2026 (PR #58 in progress)
+
+- Current main checkpoint: `10ad67ad38dcb4ffc70628dfe6dde3e7027a45b1`.
+- PR #56 (AUD-112 asset write-back false success) merged; post-merge run `48210659438` **SUCCESS** on `ed68fe92126d8a227b636c1154c6b11b3612c006`: 203 Python tests and all Android Kotlin/JVM/instrumentation-source checks passed.
+- PR #57 (physical-device acceptance harness) merged as `b98aa05212533502b3cc266907c4767e083137f9`; post-merge run `48210842203` **SUCCESS**: 203 Python tests and all Android Kotlin/JVM/instrumentation-source checks passed. Its Firebase Test Lab workflow is still **NOT RUN**; compiled instrumentation is not device acceptance.
+- PR #58: https://github.com/vinzhy80/Ghjs/pull/58, branch `fix/context-memory-persistence-contract-20261209`, exact current head `e5a7988909c0f0a3f109450898e4a55fea00bc8e`. Implements typed context-persistence errors and visible chat warnings while keeping a successful AI reply available. Push run `48211579739` Python job **SUCCESS: 212 tests**; Android Kotlin/JVM/instrumentation-source compile was still in progress. PR run `48211587824` Python job **SUCCESS**; Android job was still in progress. Do not merge until both exact-head workflows are fully green.
+- The first PR #58 attempt exposed a test-mock defect (dictionary passed as `side_effect`); fixed on the current head. Ignore older failed/intermediate run results when assessing current-head status.
+- Current inventory at checkpoint: 69 branch refs and 1 open PR (#58). Branch deletion is not performed; no delete-ref action is available. Keep existing historical branches quarantined and do not duplicate already merged PRs.
+- Physical Firebase Test Lab/device run remains **NOT RUN**. Workflow requires Firebase service account secret `FIREBASE_SERVICE_ACCOUNT_JSON` and project variable `FIREBASE_PROJECT_ID`; no claim is made that those credentials are configured.
+- Product readiness remains **37/100 — NOT READY**; audit deliverable 84/100 is a separate metric. Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. No release APK packaging.
+- Next: complete PR #58 exact-head Android CI, merge only when push + PR workflows both pass, verify post-merge CI, then continue the next remaining Phase 0 blocker. Keep prioritizing source reliability and end-to-end acceptance, not APK packaging.
