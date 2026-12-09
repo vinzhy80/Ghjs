@@ -217,3 +217,8 @@ Audit deliverable completion tetap 84/100 sebagai metrik historis terpisah. Hard
 - Current PR #60 head `c49a99caa78c6eabe8b86e4f4914ec7b1abe3899`; 220 Python tests pass on exact push and PR runs `48212740637` / `48212747847`.
 - Android Kotlin/JVM/instrumentation-source jobs are still in progress. Do not merge before both pass.
 - Branch inventory 70 refs; 1 open PR (#60). No branches deleted.
+
+### Addendum PR #60–#61 — 9 Desember 2026
+- PR #60 AUD-134 merged as `204b139f5c37002d70c2f93398de62c8d2cd0368`; post-merge Engine Tests run `48213106325` SUCCESS (220 Python + Android Kotlin/JVM/instrumentation-source).
+- PR #61 is the only open PR. Exact head `e968936acff28845c13069f2d96a03a5ec4ecac1`; Python 221 tests pass on push `48213545502` and PR `48213617203`; Android jobs in progress. This PR fixes OpenRouter Free Router empty-cache availability and visual/tools capabilities.
+- Inventory: 71 branch refs, 1 open PR. No branches deleted.
