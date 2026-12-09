@@ -1311,3 +1311,14 @@ PR #47 merged ke main sebagai `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Exact PR head run `48203480613` SUCCESS: 179 Python, 66 Node, Kotlin compile, Android JVM tests, instrumentation-source compile.
 - Post-merge main run `48203900428` SUCCESS pada exact merge SHA.
 - Belum ada device disconnect/FFmpeg E2E; product readiness tetap 37/100, Phase 0 IN PROGRESS / NOT ACCEPTED.
+
+
+### 2026-12-09 — Batch stabilisasi Bridge, render, quota ledger, dan bukti harga provider
+
+- PR #48 merged ke main sebagai `16e2848`: sinkronisasi path API key media Bridge/Python, pembatasan body JSON berbasis byte dengan penghentian buffering setelah overflow, serta indeks workspace fail-closed. Exact-head push/PR CI lulus; post-merge run `48205119683` SUCCESS.
+- PR #49 merged sebagai `b904ae5b352574dfec37924e4ef8b1a9620dcc2a`: render-start tidak boleh melaporkan sukses tanpa identitas `job_id`. Exact-head push/PR dan post-merge run `48205241434` SUCCESS.
+- PR #50 merged sebagai `8dcea1d97489568470e88375169b840faa943618`: polling render dihentikan ketika status mencapai terminal state. Exact-head push/PR dan post-merge run `48206063948` SUCCESS.
+- PR #51 merged sebagai `ab7506c3dbac55bf4c0d05c1af8d2beffbfc81c0`: mutasi usage ledger diserialisasi lintas thread/proses dan refresh katalog menggabungkan metadata ke ledger terbaru. Exact-head push/PR dan post-merge run `48206380121` SUCCESS; 188 Python tests dan 78 Node tests, Kotlin/JVM/instrumentation-source compile lulus.
+- PR #52 merged sebagai `40dea2e7f19b2f03aa065ae4e19eee5bb9d27f0a`: katalog OpenRouter menyimpan bukti harga prompt+completion dari endpoint resmi dan menolak cache `:free` tanpa kedua nilai numerik nol; nilai boolean ditolak. Exact-head push run `48207500351` dan PR run `48207506569` SUCCESS; 189 Python tests dan Android Kotlin/JVM/instrumentation-source compile lulus. Post-merge main run `48207822940` masih berjalan saat catatan ini dibuat.
+- Tidak ada live provider request/key, physical-device ARM64 test, full UI→AI→assets→render→Gallery E2E, atau APK packaging pada batch ini.
+- Product readiness tetap **37/100 — NOT READY**; audit deliverable tetap 84/100 (metrik berbeda). Phase 0 tetap IN PROGRESS / NOT ACCEPTED; Phase 1 belum dimulai/diotorisasi.
