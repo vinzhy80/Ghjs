@@ -3,6 +3,9 @@ name: Android Physical Device Acceptance
 # Manual by design: Firebase Spark includes a limited daily physical-device quota.
 # This is a QA workflow, not a release/APK distribution workflow.
 on:
+  push:
+    branches:
+      - test/run-android-physical-acceptance-20261209
   workflow_dispatch:
     inputs:
       device_model:
@@ -32,8 +35,8 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
           FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
-          DEVICE_MODEL: ${{ inputs.device_model }}
-          OS_VERSION: ${{ inputs.os_version }}
+          DEVICE_MODEL: ${{ inputs.device_model || 'akita' }}
+          OS_VERSION: ${{ inputs.os_version || '35' }}
         run: |
           test -n "$FIREBASE_SERVICE_ACCOUNT_JSON" || {
             echo "::error::Add repository secret FIREBASE_SERVICE_ACCOUNT_JSON."
