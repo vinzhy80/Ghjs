@@ -3909,3 +3909,24 @@ PR #47 merged ke `main` melalui `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 
 ### Batas penerimaan
 Belum ada simulasi putus-sambung Bridge pada Android nyata atau FFmpeg runtime E2E. Tes ini membuktikan kontrak/policy, compile, dan regresi otomatis, bukan bukti render device E2E. Product readiness tetap **37/100 — NOT READY**; Fase 0 IN PROGRESS / NOT ACCEPTED.
+
+
+## 113. Bukti harga OpenRouter hilang saat katalog disimpan — 2026-12-09
+
+### Temuan source-level
+Pada baseline `main@55cfb56c1c2abcfcc5ee4d10331bb18be576281d`, `verify_and_fetch_models()` memfilter katalog OpenRouter menggunakan harga prompt dan completion nol, tetapi record `verified_models` yang disimpan hanya membawa ID, label, capability evidence, dan flag `free`. Saat aplikasi memuat konfigurasi berikutnya, `provider_models()` hanya memeriksa akhiran `:free` dan tidak memeriksa kembali bukti harga. Model yang harga completion-nya berubah setelah verifikasi dapat tetap dianggap gratis oleh Auto Router; cache yang hanya memiliki suffix juga dapat lolos.
+
+### Remediasi kandidat
+PR #52 pada `fix/openrouter-cached-price-evidence-20261209`:
+- Menyimpan harga prompt dan completion beserta provenance `openrouter_models_api`.
+- Menolak model cache yang tidak memiliki kedua bukti harga, salah provenance, harga tidak nol, atau nilai boolean yang bukan bukti numerik.
+- Tetap menyediakan opsi OpenRouter Free Router.
+- Menambahkan tes untuk suffix-only cache, completion price non-zero, missing price, boolean false, dan penyimpanan bukti harga dari katalog resmi.
+
+### Validasi dan batas
+- PR #52: https://github.com/vinzhy80/Ghjs/pull/52
+- Exact head terakhir saat catatan ini dibuat: `696d9481d7bbae3394e1ec34c674a1893233759b`.
+- Python compile/unit tests pada exact head: **189 tests PASS** (push run `48207500351`).
+- Android Kotlin/JVM/instrumentation-source job masih berjalan saat catatan ini dibuat; PR belum boleh digabung sebelum push dan pull-request checks exact-head seluruhnya sukses.
+- Tidak ada live request provider atau penggunaan API key; tidak ada Android device/E2E test. Perubahan ini memperkuat bukti cache, tetapi tidak membuktikan bahwa harga provider tidak berubah setelah katalog diverifikasi. Live price/quota verification tetap hard gate.
+- Product readiness tetap **37/100 — NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 tidak dimulai dan APK tidak dipaketkan.
