@@ -7,10 +7,10 @@ Fase aktif: Fase 0 — audit deliverable 84/100; product readiness 37/100 (NOT R
 ## Snapshot repository
 
 - Product readiness: **37/100 — NOT READY** (re-baseline 9 Desember 2026; audit Section 104). Audit deliverable completion: 84/100, metrik terpisah.
-- Branch terdaftar: 46. Pull request terbuka: 0. Issue terbuka: 0.
+- Branch terdaftar: 65. Pull request terbuka: 0. Issue terbuka: 0.
 - PR #30–#37 sudah terintegrasi ke main; PR historis lainnya sudah ditutup sebagai merged, superseded, atau quarantine.
-- main HEAD saat pencatatan: 18a4e8b375fc4c8ecd9807ec8739ad792e2027e1.
-- CI pasca-merge terbaru: Engine Tests run 48111163763 SUCCESS pada commit kode 07f8fc71a784058044f9cd818ef11f1e8db77848.
+- main HEAD saat pembaruan 9 Desember 2026: 787f45165072b100a4820459bbebc90ca2cc56cd.
+- CI pasca-merge terbaru: Engine Tests run 48209552950 SUCCESS pada exact main SHA 787f45165072b100a4820459bbebc90ca2cc56cd (193 Python tests, Android Kotlin compile, JVM unit tests, instrumentation-source compile; tanpa APK packaging).
 - Compare dari 07f8fc7 ke main membuktikan 13 commit berikutnya hanya mengubah PROJECT_MEMORY.md, README.md, SESSION_HANDOFF.md, dan dokumen branch guide. Dengan demikian sumber kode main sama dengan sumber kode yang telah lulus CI; jangan menyebut CI dijalankan pada SHA 21aba243.
 - CI tersebut: 148/148 Python, 64/64 Node, bootstrap shell syntax, Kotlin compile, Android JVM tests, dan instrumentation-source compile PASS. Tidak ada APK release yang dibuat.
 - Angka ahead/behind di bawah adalah hitungan graf commit terhadap main@18a4e8b. Angka ini bukan ukuran perubahan source; squash merge dapat membuat branch yang kodenya sudah terintegrasi tetap tampak ahead/diverged.
@@ -160,3 +160,36 @@ Audit deliverable completion tetap 84/100 sebagai metrik historis terpisah. Hard
 - Product readiness **37/100 — NOT READY**. Historical audit deliverable score 84/100 is separate. Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized.
 - Outstanding gates: physical ARM64 Android/Termux bootstrap, Bridge/restart, FFmpeg/FFprobe, Gallery/media behavior, full UI-driven production E2E, live zero-cost provider billing/price/quota/fallback. CI is not device acceptance. No APK release.
 - Next target: inspect provider free-tier allowlists against current authoritative provider plan/quota facts and real runtime fallback behavior; maintain explicit UNKNOWN/verified status until live validation. Continue with consolidated changes and exact-head CI.
+
+
+## Addendum branch inventory — 9 Desember 2026 (setelah PR #55)
+
+### Snapshot terverifikasi
+- Main: 787f45165072b100a4820459bbebc90ca2cc56cd.
+- Branch refs: 65. Pull request terbuka: 0. Issue terbuka: 0.
+- PR #48–#55 seluruhnya merged; PR #46 closed sebagai duplikat PR #45.
+- Main Engine Tests run 48209552950: SUCCESS pada exact SHA di atas; 193 Python tests, Android Kotlin compile, JVM unit tests, instrumentation-source compile. Tidak ada APK packaging.
+- Sumber status audit: phase-0/audit-progress Sections 113–115; roadmap branch diperbarui 9 Desember.
+
+### Ref tambahan setelah snapshot tabel lama
+| Branch | PR/status | Keputusan |
+|---|---|---|
+| fix/bridge-media-keys-and-json-body-bound-20261209 | #48 merged | Arsip; jangan cherry-pick ulang |
+| fix/render-start-require-job-id-20261209 | #49 merged | Arsip; jangan cherry-pick ulang |
+| fix/render-polling-terminal-stop-20261209 | #50 merged | Arsip; jangan cherry-pick ulang |
+| fix/usage-ledger-cross-process-serialization-20261209 | #51 merged | Arsip; jangan cherry-pick ulang |
+| fix/openrouter-cached-price-evidence-20261209 | #52 merged | Arsip; jangan cherry-pick ulang |
+| fix/provider-rpm-quota-reservation-20261209 | #53 merged | Arsip; jangan cherry-pick ulang |
+| fix/openrouter-pricing-evidence-freshness-20261209 | #54 merged | Arsip; jangan cherry-pick ulang |
+| fix/gemini-free-tier-unknown-auto-routing-20261209 | #55 merged | Arsip; jangan cherry-pick ulang |
+| fix/gallery-cancellation-propagation-20261209 | #46 closed duplicate | Arsip; perubahan telah masuk melalui #45 |
+| fix/memory-persistence-fail-closed-20261209 | Tidak ada PR terbuka; 0 ahead / 13 behind main | Kandidat prune; tidak memiliki commit unik relatif main |
+| phase-0/device-acceptance-metadata-20261209 | Tidak ada PR terbuka; 0 ahead / 62 behind main | Kandidat prune; tidak memiliki commit/file berbeda relatif main |
+| phase-0/remediate-aud-131-media-realpath | Tidak ada PR terbuka; 0 ahead / 131 behind main | Kandidat prune; tidak memiliki commit/file berbeda relatif main |
+
+### Keputusan pembersihan
+- Branch main, docs/content-studio-roadmap, dan phase-0/audit-progress dipertahankan.
+- Branch hasil PR #48–#55 adalah arsip dari perubahan yang telah terintegrasi; jangan dipakai sebagai baseline baru.
+- Branch audit/*, codex/*, stack phase-0/* lama, dan phase-1/security-data-integrity tetap dikarantina sampai setiap diff unik/ketergantungan diperiksa. Phase 1 belum diotorisasi.
+- Tiga kandidat dengan 0 commit ahead di atas layak dihapus setelah pemeriksaan workflow/reference terakhir. Tidak ada ref yang dihapus pada update ini karena koneksi GitHub yang tersedia tidak menyediakan aksi delete branch. Jangan menyatakan branch cleanup selesai.
+- Tidak ada open PR yang tertinggal. Semua perubahan baru harus bercabang dari main terkini dan satu remediasi terfokus per PR.
