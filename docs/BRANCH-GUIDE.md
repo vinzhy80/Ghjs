@@ -206,3 +206,9 @@ Audit deliverable completion tetap 84/100 sebagai metrik historis terpisah. Hard
 - fix/context-persistence-fail-closed-chat-warning-20261209 (#59) ditutup sebagai duplikat PR #58; tidak merged.
 - PR #58 exact-head push/PR checks 48211579739 / 48211587824 SUCCESS. Post-merge run 48211944566 masih berjalan pada snapshot.
 - Branch refs kini 69; open PR 0. Branch #59 dan kandidat lama tetap arsip; no branch refs deleted.
+
+### Addendum PR #58–#59 — 9 Desember 2026
+- PR #58 AUD-111 merged as `7ae6e9f16f067a545bcff2327d3e43b213ce2631`; exact-head push/PR checks passed (212 Python tests + Android Kotlin/JVM/instrumentation-source compile).
+- PR #59 was closed unmerged as a duplicate of PR #58. Do not cherry-pick or reopen its branch for AUD-111.
+- Main inventory at checkpoint: 69 refs, 0 open PRs. No branches deleted; connector does not expose a delete-ref action.
+- Post-merge run `48211944566` Python SUCCESS; Android job still running at documentation checkpoint.
