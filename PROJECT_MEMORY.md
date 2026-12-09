@@ -614,3 +614,27 @@ PR #42 merged ke main as `960faadf0f8e8b400eac218483876d99322c2ae8`.
 - Exact PR head `299fffb190d81b4026805f3985675a560ba22fc2`, run `48200703975` SUCCESS: 162 Python, 66 Node, shell checks, Kotlin compile, Android JVM tests, instrumentation source compile.
 - Post-merge main run `48201058701` completed SUCCESS on exact SHA `960faadf0f8e8b400eac218483876d99322c2ae8`.
 - No physical Android outage/reconnect or upload-to-index test; readiness remains 37/100, Phase 0 IN PROGRESS / NOT ACCEPTED.
+
+
+## Fifth product blocker batch merged — 2026-12-09
+
+### Provider stream terminal validation
+- Main commit: `ac2b3db0c9cd992cbd405cab983dffaadb4b218e`.
+- `engine/llm_hub.py` now rejects OpenAI-compatible SSE EOF without `[DONE]` and Gemini SSE without a terminal `finishReason`; Gemini `CONTINUATION` is not terminal. Non-SSE JSON fallback remains supported.
+- Added six regression tests in `tests/test_llm_hub_stream_contract.py` covering incomplete/complete OpenAI and Gemini streams, continuation, and JSON fallback.
+- Exact-main CI run `48199822122` SUCCESS. Python 168 passed, Node 65 passed, Kotlin compile/JVM/instrumentation-source compile passed. No APK packaging or live provider call.
+
+### Workspace index and internal attachment isolation
+- PR #42 merged to main as `960faadf0f8e8b400eac218483876d99322c2ae8`.
+- Workspace refresh validates HTTP and schema, preserves last known-good rows on failure, publishes loading/error/hasLoaded state, serializes refresh, and gives users retry feedback. Cancellation resets loading and propagates.
+- Internal `workspaces/_attachments` is excluded from workspace listing, project media scanning, and Gallery tree.
+- Added four pure-Kotlin JVM contract tests and one Node regression test.
+- Exact PR head `299fffb190d81b4026805f3985675a560ba22fc2`: push run `48200703975` and PR run `48200711201` SUCCESS. Python 162, Node 66; Kotlin compile, JVM tests and instrumentation-source compile passed.
+- Post-merge main run `48201058701` SUCCESS on exact merge commit `960faad`: Python 168, Node 66, Android Kotlin compile, JVM unit tests and instrumentation-source compile all passed. No APK packaged.
+
+### Current baseline and guardrails
+- Main is `960faadf0f8e8b400eac218483876d99322c2ae8`; at checkpoint there are no other open PRs except PR #43, which is OPEN/DRAFT and addresses Bridge-canonical workspace creation names. Its exact head is `64f7c5639783d18894f09c8cd1b0132c7e855c26`; push run `48201373530` and PR run `48201432502` were still IN_PROGRESS (Python jobs SUCCESS; Android job running). Do not merge until exact-head Android CI passes and PR review is complete.
+- A new lifecycle defect is confirmed but not yet patched: `refreshGallery()` catches `CancellationException` as an ordinary refresh failure, and Workspace list/detail `LaunchedEffect` blocks wrap suspend refresh calls in `runCatching`, swallowing cancellation. After PR #43 is reconciled, fix cancellation propagation and reset Gallery loading on cancellation, with exact-head CI.
+- Product readiness remains **37/100 — NOT READY**; historical audit deliverable completion remains 84/100 and is not product readiness. Phase 0 remains IN PROGRESS / NOT ACCEPTED. Phase 1 is unauthorized.
+- No physical Android ARM64 acceptance, full UI→provider→assets→render→Gallery E2E, or live zero-cost provider validation was run. Normal CI is not device acceptance. No APK or release package was built.
+- Next action: finish/review PR #43, then fix the confirmed Gallery/UI cancellation swallowing issue without creating overlapping branches. Continue source/test batches, then run the existing physical-device acceptance lane when required Firebase credentials/device access are available and execute live zero-cost provider verification.
