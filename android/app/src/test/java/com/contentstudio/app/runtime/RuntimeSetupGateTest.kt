@@ -42,4 +42,10 @@ class RuntimeSetupGateTest {
         assertTrue(result)
         assertTrue(preparedAfterShutdown.get())
     }
+    @Test
+    fun runtimeEnsureIsBlockedWhileSetupMutatesFiles() {
+        assertFalse(RuntimeSetupGate.shouldAllowBridgeEnsure(setupInProgress = true))
+        assertTrue(RuntimeSetupGate.shouldAllowBridgeEnsure(setupInProgress = false))
+    }
+
 }
