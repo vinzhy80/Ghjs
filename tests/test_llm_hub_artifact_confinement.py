@@ -115,6 +115,17 @@ class ArtifactWorkspaceConfinementTests(unittest.TestCase):
         self.assertTrue(write_result.startswith("[ERR]"), write_result)
         self.assertEqual(target.read_text(encoding="utf-8"), "do-not-change")
 
+    def test_rejects_workspace_metadata_file_for_read_and_write(self):
+        metadata = self.workspaces / "selected" / "project.json"
+        original = '{"name":"selected","stage":"script"}'
+        metadata.write_text(original, encoding="utf-8")
+
+        read_result = self._tool({"path": "project.json"})
+        write_result = self._tool({"path": "project.json", "content": '{"name":"overwritten"}'})
+        self.assertTrue(read_result.startswith("[ERR]"), read_result)
+        self.assertTrue(write_result.startswith("[ERR]"), write_result)
+        self.assertEqual(metadata.read_text(encoding="utf-8"), original)
+
     def test_rejects_non_regular_existing_targets(self):
         fifo = self.workspaces / "selected" / "pipe.md"
         try:
