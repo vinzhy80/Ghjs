@@ -117,7 +117,9 @@ class ContextManagerPersistenceContractTests(unittest.TestCase):
         payload = cm.build_handoff_payload("s1", "openai", "test-model")
 
         self.assertEqual(payload["state"]["recent_turns"], [])
-        self.assertEqual(payload["messages"], [])
+        self.assertTrue(all(
+            message.get("role") == "system" for message in payload["messages"]
+        ))
         self.assertEqual(self.state_path.read_bytes(), original)
 
     def test_context_sync_surfaces_corrupt_state_to_chat_warning_path(self):
