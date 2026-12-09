@@ -4867,7 +4867,9 @@ const server = http.createServer(async (req, res) => {
     let body = {};
     try {
       body = await readJsonBody(req);
-    } catch (_) {}
+    } catch (error) {
+      if (rejectOversizedJsonBody(res, error)) return;
+    }
     const qProject = (body.project || query.project) ? path.basename(String(body.project || query.project).trim()) : '';
     const memId = String(body.id || query.id || '').trim();
     if (!memId) {
