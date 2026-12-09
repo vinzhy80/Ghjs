@@ -159,6 +159,15 @@ class DeviceAcceptanceTest {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         ActivityScenario.launch(MainActivity::class.java).use {
             val paths = awaitRuntimeReady(context)
+            val pipTlsCheck = LinuxRuntimeManager.runInPrefix(
+                context,
+                "python3 -c \"from pip._vendor import certifi; import ssl; ssl.create_default_context(cafile=certifi.where()); print(certifi.where())\"",
+            )
+            assertEquals(
+                "Python pip cannot load the app-private CA bundle",
+                0,
+                pipTlsCheck,
+            )
             assertTrue(
                 "Physical-device acceptance target must be ARM64",
                 Build.SUPPORTED_ABIS.contains("arm64-v8a"),

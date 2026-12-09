@@ -82,6 +82,63 @@ internal fun rewriteBootstrapShebang(content: String, prefix: String): String {
     return patchedLine + rest
 }
 
+internal fun rewriteTermuxPrefixSymlinkTarget(
+    target: String,
+    termuxPrefix: String,
+    appPrefix: String,
+): String? {
+    val oldPrefix = termuxPrefix.trimEnd('/')
+    val newPrefix = appPrefix.trimEnd('/')
+    require(oldPrefix.startsWith("/") && newPrefix.startsWith("/")) {
+        "Prefix symlink harus berupa path absolut"
+    }
+    val suffix = when {
+        target == oldPrefix -> ""
+        target.startsWith("$oldPrefix/") -> target.removePrefix(oldPrefix)
+        else -> return null
+    }
+    require(suffix.split('/').none { it == ".." }) {
+        "Target symlink paket berisi parent traversal"
+    }
+    return newPrefix + suffix
+}
+
+internal fun buildTermuxPrefixSymlinkRelocationCommand(
+    prefix: String,
+    termuxPrefix: String = "/data/data/com.termux/files/usr",
+): String {
+    require(prefix.startsWith("/") && prefix.none {
+        it == '"' || it.code == 0 || it.code == 10 || it.code == 13 ||
+            it.code == 36 || it.code == 39 || it.code == 92 || it.code == 96
+    }) { "App prefix symlink tidak valid" }
+    require(termuxPrefix.startsWith("/") && termuxPrefix.none {
+        it == '"' || it.code == 0 || it.code == 10 || it.code == 13 ||
+            it.code == 36 || it.code == 39 || it.code == 92 || it.code == 96
+    }) { "Termux prefix symlink tidak valid" }
+
+    return """
+        find "$prefix" -type l -exec sh -c '
+            termux_prefix="${'$'}1"
+            app_prefix="${'$'}2"
+            shift 2
+            for link do
+                target="$(readlink "${'$'}link")" || exit 1
+                case "${'$'}target" in
+                    "${'$'}termux_prefix") suffix="" ;;
+                    "${'$'}termux_prefix"/*) suffix="${'$'}{target#"${'$'}termux_prefix"}" ;;
+                    *) continue ;;
+                esac
+                case "/${'$'}{suffix#/}/" in
+                    *"/../"*)
+                        echo "Target symlink package parent traversal keluar dari prefix: ${'$'}link -> ${'$'}target" >&2
+                        exit 1
+                        ;;
+                esac
+                ln -sfn "${'$'}app_prefix${'$'}suffix" "${'$'}link" || exit 1
+            done
+        ' sh "$termuxPrefix" "$prefix" {} +
+    """.trimIndent()
+}
 internal fun buildTermuxPackageExtractionCommand(
     prefix: String,
     packageNames: String,
@@ -103,6 +160,7 @@ internal fun buildTermuxPackageExtractionCommand(
     }
 
     val termuxPrefix = "/data/data/com.termux/files/usr"
+    val relocatePackageSymlinks = buildTermuxPrefixSymlinkRelocationCommand(prefix, termuxPrefix)
     val verifyExecutables = executables.joinToString("\n") { executable ->
         """
         chmod 755 "$prefix/bin/$executable"
@@ -145,6 +203,7 @@ internal fun buildTermuxPackageExtractionCommand(
             echo "Struktur paket Termux tidak dikenali di $stageName."
             exit 1
         fi
+        $relocatePackageSymlinks
         $verifyExecutables
         rm -rf "$stageName"
         rm -f "$prefix/tmp/"*.deb "$prefix/var/cache/apt/archives/"*.deb

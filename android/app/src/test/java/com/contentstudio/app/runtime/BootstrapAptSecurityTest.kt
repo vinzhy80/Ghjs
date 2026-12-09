@@ -69,6 +69,58 @@ class BootstrapAptSecurityTest {
     }
 
     @Test
+    fun remapsAbsoluteTermuxPackageSymlinksIntoTheAppPrivatePrefix() {
+        val termuxPrefix = "/data/data/com.termux/files/usr"
+        val appPrefix = "/data/user/0/com.contentstudio.app/files/usr"
+
+        assertEquals(
+            "$appPrefix/etc/tls/cert.pem",
+            rewriteTermuxPrefixSymlinkTarget(
+                "$termuxPrefix/etc/tls/cert.pem",
+                termuxPrefix,
+                appPrefix,
+            ),
+        )
+        assertEquals(appPrefix, rewriteTermuxPrefixSymlinkTarget(termuxPrefix, termuxPrefix, appPrefix))
+        assertEquals(null, rewriteTermuxPrefixSymlinkTarget("/system/etc/security/cacerts", termuxPrefix, appPrefix))
+    }
+
+    @Test
+    fun rejectsParentTraversalInAbsoluteTermuxPackageSymlinkTargets() {
+        val termuxPrefix = "/data/data/com.termux/files/usr"
+        assertThrows(IllegalArgumentException::class.java) {
+            rewriteTermuxPrefixSymlinkTarget(
+                "$termuxPrefix/../../etc/passwd",
+                termuxPrefix,
+                "/data/user/0/com.contentstudio.app/files/usr",
+            )
+        }
+    }
+
+    @Test
+    fun sharedSymlinkRelocationCommandRemapsOnlyTermuxPrefixTargets() {
+        val prefix = "/data/user/0/com.contentstudio.app/files/usr"
+        val command = buildTermuxPrefixSymlinkRelocationCommand(prefix)
+
+        assertTrue(command.contains("find \"$prefix\" -type l -exec sh -c"))
+        assertTrue(command.contains("readlink \"$link\""))
+        assertTrue(command.contains("ln -sfn \"$app_prefix$suffix\" \"$link\""))
+        assertTrue(command.contains("parent traversal"))
+    }
+
+    @Test
+    fun packageExtractionRunsTheSharedSymlinkRelocationBeforeExecutableVerification() {
+        val prefix = "/data/user/0/com.contentstudio.app/files/usr"
+        val command = buildTermuxPackageExtractionCommand(
+            prefix = prefix,
+            packageNames = "ffmpeg",
+            stageName = "_stage",
+            executables = listOf("ffmpeg", "ffprobe"),
+        )
+        assertTrue(command.indexOf("find \"$prefix\" -type l") < command.indexOf("Verifikasi executable gagal"))
+    }
+
+    @Test
     fun packageBootstrapRejectsUnsafePackageAndExecutableNames() {
         val prefix = "/data/user/0/com.contentstudio.app/files/usr"
         assertThrows(IllegalArgumentException::class.java) {
