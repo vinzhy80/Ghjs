@@ -63,7 +63,7 @@ The inspected `task_router.py` explicitly filters automatic routing to models ma
 This is a more careful baseline than an unrestricted fallback, but it still needs tests and freshness rules. Required remediation: preserve the free-only Auto invariant; revalidate cached OpenRouter pricing/model availability or expire the cache; ensure fallback never crosses to paid/credit routes; distinguish provider free-tier limits from unlimited service; test quota exhaustion, 401/403, 429, 5xx, timeout, and restart persistence.
 
 ### AUD-08 — Runtime bridge retains legacy package-path fallbacks (P1)
-`studio-bridge.js` contains legacy `/data/user/0/com.agy/...` candidates for Python and PTY bridge lookup even though the Android package is `com.contentstudio.app`. Current-prefix candidates are tried first, but stale fallbacks increase ambiguity and can mask packaging/configuration defects.
+`studio-bridge.js` contains legacy `/data/user/0/com.agy/..` candidates for Python and PTY bridge lookup even though the Android package is `com.contentstudio.app`. Current-prefix candidates are tried first, but stale fallbacks increase ambiguity and can mask packaging/configuration defects.
 
 Required remediation: remove stale hardcoded paths or make all runtime paths injected and verifiable; test cold install and upgrade paths.
 
@@ -73,7 +73,7 @@ Required remediation: remove stale hardcoded paths or make all runtime paths inj
 Required remediation: test interrupted writes, malformed JSON, concurrent writes, permissions, app restart, and storage-full behavior. Preserve recoverable corrupt files and surface a clear persistence error rather than silently defaulting.
 
 ### AUD-10 — Provider settings can report success when disk persistence failed (P1)
-`engine/provider_config.py::apply_settings()` calls `save_config(cfg)` but ignores its boolean result, then returns `sanitized_settings(cfg)` as if the update succeeded. The bridge's `POST /api/settings/providers` handler returns HTTP 200 with `{status: 'ok', ...saved}` whenever the Python command exits normally. Since `save_config()` catches write errors and returns `False` rather than raising, the UI can receive a success response even though provider settings/API keys were not persisted.
+`engine/provider_config.py::apply_settings()` calls `save_config(cfg)` but ignores its boolean result, then returns `sanitized_settings(cfg)` as if the update succeeded. The bridge's `POST /api/settings/providers` handler returns HTTP 200 with `{status: 'ok', ..saved}` whenever the Python command exits normally. Since `save_config()` catches write errors and returns `False` rather than raising, the UI can receive a success response even though provider settings/API keys were not persisted.
 
 Required remediation: propagate the save result; fail the command and bridge response when persistence fails; reload the saved file before reporting success; add tests that simulate permission denied, disk full, and atomic replace failure.
 
@@ -295,9 +295,9 @@ The primary Android chat request authenticates correctly: `LinuxRuntimeManager.s
 
 ### AUD-22 — Workspace path containment check accepts sibling-prefix escapes (P1)
 
-In `LinuxRuntimeManager.readWorkspaceTextFile()` and `deleteWorkspaceFile()`, the canonical target path is checked with `targetFile.path.startsWith(wsDir.path)`. This is not a path-component boundary check. If the active workspace directory is `.../workspaces/project`, a canonical target such as `.../workspaces/project-backup/secret.txt` still starts with the string `.../workspaces/project` and can pass the check. A relative path containing `../project-backup/secret.txt` can therefore cross into a sibling workspace whose name shares the prefix. The helper is used by UI-facing workspace file operations; the actual caller reachability and exploitability still need runtime/integration testing.
+In `LinuxRuntimeManager.readWorkspaceTextFile()` and `deleteWorkspaceFile()`, the canonical target path is checked with `targetFile.path.startsWith(wsDir.path)`. This is not a path-component boundary check. If the active workspace directory is `../workspaces/project`, a canonical target such as `../workspaces/project-backup/secret.txt` still starts with the string `../workspaces/project` and can pass the check. A relative path containing `./project-backup/secret.txt` can therefore cross into a sibling workspace whose name shares the prefix. The helper is used by UI-facing workspace file operations; the actual caller reachability and exploitability still need runtime/integration testing.
 
-Required remediation: compare canonical `Path` objects using `target.toPath().startsWith(root.toPath())` after resolving symlinks, and reject targets equal to disallowed roots; apply the same shared guard to every read/write/delete/import helper. Add tests for sibling-prefix names, `..`, symlink escapes, root equality and normal nested files.
+Required remediation: compare canonical `Path` objects using `target.toPath().startsWith(root.toPath())` after resolving symlinks, and reject targets equal to disallowed roots; apply the same shared guard to every read/write/delete/import helper. Add tests for sibling-prefix names, `.`, symlink escapes, root equality and normal nested files.
 
 ### AUD-23 — Runtime setup can report readiness while required production capabilities are absent (P2)
 
@@ -353,7 +353,7 @@ Required remediation: use one authoritative selection state; persist first; upda
 
 ### AUD-27 — Home attachment picker queues a content URI as if it were a backend file path (P1)
 
-In `HomeScreen.kt`, the attachment picker uses `ActivityResultContracts.GetContent()` and directly calls `ChatController.addAttachment(uri.toString())`. In contrast, the Chat screen's attachment picker explicitly calls `uploadHubAttachment()` and, if that fails, copies the URI into the app's local attachment cache before adding the resulting path. `ChatController.sendMessage()` forwards pending attachment strings unchanged through `LinuxRuntimeManager.sendChatStream()`; the bridge then passes those strings as `--file` arguments to the Python operator. A `content://...` URI is not a filesystem path readable by the Termux/Python process. Therefore attachments selected from Home can be forwarded in a form the agent cannot open, while attachments selected from Chat use a different path preparation flow.
+In `HomeScreen.kt`, the attachment picker uses `ActivityResultContracts.GetContent()` and directly calls `ChatController.addAttachment(uri.toString())`. In contrast, the Chat screen's attachment picker explicitly calls `uploadHubAttachment()` and, if that fails, copies the URI into the app's local attachment cache before adding the resulting path. `ChatController.sendMessage()` forwards pending attachment strings unchanged through `LinuxRuntimeManager.sendChatStream()`; the bridge then passes those strings as `--file` arguments to the Python operator. A `content://..` URI is not a filesystem path readable by the Termux/Python process. Therefore attachments selected from Home can be forwarded in a form the agent cannot open, while attachments selected from Chat use a different path preparation flow.
 
 Required remediation: route Home attachments through the same upload-or-copy pipeline as Chat; do not enqueue a URI string unless the bridge explicitly supports Android content URIs. Show a visible upload/import failure instead of silently queuing a broken reference. Add tests for image, video, denied URI permission, upload failure/local cache fallback and the final path being readable by the Python process.
 
@@ -378,7 +378,7 @@ Required remediation: expose one authoritative MCP configuration API backed by t
 
 ### AUD-30 — Render status polling ignores every polling failure and can leave the UI stuck indefinitely (P2)
 
-In `ProjectBoardScreen.kt`, while `isRendering` is true, a `LaunchedEffect` polls `LinuxRuntimeManager.getRenderStatus(workspaceName)` every second. The UI updates progress and clears `isRendering` only inside `res.onSuccess { ... }` for terminal `done` or `error` states. The `onFailure` branch is absent. `getRenderStatus()` explicitly returns `Result.failure` when the bridge request throws or the response is invalid. Consequently, repeated bridge disconnects, HTTP/API failures or malformed status responses are silently ignored and the screen can remain indefinitely in “Proses Render Berjalan” with no visible explanation or recovery action, even though status cannot be obtained.
+In `ProjectBoardScreen.kt`, while `isRendering` is true, a `LaunchedEffect` polls `LinuxRuntimeManager.getRenderStatus(workspaceName)` every second. The UI updates progress and clears `isRendering` only inside `res.onSuccess { .. }` for terminal `done` or `error` states. The `onFailure` branch is absent. `getRenderStatus()` explicitly returns `Result.failure` when the bridge request throws or the response is invalid. Consequently, repeated bridge disconnects, HTTP/API failures or malformed status responses are silently ignored and the screen can remain indefinitely in “Proses Render Berjalan” with no visible explanation or recovery action, even though status cannot be obtained.
 
 Required remediation: distinguish transient polling failures from terminal render failures; show a visible “status unavailable / reconnecting” state, apply bounded retry/backoff and a terminal timeout/recovery path; allow status refresh without starting a duplicate render. Preserve the last known job ID/state so navigation or process recreation does not falsely reset the render. Add tests for transient outage then recovery, persistent 401/500, malformed JSON, completed job after reconnect and app navigation during render.
 
@@ -423,7 +423,7 @@ Inspected on `main`: `WorkspaceGuideTab.kt`, `LinuxRuntimeManager.kt`, and `Proj
 
 ### AUD-34 — Workspace guide silently ignores failure to persist engine-facing guide.json (P1)
 
-In `WorkspaceGuideTab.kt::update()`, every edit first updates local Compose state and persists a copy to Android SharedPreferences through `StudioSettings.saveGuide()`. It then calls `LinuxRuntimeManager.saveWorkspaceGuide()` inside `runCatching { ... }` but discards the result. `saveWorkspaceGuide()` creates the workspace directory and writes `guide.json` directly with `File.writeText()`; it has no structured result, no atomic replacement and no verification. The method's own documentation says this file is consumed by the engine to inject workspace guidance. If directory creation or file writing fails, the UI continues to show the edited guide and the local preference copy exists, while the engine-facing guide file may remain stale or absent. The failure is swallowed with no user-visible warning.
+In `WorkspaceGuideTab.kt::update()`, every edit first updates local Compose state and persists a copy to Android SharedPreferences through `StudioSettings.saveGuide()`. It then calls `LinuxRuntimeManager.saveWorkspaceGuide()` inside `runCatching { .. }` but discards the result. `saveWorkspaceGuide()` creates the workspace directory and writes `guide.json` directly with `File.writeText()`; it has no structured result, no atomic replacement and no verification. The method's own documentation says this file is consumed by the engine to inject workspace guidance. If directory creation or file writing fails, the UI continues to show the edited guide and the local preference copy exists, while the engine-facing guide file may remain stale or absent. The failure is swallowed with no user-visible warning.
 
 Required remediation: make guide persistence a repository operation with a structured success/error result; validate workspace path, write atomically and verify by reloading; distinguish local draft from engine-synced state; show sync failure and retry without losing edits. Add tests for permission/storage failure, interrupted write, restart/reload consistency and confirmation that the agent receives the latest saved guide.
 
@@ -482,14 +482,14 @@ Required remediation: fail closed on quota-state read errors; apply quota checks
 
 ### AUD-42 — LLM built-in artifact tool can read/write outside the active workspace (P1, path traversal)
 
-The model-callable `workspace_read_write_artifact` tool in `llm_hub._execute_tool()` takes the supplied `path`, applies only `lstrip("/")`, then joins it to `_tool_workspace_dir(workspace)`. It does not reject `..` segments, resolve canonical paths, enforce containment, reject symlink traversal, or restrict the target to approved artifact filenames. A path such as `../../config/providers.json` can escape the workspace; with no content it reads the file, and with content it opens the target in write mode and overwrites it. The workspace name passed to `_tool_workspace_dir()` is also joined without basename/canonical containment validation. This tool is directly exposed in the LLM function schema and therefore is reachable through model-generated tool calls; no runtime exploit was executed.
+The model-callable `workspace_read_write_artifact` tool in `llm_hub._execute_tool()` takes the supplied `path`, applies only `lstrip("/")`, then joins it to `_tool_workspace_dir(workspace)`. It does not reject `.` segments, resolve canonical paths, enforce containment, reject symlink traversal, or restrict the target to approved artifact filenames. A path such as `././config/providers.json` can escape the workspace; with no content it reads the file, and with content it opens the target in write mode and overwrites it. The workspace name passed to `_tool_workspace_dir()` is also joined without basename/canonical containment validation. This tool is directly exposed in the LLM function schema and therefore is reachable through model-generated tool calls; no runtime exploit was executed.
 
 Required remediation: resolve and validate workspace identity against the canonical workspaces root; restrict artifact paths to an explicit allowlist (e.g. approved files at workspace root) or enforce canonical containment plus no-symlink checks; deny secrets/config/runtime files; use atomic writes and explicit size limits; add traversal, absolute path, symlink, workspace-name and overwrite tests.
 
 
 ### AUD-43 — Empty/blocked AI response is returned and recorded as a successful assistant turn (P2, false-success UX)
 
-`direct_chat()` exits its generation loop when a parsed response has no tool calls, even if `content` is empty. It returns `{"content": "" ...}` without checking whether the provider supplied a usable text candidate, a finish reason indicating safety/blocking, or an error detail. `run_agent_turn()` then treats the non-exception result as success, records an assistant turn with empty content, and returns normally. In streaming mode, an empty/no-event SSE response follows the same path. The UI can therefore complete a chat turn with no answer and no actionable failure explanation instead of showing a retryable provider/model response error.
+`direct_chat()` exits its generation loop when a parsed response has no tool calls, even if `content` is empty. It returns `{"content": "" ..}` without checking whether the provider supplied a usable text candidate, a finish reason indicating safety/blocking, or an error detail. `run_agent_turn()` then treats the non-exception result as success, records an assistant turn with empty content, and returns normally. In streaming mode, an empty/no-event SSE response follows the same path. The UI can therefore complete a chat turn with no answer and no actionable failure explanation instead of showing a retryable provider/model response error.
 
 Required remediation: validate provider response structure, finish reason and non-empty content (allowing explicitly supported tool-only continuation); translate safety blocks, empty candidates and malformed/no-event streams into structured errors; ensure no empty assistant success is persisted; add Gemini/OpenAI-compatible non-stream and stream tests for empty candidates, safety blocks, malformed events and tool-only turns.
 
@@ -531,7 +531,7 @@ Required remediation: track a settled/overflow flag, stop buffering immediately,
 
 ### AUD-49 — Media stream and thumbnail path checks are lexical and follow symlinks (P1 security, related to AUD-38)
 
-`resolveSafeMediaPath()` rejects strings containing `..` and checks that the lexically resolved path begins beneath `CONTENT_STUDIO_DIR` or `HOME_DIR`. It then calls `fs.statSync()`, which follows symlinks, without checking real paths or rejecting symlink components. The media stream and thumbnail endpoints use this resolver. A symlink placed under an allowed media root can therefore make a lexically in-root request resolve to a file outside the intended root but still readable by the app process. The scanner's `Dirent.isFile()/isDirectory()` checks do not protect a direct caller-supplied stream path. This is the read/thumbnail counterpart to the delete-path symlink gap in AUD-38.
+`resolveSafeMediaPath()` rejects strings containing `.` and checks that the lexically resolved path begins beneath `CONTENT_STUDIO_DIR` or `HOME_DIR`. It then calls `fs.statSync()`, which follows symlinks, without checking real paths or rejecting symlink components. The media stream and thumbnail endpoints use this resolver. A symlink placed under an allowed media root can therefore make a lexically in-root request resolve to a file outside the intended root but still readable by the app process. The scanner's `Dirent.isFile()/isDirectory()` checks do not protect a direct caller-supplied stream path. This is the read/thumbnail counterpart to the delete-path symlink gap in AUD-38.
 
 Required remediation: use an explicit allowlist of canonical media roots; reject symlink components and verify realpath containment for the file and parent directories immediately before opening; use no-follow/open-handle semantics where supported; apply the same policy to stream, thumbnail and delete. Add tests for direct file symlinks, parent-directory symlinks, nested symlinks and race replacement.
 
@@ -649,7 +649,7 @@ Verification boundary:
 
 The Bridge's `downloadMedia()` forwards `body.filename` directly as the `--filename` argument to `engine/media_fetcher.py`. In `media_fetcher.py::download()`, that value becomes `out_template` and is joined with `Path("library/media") / out_template` without rejecting absolute paths, parent segments, separators, control characters or yt-dlp output-template path components. A crafted filename can therefore cause the downloader's output target to resolve outside the intended `library/media` directory. The bridge sanitizes the project name with `path.basename`, but does not apply equivalent validation to the output filename. This is a source-level path-confinement defect; no file write was executed.
 
-Required remediation: treat the filename as a basename only; reject absolute paths, separators, parent traversal, NUL/control characters and template directives that can introduce paths; resolve the final output and verify canonical containment under the intended destination before launching yt-dlp. Use a unique per-job directory and only copy a verified output into the workspace. Add tests for absolute paths, `../`, Windows separators, encoded traversal, template injection and normal filenames.
+Required remediation: treat the filename as a basename only; reject absolute paths, separators, parent traversal, NUL/control characters and template directives that can introduce paths; resolve the final output and verify canonical containment under the intended destination before launching yt-dlp. Use a unique per-job directory and only copy a verified output into the workspace. Add tests for absolute paths, `./`, Windows separators, encoded traversal, template injection and normal filenames.
 
 
 ## 24. Review PR draft dan pembandingan baseline — 2026-12-07
@@ -658,7 +658,7 @@ Dokumen [PHASE-0-PR-DRAFT-REVIEW-2026-12-07.md](PHASE-0-PR-DRAFT-REVIEW-2026-12-
 
 Hasil terverifikasi:
 - PR #1: OPEN/DRAFT/UNMERGED, 24 file berubah, base `codex/stabilization-audit`, head `codex/security-hardening`, 274 commit ahead dan 91 behind dari `main`; mergeability false. CI run 47598625272 sukses, termasuk bridge/Python tests, Android bootstrap path unit tests, dan build debug APK. Tidak ada bukti instalasi atau uji perangkat.
-- PR #2: OPEN/DRAFT/UNMERGED, 34 file berubah, base `main` pada SHA lama `404e4524...`, head `audit/security-workspace-provider-fixes`, 120 commit ahead dan 91 behind dari `main`; mergeability false. CI run 47605368582 sukses untuk Node bridge dan Python tests; tidak menjalankan Android/device tests.
+- PR #2: OPEN/DRAFT/UNMERGED, 34 file berubah, base `main` pada SHA lama `404e4524..`, head `audit/security-workspace-provider-fixes`, 120 commit ahead dan 91 behind dari `main`; mergeability false. CI run 47605368582 sukses untuk Node bridge dan Python tests; tidak menjalankan Android/device tests.
 - Kedua PR memiliki perubahan yang tumpang tindih pada file kritis dan tidak boleh digabung langsung.
 - Gap PR #1 yang masih terbuka: kegagalan symlink bootstrap masih ditelan, ZIP expansion limits tidak ditambahkan, Pillow/image QA masih dapat dilewati, dan versi yt-dlp pada deskripsi PR tidak cocok dengan konstanta versi dalam patch.
 - Gap PR #2 yang masih terbuka: quota tracker row hilang/status unknown masih dapat dianggap tersedia; capability OpenRouter Free Router masih statis; free-tier/model availability belum dibuktikan secara live; foreground service dan loopback cleartext belum diuji pada perangkat.
@@ -918,14 +918,14 @@ Bukti:
 - Tidak ada syarat bahwa target sama dengan root yang diizinkan atau diawali `wsDir.path + File.separator`.
 
 Dampak:
-- Prefix string bukan pemeriksaan ancestor path yang aman. Workspace bernama `projek` dapat memiliki sibling `projek_lain`; target canonical `.../projek_lain/file` tetap diawali string `.../projek`.
-- Bila pemanggil dapat mengirim relPath `../projek_lain/file`, pemeriksaan dapat menerima file di luar workspace yang dimaksud. Dampaknya meliputi pembacaan dan penghapusan file sibling yang dapat diakses proses aplikasi.
+- Prefix string bukan pemeriksaan ancestor path yang aman. Workspace bernama `projek` dapat memiliki sibling `projek_lain`; target canonical `../projek_lain/file` tetap diawali string `../projek`.
+- Bila pemanggil dapat mengirim relPath `./projek_lain/file`, pemeriksaan dapat menerima file di luar workspace yang dimaksud. Dampaknya meliputi pembacaan dan penghapusan file sibling yang dapat diakses proses aplikasi.
 - Status: defect pada logika containment terkonfirmasi secara source-level; reproduksi runtime dan kemampuan pemanggil mengontrol relPath masih harus diuji.
 - Prioritas: P1 (isolasi/integritas data lintas workspace).
 
 Kriteria reproduksi/perbaikan:
 1. Buat workspace `projek` dan sibling `projek_lain` dengan file sentinel.
-2. Panggil read/delete dari workspace pertama menggunakan `../projek_lain/sentinel`.
+2. Panggil read/delete dari workspace pertama menggunakan `./projek_lain/sentinel`.
 3. Pastikan operasi ditolak dan sentinel tidak terbaca/terhapus.
 4. Ganti pemeriksaan dengan path boundary yang benar (root equality atau prefix root + separator), validasi workspace root, dan uji symlink serta variasi separator.
 5. Tambahkan regression tests untuk read dan delete, bukan hanya salah satunya.
@@ -970,7 +970,7 @@ Dampak/ketidakpastian:
 - Prioritas: P1 potential file integrity; wajib diuji dengan fixture path traversal dan absolute path.
 
 Kriteria reproduksi/perbaikan:
-1. Kirim filename dengan `../`, separator Windows, absolute path, template yt-dlp, dan karakter kontrol.
+1. Kirim filename dengan `./`, separator Windows, absolute path, template yt-dlp, dan karakter kontrol.
 2. Pastikan hanya basename yang diizinkan digunakan; ekstensi dan panjang dibatasi.
 3. Setelah proses, canonical output harus berada di dalam canonical library/media.
 4. Terapkan file staging dan atomic rename, serta jangan memilih file lama terbaru sebagai hasil unduhan bila tidak ada file baru (lihat perilaku fallback `files_by_mtime` di baris 540–543).
@@ -1099,7 +1099,7 @@ Bukti alur:
 1. Home memakai `ActivityResultContracts.GetContent()` lalu langsung memasukkan `uri.toString()` ke `ChatController.addAttachment()`.
 2. Chat memakai `OpenDocument`; sebelum masuk ke controller, ia memanggil `uploadHubAttachment()` dan fallback `copyUriToAttachmentCache()`.
 3. `ChatController.sendMessage()` meneruskan seluruh nilai pending attachments tanpa transformasi ke `LinuxRuntimeManager.sendChatStream()`; body JSON `/chat` menaruhnya sebagai array `attachments`.
-4. Bridge upload menghasilkan path filesystem server (`workspaces/_attachments/...`), bukan URI Android `content://`.
+4. Bridge upload menghasilkan path filesystem server (`workspaces/_attachments/..`), bukan URI Android `content://`.
 
 Dampak:
 - Lampiran yang dipilih dari Home masuk ke `/chat` sebagai URI konten, bukan path/path upload yang dipakai engine. Tidak ada konversi pada Home atau ChatController. Ini adalah mismatch kontrak source-level dan berpotensi membuat lampiran Home tidak dapat dibaca oleh engine.
@@ -1170,7 +1170,7 @@ Kriteria reproduksi:
 Lokasi: `ProjectBoardScreen.kt`, `splitScriptToScenes()` sekitar baris 441–475.
 
 Bukti:
-- Fungsi membagi script dengan separator dua newline, membangun ulang scene IDs, memberi prompt default `Cinematic b-roll visualization: ...`, lalu menjalankan `scenesList.clear()` dan `scenesList.addAll(generatedScenes)`.
+- Fungsi membagi script dengan separator dua newline, membangun ulang scene IDs, memberi prompt default `Cinematic b-roll visualization: ..`, lalu menjalankan `scenesList.clear()` dan `scenesList.addAll(generatedScenes)`.
 - Tidak ada pemeriksaan apakah `scenesList` sudah berisi pekerjaan manual, tidak ada konfirmasi overwrite, dan tidak ada snapshot/undo pada fungsi ini.
 - Hasil disimpan melalui `saveProjectData()`; bila save sukses, daftar scene lama diganti di `project.json`.
 
@@ -1558,7 +1558,7 @@ Kriteria penerimaan:
 1. Terima hanya nama file sederhana (basename) dengan karakter allowlist; jangan menerima slash/backslash, dot-segments, absolute path, atau sintaks template yt-dlp dari user.
 2. Buat output path sendiri dan pastikan canonical path berada di bawah canonical `library/media` sebelum memanggil yt-dlp.
 3. Jalankan yt-dlp di direktori output terisolasi; jangan gunakan file lama sebagai hasil bila proses tidak membuat output baru.
-4. Uji `../`, `..\\`, absolute path, drive prefix, encoded separator, `%(` template syntax, nama duplikat, symlink, dan kegagalan download.
+4. Uji `./`, `.\\`, absolute path, drive prefix, encoded separator, `%(` template syntax, nama duplikat, symlink, dan kegagalan download.
 
 ### 37.3 Catatan tambahan: hasil download dapat salah menunjuk file lama
 
@@ -1694,7 +1694,7 @@ Dampak:
 - Arsip bootstrap saat ini dikemas sebagai APK asset tepercaya; ini mengurangi paparan input eksternal langsung, tetapi tidak menghilangkan risiko supply-chain/build artifact atau corrupted asset.
 
 Kriteria penerimaan:
-1. Normalisasi setiap entry dan pastikan canonical destination berada di bawah canonical staging root; tolak absolute path, `..`, backslash traversal, drive prefix, NUL, duplicate/conflicting entries.
+1. Normalisasi setiap entry dan pastikan canonical destination berada di bawah canonical staging root; tolak absolute path, `.`, backslash traversal, drive prefix, NUL, duplicate/conflicting entries.
 2. Terapkan entry-count, per-entry expanded-size, total expanded-size, dan batas panjang nama yang sesuai ukuran bootstrap resmi.
 3. Validasi link path serta symlink target; hanya izinkan target yang berada dalam prefix/staging atau daftar target sistem yang ditetapkan secara eksplisit.
 4. Setiap symlink wajib berhasil atau instalasi gagal dan staging dibersihkan; jangan lanjut ke prefix commit dalam kondisi parsial.
@@ -1703,8 +1703,8 @@ Kriteria penerimaan:
 ### 40.2 AUD-81 — P1/P2 setup integrity — dependency optional dilaporkan “terverifikasi” walau command gagal atau tidak menguji binary
 
 Bukti source pada `LinuxRuntimeManager.kt`:
-- Instalasi FFmpeg menjalankan rangkaian `apt-get ... || true`, `dpkg-deb ... || true`, dan `chmod ... || true`; setelah command, kode hanya memeriksa `ffmpegBin.exists()`, tidak menjalankan `ffmpeg -version` atau `ffprobe -version`. Bila binary tidak ada, setup tetap lanjut dengan warning, padahal video render bergantung pada FFmpeg.
-- Edge TTS install command menggunakan `python3 -c "import edge_tts" ... || pip install ... || ... || true`; setelah `runInPrefix()` kembali tanpa exception, log selalu menyatakan `edge-tts terverifikasi`, tanpa memeriksa exit code atau mengulang import test.
+- Instalasi FFmpeg menjalankan rangkaian `apt-get .. || true`, `dpkg-deb .. || true`, dan `chmod .. || true`; setelah command, kode hanya memeriksa `ffmpegBin.exists()`, tidak menjalankan `ffmpeg -version` atau `ffprobe -version`. Bila binary tidak ada, setup tetap lanjut dengan warning, padahal video render bergantung pada FFmpeg.
+- Edge TTS install command menggunakan `python3 -c "import edge_tts" .. || pip install .. || .. || true`; setelah `runInPrefix()` kembali tanpa exception, log selalu menyatakan `edge-tts terverifikasi`, tanpa memeriksa exit code atau mengulang import test.
 - Dampak: setup dapat tampak sukses tetapi fitur video/TTS tidak siap; khusus Edge TTS, pesan sukses dapat salah walau modul tidak terpasang.
 
 Kriteria penerimaan:
@@ -1824,7 +1824,7 @@ Kriteria penerimaan:
 ### 42.3 AUD-87 — P1/P2 race condition — clip worker menggunakan satu temporary filename per scene untuk semua invocation
 
 Bukti:
-- `clip_worker.fetch_clip()` membangun `raw_path` sebagai `.../.clip_tmp/scene_<index>_raw.mp4`; nama tidak mengandung job ID, nonce, atau lock.
+- `clip_worker.fetch_clip()` membangun `raw_path` sebagai `../.clip_tmp/scene_<index>_raw.mp4`; nama tidak mengandung job ID, nonce, atau lock.
 - Setiap invocation menghapus file tersebut sebelum download, lalu yt-dlp menulis ke path yang sama. Normalisasi menulis ke output scene yang sama.
 - Bridge/engine dapat menerima permintaan produksi bersamaan; tidak ditemukan koordinasi lock per project+scene pada fungsi worker yang diperiksa.
 
@@ -1866,7 +1866,7 @@ Baseline: `main`, `android/app/src/main/assets/studio-bridge.js` (`handleTts`, `
 Bukti:
 - `handleAudioMaster()` membaca `body.file`, lalu membentuk `inputPath = path.resolve(wsPath, relOrFileName)`.
 - Jika path tersebut tidak ada, fallback hanya mencoba `path.resolve(wsPath, 'audio', path.basename(relOrFileName))`.
-- Bila path pertama ada dan merupakan file, handler langsung melanjutkan. Tidak ada pemeriksaan `path.relative(wsPath, inputPath)` atau canonical containment yang menolak `..`, absolute path, maupun symlink keluar workspace.
+- Bila path pertama ada dan merupakan file, handler langsung melanjutkan. Tidak ada pemeriksaan `path.relative(wsPath, inputPath)` atau canonical containment yang menolak `.`, absolute path, maupun symlink keluar workspace.
 - Output dibuat di `inputDir` yang berasal dari `path.dirname(inputPath)` dengan nama turunan `<base>_master.m4a`; FFmpeg dipanggil dengan `-y`.
 
 Dampak:
@@ -1877,7 +1877,7 @@ Kriteria penerimaan:
 1. Tolak absolute path dan normalisasi relative path terhadap workspace audio root yang ditetapkan; canonical/realpath harus tetap di bawah root.
 2. Tolak symlink yang keluar dari root; lakukan validasi setelah resolve dan sebelum spawn FFmpeg.
 3. Output wajib berada di direktori output audio workspace, bukan di direktori arbitrary input.
-4. Tambahkan test `../`, nested traversal, absolute path, symlink escape, valid `audio/name.ext`, serta path yang berubah antara validasi dan open bila race dapat terjadi.
+4. Tambahkan test `./`, nested traversal, absolute path, symlink escape, valid `audio/name.ext`, serta path yang berubah antara validasi dan open bila race dapat terjadi.
 
 ### 43.2 AUD-90 — P2 output integrity — audio mastering menandai sukses berdasarkan exit code dan file non-kosong saja
 
@@ -1938,7 +1938,7 @@ Audit tree `main` menunjukkan 10 file test aktif di direktori `tests/`, dengan 5
 ### 44.1 Area kritis yang belum memiliki test spesifik yang ditemukan dalam inventory
 
 - ZIP bootstrap extraction: traversal, symlink escape/failure, ZIP bomb, partial install cleanup.
-- Workspace boundary/canonical path: read/delete sibling prefix, symlink escape, audio mastering `../`/absolute path.
+- Workspace boundary/canonical path: read/delete sibling prefix, symlink escape, audio mastering `./`/absolute path.
 - Android import: malicious DISPLAY_NAME, duplicate overwrite, file size cap, partial copy cleanup.
 - Media download: filename traversal, stale-file selection, QA rejected, no-output false success, parallel download.
 - Asset workers: bounded response size, corrupted image/audio, QA dependency absent, clip temp collision, stock ledger concurrent update.
@@ -1984,7 +1984,7 @@ Setiap kelompok harus mempunyai test evidence dan tidak boleh ditutup hanya berd
 
 ## 45. Rekonsiliasi ulang status PR draft terhadap main terkini — 2026-12-08
 
-PR #1 dan #2 diperiksa ulang melalui metadata PR dan compare `main...head` saat audit:
+PR #1 dan #2 diperiksa ulang melalui metadata PR dan compare `main..head` saat audit:
 
 | PR | Status | Head branch | Ahead dari main | Behind dari main | Mergeable |
 |---|---|---|---:|---:|---|
@@ -2018,7 +2018,7 @@ Re-audit mengonfirmasi bahwa temuan provider sebelumnya belum tertutup pada base
 - **AUD-76 — quota guard masih fail-open dan fallback terakhir melewati quota guard (P1).** `task_router._quota_ok()` mengembalikan `True` jika tracker `None`, tracker tidak dikenal, provider row tidak ditemukan, atau terjadi exception. Untuk row dict, status yang hilang juga default ke `ok`. Lebih kritis, loop terakhir ketika `candidates` kosong membangun route pertama tanpa memanggil `_quota_ok()`. Jadi status kuota unknown/error tidak menahan pemilihan otomatis dan fallback terakhir dapat melewati kuota. Lokasi: `engine/task_router.py` sekitar baris 205–218 dan 294–299. Reproduksi unit deterministik belum dijalankan.
 - **AUD-77 — reasoning capability belum menjadi hard constraint (P1).** `classify_task()` menandai `requires_reasoning` untuk `deep_creative`, tetapi `_model_matches()` hanya memeriksa multimodal; tidak memeriksa `capabilities.reasoning`. Model tanpa reasoning dapat dipilih untuk tugas yang mensyaratkannya. Lokasi: `engine/task_router.py` sekitar baris 177–191 dan 220–225.
 - **AUD-78 — live catalog refresh tidak menjadi source-of-truth selector (P1).** `refresh_live_catalog_and_limits()` menyimpan hasil ke `cfg["dynamic_models"]`, sedangkan `provider_models()` membangun daftar aktif dari `cfg["verified_models"]`. Tidak ada konsumsi `dynamic_models` pada jalur selector yang diperiksa. Refresh dapat melaporkan model baru tanpa membuatnya tersedia untuk pemilihan.
-- **AUD-79 — Gemini key dikirim dalam query URL pada refresh (P1 security).** `usage_tracker.refresh_live_catalog_and_limits()` membangun `.../models?key=<API_KEY>` dan tidak menggunakan header `x-goog-api-key` yang dipakai adapter request utama. Ini berpotensi mengekspos credential pada URL telemetry/proxy/access log. Live call tidak dilakukan.
+- **AUD-79 — Gemini key dikirim dalam query URL pada refresh (P1 security).** `usage_tracker.refresh_live_catalog_and_limits()` membangun `../models?key=<API_KEY>` dan tidak menggunakan header `x-goog-api-key` yang dipakai adapter request utama. Ini berpotensi mengekspos credential pada URL telemetry/proxy/access log. Live call tidak dilakukan.
 - **Bukti tambahan untuk AUD-100 — capability OpenRouter Free Router diklaim tanpa verifikasi model terpilih (P1).** `provider_models("openrouter")` menambahkan `openrouter/free` secara statis dengan `multimodal=True`, `tools=True`, dan `reasoning=True`. Router kemudian mempercayai metadata ini. Tidak ada bukti pada jalur tersebut bahwa model aktual yang dipilih Free Router memenuhi capability tersebut. Hasil dapat diarahkan ke model yang tidak kompatibel dengan kebutuhan multimodal/tools/reasoning.
 - **AUD-93 — quota baseline ditampilkan sebagai angka tetap tanpa provenance/freshness yang terjamin (P1/P2).** `BASELINE_LIMITS` menyimpan nilai request/day dan RPM statis untuk Gemini, Groq, OpenRouter dan beberapa provider lain. Batas nyata dapat berbeda menurut model, tier akun, region, tanggal, dan kebijakan provider. Tracker mencampurkan baseline dengan live header/metadata; angka tetap tidak boleh disajikan sebagai kuota akun yang terverifikasi. Belum ada validasi live atau timestamp/authority gate yang memastikan angka tersebut masih berlaku.
 
@@ -2093,7 +2093,7 @@ Kriteria penerimaan:
 
 Semua kontrol yang ditemukan pada layar Extensions telah dipetakan ke state lokal atau fungsi runtime/endpoint di atas. Skills dan MCP hanya menampilkan daftar read-only pada implementasi yang diperiksa; tidak ditemukan alur pengelolaan extension dari layar ini. Media tab hanya menyediakan update yt-dlp dan simpan API key Pexels/Pixabay. Ini menutup sisa pemetaan aksi layar Extensions pada tingkat source, tetapi tidak menyatakan fitur tersebut lolos runtime.
 
-Kredit pemetaan UI bertambah dari **11/12 menjadi 12/12**. Total progres deliverable Fase 0 menjadi **retired numeric progress tracking (retired numeric audit metric)**. Tidak ada kredit tambahan untuk keamanan, provider live, endpoint/engine, media E2E, atau pengujian runtime.
+Kredit pemetaan UI bertambah dari **11/12 menjadi 12/12**. Total progres deliverable Fase 0 menjadi **retired numeric progress tracking (retired audit scorecard)**. Tidak ada kredit tambahan untuk keamanan, provider live, endpoint/engine, media E2E, atau pengujian runtime.
 
 ### 47.4 Batas verifikasi
 
@@ -2280,7 +2280,7 @@ Dampak:
 - Jika nama file yang dikendalikan pemanggil mengandung path separator atau segmen traversal, output template berpotensi diarahkan ke lokasi di luar folder media. Efektivitas eksploitasi bergantung pada perilaku sanitasi template yt-dlp; belum dilakukan PoC runtime sehingga temuan ini diperlakukan sebagai risiko HIGH yang harus ditutup dengan allowlist basename.
 
 Kriteria penerimaan:
-- Terima basename saja; tolak separator POSIX/Windows, segmen `..`, path absolut, control chars, dan placeholder template yang tidak diperlukan.
+- Terima basename saja; tolak separator POSIX/Windows, segmen `.`, path absolut, control chars, dan placeholder template yang tidak diperlukan.
 - Resolve hasil akhir dan pastikan tetap berada di bawah `library/media`.
 - Tambahkan test traversal POSIX, Windows, absolute path, dot segments, Unicode, dan nama normal; pastikan tidak ada file di luar root.
 
@@ -2322,7 +2322,7 @@ Bukti pada `download()`:
 - Bila beberapa download berjalan bersamaan, setiap proses dapat melihat file baru milik proses lain dan memilih file yang salah untuk QA/copy ke workspace.
 - Jika tidak ada file baru, fungsi fallback memilih file dengan mtime terbaru dari seluruh direktori, termasuk file lama yang tidak terkait dengan request saat ini.
 - Jika tetap tidak ada file, fungsi masih mencetak JSON dengan `status: "ok"` dan `file: null`.
-- Bridge `downloadMedia()` juga mengubah stdout non-JSON menjadi `{status: "ok", raw: ...}`, sehingga output CLI yang tidak sesuai kontrak tetap dapat dilaporkan sukses.
+- Bridge `downloadMedia()` juga mengubah stdout non-JSON menjadi `{status: "ok", raw: ..}`, sehingga output CLI yang tidak sesuai kontrak tetap dapat dilaporkan sukses.
 
 Dampak:
 - Unduhan bersamaan berpotensi mengembalikan/meng-copy aset yang salah. Kegagalan yt-dlp atau tidak adanya artefak dapat tampak sebagai sukses.
@@ -2348,7 +2348,7 @@ Baseline source: `main` saat inspeksi; file `android/app/src/main/assets/studio-
 
 Bukti:
 - `copyLibraryAssetToWorkspace()` mengamankan kategori, nama file, dan nama workspace dengan `path.basename()`.
-- Namun `targetDir` dari request dipakai langsung sebagai segmen `path.join(wsPath, sub)`, kemudian dibuat dengan `mkdirSync(..., {recursive:true})`.
+- Namun `targetDir` dari request dipakai langsung sebagai segmen `path.join(wsPath, sub)`, kemudian dibuat dengan `mkdirSync(.., {recursive:true})`.
 - Tidak ada validasi bahwa `path.resolve(destDir)` tetap berada di bawah root workspace.
 - Endpoint POST `/library/copy-to-workspace` meneruskan `body.target_dir` ke fungsi tersebut.
 
@@ -2589,7 +2589,7 @@ Baseline source: `main@4b8bbefb082f6623f086907cc5069f05e810edd9`.
 Bukti:
 - `ProjectBoardScreen.kt` memulai polling di `LaunchedEffect(isRendering)` dan mengulang `while (isRendering)` dengan jeda satu detik (baris 533–537).
 - Setiap iterasi memanggil `LinuxRuntimeManager.getRenderStatus(workspaceName)`.
-- UI hanya menangani `res.onSuccess { ... }`; tidak ada `onFailure`, penghitung kegagalan, batas waktu, atau mekanisme keluar dari loop ketika request status gagal (baris 537–553).
+- UI hanya menangani `res.onSuccess { .. }`; tidak ada `onFailure`, penghitung kegagalan, batas waktu, atau mekanisme keluar dari loop ketika request status gagal (baris 537–553).
 - Pada respons sukses dengan status `idle` atau status non-terminal yang tidak dikenal, kode hanya memperbarui progress/step dan tidak menghentikan polling. Ini juga berinteraksi dengan AUD-113: setelah Bridge restart, Map job kosong dan endpoint mengembalikan `idle`, sehingga UI dapat terus menampilkan proses render berjalan tanpa batas.
 - Status terminal yang ditangani eksplisit hanya `done` dan `error`.
 
@@ -2617,11 +2617,11 @@ GitHub Actions workflow `Engine Tests` pada commit code-bearing `main@a3c2486485
 - `Python syntax and unit tests`: compile engine modules, `python -m unittest discover -s tests -v`, JavaScript syntax check untuk Bridge/auth, dan `node --test tests/test_bridge_auth.test.js`.
 - `Android Kotlin compile (no APK packaging)`: compile Kotlin source melalui `:app:compileDebugKotlin`; job ini tidak membuat APK.
 
-HEAD `main` saat verifikasi adalah `3878a15c1f8590dc5a6ae7cd0aecd6f02f5b9c80`. Perbandingan `a3c2486...3878a15` menunjukkan 9 commit di depan dan hanya 4 file dokumentasi berubah (`AGENTS.md`, `PROJECT_MEMORY.md`, `README.md`, `SESSION_HANDOFF.md`); tidak ada file source/workflow/test berubah. Dengan demikian run CI tersebut mencakup code tree yang sama dengan HEAD `main` saat pemeriksaan ini.
+HEAD `main` saat verifikasi adalah `3878a15c1f8590dc5a6ae7cd0aecd6f02f5b9c80`. Perbandingan `a3c2486..3878a15` menunjukkan 9 commit di depan dan hanya 4 file dokumentasi berubah (`AGENTS.md`, `PROJECT_MEMORY.md`, `README.md`, `SESSION_HANDOFF.md`); tidak ada file source/workflow/test berubah. Dengan demikian run CI tersebut mencakup code tree yang sama dengan HEAD `main` saat pemeriksaan ini.
 
 Batas bukti: status job sukses membuktikan command CI selesai tanpa error, tetapi tidak memberikan bukti tes perangkat Android, UI instrumentation, provider live, fault injection, render/TTS E2E, atau validasi output media. Test coverage gaps Section 47.1–47.3 tetap berlaku. Test tidak dijalankan ulang oleh sesi ini; hasil yang dicatat berasal dari run GitHub Actions yang sudah ada.
 
-Rekonsiliasi skor: checklist source mapping layar sudah dinyatakan 12/12 pada roadmap Section 38, sehingga scorecard berbobot harus memakai kredit UI 12 (bukan 11). Dengan bobot tetap, total menjadi **retired numeric audit metric = retired numeric progress tracking**. Kredit test tetap 7/8 karena device/E2E dan cakupan fault-injection masih terbuka. Ini koreksi konsistensi scorecard, bukan kenaikan karena klaim test baru.
+Rekonsiliasi skor: checklist source mapping layar sudah dinyatakan 12/12 pada roadmap Section 38, sehingga scorecard berbobot harus memakai kredit UI 12 (bukan 11). Dengan bobot tetap, total menjadi **retired audit scorecard = retired numeric progress tracking**. Kredit test tetap 7/8 karena device/E2E dan cakupan fault-injection masih terbuka. Ini koreksi konsistensi scorecard, bukan kenaikan karena klaim test baru.
 
 Status Fase 0 **retired numeric progress tracking**. Fase 1 tetap NOT STARTED; tidak ada source produksi diubah, PR di-merge, atau APK dibangun.
 
@@ -2985,17 +2985,17 @@ Skor Fase 0 tetap IN PROGRESS / NOT ACCEPTED (retired numeric progress tracking)
 - Review lanjutan AUD-103 menemukan celah kedua: subcommand `media_fetcher.py qa` mencetak `passed: false` tetapi tidak mengembalikan exit code gagal. Pemanggil CLI yang hanya memeriksa exit code dapat menganggap QA berhasil.
 - Perbaikan kandidat `bb28ef4f2fda8095af33adf04b671b574b1625cf`: QA CLI sekarang keluar 0 hanya jika `passed is True`; hasil invalid/unknown keluar 1.
 - Dua tes tambahan pada `tests/test_media_fetcher_qa_fail_closed.py` memverifikasi exit code 1 untuk media ditolak dan 0 hanya untuk media lolos. Test inventory tambahan ini belum dijalankan pada CI.
-- Candidate source/test head terbaru: `51ed5932ab82d6a0160974c2d57870b9fed43050`. Workflow lookup untuk SHA ini mengembalikan daftar kosong. Run #225 pada SHA sebelumnya `d40ed1bb...` memang SUCCESS, tetapi tidak mencakup perubahan AUD-103/AUD-104 ini.
+- Candidate source/test head terbaru: `51ed5932ab82d6a0160974c2d57870b9fed43050`. Workflow lookup untuk SHA ini mengembalikan daftar kosong. Run #225 pada SHA sebelumnya `d40ed1bb..` memang SUCCESS, tetapi tidak mencakup perubahan AUD-103/AUD-104 ini.
 - Semua perubahan media pada Section 74–75 masih **committed but not CI-verified**. Tidak ada klaim test PASS atau runtime/device validation. Fase 0 tetap IN PROGRESS / NOT ACCEPTED; PR #3 OPEN/DRAFT; Fase 1 NOT STARTED; APK tidak dibangun.
 
 
 ## 76. Hasil CI parsial remediasi media — 2026-12-08
 
-- Run #246 push `47968816704` dan PR `47968824549` pada SHA `51ed5932...` menemukan kegagalan test harness QA: Python 73 tests berakhir 4 failures + 2 errors; Android Kotlin compile PASS; Node step dilewati karena Python job gagal.
+- Run #246 push `47968816704` dan PR `47968824549` pada SHA `51ed5932..` menemukan kegagalan test harness QA: Python 73 tests berakhir 4 failures + 2 errors; Android Kotlin compile PASS; Node step dilewati karena Python job gagal.
 - Candidate kemudian mengisolasi subprocess stub pada QA regression tests (commit `a757e53c1375ee78295e7a82352ecb511546b098`). Ini perubahan harness untuk membuat mock probe deterministik dan tidak memengaruhi subprocess global.
-- Run #250 `47969193109` pada SHA `a757e53c...`: Python compile + **73 tests PASS**; Node syntax/auth + **26/26 tests PASS**. Job Android Kotlin compile masih IN_PROGRESS pada checkpoint ini; overall workflow belum boleh dinyatakan SUCCESS.
+- Run #250 `47969193109` pada SHA `a757e53c..`: Python compile + **73 tests PASS**; Node syntax/auth + **26/26 tests PASS**. Job Android Kotlin compile masih IN_PROGRESS pada checkpoint ini; overall workflow belum boleh dinyatakan SUCCESS.
 - Hasil ini memverifikasi test AUD-103/AUD-104 di Python/Node pada kandidat tersebut, termasuk concurrent download fixture dan Bridge response validation. Belum memverifikasi Android FFmpeg/FFprobe nyata, download jaringan, atau alur UI→hasil video.
-- Candidate head `a757e53c...`; PR #3 OPEN/DRAFT/unmerged. Fase 0 tetap IN PROGRESS / NOT ACCEPTED sampai Kotlin job selesai dan device/E2E acceptance gates ditutup. Fase 1 NOT STARTED; no APK.
+- Candidate head `a757e53c..`; PR #3 OPEN/DRAFT/unmerged. Fase 0 tetap IN PROGRESS / NOT ACCEPTED sampai Kotlin job selesai dan device/E2E acceptance gates ditutup. Fase 1 NOT STARTED; no APK.
 
 
 ## 77. Remediasi AUD-105 — batas salin aset library — 2026-12-08
@@ -3005,7 +3005,7 @@ Skor Fase 0 tetap IN PROGRESS / NOT ACCEPTED (retired numeric progress tracking)
 - Enam Node regression tests ditambahkan: traversal, target symlink, source symlink, workspace-root symlink, category-root symlink, dan valid copy.
 - Candidate head `307c2d6c2c85beb0b1f6053a7740e535f6d07261`. CI run #262 `47969624201`: Python compile + **73 tests PASS**; Node syntax/auth + **32/32 tests PASS**. Android Kotlin compile masih IN_PROGRESS pada checkpoint ini.
 - AUD-103/AUD-104 test coverage juga berada pada source/test tree yang sama. Tidak ada real Android device, real network download, FFmpeg runtime, atau full UI-to-video E2E yang dijalankan.
-- Phase 0 tetap **retired numeric audit metric**; PR #3 OPEN/DRAFT/unmerged. Fase 1 NOT STARTED dan APK tidak dibangun.
+- Phase 0 tetap **retired audit scorecard**; PR #3 OPEN/DRAFT/unmerged. Fase 1 NOT STARTED dan APK tidak dibangun.
 
 
 ## 78. Remediasi AUD-106 — audio mastering workspace containment — 2026-12-08
@@ -3073,7 +3073,7 @@ Baseline source: `main`; `studio-bridge.js` blob `6ff7fd27cef1996a8b4deb08276536
 
 Bukti alur:
 1. Android `uploadHubAttachment()` membaca file lalu menolak hanya jika kosong atau >25 MiB. Bridge `POST /api/upload-attachment` juga menerima hingga 25 MiB.
-2. Bridge meneruskan path sebagai `--file`; `operator.py` meneruskan daftar tersebut ke `run_agent_turn(attachments=...)`.
+2. Bridge meneruskan path sebagai `--file`; `operator.py` meneruskan daftar tersebut ke `run_agent_turn(attachments=..)`.
 3. Direct provider memanggil `build_vision_content()` → `prepare_attachments()` → `encode_attachment()`. Fungsi tersebut mengembalikan `None` jika path tidak ada/exception, dan menolak file sumber > `MAX_IMAGE_BYTES = 6 MiB` sebelum pemrosesan resize. Akibatnya file 6–25 MiB diterima oleh upload, tetapi tidak disertakan ke payload visual.
 4. Video memerlukan `make_contact_sheet()`. Jika FFmpeg tidak tersedia, fungsi mengembalikan item dengan base64 kosong dan `skipped: ffmpeg tidak tersedia`; `build_vision_content()` hanya mengirim item yang memiliki base64, sehingga request tetap berjalan sebagai teks biasa.
 5. Bila tidak ada gambar yang berhasil disiapkan, OpenAI-compatible branch mengirim user_prompt saja; Gemini mengirim text part saja. Tidak ada error yang memaksa UI menyatakan lampiran gagal. Pemilihan CLI provider juga memanggil `run_cli_agent()` tanpa attachments; hasil CLI menandai `multimodal: False`.
@@ -3156,7 +3156,7 @@ Acceptance/remediasi:
 4. Hapus direktori hanya setelah proses render dipastikan berhenti; lakukan cleanup staging dan validasi status.
 5. Tambahkan deterministic race tests untuk dua endpoint delete, cancellation timeout, process exit, dan recreate-same-name.
 
-Status: **OPEN — source-level finding**. Belum ada patch production, race test, atau uji perangkat. Tidak mengubah persentase Fase 0: **retired numeric audit metric**. Fase 1 tetap NOT STARTED/unauthorized.
+Status: **OPEN — source-level finding**. Belum ada patch production, race test, atau uji perangkat. Tidak mengubah persentase Fase 0: **retired audit scorecard**. Fase 1 tetap NOT STARTED/unauthorized.
 
 ## 86. Audit keamanan ekstraksi arsip Android — 2026-12-08
 
@@ -3165,7 +3165,7 @@ Status: **OPEN — source-level finding**. Belum ada patch production, race test
 Baseline: `main`, `android/app/src/main/java/com/contentstudio/app/runtime/BootstrapInstaller.kt` dan `LinuxRuntimeManager.kt`. Source review only; belum ada malicious-archive runtime reproduction.
 
 Bukti:
-1. `BootstrapInstaller.install()` membentuk `File(stagingPath, entry.name)` langsung dari nama ZIP entry, lalu membuat direktori/menulis file tanpa canonical-path containment check. Entry seperti `../../...` dapat keluar dari `usr-staging`.
+1. `BootstrapInstaller.install()` membentuk `File(stagingPath, entry.name)` langsung dari nama ZIP entry, lalu membuat direktori/menulis file tanpa canonical-path containment check. Entry seperti `././..` dapat keluar dari `usr-staging`.
 2. `LinuxRuntimeManager.extractStudioCore()` juga membentuk `File(dest, entry.name)` langsung dari entry arsip `studio-core.zip` tanpa memastikan hasil canonical path tetap di bawah `dest`.
 3. Ekstraksi studio-core menangkap exception secara luas dan hanya menulis warning; setup utama dapat berlanjut walau core archive tidak lengkap.
 4. `BootstrapInstaller` memproses `SYMLINKS.txt` dengan target dan link path yang berasal dari isi arsip. Tidak ada validasi bahwa link path tetap berada di staging atau target symlink memenuhi kebijakan yang aman. Kegagalan membuat symlink hanya dicatat sebagai warning, lalu instalasi dapat berlanjut.
@@ -3180,7 +3180,7 @@ Acceptance/remediasi:
 2. Validasi `SYMLINKS.txt` secara terpisah: link path harus berada di staging; target dibatasi pada root prefix yang diizinkan dan tidak boleh membuat escape chain.
 3. Gagal-kan instalasi secara eksplisit jika symlink wajib gagal atau core archive wajib tidak berhasil diekstrak; jangan menelan kegagalan menjadi warning lalu menandai runtime siap.
 4. Verifikasi integritas arsip bootstrap dan studio-core dengan checksum yang dipin di source/release manifest; hindari HTTP/insecure package trust sebagai asumsi keamanan.
-5. Tambahkan unit tests malicious ZIP entries (../, absolute, backslash traversal, nested traversal), symlink escape, corrupted archive, and valid archive regression. Pastikan tidak ada file yang tercipta di luar temp root.
+5. Tambahkan unit tests malicious ZIP entries (./, absolute, backslash traversal, nested traversal), symlink escape, corrupted archive, and valid archive regression. Pastikan tidak ada file yang tercipta di luar temp root.
 
 Status: **OPEN — source-level security finding**. Belum ada patch atau exploit reproduction.
 
@@ -3220,7 +3220,7 @@ Status: **OPEN — source-level concurrency finding**. Belum ada patch atau race
 Baseline: `main`, `android/app/build.gradle.kts`, `android/` tree pada commit `fa4faf9211162ad65a4bb843615347c53776873d`.
 
 Bukti:
-1. `android/app/build.gradle.kts` mendeklarasikan `testInstrumentationRunner`, tetapi dependencies hanya berisi `implementation(...)`; tidak ada dependency JUnit, AndroidX test runner/rules, atau Compose UI test.
+1. `android/app/build.gradle.kts` mendeklarasikan `testInstrumentationRunner`, tetapi dependencies hanya berisi `implementation(..)`; tidak ada dependency JUnit, AndroidX test runner/rules, atau Compose UI test.
 2. Tree repository Android tidak memuat `src/test/` atau `src/androidTest/` pada baseline yang diaudit.
 3. Workflow `engine-tests.yml` menguji engine Python/Node; tidak membuktikan Kotlin Android runtime, bootstrap extraction, service lifecycle, Bridge process management, permissions, MediaStore/Gallery, atau process-death recovery.
 4. Workflow `build-apk.yml` adalah packaging/build pipeline dan bukan pengganti automated runtime acceptance. Build yang berhasil tidak membuktikan perilaku runtime.
@@ -3343,7 +3343,7 @@ Status: **OPEN — source-level error-state/data-presentation defect**. Belum ad
 Baseline: `main`, `android/app/src/main/assets/studio-bridge.js`, source review only.
 
 Bukti:
-1. `resolveSafeMediaPath(relPath)` menghapus leading slash, menolak string yang mengandung `..`, lalu membentuk kandidat dengan `path.resolve(base, decoded)` untuk `CONTENT_STUDIO_DIR` dan `HOME_DIR`.
+1. `resolveSafeMediaPath(relPath)` menghapus leading slash, menolak string yang mengandung `.`, lalu membentuk kandidat dengan `path.resolve(base, decoded)` untuk `CONTENT_STUDIO_DIR` dan `HOME_DIR`.
 2. Resolver hanya memastikan hasil resolusi leksikal berada di bawah `baseResolved`. Ia kemudian menggunakan `fs.existsSync(full)` dan `fs.statSync(full).isFile()`; kedua operasi mengikuti symbolic link.
 3. Resolver tidak memanggil `fs.realpathSync` pada base dan target, tidak membandingkan canonical target terhadap canonical allowed root, serta tidak membuka file dengan mekanisme yang mencegah symlink race.
 4. `handleMediaStream()` dan jalur thumbnail menggunakan resolver tersebut. Stream handler tidak membatasi ekstensi hanya pada tipe media Gallery sebelum membuka file.
@@ -3533,7 +3533,7 @@ PR #21 exact head `8860f725bab5c367dab760912382c16c585403c4`; Engine Tests run `
 - PR #24 exact head `263a513`; Engine Tests run `48042494355`: 76 Python PASS, 37 Node PASS, JavaScript syntax PASS; Android Kotlin compile/JVM unit tests were IN_PROGRESS at this update.
 - AUD-131 remains PARTIAL until the exact-head Android job completes, all media access/deletion call sites are re-reviewed, and Android runtime/MediaStore tests pass. Do not mark closed based only on this regression test.
 
-Fase 0 remains **retired numeric audit metric**. PR #22–#24 remain DRAFT/unmerged and stacked after #21. No APK packaging.
+Fase 0 remains **retired audit scorecard**. PR #22–#24 remain DRAFT/unmerged and stacked after #21. No APK packaging.
 
 
 ### AUD-131 exact-head CI completion — 2026-12-08
@@ -3599,7 +3599,7 @@ The physical-device workflow is already implemented and compiles in normal CI; i
 
 ### Baseline dan regresi terverifikasi
 - GitHub branch `main` saat pemeriksaan: `18a4e8b375fc4c8ecd9807ec8739ad792e2027e1`.
-- Perbandingan `07f8fc71a784058044f9cd818ef11f1e8db77848...18a4e8b375fc4c8ecd9807ec8739ad792e2027e1`: 13 commit di depan, 0 di belakang; seluruh perubahan hanya `PROJECT_MEMORY.md`, `README.md`, `SESSION_HANDOFF.md`, dan `docs/BRANCH-GUIDE.md`. Baseline kode tetap sama dengan SHA yang telah diuji.
+- Perbandingan `07f8fc71a784058044f9cd818ef11f1e8db77848..18a4e8b375fc4c8ecd9807ec8739ad792e2027e1`: 13 commit di depan, 0 di belakang; seluruh perubahan hanya `PROJECT_MEMORY.md`, `README.md`, `SESSION_HANDOFF.md`, dan `docs/BRANCH-GUIDE.md`. Baseline kode tetap sama dengan SHA yang telah diuji.
 - Engine Tests run `48111163763` diperiksa ulang: kedua job SUCCESS. Python syntax/unit tests; Node syntax/auth tests; bootstrap shell syntax; Kotlin compile, Android JVM tests, dan instrumentation-source compile semuanya lulus. Ini bukan hasil uji perangkat.
 - Inventaris GitHub saat pemeriksaan: 46 branch refs, 0 PR terbuka, 0 issue terbuka. Branch `phase-0/device-acceptance-metadata-20261209` dibandingkan dengan main berstatus identical (0 ahead/0 behind, tanpa file berbeda); belum ada perubahan kode baru yang perlu diintegrasikan dari branch tersebut.
 
@@ -3669,7 +3669,7 @@ Compare sebelumnya menunjukkan source tree main tetap identik dengan code-bearin
 Bukti pada baseline saat ini:
 - `engine/studio_cli.py:691-710`: `cmd_render_start()` mengirim `POST /render/{project}` (baris 695).
 - `studio-bridge.js:4189-4190`: route start render yang tersedia adalah `POST /workspaces/{name}/render`. Route status dan cancel berada pada `GET /workspaces/{name}/render/status` dan `POST /workspaces/{name}/render/cancel`.
-- Bila call gagal/tidak menghasilkan respons, `cmd_render_start()` hanya mengubah `project.stage = "render"`, lalu mengembalikan `{"status":"ok", ...}` (baris 705-710). Tidak ada job ID atau bukti job telah dibuat.
+- Bila call gagal/tidak menghasilkan respons, `cmd_render_start()` hanya mengubah `project.stage = "render"`, lalu mengembalikan `{"status":"ok", ..}` (baris 705-710). Tidak ada job ID atau bukti job telah dibuat.
 
 Pada baseline historis saat Section 105 ditulis, P0-062 belum tertutup. Remediasi berikutnya sudah diintegrasikan melalui PR #38 dan dibuktikan pada Section 106; status saat ini **CLOSED — SOURCE FIX + REGRESSION CI PASS**. Kriteria penutupan tetap: endpoint harus sama dengan route canonical, kegagalan harus menghasilkan error eksplisit, dan tes kontrak memastikan job ID/status valid sampai terminal state.
 
@@ -3761,7 +3761,7 @@ PR #39 di-merge melalui commit `966e5c53ae89485b41181cccefc255a1bcf24c87`.
 - Tidak ada pengujian pada perangkat Android fisik, provider live, atau full UI E2E dalam batch ini. Tidak ada release APK.
 
 ### Status penerimaan
-Perbaikan source dan regresi CI untuk alur upload/retry telah masuk baseline. Ini belum membuktikan upload melalui pemilih Android nyata dan provider membaca file tersebut sampai selesai. Product readiness tetap **NOT READY — NOT READY** karena tidak ada acceptance E2E/device/provider baru. Fase 0 tetap IN PROGRESS / NOT ACCEPTED.
+Perbaikan source dan regresi CI untuk alur upload/retry telah masuk baseline. Ini belum membuktikan upload melalui pemilih Android nyata dan provider membaca file tersebut sampai selesai. Product readiness tetap **NOT READY** karena tidak ada acceptance E2E/device/provider baru. Fase 0 tetap IN PROGRESS / NOT ACCEPTED.
 
 
 ## 108. Upload lampiran dibatasi sebelum penggunaan RAM dan request Bridge — 2026-12-09
@@ -3812,7 +3812,7 @@ PR #41 di-merge ke `main` melalui `b6b0a65a1aa8675f06b9c57a9670585c86dfa521`.
 - Post-merge main run `48199320915` pada exact merge SHA `b6b0a65a1aa8675f06b9c57a9670585c86dfa521`: **SUCCESS**; Python dan Android jobs lulus.
 
 ### Batas penerimaan
-Perbaikan source dan tes kontrak CI tidak membuktikan pemutusan jaringan secara langsung pada perangkat Android atau full UI→provider E2E. Belum ada physical-device/provider-live acceptance. Product readiness tetap **NOT READY — NOT READY**; Fase 0 tetap IN PROGRESS / NOT ACCEPTED.
+Perbaikan source dan tes kontrak CI tidak membuktikan pemutusan jaringan secara langsung pada perangkat Android atau full UI→provider E2E. Belum ada physical-device/provider-live acceptance. Product readiness tetap **NOT READY**; Fase 0 tetap IN PROGRESS / NOT ACCEPTED.
 
 
 ## 110. Workspace index fail-closed dan isolasi direktori upload internal — 2026-12-09
@@ -3837,7 +3837,7 @@ PR #42 di-merge ke `main` melalui `960faadf0f8e8b400eac218483876d99322c2ae8`.
 - Post-merge main run `48201058701` pada exact merge SHA `960faadf0f8e8b400eac218483876d99322c2ae8`: **SUCCESS**, kedua job lulus.
 
 ### Batas penerimaan
-Tidak ada pengujian device Android nyata untuk putus-sambung Bridge atau upload chat sampai daftar workspace/media. Tidak ada full production E2E atau APK release. Product readiness tetap **NOT READY — NOT READY**; Fase 0 IN PROGRESS / NOT ACCEPTED.
+Tidak ada pengujian device Android nyata untuk putus-sambung Bridge atau upload chat sampai daftar workspace/media. Tidak ada full production E2E atau APK release. Product readiness tetap **NOT READY**; Fase 0 IN PROGRESS / NOT ACCEPTED.
 
 
 ## 111. Navigasi setelah pembuatan workspace memakai nama kanonis Bridge — 2026-12-09
@@ -3860,7 +3860,7 @@ PR #43 merged melalui `fe65713f94892b34022b6a609f4544d9e182440d`.
 - Main merge SHA: `fe65713f94892b34022b6a609f4544d9e182440d`. Post-merge Engine Tests run `48201770843` sedang berjalan saat Section ini dicatat.
 
 ### Batas penerimaan
-Tidak ada pengujian interaksi create/navigate pada perangkat Android nyata. Tidak ada full UI E2E atau APK release. Product readiness tetap **NOT READY — NOT READY**; Fase 0 IN PROGRESS / NOT ACCEPTED.
+Tidak ada pengujian interaksi create/navigate pada perangkat Android nyata. Tidak ada full UI E2E atau APK release. Product readiness tetap **NOT READY**; Fase 0 IN PROGRESS / NOT ACCEPTED.
 
 
 ## 112. Pemulihan polling status render dan validasi identitas job — 2026-12-09
@@ -3868,7 +3868,7 @@ Tidak ada pengujian interaksi create/navigate pada perangkat Android nyata. Tida
 ### Temuan source-level
 - Initial lookup `getRenderStatus()` di Project Board hanya menangani `onSuccess`; kegagalan koneksi saat layar dibuka diabaikan sehingga render aktif tidak terdeteksi dan tidak ada retry.
 - Loop polling aktif juga mengabaikan `Result.failure`; indikator progres dapat tertinggal tanpa penjelasan meskipun status Bridge tidak bisa dibaca.
-- `httpRequest()` mengembalikan JSON body untuk HTTP non-2xx. `getRenderStatus()` sebelumnya hanya memeriksa keberadaan field `status`; envelope HTTP `{status:error,error:...}` dapat dikira sebagai status error job FFmpeg.
+- `httpRequest()` mengembalikan JSON body untuk HTTP non-2xx. `getRenderStatus()` sebelumnya hanya memeriksa keberadaan field `status`; envelope HTTP `{status:error,error:..}` dapat dikira sebagai status error job FFmpeg.
 - State render Compose tidak dipisahkan per workspace; saat Board berpindah workspace, progres/output render sebelumnya dapat tertinggal pada proyek berikutnya.
 
 ### Perbaikan masuk main
@@ -3887,7 +3887,7 @@ PR #47 merged ke `main` melalui `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Post-merge main run `48203900428` pada merge SHA `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`: **SUCCESS**, kedua job lulus.
 
 ### Batas penerimaan
-Belum ada simulasi putus-sambung Bridge pada Android nyata atau FFmpeg runtime E2E. Tes ini membuktikan kontrak/policy, compile, dan regresi otomatis, bukan bukti render device E2E. Product readiness tetap **NOT READY — NOT READY**; Fase 0 IN PROGRESS / NOT ACCEPTED.
+Belum ada simulasi putus-sambung Bridge pada Android nyata atau FFmpeg runtime E2E. Tes ini membuktikan kontrak/policy, compile, dan regresi otomatis, bukan bukti render device E2E. Product readiness tetap **NOT READY**; Fase 0 IN PROGRESS / NOT ACCEPTED.
 
 
 ## 113. Bukti harga OpenRouter hilang saat katalog disimpan — 2026-12-09
@@ -3911,7 +3911,7 @@ PR #52 pada `fix/openrouter-cached-price-evidence-20261209`:
 
 - PR #52 exact head `696d9481d7bbae3394e1ec34c674a1893233759b`: push run `48207500351` **SUCCESS**, pull-request run `48207506569` **SUCCESS**. Python: 189 tests; Android Kotlin compile, JVM unit tests, dan instrumentation-source compile: PASS.
 - PR #52 merged ke main sebagai `40dea2e7f19b2f03aa065ae4e19eee5bb9d27f0a`. Post-merge main CI belum tersedia pada saat pembaruan ini; verifikasi post-merge tetap wajib.
-- Product readiness tetap **NOT READY — NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 tidak dimulai dan APK tidak dipaketkan.
+- Product readiness tetap **NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 tidak dimulai dan APK tidak dipaketkan.
 
 
 ## 114. Batas RPM provider tidak ditegakkan dan preflight kuota mengalami race — 2026-12-09
@@ -3936,7 +3936,7 @@ PR #53 pada `fix/provider-rpm-quota-reservation-20261209`:
 - Python compile/unit tests pada exact head: **192 tests PASS** (push run `48208309043`).
 - Pull-request Android Kotlin/JVM/instrumentation-source job masih berjalan saat catatan ini dibuat; PR belum boleh digabung sebelum push dan pull-request checks exact-head seluruhnya sukses.
 - Tidak ada live provider API/key atau physical-device E2E. Batas RPM lokal mengikuti katalog yang tersedia dan header live bila dikirim provider; ini bukan bukti kuota provider tidak berubah.
-- Product readiness tetap **NOT READY — NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 tidak dimulai dan APK tidak dipaketkan.
+- Product readiness tetap **NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 tidak dimulai dan APK tidak dipaketkan.
 
 - PR #53 exact head `2d5634cd47db2b5034be015d25cfe6dc87f18118`: push run `48208309043` dan pull-request run `48208372289` **SUCCESS**; 192 Python tests serta Android Kotlin compile, JVM tests, dan instrumentation-source compile lulus.
 - PR #53 merged ke main sebagai `c94836fdca3a76fdfa4bc06aa0bd4a3889584bfb`. Post-merge run `48208635033`: Python 192 tests PASS; Android job masih berjalan saat catatan ini diperbarui.
@@ -3970,7 +3970,7 @@ PR #55 pada `fix/gemini-free-tier-unknown-auto-routing-20261209`:
 - Python compile/unit tests pada exact push head: **193 tests PASS** (run `48209228857`).
 - Android Kotlin/JVM/instrumentation-source job masih berjalan; PR belum boleh digabung sebelum push dan pull-request checks exact-head seluruhnya sukses.
 - Ini kebijakan konservatif: mencegah Gemini dipakai otomatis ketika tier project tidak diketahui, bukan verifikasi billing API. Pemilihan manual masih dapat dikenai biaya jika project berada pada Paid Tier. Tidak ada live request/key atau physical-device E2E.
-- Product readiness tetap **NOT READY — NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 tidak dimulai dan APK tidak dipaketkan.
+- Product readiness tetap **NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 tidak dimulai dan APK tidak dipaketkan.
 
 - PR #55 exact head `0718252399a4b0213ebb080eb1fd060f06b138db`: push run `48209228857` dan PR run `48209251205` **SUCCESS**; 193 Python tests serta Android Kotlin/JVM/instrumentation-source compile lulus.
 - PR #55 merged ke main sebagai `787f45165072b100a4820459bbebc90ca2cc56cd`. Post-merge main run `48209552950`: Python 193 tests PASS; Android job masih berjalan saat catatan ini dibuat.
@@ -3998,7 +3998,7 @@ PR #57 pada `test/android-device-render-bridge-restart-acceptance-20261209`:
 - Push dan pull-request CI sedang berjalan; hasil instrumentation-source compile belum boleh disebut lulus sampai exact-head jobs selesai.
 - Bahkan setelah CI compile lulus, physical-device acceptance tetap **NOT RUN** sampai workflow `.github/workflows/android-device-acceptance.yml` benar-benar berjalan di Firebase Test Lab dan hasil video/log diperiksa. Workflow membutuhkan secret `FIREBASE_SERVICE_ACCOUNT_JSON` dan variable `FIREBASE_PROJECT_ID`; tidak ada klaim bahwa keduanya tersedia atau bahwa device run telah dilakukan.
 - Workflow membuat debug APK hanya sebagai input instrumentation test, bukan release APK. Tidak ada APK dibangun oleh batch ini.
-- Product readiness tetap **NOT READY — NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 tidak dimulai.
+- Product readiness tetap **NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 tidak dimulai.
 
 ## 116A. Remediasi write-back referensi visual asset router (AUD-112) — 2026-12-09
 
@@ -4135,7 +4135,7 @@ Pada baseline `main@7ae6e9f16f067a545bcff2327d3e43b213ce2631`, `load_state()` me
 
 ### Status fase setelah Sections 120–121
 - Dua defect source-level telah terintegrasi dan CI exact-head serta post-merge lulus.
-- Product readiness terakhir yang dinilai NOT READY — NOT READY; Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Skor kelengkapan audit retired numeric audit metric tetap metrik terpisah.
+- Product readiness terakhir yang dinilai NOT READY; Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Skor kelengkapan audit retired audit scorecard tetap metrik terpisah.
 - Firebase physical-device workflow belum dijalankan. Suite instrumentation yang ada mencakup bootstrap/Bridge health, FFmpeg/FFprobe, direct Bridge render, Bridge Gallery tree, dan restart app/Bridge; belum membuktikan user-driven UI/provider workflow atau Android MediaStore/System Gallery.
 - Tidak ada APK release packaging; Fase 1 belum diotorisasi.
 ## 122. Media download public-target and bounded-write hardening — PR #64
@@ -4160,7 +4160,7 @@ Pada baseline `main@7ae6e9f16f067a545bcff2327d3e43b213ce2631`, `load_state()` me
 - URL guard yt-dlp hanya menilai URL input. Extractor, redirects, manifests, media playlists, dan segments masih bisa diambil menggunakan transport internal yt-dlp yang tidak dipaksa melewati IP-pinned proxy. Ini tetap residual egress/SSRF boundary; status belum CLOSED.
 - Stock Worker `_safe_urlopen` tidak sama dengan process-level yt-dlp isolation.
 - Tidak ada physical-device validation, MediaStore/System Gallery UI, user-driven full E2E, atau live provider billing/quota acceptance dari PR ini.
-- Product readiness tetap NOT READY — NOT READY. Fase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi; tidak ada APK release packaging.
+- Product readiness tetap NOT READY. Fase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi; tidak ada APK release packaging.
 
 ## 123. Workspace basename normalization permits parent-path alias — AUD-136 (P1)
 
@@ -4168,15 +4168,15 @@ Pada baseline `main@7ae6e9f16f067a545bcff2327d3e43b213ce2631`, `load_state()` me
 
 Pada baseline `main@8c896d934bc07e22ebeeed1d87d997c1db31d215`, beberapa helper membangun path workspace dengan `os.path.join(get_workspaces_dir(), os.path.basename(project))`. Ini bukan canonical containment validation:
 
-- `engine/reference_dna.py::project_dir()` dan `save_reference_dna()` mengubah input `..` menjadi child path `workspaces/..`; target `reference_dna.json` akhirnya berada di direktori ContentStudio parent.
+- `engine/reference_dna.py::project_dir()` dan `save_reference_dna()` mengubah input `.` menjadi child path `workspaces/.`; target `reference_dna.json` akhirnya berada di direktori ContentStudio parent.
 - `engine/assets/router.py::project_dir()`, `resolve_assets()`, `engine/assets/local_worker.py::project_dir()`, dan `engine/assets/stock_worker.py::used_assets_path()` memiliki pola normalisasi serupa.
-- Sejumlah command project pada `engine/studio_cli.py` memakai basename sehingga `../demo` dapat berubah menjadi `demo` dan diam-diam mengoperasikan workspace lain. Risiko mencakup pembacaan, penulisan, dan pemetaan aset lintas batas proyek.
+- Sejumlah command project pada `engine/studio_cli.py` memakai basename sehingga `./demo` dapat berubah menjadi `demo` dan diam-diam mengoperasikan workspace lain. Risiko mencakup pembacaan, penulisan, dan pemetaan aset lintas batas proyek.
 - Ini adalah kesimpulan source-level dari path construction. Tidak dilakukan runtime PoC pada perangkat Android nyata untuk finding ini.
 
 ### Remediasi terintegrasi
 
 - PR #65 merged ke `main` sebagai `5201824f1f1714c4c579b0005ef73ed2c60d72fb`: https://github.com/vinzhy80/Ghjs/pull/65.
-- Modul baru `engine/workspace_paths.py` menyediakan `validate_workspace_name()` dan `get_workspace_path()`. Nama wajib berupa satu komponen path; blank, `.`, `..`, separator, control character, root symlink, dan workspace-child symlink ditolak; canonical parent harus tepat sama dengan workspaces root.
+- Modul baru `engine/workspace_paths.py` menyediakan `validate_workspace_name()` dan `get_workspace_path()`. Nama wajib berupa satu komponen path; blank, `.`, `.`, separator, control character, root symlink, dan workspace-child symlink ditolak; canonical parent harus tepat sama dengan workspaces root.
 - `studio_cli.get_workspace_dir()`, project-facing CLI commands, Reference DNA, asset router, local worker, dan stock usage ledger menggunakan helper yang sama.
 - `cmd_save_reference_dna` dan `cmd_resolve_assets` mengembalikan error terstruktur pada workspace name invalid; tidak melakukan fallback ke basename alias.
 - Regression tests pada `tests/test_workspace_paths.py` mencakup path valid, traversal, malformed names, symlink root/child, pencegahan write ke parent, serta pemanggilan Reference DNA/router/local/stock/CLI. Mock lama pada `tests/test_project_metadata_persistence.py` diperbarui agar mem-patch sumber root bersama yang baru.
@@ -4193,7 +4193,7 @@ Pada baseline `main@8c896d934bc07e22ebeeed1d87d997c1db31d215`, beberapa helper m
 - Temuan source-level AUD-136 telah diperbaiki, exact-head regression gate lulus, dan post-merge CI lulus.
 - Belum dilakukan filesystem symlink/permission fault injection pada Android ARM64 nyata. CI tidak membuktikan perilaku storage perangkat.
 - Acceptance Fase 0 tetap tertahan oleh physical-device runtime/FFmpeg/FFprobe, user-driven UI → AI/assets → render → Gallery/MediaStore → playback/delete/restart, serta provider-live zero-cost/billing/quota/fallback.
-- Product readiness tetap **NOT READY — NOT READY**; audit deliverable **retired numeric audit metric** metrik terpisah. Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi.
+- Product readiness tetap **NOT READY**; audit deliverable **retired audit scorecard** metrik terpisah. Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi.
 
 
 ### Follow-up — PR #67 shared name contract
@@ -4220,7 +4220,7 @@ Pada baseline `main@8c896d934bc07e22ebeeed1d87d997c1db31d215`, beberapa helper m
 ### Batas yang tetap terbuka
 - Proxy ini memaksa HTTP(S) pada downloader paths yang dikonfigurasi, tetapi bukan kernel/OS-level firewall, network namespace, atau seccomp sandbox. Direct socket path tak terduga dari kode masa depan tidak dibuktikan mustahil.
 - Belum ada physical Android runtime, actual video download, production user UI→provider→render→Gallery E2E, Android MediaStore/System Gallery, atau live provider billing/zero-cost/quota acceptance.
-- Product readiness tetap NOT READY — NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 tidak diotorisasi.
+- Product readiness tetap NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 tidak diotorisasi.
 
 ## 125. Project media download melaporkan NameError setelah file tersimpan — AUD-138 (P2)
 
@@ -4240,7 +4240,7 @@ Pada `engine/media_fetcher.py::download()`, setelah file hasil yt-dlp lolos QA d
 ### Batas dan status
 - Fake-downloader regression membuktikan command contract, file copy dan JSON result secara deterministic; belum membuktikan network/media provider live, output video sungguhan, Android storage, Gallery/MediaStore atau UI E2E.
 - AUD-138 source defect dan regression gate ditutup. Fase 0 tetap IN PROGRESS / NOT ACCEPTED karena hard gates lain belum lulus.
-- Product readiness tetap **NOT READY — NOT READY**; audit deliverable **retired numeric audit metric** terpisah. Fase 1 belum diotorisasi; tidak ada APK packaging.
+- Product readiness tetap **NOT READY**; audit deliverable **retired audit scorecard** terpisah. Fase 1 belum diotorisasi; tidak ada APK packaging.
 
 
 ## 126. Requested media project workspace missing is silently treated as download success — AUD-140 (P2)
@@ -4263,7 +4263,7 @@ Pada baseline main sebelum PR #68, media_fetcher.download() hanya melakukan proj
 ### Batas dan status
 - Regression membuktikan deterministic CLI contract saat workspace missing/deleted; belum dilakukan live media provider download pada Android nyata atau UI-driven end-to-end acceptance.
 - AUD-140 source fix dan regression gate terintegrasi. Phase 0 tetap IN PROGRESS / NOT ACCEPTED sampai hard gates perangkat/provider/E2E lulus.
-- Product readiness NOT READY — NOT READY; audit deliverable scorecard retired terpisah; Phase 1 belum diotorisasi; tidak ada APK packaging.
+- Product readiness NOT READY; audit scorecard retired terpisah; Phase 1 belum diotorisasi; tidak ada APK packaging.
 
 
 ## 127. Legacy router gagal menyusun pesan saat semua provider habis — AUD-141 (P2)
@@ -4286,7 +4286,7 @@ Pada baseline `main@5021582745a4dac7bf87c99843d7ce49b2558f12`, `engine/router.py
 
 ### Batas dan status fase
 - AUD-141 ditutup pada level source + regression/exact-head CI. Tidak ada live provider request, pemeriksaan billing/kuota akun nyata, atau pengujian perangkat Android dalam PR ini.
-- Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Product readiness **NOT READY — NOT READY**; audit deliverable **retired numeric audit metric** tetap metrik terpisah. Phase 1 belum diotorisasi. Tidak ada release APK packaging.
+- Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Product readiness **NOT READY**; audit deliverable **retired audit scorecard** tetap metrik terpisah. Phase 1 belum diotorisasi. Tidak ada release APK packaging.
 
 
 ## 128. Legacy router mengabaikan kerusakan dan kegagalan simpan ledger cooldown — AUD-142 (P1)
@@ -4310,7 +4310,7 @@ Pada baseline `main@5f7652f4feebe04968c0bd7c7b86f22195df2c41`, `engine/router.py
 ### Batas dan status fase
 - AUD-142 ditutup pada level source + regression/exact-head CI. Belum ada Android storage fault injection atau pengujian concurrent legacy-router processes; legacy state update concurrency belum dinyatakan tertutup oleh PR ini.
 - Tidak ada live provider/billing/quota request, physical-device test, full UI production E2E, atau APK packaging dari PR ini.
-- Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Product readiness **NOT READY — NOT READY**; audit deliverable **retired numeric audit metric** metrik terpisah. Phase 1 tidak diotorisasi.
+- Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Product readiness **NOT READY**; audit deliverable **retired audit scorecard** metrik terpisah. Phase 1 tidak diotorisasi.
 
 
 ## 129. Legacy router pacing dan cooldown read-modify-write tidak diserialisasi — AUD-143 (P1)
@@ -4334,7 +4334,7 @@ Pada baseline sebelum PR #71, `engine/router.py::enforce_pacing()` membaca `last
 ### Batas dan status fase
 - AUD-143 ditutup pada level source + regression/exact-head/post-merge CI. Tes proses menggunakan POSIX fork di CI; belum ada stress test multi-worker pada Android nyata atau bukti provider-live/rate-limit dari layanan eksternal.
 - Slot pacing dijadwalkan dalam urutan reservasi, tetapi tidak ada klaim jaminan real-time scheduler terhadap penghentian thread arbitrer setelah reservasi. Physical-device, UI-to-provider E2E, Gallery/MediaStore, dan billing/quota acceptance tetap terbuka.
-- Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Product readiness **NOT READY — NOT READY**; audit deliverable **retired numeric audit metric** tetap metrik terpisah. Phase 1 tidak diotorisasi; tidak ada APK packaging.
+- Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Product readiness **NOT READY**; audit deliverable **retired audit scorecard** tetap metrik terpisah. Phase 1 tidak diotorisasi; tidak ada APK packaging.
 
 
 ## 130. Crash recovery activity dijadwalkan ke main looper yang sedang macet — AUD-144 (P2)
@@ -4358,7 +4358,7 @@ Pada `ContentStudioApp.installCrashHandler()`, default uncaught-exception handle
 ### Batas dan status fase
 - AUD-144 memperbaiki jalur peluncuran layar diagnostik, bukan akar exception yang menyebabkan aplikasi crash. Belum ada crash injection pada perangkat Android nyata atau bukti bahwa seluruh crash/background-launch scenario akan selalu menampilkan layar; pembatasan background activity launch OS tetap relevan.
 - Belum ada physical-device acceptance, full UI→provider→asset→render→Gallery/MediaStore E2E, atau provider-live billing/quota/fallback dari PR ini. Tidak ada APK packaging.
-- Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Product readiness **NOT READY — NOT READY**; audit deliverable **retired numeric audit metric** tetap metrik terpisah. Phase 1 tidak diotorisasi.
+- Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Product readiness **NOT READY**; audit deliverable **retired audit scorecard** tetap metrik terpisah. Phase 1 tidak diotorisasi.
 
 
 ## 131. Penegasan status setelah PR #72 — 2026-12-09
