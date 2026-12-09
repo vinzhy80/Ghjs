@@ -585,16 +585,13 @@ object LinuxRuntimeManager {
 
     private fun patchShebangs(binDir: File, prefixDir: String) {
         if (!binDir.isDirectory) return
-        val termuxBin = "/data/data/com.termux/files/usr/bin/"
-        val newBin = "$prefixDir/bin/"
         binDir.listFiles()?.forEach { file ->
             try {
-                // Jangan pernah memodifikasi target file lewat symlink di bin/
+                // Never follow or modify a bootstrap symlink target.
                 val st = Os.lstat(file.absolutePath)
-                if (OsConstants.S_ISLNK(st.st_mode)) {
+                if (OsConstants.S_ISLNK(st.st_mode) || !file.isFile) {
                     return@forEach
                 }
-                if (!file.isFile) return@forEach
 
                 val bytes = file.readBytes()
                 if (bytes.size >= 4 &&
@@ -605,23 +602,11 @@ object LinuxRuntimeManager {
                 ) {
                     return@forEach
                 }
-                if (bytes.size >= 2 && bytes[0] == '#'.code.toByte() && bytes[1] == '!'.code.toByte()) {
-                    val content = String(bytes, Charsets.UTF_8)
-                    val firstNewline = content.indexOf('\n')
-                    val firstLine = if (firstNewline >= 0) content.substring(0, firstNewline) else content
-                    val rest = if (firstNewline >= 0) content.substring(firstNewline) else ""
-                    var patchedLine = firstLine
-                    if (patchedLine.contains(termuxBin)) {
-                        patchedLine = patchedLine.replace(termuxBin, newBin)
-                    }
-                    if (patchedLine.startsWith("#!/usr/bin/env ")) {
-                        patchedLine = patchedLine.replaceFirst("#!/usr/bin/env ", "#!$prefixDir/bin/env ")
-                    } else if (patchedLine.startsWith("#!/usr/bin/")) {
-                        patchedLine = patchedLine.replaceFirst("#!/usr/bin/", "#!$prefixDir/bin/")
-                    }
-                    if (patchedLine != firstLine) {
-                        file.writeText(patchedLine + rest, Charsets.UTF_8)
-                    }
+
+                val content = String(bytes, Charsets.UTF_8)
+                val patched = rewriteBootstrapShebang(content, prefixDir)
+                if (patched != content) {
+                    file.writeText(patched, Charsets.UTF_8)
                     Os.chmod(file.absolutePath, 0b111_000_000)
                 }
             } catch (e: Exception) {
@@ -652,6 +637,8 @@ object LinuxRuntimeManager {
                         _setupMessage.value = msg
                         appendLog("[1/4] $msg")
                     }
+                    // APT calls apt-key immediately; fix the bootstrap shebang before the first apt-get.
+                    patchShebangs(File(paths.prefixDir, "bin"), paths.prefixDir)
                     copyAssetToHome(context, "bionic-compat.js", "${paths.homeDir}/bionic-compat.js")
                     copyAssetToHome(context, "studio-bridge.js", "${paths.homeDir}/studio-bridge.js")
                     copyAssetToHome(context, "pty-bridge.py", "${paths.homeDir}/pty-bridge.py")
