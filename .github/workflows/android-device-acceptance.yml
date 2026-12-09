@@ -84,8 +84,8 @@ jobs:
 
       - name: Run acceptance suite on a physical Android device
         env:
-          DEVICE_MODEL: ${{ inputs.device_model }}
-          OS_VERSION: ${{ inputs.os_version }}
+          DEVICE_MODEL: ${{ inputs.device_model || 'akita' }}
+          OS_VERSION: ${{ inputs.os_version || '35' }}
         run: |
           APP_APK="android/app/build/outputs/apk/debug/app-debug.apk"
           TEST_APK="android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
