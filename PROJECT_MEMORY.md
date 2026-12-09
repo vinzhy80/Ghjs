@@ -601,3 +601,16 @@ PR #41 merged to main as `b6b0a65a1aa8675f06b9c57a9670585c86dfa521`.
 - Exact-head run `48198999873` SUCCESS: Python 162, Node 65, shell syntax, Android Kotlin compile, JVM tests, instrumentation-source compile.
 - Main post-merge run `48199320915` completed **SUCCESS** on exact merge SHA `b6b0a65a1aa8675f06b9c57a9670585c86dfa521`; Python and Android jobs both passed.
 - No physical network-cut test on Android; Product readiness remains 37/100. Phase 0 IN PROGRESS / NOT ACCEPTED.
+
+
+## Fifth product blocker batch merged — PR #42 — 2026-12-09
+
+PR #42 merged ke main as `960faadf0f8e8b400eac218483876d99322c2ae8`.
+
+- Workspace refresh validates Bridge success and response shape. Real empty arrays remain valid; HTTP/schema failures are surfaced and do not replace the cached list.
+- Refresh is serialized. Last-known-good data is retained; Workspace list/detail UI exposes error and retry; cancellation resets loading before rethrow.
+- `_attachments` is now excluded from Bridge workspace listing and media indexing as well as Gallery tree; upload storage is not shown as a user project.
+- JVM tests cover valid empty, populated, HTTP 503, missing array and malformed rows; Node test covers `_attachments` exclusion.
+- Exact PR head `299fffb190d81b4026805f3985675a560ba22fc2`, run `48200703975` SUCCESS: 162 Python, 66 Node, shell checks, Kotlin compile, Android JVM tests, instrumentation source compile.
+- Post-merge main run `48201058701` completed SUCCESS on exact SHA `960faadf0f8e8b400eac218483876d99322c2ae8`.
+- No physical Android outage/reconnect or upload-to-index test; readiness remains 37/100, Phase 0 IN PROGRESS / NOT ACCEPTED.
