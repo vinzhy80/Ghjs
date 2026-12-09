@@ -88,6 +88,8 @@ jobs:
           TEST_APK="android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
           test -s "$APP_APK"
           test -s "$TEST_APK"
+          mkdir -p artifacts
+          set -o pipefail
           gcloud firebase test android run \
             --type instrumentation \
             --app "$APP_APK" \
@@ -98,15 +100,17 @@ jobs:
             --record-video \
             --performance-metrics \
             --results-history-name "ContentStudio physical device acceptance" \
-            --client-details matrixLabel="ContentStudio-physical-device-acceptance"
+            --client-details matrixLabel="ContentStudio-physical-device-acceptance" \
+            2>&1 | tee artifacts/firebase-test-lab.log
 
-      - name: Upload local build artifacts for diagnosis
+      - name: Upload device acceptance evidence and build artifacts
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: android-device-acceptance-apks
+          name: android-device-acceptance-evidence
           path: |
+            artifacts/firebase-test-lab.log
             android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 14

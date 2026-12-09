@@ -2,6 +2,7 @@ package com.contentstudio.app.runtime
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -11,6 +12,7 @@ import android.provider.OpenableColumns
 import android.system.Os
 import android.system.OsConstants
 import android.util.Log
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -2073,6 +2075,71 @@ object LinuxRuntimeManager {
                     )
                 } catch (_: Exception) {}
                 "Download/$subDir/$fileName"
+            }
+        }
+    }
+
+    /**
+     * Publikasikan video hasil render ke koleksi video publik Android.
+     * Android 10+ memakai MediaStore dengan IS_PENDING agar file parsial
+     * tidak pernah terlihat oleh aplikasi Gallery lain.
+     */
+    fun exportVideoToGallery(context: Context, sourceFile: File): Result<String> {
+        setApplicationContext(context)
+        return runCatching {
+            require(sourceFile.isFile && sourceFile.length() > 0L) {
+                "File video sumber tidak ditemukan atau kosong"
+            }
+            require(sourceFile.extension.equals("mp4", ignoreCase = true)) {
+                "Hanya video MP4 yang dapat disimpan ke Galeri"
+            }
+            val fileName = sourceFile.name
+            val mimeType = "video/mp4"
+            val resolver = context.contentResolver
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/ContentStudio")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: error("Android MediaStore menolak membuat item Galeri")
+
+                try {
+                    resolver.openOutputStream(uri, "w")?.use { output ->
+                        sourceFile.inputStream().use { input -> input.copyTo(output) }
+                    } ?: error("Tidak dapat menulis video ke MediaStore")
+                    val publishValues = ContentValues().apply {
+                        put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    }
+                    val published = resolver.update(uri, publishValues, null, null)
+                    check(published == 1) { "MediaStore gagal memublikasikan video" }
+                    uri.toString()
+                } catch (error: Exception) {
+                    resolver.delete(uri, null, null)
+                    throw error
+                }
+            } else {
+                check(
+                    ContextCompat.checkSelfPermission(context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+                ) { "Izin penyimpanan diperlukan untuk menyimpan video ke Galeri pada Android versi lama" }
+                @Suppress("DEPRECATION")
+                val moviesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES)
+                val targetDir = File(moviesDir, "ContentStudio")
+                check(targetDir.isDirectory || targetDir.mkdirs()) {
+                    "Tidak dapat membuat folder Movies/ContentStudio"
+                }
+                val target = File(targetDir, fileName)
+                sourceFile.inputStream().use { input ->
+                    FileOutputStream(target).use { output -> input.copyTo(output) }
+                }
+                check(target.isFile && target.length() == sourceFile.length()) {
+                    "Salinan video ke Galeri tidak lengkap"
+                }
+                MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), arrayOf(mimeType), null)
+                target.absolutePath
             }
         }
     }

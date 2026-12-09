@@ -1,6 +1,11 @@
 package com.contentstudio.app.runtime
 
 import android.app.ActivityManager
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.contentstudio.app.MainActivity
@@ -82,6 +87,36 @@ class DeviceAcceptanceTest {
         }
     }
 
+    private fun assertPublishedMediaStoreVideo(
+        context: android.content.Context,
+        uriString: String,
+        expectedName: String,
+        expectedSize: Long,
+    ) {
+        assertTrue("MediaStore video acceptance requires Android 10+", Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+        val uri = Uri.parse(uriString)
+        val columns = arrayOf(
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.RELATIVE_PATH,
+            MediaStore.MediaColumns.IS_PENDING,
+        )
+        context.contentResolver.query(uri, columns, null, null, null)?.use { cursor ->
+            assertTrue("Exported video is absent from Android MediaStore", cursor.moveToFirst())
+            assertEquals(expectedName, cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)))
+            assertEquals(expectedSize, cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)))
+            assertEquals(
+                "${Environment.DIRECTORY_MOVIES}/ContentStudio/",
+                cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)),
+            )
+            assertEquals(0, cursor.getInt(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_PENDING)))
+        } ?: throw AssertionError("MediaStore returned a null query cursor")
+
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: throw AssertionError("MediaStore video cannot be opened by a consumer")
+        assertEquals("MediaStore video content is truncated", expectedSize, bytes.size.toLong())
+    }
+
     private fun awaitRenderJob(jobId: String): JSONObject = runBlocking {
         withTimeout(10 * 60 * 1000L) {
             while (true) {
@@ -124,8 +159,30 @@ class DeviceAcceptanceTest {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         ActivityScenario.launch(MainActivity::class.java).use {
             val paths = awaitRuntimeReady(context)
+            assertTrue(
+                "Physical-device acceptance target must be ARM64",
+                Build.SUPPORTED_ABIS.contains("arm64-v8a"),
+            )
+            val runtimeEvidence = mutableListOf<String>()
+            val runtimeExit = LinuxRuntimeManager.runInPrefix(
+                context,
+                "set -eu; printf 'uname='; uname -m; printf 'dpkg='; dpkg --print-architecture; printf 'apt='; apt --version | head -n 1",
+            ) { runtimeEvidence.add(it.trim()) }
+            assertEquals("Termux core package tools failed on device", 0, runtimeExit)
+            assertTrue("Termux runtime is not aarch64: $runtimeEvidence", runtimeEvidence.contains("uname=aarch64"))
+            assertTrue("dpkg architecture is not aarch64: $runtimeEvidence", runtimeEvidence.contains("dpkg=aarch64"))
+            assertTrue("apt did not execute from the installed bootstrap: $runtimeEvidence", runtimeEvidence.any { it.startsWith("apt=apt ") })
             val projectDir = File(paths.homeDir, "ContentStudio/workspaces/$projectId")
-            assertTrue("Could not reset previous QA workspace", !projectDir.exists() || projectDir.deleteRecursively())
+            if (projectDir.exists()) {
+                StudioRepository.deleteWorkspace(projectId)
+                assertFalse("Previous QA workspace could not be removed", projectDir.exists())
+            }
+            val createdWorkspace = StudioRepository.createWorkspace(projectId)
+            assertEquals("Android repository could not create the QA workspace", "ok", createdWorkspace.optString("status"))
+            assertEquals(projectId, createdWorkspace.optJSONObject("workspace")?.optString("name"))
+            assertTrue("Workspace creation did not create its private directory", projectDir.isDirectory)
+            val refreshedWorkspaces = runBlocking { StudioRepository.refreshWorkspaces() }
+            assertTrue("Workspace repository did not list the newly created project", refreshedWorkspaces.any { it.name == projectId })
             val assetsDir = File(projectDir, "assets")
             assertTrue("Could not create QA assets directory", assetsDir.mkdirs() || assetsDir.isDirectory)
             val sourceClip = File(assetsDir, "device-source.mp4")
@@ -175,6 +232,16 @@ class DeviceAcceptanceTest {
             assertTrue("Rendered video is missing or empty", output.isFile && output.length() > 0)
             assertEquals("Bridge output size does not match the published file", output.length(), job.optLong("size"))
 
+            val playbackUri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                output,
+            )
+            val playbackBytes = context.contentResolver.openInputStream(playbackUri)?.use {
+                it.readBytes().size.toLong()
+            } ?: throw AssertionError("Gallery playback URI cannot open the rendered video")
+            assertEquals("Gallery playback stream is truncated", output.length(), playbackBytes)
+
             val gallery = runBlocking { StudioRepository.refreshGallery() }
             val galleryState = StudioRepository.galleryRefreshState.value
             assertTrue("Gallery refresh failed: ${galleryState.error}", galleryState.error == null && galleryState.hasLoaded)
@@ -186,9 +253,14 @@ class DeviceAcceptanceTest {
                 project!!.finished.any { it.name == outputName && it.size == output.length() }
             )
 
+            val mediaStoreUri = LinuxRuntimeManager.exportVideoToGallery(context, output).getOrThrow()
+            assertPublishedMediaStoreVideo(context, mediaStoreUri, output.name, output.length())
+
+            val galleryItem = project!!.finished.first { it.name == output.name && it.size == output.length() }
+            assertTrue("Bridge Gallery returned no deletable media path", galleryItem.path.isNotBlank())
             val proof = File(context.filesDir, "device-qa-restart-proof.txt")
             if (proof.exists()) assertTrue("Could not clear previous restart proof", proof.delete())
-            proof.writeText("${targetAppPid(context)}|${output.absolutePath}|${output.length()}|$jobId")
+            proof.writeText("${targetAppPid(context)}|${output.absolutePath}|${output.length()}|$jobId|$mediaStoreUri|${galleryItem.path}")
         }
     }
 
@@ -200,7 +272,7 @@ class DeviceAcceptanceTest {
             val proof = File(context.filesDir, "device-qa-restart-proof.txt")
             assertTrue("First test did not persist its restart proof", proof.isFile)
             val fields = proof.readText().split("|")
-            assertEquals("Restart proof is malformed", 4, fields.size)
+            assertEquals("Restart proof is malformed", 6, fields.size)
             val currentAppPid = targetAppPid(context)
             assertNotEquals(
                 "Android Test Orchestrator did not restart the Content Studio app process",
@@ -221,6 +293,8 @@ class DeviceAcceptanceTest {
                 "Gallery did not restore the rendered video after app restart",
                 project!!.finished.any { it.name == output.name && it.size == output.length() }
             )
+
+            assertPublishedMediaStoreVideo(context, fields[4], output.name, output.length())
         }
     }
 
@@ -232,7 +306,7 @@ class DeviceAcceptanceTest {
             val proof = File(context.filesDir, "device-qa-restart-proof.txt")
             assertTrue("Render proof is missing before Bridge restart", proof.isFile)
             val fields = proof.readText().split("|")
-            assertEquals("Restart proof is malformed", 4, fields.size)
+            assertEquals("Restart proof is malformed", 6, fields.size)
             val output = File(fields[1])
             assertTrue("Rendered output is missing before Bridge restart", output.isFile)
 
@@ -251,6 +325,20 @@ class DeviceAcceptanceTest {
                 "Gallery did not restore output after Bridge restart",
                 project!!.finished.any { it.name == output.name && it.size == output.length() }
             )
+
+            assertPublishedMediaStoreVideo(context, fields[4], output.name, output.length())
+            assertTrue(
+                "Bridge Gallery delete endpoint rejected the QA output",
+                runBlocking { LinuxRuntimeManager.deleteMediaFiles(listOf(fields[5])) },
+            )
+            val afterDelete = runBlocking { StudioRepository.refreshGallery() }
+            val deletedProject = afterDelete.projects.firstOrNull { it.projectId == projectId }
+            assertTrue(
+                "Deleted render is still visible in Bridge Gallery",
+                deletedProject?.finished?.none { it.name == output.name } != false,
+            )
+            val removed = context.contentResolver.delete(Uri.parse(fields[4]), null, null)
+            assertEquals("MediaStore QA artifact could not be cleaned up", 1, removed)
         }
     }
 }
