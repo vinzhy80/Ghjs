@@ -1508,3 +1508,11 @@ Engine Tests run `48214043248` on exact merge SHA `f2801fb27b4c102705999cc691fb1
 - Regression mencakup root/project hilang sebelum download, workspace dihapus saat download, dan jalur valid project-copy yang sudah ada. File Library tetap dipertahankan pada race case, tetapi command tidak mengeluarkan JSON success.
 - Exact PR head f55a9136af0991354a00af93f4f4f8f677e9be36; push 48223048775, PR 48223105905, dan post-merge 48223405187 semuanya SUCCESS 2/2. Python 255, Node 78, Android Kotlin/JVM/instrumentation-source compile PASS.
 - Product readiness tetap 37/100 NOT READY; audit deliverable 84/100 terpisah. Phase 0 IN PROGRESS/NOT ACCEPTED; Phase 1 unauthorized; no APK.
+
+
+### 2026-12-09 — AUD-141 legacy router cooldown exhaustion (PR #69)
+- Temuan source-level baru AUD-141 pada `engine/router.py::route_call()`: jalur setelah seluruh kandidat provider habis menggunakan `diff` dan `earliest_str` yang tidak pernah didefinisikan. Kondisi ini menyebabkan `NameError` ketika semua key sedang cooldown atau seluruh provider gagal.
+- PR #69 merged ke `main` sebagai `394138ee6ac07cedb685ca5e22519c6584d9c6c7`; exact PR head `eb44ece1e95cfc03de3bc5b471cbe53ba4df7786`. Perbaikan menghitung ulang cooldown dari state terbaru dan memberi retry delay yang terukur, atau error eksplisit saat tidak ada deadline.
+- Exact-head push run `48244746283` dan PR run `48244752494` SUCCESS: Python 257 tests; Node 78/78; Android Kotlin/JVM/instrumentation-source compile lulus.
+- Post-merge run `48245109402` pada exact merge SHA di atas sedang berjalan saat pembaruan roadmap; catat hasil terminalnya sebelum menyebut post-merge CI selesai.
+- Fase 0 tetap IN PROGRESS / NOT ACCEPTED. Product readiness tetap 37/100 — NOT READY; audit deliverable 84/100 terpisah. Fase 1 belum diotorisasi; tidak ada APK release packaging.
