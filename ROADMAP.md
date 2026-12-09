@@ -1300,3 +1300,14 @@ PR #43 merged ke main sebagai `fe65713f94892b34022b6a609f4544d9e182440d`.
 - `WorkspaceCreationContractTest` menutup nama kanonis, nama kosong, dan respons error.
 - Exact PR-head Engine Tests `48201373530` SUCCESS: 168 Python, 66 Node, Kotlin compile, JVM tests, instrumentation-source compile.
 - Post-merge main run `48201770843` masih berjalan saat update ini. No physical-device flow test; product readiness tetap 37/100, Phase 0 IN PROGRESS / NOT ACCEPTED.
+
+
+### 2026-12-09 — Render status recovery dan identitas job (PR #47)
+
+PR #47 merged ke main sebagai `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
+
+- Project Board retry lookup status awal dan polling aktif saat terjadi kegagalan Bridge; progres terakhir dipertahankan dan UI menunjukkan warning auto-retry.
+- HTTP error envelope tanpa job ID tidak lagi disalahartikan sebagai kegagalan FFmpeg. Job error nyata harus memiliki ID. Semua state render di-scope per workspace.
+- Exact PR head run `48203480613` SUCCESS: 179 Python, 66 Node, Kotlin compile, Android JVM tests, instrumentation-source compile.
+- Post-merge main run `48203900428` SUCCESS pada exact merge SHA.
+- Belum ada device disconnect/FFmpeg E2E; product readiness tetap 37/100, Phase 0 IN PROGRESS / NOT ACCEPTED.
