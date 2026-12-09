@@ -4367,3 +4367,27 @@ Pada `ContentStudioApp.installCrashHandler()`, default uncaught-exception handle
 - PR #69–#72 telah di-merge. Post-merge Engine Tests run `48248616653` lulus: Python 265, Node 78, Android Kotlin compile, JVM tests, instrumentation-source compile.
 - Hasil CI tersebut tidak menutup acceptance perangkat nyata, FFmpeg/FFprobe Android, UI E2E, MediaStore, restart, atau provider-live.
 - Fase 0 tetap IN PROGRESS / NOT ACCEPTED. Seluruh scorecard numerik dihentikan. Fase 1 belum diotorisasi; APK ditunda.
+
+
+## 131. Bridge startup meneruskan proses setelah asset gagal disalin — AUD-145 (P1)
+
+### Temuan source-level
+Pada `LinuxRuntimeManager.copyAssetToHome()`, file script Bridge disalin langsung dengan `FileOutputStream(destFile)`, yang men-truncate file tujuan sebelum salinan selesai. Storage penuh, input stream gagal, atau proses terhenti dapat meninggalkan script Bridge parsial dan menghapus salinan last-good. Selain itu, `startBackgroundNodeServers()` menangkap kegagalan sinkronisasi enam asset wajib hanya sebagai peringatan lalu tetap menjalankan Node. Dengan campuran versi/script parsial, Bridge dapat gagal boot atau runtime tampak melanjutkan startup tanpa seluruh aset yang diperlukan. Kegagalan `ProcessBuilder.start()` juga sebelumnya dapat keluar sebagai exception tak tertangani dari pemanggil lifecycle.
+
+### Remediasi — PR #73
+- PR #73 merged ke `main` sebagai `23d04adda2c199a7bb1a619013b92312bc1fc150`: https://github.com/vinzhy80/Ghjs/pull/73.
+- Helper `AtomicAssetCopier` menulis ke temporary file unik di direktori yang sama, flush + fsync, menolak asset kosong, lalu rename ke tujuan. Gagal membaca/menulis/rename tidak mengubah file last-good; temporary file dibersihkan.
+- Enam asset Bridge wajib disinkronkan sebelum Node dapat dijalankan. Error sinkronisasi mengembalikan false dan membuat setup menampilkan kegagalan, bukan menurunkan status menjadi warning dan meneruskan startup.
+- Kegagalan `ProcessBuilder.start()` kini ditangani sebagai runtime start failure: status server false, error dicatat, dan caller menerima false tanpa exception bocor.
+
+### Regression dan validasi exact-head
+- Exact PR head: `ff2ee4cb30554a5c8924292500e58a0e9b9b4738`.
+- Empat JVM regression tests: atomic replacement success/cleanup; rename failure mempertahankan last-good; empty asset ditolak; input-stream failure mempertahankan last-good dan membersihkan temp.
+- Exact push Engine Tests run `48249852102`: **SUCCESS** — Python **265/265**, Node **78/78**, Android Kotlin/JVM/instrumentation-source compile **PASS**.
+- Exact PR Engine Tests run `48249858769`: **SUCCESS** — Python **265/265**, Node **78/78**, Android Kotlin/JVM/instrumentation-source compile **PASS**.
+- Merge SHA: `23d04adda2c199a7bb1a619013b92312bc1fc150`. Post-merge Engine Tests run `48250243890` masih berjalan saat catatan ini ditambahkan; update hasil final setelah workflow terminal.
+
+### Batas dan status fase
+- AUD-145 memperbaiki publikasi asset dan source-level startup failure. Belum dilakukan fault injection ruang penyimpanan penuh/permission/filesystem pada Android ARM64 nyata, Bridge restart runtime pada perangkat, atau user-driven E2E.
+- Tidak ada physical-device acceptance, live provider/billing/quota/fallback, atau APK packaging dari PR ini.
+- Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Product readiness **37/100 — NOT READY**; audit deliverable **84/100** tetap metrik terpisah. Phase 1 tidak diotorisasi.
