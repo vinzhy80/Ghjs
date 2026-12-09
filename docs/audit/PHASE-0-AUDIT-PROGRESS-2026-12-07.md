@@ -4124,3 +4124,37 @@ Pada baseline `main@7ae6e9f16f067a545bcff2327d3e43b213ce2631`, `load_state()` me
 - PR #61 hanya menutup source-level routing/capability defect.
 - Firebase Test Lab, FFmpeg/FFprobe runtime Android, Gallery/MediaStore, restart/recovery, dan full UI→Bridge→asset→render→Gallery masih belum diuji di perangkat fisik.
 - Fase 0 **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi; tidak ada release APK packaging.
+
+## 120. Gallery refresh state konsolidasi — PR #62
+
+### Temuan
+- `GalleryScreen` memiliki state loading/error/retry lokal yang tumpang tindih dengan `StudioRepository.galleryRefreshState`. Kondisi ganda berisiko membuat status layar tidak konsisten dengan last-known-good tree dan error repository.
+
+### Remediasi terintegrasi
+- PR #62 menghapus state lokal yang duplikat; repository menjadi sumber tunggal untuk loading/error/hasLoaded dan retry tetap memanggil `refreshGallery()`.
+- Merge main: `81827f77e2937bbbf0dc05b07f0e78f6e02e210f`; exact PR head `d80dd769524ca7e43d3d24b9ffac89dec4a420ba`.
+
+### Validasi dan batas
+- Push run `48215173139`, PR run `48215216971`, dan post-merge Engine Tests `48215618177`: **SUCCESS** (Python tests dan Android Kotlin/JVM/instrumentation-source checks).
+- Ini perbaikan source/UI-state. Belum membuktikan Gallery runtime pada Android nyata, MediaStore/System Gallery, pemutaran, atau alur UI produksi.
+
+## 121. Auto Router harus fail-closed jika quota evidence tidak tersedia — PR #63
+
+### Temuan
+- `engine/task_router.py::_quota_ok()` sebelumnya mengembalikan `True` saat `usage_tracker is None`. Caller yang tidak memasok quota summary dapat membuat Auto Router memilih provider tanpa bukti bahwa kuota tersedia.
+
+### Remediasi terintegrasi
+- Tracker yang hilang sekarang menghasilkan `False`; status quota tidak dikenal dan kegagalan lookup tetap ditolak. Pesan no-route menjelaskan bahwa katalog/status kuota perlu diperbarui.
+- Regression: tes memastikan `_quota_ok(provider, None)` false dan `select_best_route()` tidak mengembalikan provider bila tracker hilang. Tes OpenRouter visual/tools kini memberikan quota evidence eksplisit.
+- Verifikasi call sites: `engine/llm_hub.py` meneruskan `ut.summary()` pada route utama dan fallback; CLI `engine/task_router.py` mengambil `usage_tracker.summary()`. Perubahan melindungi caller yang tidak lengkap tanpa memblokir caller produksi yang telah memasok tracker.
+- Merge main: `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6`; exact PR head `826c765d9781f9eda8e1fb1c2e7327dc154c64fd`.
+
+### Validasi dan batas
+- Push run `48215832572`, PR run `48215879711`, dan post-merge Engine Tests `48216179956`: **SUCCESS** (Python syntax/unit tests serta Android Kotlin/JVM/instrumentation-source checks).
+- Regression CI tidak membuktikan provider live, harga aktual, billing nol, kuota akun, rate-limit, atau fallback provider nyata. Acceptance provider-live tetap terbuka.
+
+### Status fase setelah Sections 120–121
+- Dua defect source-level telah terintegrasi dan CI exact-head serta post-merge lulus.
+- Product readiness terakhir yang dinilai 37/100 — NOT READY; Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Skor kelengkapan audit 84/100 tetap metrik terpisah.
+- Firebase physical-device workflow belum dijalankan. Suite instrumentation yang ada mencakup bootstrap/Bridge health, FFmpeg/FFprobe, direct Bridge render, Bridge Gallery tree, dan restart app/Bridge; belum membuktikan user-driven UI/provider workflow atau Android MediaStore/System Gallery.
+- Tidak ada APK release packaging; Fase 1 belum diotorisasi.
