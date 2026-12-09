@@ -101,6 +101,14 @@ class ContextManagerPersistenceContractTests(unittest.TestCase):
         self.assertEqual(caught.exception.reason, "completed_steps_not_list")
         self.assertEqual(self.state_path.read_bytes(), original)
 
+    def test_low_level_save_state_cannot_replace_corrupt_existing_file(self):
+        original = b'{"recent_turns":truncated}'
+        self.state_path.write_bytes(original)
+
+        self.assertFalse(cm.save_state(cm.default_state("s1"), "s1"))
+        self.assertEqual(self.state_path.read_bytes(), original)
+        self.assertFalse(list(self.root.glob("*.tmp")))
+
     def test_record_turn_cannot_overwrite_corrupt_session_state(self):
         original = b'{"recent_turns":broken}'
         self.state_path.write_bytes(original)
