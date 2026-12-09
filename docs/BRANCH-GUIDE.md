@@ -2,11 +2,19 @@
 
 Diperbarui: 9 Desember 2026
 Baseline produk: main
-Fase aktif: Fase 0 — audit deliverable 84/100; product readiness 37/100 (NOT READY)
+Fase aktif: Fase 0 — IN PROGRESS / NOT ACCEPTED
+
+## Snapshot terkini (menggantikan inventaris historis di bawah)
+
+- Main HEAD: `d1933bfcb5189f432c2efd1d91cb132cef2c5662`; source merge PR #72: `503e40fd308f4730082e83ff92713624356de010`.
+- PR #69–#72 sudah merged; pencarian PR terkini menunjukkan 0 PR terbuka.
+- Branch refs: 82; PR historis: 72 (41 merged, 31 closed-unmerged). Branch remediation hasil merge tetap arsip sampai rekonsiliasi patch unik membuktikan aman dihapus.
+- Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi. APK release/build bukan prioritas.
+- Penilaian numerik progres, kelengkapan audit, dan kesiapan produk dihentikan. Status hanya ditentukan berdasarkan acceptance gate dan bukti uji.
+
 
 ## Snapshot repository
 
-- Product readiness: **37/100 — NOT READY** (re-baseline 9 Desember 2026; audit Section 104). Audit deliverable completion: 84/100, metrik terpisah.
 - Branch terdaftar: 78. Pull request historis: 68 (37 merged, 31 closed-unmerged); PR terbuka: 0. Issue terbuka: 0.
 - PR #30–#37 sudah terintegrasi ke main; PR historis lainnya sudah ditutup sebagai merged, superseded, atau quarantine.
 - main HEAD saat pembaruan 9 Desember 2026: dcfa6c3828fbca1a4cc01dc4238a13082266ac96.
@@ -77,7 +85,7 @@ Fase aktif: Fase 0 — audit deliverable 84/100; product readiness 37/100 (NOT R
 
 ## Status Fase 0 — belum diterima
 
-Score 84/100 adalah skor kelengkapan deliverable audit terdahulu, bukan persentase kesiapan produk. Re-baseline product readiness pada 9 Desember 2026 adalah **37/100 — NOT READY**. Rubrik berbobot dan bukti ada di audit Section 104. Jangan menyamakan dua metrik atau menaikkannya berdasarkan jumlah PR/commit/CI.
+Penilaian numerik telah dihentikan. Fase 0 berstatus IN PROGRESS / NOT ACCEPTED sampai seluruh acceptance gate terbukti lulus.
 
 Blocker acceptance yang masih harus dibuktikan:
 
@@ -117,9 +125,9 @@ Fase 1–7 tetap NOT STARTED; Fase 1 belum diotorisasi. APK release bukan priori
 | Persistensi/Gallery/recovery | 4/10 |
 | Keamanan/privasi/integritas | 8/10 |
 | Regresi otomatis | 9/10 |
-| **Product readiness** | **37/100 — NOT READY** |
+| **Product readiness** | **NOT READY — NOT READY** |
 
-Audit deliverable completion tetap 84/100 sebagai metrik historis terpisah. Hard gate yang belum lulus: E2E UI penuh, runtime Android ARM64 nyata, dan provider zero-cost live. Perincian dasar kredit dan aturan penilaian berada di `phase-0/audit-progress:docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md`, Section 104.
+Audit deliverable completion tetap retired numeric audit metric sebagai metrik historis terpisah. Hard gate yang belum lulus: E2E UI penuh, runtime Android ARM64 nyata, dan provider zero-cost live. Perincian dasar kredit dan aturan penilaian berada di `phase-0/audit-progress:docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md`, Section 104.
 
 
 ## Consolidation checkpoint — 9 December 2026 (after PR #42)
@@ -129,7 +137,7 @@ Audit deliverable completion tetap 84/100 sebagai metrik historis terpisah. Hard
 - Provider SSE terminal validation commit `ac2b3db0c9cd992cbd405cab983dffaadb4b218e` is already in main; exact CI `48199822122` SUCCESS. Do not duplicate.
 - PR #43 (`fix/workspace-create-canonical-name-20261209`) is OPEN/DRAFT at `64f7c5639783d18894f09c8cd1b0132c7e855c26`. It changes `StudioRepository.kt` and the create dialog/contract/tests so the app navigates using Bridge's canonical workspace name. At checkpoint runs `48201373530` and `48201432502` are still in progress (Python job success; Android job in progress). Review exact-head Android CI before merge.
 - Keep the next refresh cancellation fix behind PR #43 because both touch `StudioRepository.kt`: `refreshGallery()` currently swallows cancellation; WorkspaceListScreen/WorkspaceDetailsScreen use `runCatching` around suspend refresh calls and swallow cancellation. Avoid a parallel overlapping PR.
-- Current product readiness 37/100 — NOT READY; historical audit deliverable 84/100 is a separate measure. Phase 0 remains IN PROGRESS / NOT ACCEPTED. Physical ARM64 runtime, full UI production E2E, live zero-cost provider and Gallery/restart acceptance remain required. No release APK.
+- Current product readiness NOT READY — NOT READY; historical Penilaian numerik audit/progres dihentikan.. Phase 0 remains IN PROGRESS / NOT ACCEPTED. Physical ARM64 runtime, full UI production E2E, live zero-cost provider and Gallery/restart acceptance remain required. No release APK.
 
 
 ## Update mainline — 9 Desember 2026 (setelah PR #47)
@@ -144,7 +152,7 @@ Audit deliverable completion tetap 84/100 sebagai metrik historis terpisah. Hard
 - Main post-merge run `48203900428` on `cbde20c`: Python SUCCESS, Android compile/JVM/instrumentation job still running at this checkpoint. Verify before marking post-merge green.
 - PR #43/#44/#45 post-merge runs `48201770843`, `48202275370`, `48202841912` all SUCCESS.
 - No open PRs at checkpoint. 57 branches remain; no refs were deleted. Do not prune stacked historical branches without checking unique diff/PR/workflow dependencies.
-- Product readiness **37/100 — NOT READY**; historical audit deliverable completion 84/100 is not product readiness. Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical ARM64, full user E2E, and live zero-cost provider gates remain open. No APK release or distribution.
+- Product readiness **NOT READY — NOT READY**; historical Penilaian numerik audit/progres dihentikan.. Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical ARM64, full user E2E, and live zero-cost provider gates remain open. No APK release or distribution.
 - Next action: verify post-merge run `48203900428`, then pick the next confirmed mainline blocker with tests; keep one consolidated remediation stream.
 
 
@@ -157,7 +165,7 @@ Audit deliverable completion tetap 84/100 sebagai metrik historis terpisah. Hard
 - PR #51 merged `ab7506c`: usage ledger is thread- and process-serialized to prevent provider quota lost updates; post-merge CI `48206380121` SUCCESS, 188 Python / 78 Node and Android source/JVM/instrumentation checks passed.
 - PRs #42–#47 and provider SSE terminal validation remain merged. PR #46 was a duplicate and is closed.
 - Branch inventory currently has 61 refs. This checkpoint deleted no refs. Before pruning, classify which refs are merged/stale/active and ensure no unique commits or open workflow dependency is lost. Do not describe branch cleanup as completed.
-- Product readiness **37/100 — NOT READY**. Historical audit deliverable score 84/100 is separate. Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized.
+- Product readiness **NOT READY — NOT READY**. Historical Penilaian numerik audit/progres dihentikan.. Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized.
 - Outstanding gates: physical ARM64 Android/Termux bootstrap, Bridge/restart, FFmpeg/FFprobe, Gallery/media behavior, full UI-driven production E2E, live zero-cost provider billing/price/quota/fallback. CI is not device acceptance. No APK release.
 - Next target: inspect provider free-tier allowlists against current authoritative provider plan/quota facts and real runtime fallback behavior; maintain explicit UNKNOWN/verified status until live validation. Continue with consolidated changes and exact-head CI.
 
@@ -253,7 +261,7 @@ Run `48214043248` on main SHA `f2801fb27b4c102705999cc691fb146f7d6f1b25` SUCCESS
 Tidak ada branch refs yang dihapus. Koneksi GitHub yang tersedia tidak memiliki operasi delete-ref; karena itu cleanup branch belum dinyatakan selesai. Branch audit, phase-0, dan phase-1 yang belum direkonsiliasi tetap dipertahankan/karantina sampai diff unik dan dependency ditelaah.
 
 ### Batas acceptance
-- Readiness terakhir tetap 37/100 — NOT READY; audit deliverable 84/100 terpisah. Fase 0 IN PROGRESS / NOT ACCEPTED; Fase 1 belum diotorisasi.
+- Readiness terakhir tetap NOT READY — NOT READY; Penilaian numerik audit/progres dihentikan.. Fase 0 IN PROGRESS / NOT ACCEPTED; Fase 1 belum diotorisasi.
 - Workflow Firebase physical-device acceptance manual dan memerlukan secret `FIREBASE_SERVICE_ACCOUNT_JSON` + variable `FIREBASE_PROJECT_ID`. Tidak ada run perangkat fisik yang diklaim.
 - Instrumentation source mencakup bootstrap, Bridge, FFmpeg/FFprobe, direct Bridge render, Bridge Gallery listing, app-process restart, Bridge-process restart. Itu belum menguji alur UI produksi/provider live atau Android MediaStore/System Gallery.
 - Tidak ada live provider zero-cost/billing/quota/fallback acceptance dan tidak ada release APK.
