@@ -1172,7 +1172,8 @@ def verify_and_fetch_models(provider: str, api_key: str = "",
             if not any(m.get("id") == "openrouter/free" for m in models):
                 models.append(_model(
                     "openrouter/free", "OpenRouter Free Router",
-                    _caps(), None, free=True
+                    _caps(multimodal=True, tools=True, reasoning=False),
+                    None, free=True
                 ))
 
         elif provider == "custom":
