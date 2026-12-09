@@ -129,6 +129,11 @@ def main() -> int:
         raise RuntimeError("Provider live tidak mengembalikan completion.")
     message = choices[0].get("message") or {}
     answer = extract_answer_text(message.get("content"))
+    selected_model = str(response.get("model") or "").strip()
+    if selected_model not in ids or not selected_model.lower().endswith(":free"):
+        raise RuntimeError(
+            "Provider memilih model di luar rantai kandidat :free yang telah diverifikasi."
+        )
     generation_id = extract_generation_id(response, headers)
     if not generation_id:
         raise RuntimeError("ID generation tidak tersedia; biaya aktual tidak dapat diverifikasi.")
@@ -192,7 +197,7 @@ def main() -> int:
     report = {
         "status": "PASS",
         "provider": "openrouter",
-        "selected_model": str(response.get("model") or (gen_data or {}).get("model") or ""),
+        "selected_model": selected_model,
         "candidate_fallback_chain": ids,
         "catalog_candidates": candidates,
         "generation_id": generation_id,
