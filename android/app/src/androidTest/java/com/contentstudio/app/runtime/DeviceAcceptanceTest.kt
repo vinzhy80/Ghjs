@@ -320,7 +320,7 @@ class DeviceAcceptanceTest {
             assertPublishedMediaStoreVideo(context, fields[4], output.name, output.length())
             assertTrue(
                 "Bridge Gallery delete endpoint rejected the QA output",
-                StudioRepository.deleteMediaFiles(listOf(fields[5])),
+                LinuxRuntimeManager.deleteMediaFiles(listOf(fields[5])),
             )
             val afterDelete = runBlocking { StudioRepository.refreshGallery() }
             val deletedProject = afterDelete.projects.firstOrNull { it.projectId == projectId }
