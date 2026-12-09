@@ -584,6 +584,8 @@ PR #40 merged to main as `b1aa8395b4e33d660883e8a4924a009d05bb2a07`.
 - Empty/oversized uploads are rejected before network transfer. Staging file and connection are cleaned in `finally`.
 - JVM tests cover valid stream, empty input, over-limit input and partial-copy cap.
 - Exact PR head `f79cf1f2800b349ac8e5294d56dacd6cdf3d4594`, Engine Tests `48198116275` SUCCESS: 162 Python, 65 Node, shell syntax, Kotlin compile, Android JVM tests, instrumentation-source compile.
-- Post-merge main run `48198512708` was in progress at memory update; verify it before claiming post-merge regression.
+- Post-merge main run `48198512708` completed **SUCCESS** on exact merge SHA `b1aa8395b4e33d660883e8a4924a009d05bb2a07`; Python and Android jobs both passed.
 - No physical Android large-file upload or heap measurement was run. No APK packaged. Product readiness stays 37/100; Phase 0 remains IN PROGRESS / NOT ACCEPTED.
 - Avoid repeating attachment issues already handled by PR #39 and PR #40.
+
+- PR #40 post-merge CI is now confirmed green. No physical Android large-file upload/heap measurement was performed.
