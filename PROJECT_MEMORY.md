@@ -759,3 +759,13 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Audit report: `phase-0/audit-progress@e18337c29144ad5aa35d3570ab99a5368311a1d0`, Section 115. PR #55 itself is not merged yet.
 - Product readiness remains **37/100 — NOT READY**; audit deliverable 84/100 is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical ARM64 Android, live provider transaction/pricing/quota/fallback, and complete UI→assets→render→Gallery acceptance remain unverified. No APK packaging.
 - Next: finish exact-head CI and review PR #55; then continue live-provider and physical Android acceptance gaps. Do not create a duplicate Gemini-tier change.
+
+## Mainline checkpoint — 9 December 2026, after PR #55
+
+- Main baseline: `787f45165072b100a4820459bbebc90ca2cc56cd`.
+- PR #54 post-merge run `48208857838` completed **SUCCESS** on exact SHA `50ff73483aa9d23c0aa2c4ec6f75646a00cffaeb`: 193 Python tests and Android Kotlin/JVM/instrumentation-source jobs passed.
+- PR #55 merged: Gemini model-level Free Tier compatibility no longer implies project-level Free billing eligibility. Gemini models now have `auto_free=False` and are excluded from Auto Router while project tier is unknown. Manual selection remains possible with a clear Android Settings warning. Exact PR head `0718252399a4b0213ebb080eb1fd060f06b138db`; push `48209228857` and PR `48209251205` SUCCESS (193 Python tests and Android compile/JVM/instrumentation-source checks).
+- Post-merge run `48209552950` on exact main SHA `787f45165072b100a4820459bbebc90ca2cc56cd`: Python 193 tests PASS; Android job still IN PROGRESS at checkpoint. Re-fetch before declaring post-merge CI complete.
+- Audit report updated: `phase-0/audit-progress@eaef1f5ccbda26d96b2953d8ab619255dd8a5604`, Section 115. Official roadmap updated: `docs/content-studio-roadmap@b3d070c5daa6847dfa0c1a04f4891980d571de5a`.
+- Product readiness remains **37/100 — NOT READY**; audit deliverable 84/100 is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical ARM64 Android, live provider billing/pricing/quota/fallback, and complete UI→assets→render→Gallery acceptance remain unverified. No APK built.
+- Next: verify post-merge run `48209552950`; continue physical-device and live-provider acceptance. Do not duplicate PR #48–#55 fixes. Branch housekeeping remains outstanding; classify refs before any deletion.
