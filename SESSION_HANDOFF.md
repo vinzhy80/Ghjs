@@ -707,8 +707,10 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - The uploader now stages with an 8 KiB bounded stream into unique app-cache temp storage, rejects empty/oversize input before HTTP begins, streams only validated staging file with fixed content length, and deletes temp file/disconnects in finally.
 - Added JVM tests for valid stream, empty rejection, over-limit rejection and maximum partial output.
 - Exact PR head `f79cf1f2800b349ac8e5294d56dacd6cdf3d4594`, Engine Tests push run `48198116275` SUCCESS: 162 Python, 65 Node, shell syntax, Android Kotlin compile, JVM unit tests and instrumentation-source compile.
-- Post-merge main run `48198512708` was in progress at handoff update; verify outcome.
+- Post-merge main run `48198512708` completed **SUCCESS** on exact merge SHA `b1aa8395b4e33d660883e8a4924a009d05bb2a07`; both jobs passed.
 - No physical Android large-file upload or heap measurement was run; no release APK packaged.
 - PR #39 chat attachment/retry fix is already merged at `966e5c53ae89485b41181cccefc255a1bcf24c87`; do not repeat work. Together #39 and #40 close source-level false-attachment success, retry payload loss, and unbounded readBytes() memory use.
 - Product readiness remains 37/100 pending runtime/device/provider E2E. Phase 0 remains IN PROGRESS / NOT ACCEPTED.
 - Next: verify post-merge run, inspect next unclosed user-visible P0/P1 workflow blocker from current main, implement only actual missing behavior with tests and exact-head CI. Continue one consolidated stream; no APK release.
+
+- PR #40 post-merge CI is green; do not re-open its branch or repeat this patch.
