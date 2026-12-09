@@ -223,9 +223,11 @@ class DeviceAcceptanceTest {
             val mediaStoreUri = LinuxRuntimeManager.exportVideoToGallery(context, output).getOrThrow()
             assertPublishedMediaStoreVideo(context, mediaStoreUri, output.name, output.length())
 
+            val galleryItem = project!!.finished.first { it.name == output.name && it.size == output.length() }
+            assertTrue("Bridge Gallery returned no deletable media path", galleryItem.path.isNotBlank())
             val proof = File(context.filesDir, "device-qa-restart-proof.txt")
             if (proof.exists()) assertTrue("Could not clear previous restart proof", proof.delete())
-            proof.writeText("${targetAppPid(context)}|${output.absolutePath}|${output.length()}|$jobId|$mediaStoreUri")
+            proof.writeText("${targetAppPid(context)}|${output.absolutePath}|${output.length()}|$jobId|$mediaStoreUri|${galleryItem.path}")
         }
     }
 
@@ -237,7 +239,7 @@ class DeviceAcceptanceTest {
             val proof = File(context.filesDir, "device-qa-restart-proof.txt")
             assertTrue("First test did not persist its restart proof", proof.isFile)
             val fields = proof.readText().split("|")
-            assertEquals("Restart proof is malformed", 5, fields.size)
+            assertEquals("Restart proof is malformed", 6, fields.size)
             val currentAppPid = targetAppPid(context)
             assertNotEquals(
                 "Android Test Orchestrator did not restart the Content Studio app process",
@@ -292,6 +294,16 @@ class DeviceAcceptanceTest {
             )
 
             assertPublishedMediaStoreVideo(context, fields[4], output.name, output.length())
+            assertTrue(
+                "Bridge Gallery delete endpoint rejected the QA output",
+                StudioRepository.deleteMediaFiles(listOf(fields[5])),
+            )
+            val afterDelete = runBlocking { StudioRepository.refreshGallery() }
+            val deletedProject = afterDelete.projects.firstOrNull { it.projectId == projectId }
+            assertTrue(
+                "Deleted render is still visible in Bridge Gallery",
+                deletedProject?.finished?.none { it.name == output.name } != false,
+            )
             val removed = context.contentResolver.delete(Uri.parse(fields[4]), null, null)
             assertEquals("MediaStore QA artifact could not be cleaned up", 1, removed)
         }
