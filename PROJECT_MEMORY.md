@@ -49,10 +49,10 @@
 
 ## Current repository governance — revalidated 2026-12-09
 
-- `main` is the sole product baseline. Latest verified product-source merge: PR #73, `23d04adda2c199a7bb1a619013b92312bc1fc150`; later main commits in this checkpoint are documentation-only.
+- `main` is the sole product baseline. Latest verified product-source merge: PR #78, `0cdf14e6f444caaba49cd32bf9d40b256b89222b`; subsequent main commits in this checkpoint are documentation-only.
 - Official roadmap: branch `docs/content-studio-roadmap`, file `ROADMAP.md`.
 - Phase 0 audit evidence: branch `phase-0/audit-progress`, file `docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md`.
-- PR #69–#73 are merged. Current PR search reports 0 open PRs. The repository has numerous archived/stacked refs; do not delete or merge them wholesale. Reconcile unique patches, dependencies, and evidence first.
+- PR #69–#78 are merged. Current PR search reports 0 open PRs. The repository has numerous archived/stacked refs; do not delete or merge them wholesale. Reconcile unique patches, dependencies, and evidence first.
 - Phase 0 remains IN PROGRESS / NOT ACCEPTED. Phase 1 remains unauthorized. APK packaging remains deferred.
 - Numeric progress, audit-completion, and readiness scorecards are retired. The only valid status is evidence-based acceptance state.
 
@@ -1027,3 +1027,17 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Exact-head CI: runs `48249852102` and `48249858769` SUCCESS. Post-merge main run `48250243890` SUCCESS on merge SHA `23d04adda2c199a7bb1a619013b92312bc1fc150`: Python 265, Node 78, Kotlin compile, JVM unit tests, instrumentation-source compile.
 - This remains source/CI evidence. Physical Android storage fault injection, real Bridge restart, on-device FFmpeg/FFprobe, full user-driven UI E2E, MediaStore, and live provider acceptance remain outstanding.
 - Phase 0: IN PROGRESS / NOT ACCEPTED. Phase 1 unauthorized. APK deferred. Numeric progress/readiness scorecards remain discontinued.
+
+
+## Verified checkpoint — PR #74–#78 and acceptance attempts (2026-12-09)
+
+- Main product-source merge PR #78: `0cdf14e6f444caaba49cd32bf9d40b256b89222b`.
+- PR #74: runtime setup retry no longer tears down a Bridge process while it is active; exact-head CI run `48251106101` SUCCESS.
+- PR #75: Gallery playback/open via FileProvider, confirmed delete action with Gallery refresh, MP4 export to `MediaStore.Video` at `Movies/ContentStudio` using pending/publish semantics, and expanded physical acceptance instrumentation. Exact-head CI runs `48252560385` and `48252573781` SUCCESS (Python, Node, Kotlin, JVM, instrumentation-source compile).
+- PR #76: manual live OpenRouter acceptance checks a zero-priced catalog model, real response, actual generation cost, usage, quota, and provider model-fallback candidates. Post-merge CI `48252096539` SUCCESS.
+- PR #77: bootstrap reuse now requires executable shell/APT/DPKG, apt configuration, dpkg status, and required paths resolving inside the private prefix. Post-merge CI `48252275866` SUCCESS.
+- PR #78: OpenRouter billing audit uses authoritative `X-Generation-Id` before any body ID. Exact-head push/PR CI `48252799124` / `48252812741` SUCCESS.
+- Physical Android workflow attempt `48252981548` failed at preflight: repository secret `FIREBASE_SERVICE_ACCOUNT_JSON` and variable `FIREBASE_PROJECT_ID` are missing. No APK build, device session, ARM64 bootstrap, FFmpeg/FFprobe, Gallery, or restart test ran.
+- Provider live attempt `48253172692` failed at preflight: repository secret `OPENROUTER_API_KEY` is missing. No live provider request or cost/quota evidence was produced.
+- The Android device acceptance suite now checks ARM64 ABI, Termux `uname`/dpkg/apt, workspace creation through StudioRepository, FFmpeg source encode, Bridge render, FFprobe output, FileProvider playback stream, MediaStore persistence across app and Bridge restarts, Bridge Gallery deletion, and cleanup.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED. Phase 1 unauthorized. Release APK deferred. Numeric progress/readiness scorecards remain discontinued.
