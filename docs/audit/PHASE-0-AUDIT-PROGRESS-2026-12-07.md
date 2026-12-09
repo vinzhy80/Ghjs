@@ -4077,20 +4077,21 @@ PR #57 pada `test/android-device-render-bridge-restart-acceptance-20261209`:
 - PR #58 post-merge Engine Tests run `48211944566` pada exact merge SHA `7ae6e9f16f067a545bcff2327d3e43b213ce2631` selesai **SUCCESS**; Python 212 tests dan Android Kotlin compile, JVM tests, instrumentation-source compile lulus.
 
 
+
 ## 118. Session state rusak diam-diam direset dan dapat tertimpa — AUD-134 (P1)
 
-### Temuan source-level
-Pada baseline `main@7ae6e9f16f067a545bcff2327d3e43b213ce2631`, `context_manager.load_state()` menangkap semua kegagalan baca/parse dan menggantinya dengan state kosong. JSON malformed, UTF-8 rusak, root bukan object, nested schema invalid, atau permission/I/O error dapat tampak seperti sesi baru. Mutasi berikutnya berpotensi menimpa file asli yang masih mungkin dipulihkan. Ini berbeda dari AUD-111: PR #58 memperbaiki kegagalan *write*, sedangkan AUD-134 menyangkut kegagalan *read/validation*.
-
-### Remediasi kandidat
-PR #60 pada `fix/context-state-corruption-preserve-20261209`:
-- Hanya file yang benar-benar belum ada yang boleh menghasilkan default state.
-- JSON malformed, invalid UTF-8, root/nested schema rusak, dan read permission/I/O error menghasilkan exception khusus; file asli dipertahankan.
-- Handoff dapat menggunakan konteks kosong yang tidak dipercaya tanpa menulis ulang file yang rusak; jalur LLM Hub yang sudah ada menampilkan warning.
-- Tes mencakup malformed JSON, root/nested schema, tidak menimpa file rusak, fallback handoff, dan permission error.
+### Temuan source-level dan remediasi aktif
+Pada baseline `main@7ae6e9f16f067a545bcff2327d3e43b213ce2631`, `load_state()` menangkap kegagalan read/parse dan menggantinya dengan state kosong. File rusak dapat terlihat seperti sesi baru, lalu ditimpa oleh mutasi berikutnya. Ini berbeda dari AUD-111: PR #58 memperbaiki kegagalan *write*, sedangkan AUD-134 menangani kegagalan *read/validation*.
+- PR #60: https://github.com/vinzhy80/Ghjs/pull/60
+- Exact current head: `c49a99caa78c6eabe8b86e4f4914ec7b1abe3899`.
+- `load_state()` hanya membuat default jika file memang tidak ada. JSON malformed, invalid UTF-8, root bukan object, nested schema tidak sesuai, atau read permission/I/O error menghasilkan typed error dan mempertahankan byte asli.
+- `save_state()` juga memvalidasi file existing sebelum atomic replace; direct low-level save tidak bisa menimpa file sesi yang rusak.
+- Handoff dapat memakai context kosong yang tidak dipercaya agar chat tetap berjalan, sementara jalur sync/session write dari PR #58 menampilkan warning tanpa menghapus file rusak.
+- Delapan tes regresi baru mencakup malformed JSON, root/nested schema, direct save, mutasi turn, safe handoff, sync warning path, dan read permission failure.
 
 ### Validasi dan batas
-- PR #60: https://github.com/vinzhy80/Ghjs/pull/60
-- Exact head saat update: `1b701fbd946efff4caff0b7bd09f9782ab3c348c`.
-- Push run `48212566302` dan PR run `48212591589` masih berjalan; belum ada klaim CI lulus.
-- Tidak ada physical storage fault-injection atau device E2E. Tidak ada APK packaging.
+- Exact push run `48212740637` dan exact PR run `48212747847` pada head `c49a99caa78c6eabe8b86e4f4914ec7b1abe3899`: Python job **SUCCESS, 220 tests PASS**.
+- Android Kotlin/JVM/instrumentation-source job pada kedua run masih **IN PROGRESS** ketika audit diperbarui. Jangan merge sebelum exact-head Android jobs selesai sukses.
+- Tidak ada physical-device storage fault injection. Firebase Test Lab physical-device workflow tetap **NOT RUN**; instrumentation compile bukan bukti runtime.
+- Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi. Tidak ada release APK packaging.
+- Next: selesaikan exact-head Android CI PR #60; jika hijau, merge dan verifikasi post-merge. Setelah itu lanjutkan hard gate Firebase Test Lab serta provider-live/UI→render acceptance.
