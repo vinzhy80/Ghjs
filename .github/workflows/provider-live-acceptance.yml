@@ -1,6 +1,9 @@
 name: Live Zero-Cost Provider Acceptance
 
 on:
+  push:
+    branches:
+      - test/run-openrouter-free-provider-20261209
   workflow_dispatch:
 
 permissions:
