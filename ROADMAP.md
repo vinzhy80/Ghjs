@@ -1289,3 +1289,14 @@ PR #42 merged ke main pada `960faadf0f8e8b400eac218483876d99322c2ae8`.
 - Exact PR head run `48200703975` SUCCESS: 162 Python, 66 Node, shell checks, Kotlin compile, Android JVM tests, instrumentation-source compile.
 - Post-merge run `48201058701` SUCCESS pada exact main merge SHA; Python dan Android jobs lulus.
 - Tidak ada physical-device E2E; Product readiness tetap 37/100, Phase 0 tetap IN PROGRESS / NOT ACCEPTED.
+
+
+### 2026-12-09 — Workspace creation memakai nama kanonis Bridge (PR #43)
+
+PR #43 merged ke main sebagai `fe65713f94892b34022b6a609f4544d9e182440d`.
+
+- Bridge menormalisasi nama input (contoh `my project` → `my_project`) dan mengembalikan objek workspace aktual. Android sebelumnya menggunakan input mentah untuk active workspace dan navigasi, sehingga create berhasil tetapi detail diarahkan ke nama yang tidak ada.
+- `StudioRepository` dan dialog kini memakai nama workspace hasil Bridge dan menolak respons sukses tanpa nama valid.
+- `WorkspaceCreationContractTest` menutup nama kanonis, nama kosong, dan respons error.
+- Exact PR-head Engine Tests `48201373530` SUCCESS: 168 Python, 66 Node, Kotlin compile, JVM tests, instrumentation-source compile.
+- Post-merge main run `48201770843` masih berjalan saat update ini. No physical-device flow test; product readiness tetap 37/100, Phase 0 IN PROGRESS / NOT ACCEPTED.
