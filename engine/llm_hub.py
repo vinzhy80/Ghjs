@@ -28,7 +28,9 @@ import json
 import mimetypes
 import os
 import re
+import secrets
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -694,7 +696,7 @@ TOOL_SCHEMAS: List[Dict[str, Any]] = [
         "description": ("Baca/tulis artefak kerja proyek aktif (riset.md, naskah.md, "
                         "storyboard.json). Tanpa 'content' berarti baca, dengan 'content' berarti tulis."),
         "parameters": {"type": "object", "properties": {
-            "path": {"type": "string", "description": "Nama file artefak, contoh: 'riset.md'."},
+            "path": {"type": "string", "description": "Satu nama file di root workspace (contoh: riset.md, naskah.md, storyboard.json); path absolut dan subdirektori ditolak."},
             "content": {"type": "string", "description": "Isi teks lengkap. Kosongkan untuk membaca."}},
             "required": ["path"]}}},
     {"type": "function", "function": {
@@ -716,21 +718,143 @@ def _gemini_tools(schemas: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return [{"functionDeclarations": decls}]
 
 
-def _tool_workspace_dir(workspace: str) -> str:
-    """Direktori proyek aktif tempat artefak kerja (riset.md dll) disimpan."""
-    try:
-        from engine.runtime import get_workspaces_dir
-        base = get_workspaces_dir()
-    except Exception:
-        base = os.path.join(_ROOT_DIR, "workspaces")
+ARTIFACT_MAX_BYTES = 2 * 1024 * 1024
+ARTIFACT_MAX_READ_CHARS = 12_000
+ARTIFACT_MAX_NAME_LENGTH = 128
+
+
+def _artifact_workspace_name(workspace: str) -> str:
+    """Resolve one workspace directory name; never accept a caller-supplied path."""
     name = str(workspace or "").strip()
     if not name:
         try:
             from engine.operator import load_session
-            name = str(load_session().get("active_workspace") or "default")
+            name = str(load_session().get("active_workspace") or "default").strip()
         except Exception:
             name = "default"
-    return os.path.join(base, name)
+
+    if (
+        not name
+        or name in (".", "..")
+        or len(name) > ARTIFACT_MAX_NAME_LENGTH
+        or os.path.isabs(name)
+        or "/" in name
+        or "\\" in name
+        or "\x00" in name
+    ):
+        raise ValueError("Workspace artefak tidak valid")
+    return name
+
+
+def _artifact_filename(value: Any) -> str:
+    """Artifacts are single files in the workspace root, not arbitrary paths."""
+    name = str(value or "").strip()
+    if (
+        not name
+        or name in (".", "..")
+        or len(name) > ARTIFACT_MAX_NAME_LENGTH
+        or os.path.isabs(name)
+        or "/" in name
+        or "\\" in name
+        or "\x00" in name
+    ):
+        raise ValueError("Path artefak harus berupa satu nama file di root workspace")
+    return name
+
+
+def _open_artifact_workspace(workspace: str) -> Tuple[int, str]:
+    """Open a pinned workspace directory without following a workspace symlink."""
+    from engine.runtime import get_workspaces_dir
+
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    directory = getattr(os, "O_DIRECTORY", 0)
+    if not nofollow or not directory or not getattr(os, "supports_dir_fd", None):
+        raise OSError("Filesystem tidak mendukung akses workspace yang aman")
+
+    name = _artifact_workspace_name(workspace)
+    base = os.path.abspath(os.fspath(get_workspaces_dir()))
+    flags = os.O_RDONLY | directory | nofollow | getattr(os, "O_CLOEXEC", 0)
+    root_fd = os.open(base, flags)
+    try:
+        workspace_fd = os.open(name, flags, dir_fd=root_fd)
+    finally:
+        os.close(root_fd)
+
+    if not stat.S_ISDIR(os.fstat(workspace_fd).st_mode):
+        os.close(workspace_fd)
+        raise OSError("Workspace bukan direktori yang valid")
+    return workspace_fd, name
+
+
+def _read_workspace_artifact(workspace_fd: int, filename: str) -> str:
+    flags = (
+        os.O_RDONLY
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_CLOEXEC", 0)
+        | getattr(os, "O_NONBLOCK", 0)
+    )
+    fd = os.open(filename, flags, dir_fd=workspace_fd)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError("Artefak bukan file biasa")
+        with os.fdopen(fd, "r", encoding="utf-8") as stream:
+            fd = -1
+            content = stream.read(ARTIFACT_MAX_READ_CHARS + 1)
+    finally:
+        if fd >= 0:
+            os.close(fd)
+
+    if len(content) > ARTIFACT_MAX_READ_CHARS:
+        return content[:ARTIFACT_MAX_READ_CHARS] + "\n... [TERPOTONG]"
+    return content
+
+
+def _write_workspace_artifact(workspace_fd: int, filename: str, content: str) -> None:
+    data = str(content).encode("utf-8")
+    if len(data) > ARTIFACT_MAX_BYTES:
+        raise ValueError("Artefak melebihi batas 2 MiB")
+
+    try:
+        existing = os.stat(filename, dir_fd=workspace_fd, follow_symlinks=False)
+    except FileNotFoundError:
+        existing = None
+    if existing is not None and not stat.S_ISREG(existing.st_mode):
+        raise OSError("Target artefak bukan file biasa; symlink dan direktori ditolak")
+
+    temp_name = f".artifact-{secrets.token_hex(16)}.tmp"
+    flags = (
+        os.O_WRONLY
+        | os.O_CREAT
+        | os.O_EXCL
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_CLOEXEC", 0)
+    )
+    temp_fd = os.open(temp_name, flags, 0o600, dir_fd=workspace_fd)
+    try:
+        with os.fdopen(temp_fd, "wb") as stream:
+            temp_fd = -1
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+
+        # renameat replaces the directory entry itself; it never follows a
+        # destination symlink. The pinned directory FD prevents path re-resolution.
+        os.replace(
+            temp_name,
+            filename,
+            src_dir_fd=workspace_fd,
+            dst_dir_fd=workspace_fd,
+        )
+        temp_name = ""
+        os.fsync(workspace_fd)
+    finally:
+        if temp_fd >= 0:
+            os.close(temp_fd)
+        if temp_name:
+            try:
+                os.unlink(temp_name, dir_fd=workspace_fd)
+            except FileNotFoundError:
+                pass
 
 
 def _execute_tool(name: str, args: Dict[str, Any], workspace: str = "") -> str:
@@ -782,23 +906,24 @@ def _execute_tool(name: str, args: Dict[str, Any], workspace: str = "") -> str:
             return json.dumps(data, ensure_ascii=False)[:4000]
 
         if name == "workspace_read_write_artifact":
-            rel = str(args.get("path") or "").strip().lstrip("/")
+            filename = _artifact_filename(args.get("path"))
             content = args.get("content")
-            if not rel:
-                return "[ERR] path artefak kosong"
-            target = os.path.join(_tool_workspace_dir(workspace), rel)
-            if content is None or not str(content):
-                if not os.path.exists(target):
-                    return f"[ERR] Artefak belum ada: {rel}"
-                with open(target, "r", encoding="utf-8") as f:
-                    text = f.read()
-                _emit_step(f"Membaca artefak: {rel}")
-                return text[:12000] + ("\n... [TERPOTONG]" if len(text) > 12000 else "")
-            os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
-            with open(target, "w", encoding="utf-8") as f:
-                f.write(str(content))
-            _emit_step(f"Menyimpan artefak: {rel}")
-            return f"[OK] Artefak tersimpan: {rel} ({len(str(content))} karakter)"
+            workspace_fd, workspace_name = _open_artifact_workspace(workspace)
+            try:
+                if content is None:
+                    text = _read_workspace_artifact(workspace_fd, filename)
+                    _emit_step(f"Membaca artefak: {filename}")
+                    return text
+
+                content_text = str(content)
+                _write_workspace_artifact(workspace_fd, filename, content_text)
+                _emit_step(f"Menyimpan artefak: {filename}")
+                return (
+                    f"[OK] Artefak tersimpan di workspace {workspace_name}: "
+                    f"{filename} ({len(content_text)} karakter)"
+                )
+            finally:
+                os.close(workspace_fd)
 
         from engine.operator import execute_local_tool, load_session
         _emit_step(f"Menjalankan tool: {name}")
@@ -1048,7 +1173,7 @@ def direct_chat(provider: str, model: str, handoff: Dict[str, Any], user_prompt:
                 {"functionCall": {"name": c["name"], "args": c["arguments"]}} for c in calls
             ]})
             for call in calls:
-                output = _execute_tool(call["name"], call["arguments"] or {})
+                output = _execute_tool(call["name"], call["arguments"] or {}, workspace=workspace)
                 steps.append(f"{call['name']}: {str(output)[:160]}")
                 loop_contents.append({"role": "user", "parts": [
                     {"functionResponse": {"name": call["name"], "response": {"result": str(output)[:4000]}}}
@@ -1063,7 +1188,7 @@ def direct_chat(provider: str, model: str, handoff: Dict[str, Any], user_prompt:
                                                  for c in calls]}
             loop_messages.append(assistant_msg)
             for call in calls:
-                output = _execute_tool(call["name"], call["arguments"] or {})
+                output = _execute_tool(call["name"], call["arguments"] or {}, workspace=workspace)
                 steps.append(f"{call['name']}: {str(output)[:160]}")
                 loop_messages.append({"role": "tool", "tool_call_id": call["id"],
                                       "name": call["name"], "content": str(output)[:6000]})
