@@ -1555,3 +1555,20 @@ Pemilik proyek menghentikan seluruh persentase progres dan scorecard numerik, te
 - Post-merge Engine Tests run `48250243890` pada exact merge SHA: SUCCESS — Python 265, Node 78, Android Kotlin compile, JVM unit tests, dan instrumentation-source compile.
 - Fix source-level Bridge asset publication and startup gate telah masuk baseline. Tidak ada physical-device storage fault injection atau real Android Bridge restart yang diklaim.
 - Fase 0 IN PROGRESS / NOT ACCEPTED. Device/runtime, full UI→provider→render→Gallery, MediaStore/restart, dan provider-live acceptance tetap terbuka. Fase 1 belum diotorisasi; APK ditunda.
+
+
+## 133. PR #74–#78 integration and acceptance attempts — 2026-12-09
+
+### Integrated source fixes
+- PR #74: prevent runtime setup retry from terminating an active Bridge process. Exact-head CI run `48251106101` SUCCESS.
+- PR #75: Gallery playback via FileProvider; guarded deletion and Gallery refresh; Android MediaStore video export to `Movies/ContentStudio`; acceptance instrumentation for ARM64 bootstrap tools, app repository workspace creation, FFmpeg/FFprobe, Bridge render, MediaStore, app/Bridge restart, and deletion. Exact-head CI `48252560385` / `48252573781` SUCCESS.
+- PR #76: live OpenRouter zero-cost acceptance workflow for catalog prices, response, generation cost, usage, quota, and model fallback candidates. Post-merge CI `48252096539` SUCCESS.
+- PR #77: validate shell/APT/DPKG, apt.conf, dpkg status, and symlink resolution within private bootstrap prefix. Post-merge CI `48252275866` SUCCESS.
+- PR #78: use authoritative OpenRouter `X-Generation-Id` for billing lookup. Exact-head CI `48252799124` / `48252812741` SUCCESS.
+- Latest product-source merge: PR #78, `0cdf14e6f444caaba49cd32bf9d40b256b89222b`.
+
+### Actual acceptance attempts
+- Physical Android workflow `48252981548`: preflight failed because `FIREBASE_SERVICE_ACCOUNT_JSON` secret and `FIREBASE_PROJECT_ID` variable are not configured. No device run/build occurred.
+- Live provider workflow `48253172692`: preflight failed because `OPENROUTER_API_KEY` secret is not configured. No live provider request occurred.
+- Do not mark ARM64, FFmpeg/FFprobe, Gallery/MediaStore, restart, provider billing, quota, or fallback acceptance as passed until the corresponding workflow runs and evidence artifacts are available.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED. Phase 1 unauthorized. Release APK packaging deferred.
