@@ -49,16 +49,16 @@
 
 ## Current repository governance — revalidated 2026-12-09
 
-- `main` is the sole product baseline. Latest observed main HEAD: `d1933bfcb5189f432c2efd1d91cb132cef2c5662`; latest product-source merge for PR #72: `503e40fd308f4730082e83ff92713624356de010`.
+- `main` is the sole product baseline. Latest verified product-source merge: PR #73, `23d04adda2c199a7bb1a619013b92312bc1fc150`; later main commits in this checkpoint are documentation-only.
 - Official roadmap: branch `docs/content-studio-roadmap`, file `ROADMAP.md`.
 - Phase 0 audit evidence: branch `phase-0/audit-progress`, file `docs/audit/PHASE-0-AUDIT-PROGRESS-2026-12-07.md`.
-- PR #69–#72 are merged. Current PR search reports 0 open PRs. The repository has numerous archived/stacked refs; do not delete or merge them wholesale. Reconcile unique patches, dependencies, and evidence first.
+- PR #69–#73 are merged. Current PR search reports 0 open PRs. The repository has numerous archived/stacked refs; do not delete or merge them wholesale. Reconcile unique patches, dependencies, and evidence first.
 - Phase 0 remains IN PROGRESS / NOT ACCEPTED. Phase 1 remains unauthorized. APK packaging remains deferred.
 - Numeric progress, audit-completion, and readiness scorecards are retired. The only valid status is evidence-based acceptance state.
 
 ## Confirmed audit finding range and key open risks (source review only)
 
-The audit report is authoritative for details, code evidence, and all finding IDs. The latest integrated source-remediation record is AUD-144; physical-device and provider-live acceptance remain open. Earlier recorded risks include:
+The audit report is authoritative for details, code evidence, and all finding IDs. The latest integrated source-remediation record is AUD-145; physical-device and provider-live acceptance remain open. Earlier recorded risks include:
 - Workspace/path containment: copy-to-workspace target directory and audio mastering input path require canonical containment checks.
 - Bootstrap archive extraction: path/symlink containment, ZIP entry count and expanded-size limits, and fail-closed required symlink handling.
 - Media QA/download: QA can report success with incomplete probe results; concurrent downloads can select another job's file or report success without an artifact.
@@ -1016,3 +1016,14 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Remaining Phase 0 hard gates: Termux ARM64 bootstrap and symlink manifest on a real device; Linux runtime/Bridge/loopback; on-device FFmpeg encode and FFprobe inspection; complete project→AI→assets→render→validated output→Gallery workflow; Gallery playback/delete/retry/MediaStore; force-stop/restart recovery; live zero-cost provider evidence.
 - Workflow `.github/workflows/android-device-acceptance.yml` is manual and requires repository secret `FIREBASE_SERVICE_ACCOUNT_JSON` and variable `FIREBASE_PROJECT_ID`, or the documented local USB device lane. No physical-device run is claimed.
 - Phase 0 remains IN PROGRESS / NOT ACCEPTED. Phase 1 unauthorized. APK packaging deferred. Numerical scorecards are retired.
+
+
+## Verified source checkpoint — PR #73 (2026-12-09)
+
+- PR #73 merged to `main` as `23d04adda2c199a7bb1a619013b92312bc1fc150` (AUD-145).
+- Runtime Bridge assets now publish through a unique same-directory temporary file, flush/fsync, non-empty validation, and atomic rename. Failure preserves the prior known-good asset and removes temporary files.
+- All required Bridge scripts must synchronize before Node starts; process-launch failures return a structured false result instead of escaping lifecycle handling.
+- Four JVM regression tests cover successful atomic publish, failed rename preserving last-good, empty asset rejection, and stream read failure cleanup.
+- Exact-head CI: runs `48249852102` and `48249858769` SUCCESS. Post-merge main run `48250243890` SUCCESS on merge SHA `23d04adda2c199a7bb1a619013b92312bc1fc150`: Python 265, Node 78, Kotlin compile, JVM unit tests, instrumentation-source compile.
+- This remains source/CI evidence. Physical Android storage fault injection, real Bridge restart, on-device FFmpeg/FFprobe, full user-driven UI E2E, MediaStore, and live provider acceptance remain outstanding.
+- Phase 0: IN PROGRESS / NOT ACCEPTED. Phase 1 unauthorized. APK deferred. Numeric progress/readiness scorecards remain discontinued.
