@@ -1582,3 +1582,12 @@ Pemilik proyek menghentikan seluruh persentase progres dan scorecard numerik, te
 - Live OpenRouter free-provider acceptance run `48310129918` SUCCESS on an actual request. The chosen model was `liquid/lfm-3-1.7b:free`, selected from three zero-input/zero-output-priced free candidates; actual `usage.cost = 0`; 128 total tokens; non-empty answer; free-tier usage/quota stayed unchanged before/after. No paid model/fallback was used.
 - PR #80 corrects zero paid-spend-limit handling, actual usage cost evidence, strict :free model allow-list, output extraction and regression tests. Exact-head CI must pass before merge.
 - Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Live provider proof closes only the provider-live evidence sub-gate. Physical Android device execution and the complete user-driven production flow through Gallery/MediaStore/restart remain hard blockers. Phase 1 remains unauthorized; release APK remains deferred. Numeric phase-progress/readiness scorecards remain retired.
+
+
+### 2026-12-09 — PR #80 merged; post-merge CI and live provider evidence
+
+- PR #80 merged to main as `817cedf6f639f2dc43595d7e958c54191a9584d6`. Exact-head CI `48310683364` and post-merge main CI `48311122681` SUCCESS (Python/unit, Kotlin/JVM/instrumentation-source compile); no APK packaging.
+- PR #79 merged as `467f3c9815f35fff9bedee5ae496a5a2739d9961`; Test Lab push-run device defaults fixed and regression-tested. Post-merge CI `48310311319` SUCCESS.
+- Actual OpenRouter free-model acceptance `48310129918` SUCCESS: selected `liquid/lfm-3-1.7b:free`, response actual `usage.cost=0`, 128 tokens, answer non-empty, free-tier usage/quota unchanged. Paid providers/models are never accepted as fallback.
+- Physical Android Firebase Test Lab remains blocked before device allocation: attempt 2 of run `48252981548` returned HTTP 403 `Not authorized for project`. Firebase credential and project ID, SDK, ARM64 bootstrap verification, QA APK compile, Google Cloud auth and gcloud setup all succeeded. Enable Testing API and give the CI service account appropriate roles on dedicated QA project; scope Editor only to QA when using Firebase default results bucket, or use customer bucket + Firebase Test Lab Admin and Firebase Analytics Viewer. No production Editor grant.
+- Phase 0 **IN PROGRESS / NOT ACCEPTED**. Live-provider sub-gate has evidence; physical-device acceptance, actual Android FFmpeg/FFprobe, complete UI production flow, Gallery/MediaStore, playback/delete/retry, restart/recovery still open. Phase 1 unauthorized; release APK deferred.
