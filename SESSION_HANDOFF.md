@@ -907,3 +907,15 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Firebase Test Lab workflow still requires `FIREBASE_SERVICE_ACCOUNT_JSON` and `FIREBASE_PROJECT_ID`; physical execution NOT RUN, and no device pass is claimed.
 - Product readiness 37/100 NOT READY; audit deliverable 84/100 separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. No release APK.
 - Next: finish PR #58 Android CI and post-merge CI; continue Phase 0 only after verified evidence. Do not repeat completed audits or duplicate merged changes.
+
+## Handoff — 9 December 2026 (AUD-111 merged through PR #58)
+
+- Main SHA: `7ae6e9f16f067a545bcff2327d3e43b213ce2631`.
+- PR #58 merged AUD-111: `ContextPersistenceError` now reports failed session/working/visual memory writes; Agent Hub preserves successful AI output and emits `memory_persisted` / `memory_warning`; Android Chat UI displays a persistence warning.
+- Exact PR #58 head `e5a7988909c0f0a3f109450898e4a55fea00bc8e`: push run `48211579739` and PR run `48211587824` SUCCESS. Python 212 tests PASS, plus Android Kotlin/JVM/instrumentation-source compile PASS.
+- Post-merge run `48211944566` on exact main SHA: Python job SUCCESS; Android Kotlin/JVM/instrumentation-source job still running at handoff. No APK packaging.
+- Duplicate PR #59 was closed unmerged after exact comparison showed the same AUD-111 files/patches, and it had diverged behind the newer main. Do not merge its branch.
+- Branch inventory 69 refs; 0 open PRs. No ref deletion was done; connector lacks delete-branch operation.
+- PR #56 and #57 post-merge CI both SUCCESS. PR #57 supplies a physical-device acceptance harness, but Firebase Test Lab workflow has NOT RUN; no physical device result is claimed.
+- Remaining hard gates: Firebase Test Lab on an actual supported ARM64 device, actual FFmpeg/FFprobe render, Gallery/MediaStore, restart/recovery, live provider zero-cost billing/price/quota/fallback, and full UI → Bridge → assets → render → Gallery journey. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no release APK.
+- Next: finish post-merge run `48211944566`, then move to the next outstanding, evidenced Phase 0 blocker without repeating AUD-111 or other merged PRs.
