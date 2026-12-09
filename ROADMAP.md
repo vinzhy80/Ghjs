@@ -1205,3 +1205,12 @@ Dengan demikian dua angka harus selalu dilaporkan terpisah:
 - Product readiness: 37/100 (re-baseline 9 Desember 2026, NOT READY).
 
 Phase 0 tetap IN PROGRESS / NOT ACCEPTED. Phase 1 tetap NOT STARTED dan belum diotorisasi. Release APK tidak diprioritaskan sebelum hard gate kesiapan produk lulus.
+
+
+### 2026-12-09 — Revalidasi CLI–Bridge: P0-062 dan AUD-132
+
+Audit Section 105 pada branch `phase-0/audit-progress` memverifikasi ulang dua blocker source-level terhadap baseline main:
+- **P0-062 OPEN:** `cmd_render_start()` memanggil `POST /render/{project}`, sedangkan Bridge menyediakan `POST /workspaces/{name}/render`; fallback hanya mengubah stage dan mengembalikan status sukses tanpa render job.
+- **AUD-132 P1 OPEN:** Master CLI tidak mengirim Bearer token, sementara Bridge mewajibkan autentikasi. `call_bridge()` menyamarkan 401/timeout menjadi `None`; `cmd_project_delete()` kemudian dapat menghapus workspace langsung lewat filesystem dan melewati guard render pada Bridge.
+
+Tidak ditemukan test khusus CLI untuk autentikasi, render route, atau delete fallback dalam direktori `tests/`. Ini adalah temuan static source; belum ada HTTP runtime/fault-injection test pada checkpoint ini. Tidak ada perubahan source produk dan tidak ada test yang dijalankan. Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 remains NOT STARTED/unauthorized. Product readiness tetap 37/100; tidak ada kredit baru yang layak diberikan.
