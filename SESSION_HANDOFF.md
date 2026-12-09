@@ -829,3 +829,13 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Audit Section 114 commit `b286a3a3ee50905d99a5187e9db8cb1ded4577ca`; roadmap update `1daa216c4a9342d382291d171284fc1f37688156`.
 - Product readiness 37/100 NOT READY; audit deliverable 84/100 is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android/device E2E and live provider pricing/quota/fallback remain unverified. No APK packaging.
 - Next: verify `48208635033`; finish PR #54; continue the real Android ARM64 and full user E2E/live-provider acceptance blockers.
+
+## Handoff — 9 December 2026 (after PR #54)
+
+- Main: `50ff73483aa9d23c0aa2c4ec6f75646a00cffaeb`.
+- PR #53 RPM reservation merged as `c94836fdca3a76fdfa4bc06aa0bd4a3889584bfb`; post-merge run `48208635033` SUCCESS (192 Python tests and Android jobs).
+- PR #54 merged as `50ff73483aa9d23c0aa2c4ec6f75646a00cffaeb`: OpenRouter price evidence includes `verified_at` and expires after 24 hours; stale/missing/future/boolean timestamps fail closed. Exact PR head `1381266ac1756cd2788ccc02ad33de83be484e06`; push/PR runs `48208496395` / `48208502817` SUCCESS (190 Python tests and Android jobs).
+- Main post-merge run `48208857838`: Python 193 tests PASS; Android job was still running at checkpoint.
+- Audit Section 113–114 commit `7a8d5912859f586c4c50ad6b9d53616980df4548`; roadmap update `4d5a193b73afb1d1df0bce1cde02857e687a82f9`.
+- Product readiness 37/100 NOT READY; historical audit deliverable 84/100 is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android ARM64, live provider billing/pricing/quota/fallback, and full user E2E remain unverified. No APK packaging.
+- Next: verify run `48208857838`, then continue the remaining live-provider and physical Android acceptance blockers. Do not duplicate PR #48–#54.
