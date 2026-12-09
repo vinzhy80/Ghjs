@@ -1523,5 +1523,5 @@ Engine Tests run `48214043248` on exact merge SHA `f2801fb27b4c102705999cc691fb1
 - PR #70 merged ke `main` sebagai `8ea642c17c4174978c689812e7c352302844d072`; exact PR head `8f5a408f3dc47dabe51bdc80d67ff86b7ca7b23a`. Existing-ledger read/schema errors kini fail-closed; save memakai unique same-directory temp, flush/fsync, atomic replace, cleanup, dan exception propagation agar request dibatalkan bila persistence gagal.
 - Enam regression tests baru mencakup corrupt ledger, schema validation, atomic save/failure, preservation last-good bytes, dan abort sebelum provider request ketika pacing tidak dapat disimpan.
 - Exact-head push/PR runs `48245664568` / `48245697255` SUCCESS: Python 263, Node 78 (push), Android Kotlin/JVM/instrumentation-source compile PASS.
-- Post-merge Engine Tests run `48246046019`: Python 263/263 SUCCESS; Android compile masih berjalan pada saat pembaruan roadmap. Tunggu hasil terminal sebelum menutup verifikasi pascamerge.
+- Post-merge Engine Tests run `48246046019` pada exact merge SHA **SUCCESS 2/2**: Python 263/263, Node 78/78, Android Kotlin compile, JVM unit tests, dan instrumentation-source compile seluruhnya lulus.
 - Phase 0 tetap IN PROGRESS / NOT ACCEPTED; product readiness tetap 37/100 NOT READY; audit deliverable 84/100 terpisah; Phase 1 belum diotorisasi; tidak ada APK release packaging.
