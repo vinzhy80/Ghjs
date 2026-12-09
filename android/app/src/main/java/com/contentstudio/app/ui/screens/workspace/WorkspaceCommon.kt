@@ -9,17 +9,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import android.content.Intent
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.contentstudio.app.data.StudioSettings
 import com.contentstudio.app.runtime.GalleryFileItem
 import com.contentstudio.app.runtime.LinuxRuntimeManager
+import com.contentstudio.app.runtime.StudioRepository
 import com.contentstudio.app.ui.theme.StudioPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -130,11 +135,14 @@ fun StudioAssetSheet(
     item: GalleryFileItem,
     workspaceName: String = "",
     onDismiss: () -> Unit,
+    onDeleted: () -> Unit,
 ) {
     val colors = StudioPalette.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var exporting by remember(item.fullPath) { mutableStateOf(false) }
+    var deleting by remember(item.path) { mutableStateOf(false) }
+    var showDeleteConfirmation by remember(item.path) { mutableStateOf(false) }
     var exportMessage by remember(item.fullPath) { mutableStateOf<String?>(null) }
     val exportVideo: () -> Unit = {
         if (!exporting) {
@@ -188,6 +196,46 @@ fun StudioAssetSheet(
             if (item.path.isNotBlank()) {
                 StudioInfoRow("Lokasi", item.path)
             }
+            if (item.fullPath.isNotBlank()) {
+                Button(
+                    onClick = {
+                        try {
+                            val source = File(item.fullPath)
+                            check(source.isFile) { "File media tidak ditemukan" }
+                            val uri = FileProvider.getUriForFile(
+                                context,
+                                "${context.packageName}.fileprovider",
+                                source,
+                            )
+                            val mime = when (item.type.lowercase(Locale.ROOT)) {
+                                "video" -> "video/*"
+                                "audio" -> "audio/*"
+                                "image" -> "image/*"
+                                else -> "*/*"
+                            }
+                            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(uri, mime)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(Intent.createChooser(viewIntent, "Buka media"))
+                        } catch (error: Exception) {
+                            exportMessage = "Media tidak dapat dibuka: ${error.message ?: "aplikasi pemutar tidak tersedia"}"
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Putar / Buka Media")
+                }
+            }
+            if (item.path.isNotBlank()) {
+                Button(
+                    onClick = { showDeleteConfirmation = true },
+                    enabled = !deleting,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (deleting) "Menghapus…" else "Hapus dari Content Studio")
+                }
+            }
             if (item.type.equals("video", ignoreCase = true) && item.fullPath.isNotBlank()) {
                 Button(
                     onClick = {
@@ -217,5 +265,45 @@ fun StudioAssetSheet(
                 }
             }
         }
+    if (showDeleteConfirmation) {
+        AlertDialog(
+            onDismissRequest = { if (!deleting) showDeleteConfirmation = false },
+            title = { Text("Hapus media?") },
+            text = { Text("File ini akan dihapus dari workspace Content Studio dan tidak dapat dipulihkan dari Galeri aplikasi.") },
+            confirmButton = {
+                TextButton(
+                    enabled = !deleting,
+                    onClick = {
+                        if (!deleting) {
+                            deleting = true
+                            scope.launch {
+                                val removed = withContext(Dispatchers.IO) {
+                                    StudioRepository.deleteMediaFiles(listOf(item.path))
+                                }
+                                if (removed) {
+                                    StudioRepository.refreshGallery()
+                                    showDeleteConfirmation = false
+                                    onDeleted()
+                                } else {
+                                    exportMessage = "File gagal dihapus. Galeri mempertahankan data terakhir."
+                                }
+                                deleting = false
+                            }
+                        }
+                    },
+                ) {
+                    Text(if (deleting) "Menghapus…" else "Hapus")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !deleting,
+                    onClick = { showDeleteConfirmation = false },
+                ) {
+                    Text("Batal")
+                }
+            },
+        )
+    }
     }
 }
