@@ -4440,3 +4440,14 @@ Pada `LinuxRuntimeManager.copyAssetToHome()`, file script Bridge disalin langsun
 ### Current phase decision
 - Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Live free-provider evidence is now available, but physical-device acceptance and full user-driven app flow remain blocked/unverified.
 - Phase 1 remains unauthorized. Release APK packaging remains deferred. Numeric progress and readiness scorecards remain retired.
+
+
+## 135. PR #80 merged; zero-cost provider verified; device IAM remains open
+
+- PR #80 merged to main as `817cedf6f639f2dc43595d7e958c54191a9584d6`.
+- Exact-head CI run `48310683364` and post-merge main CI run `48311122681` both completed SUCCESS: Python syntax/unit tests, Kotlin compile, Android JVM unit tests, and instrumentation-source compile. No APK packaging.
+- Provider live acceptance run `48310129918` passed with selected model `liquid/lfm-3-1.7b:free`, actual response `usage.cost=0`, nonempty response, 128 tokens, and unchanged zero usage/quota on the free tier. The verifier now fails closed unless the selected model is one of the verified zero-price `:free` candidates; HTTP 402 and nonzero actual cost remain failures. No paid fallback is possible.
+- PR #79 merged as `467f3c9815f35fff9bedee5ae496a5a2739d9961`; Test Lab push-triggered device defaults are nonempty and regression-tested. Exact-head and post-merge CI succeeded.
+- Android physical Test Lab attempt `48252981548`, attempt 2, passed credential/target validation, SDK setup, bootstrap ARM64 download+hash verification, QA app and instrumentation APK build, Google auth, and gcloud setup. It failed before device allocation with HTTP 403 `Not authorized for project` on project `constu-b3b10`. No real-device instrumentation was run.
+- Owner-side IAM/API work remains required: enable Testing API and authorize the CI service-account principal on the dedicated QA project. Firebase default results bucket via gcloud requires Editor scoped only to that isolated QA project; a user-owned results bucket supports narrower Firebase Test Lab Admin + Firebase Analytics Viewer roles. Never grant Editor on production.
+- Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Physical-device FFmpeg/FFprobe, full UI-driven AI→assets→render→Gallery/MediaStore flow, playback/delete/retry, and restart/recovery remain unverified. Phase 1 unauthorized; release APK deferred.
