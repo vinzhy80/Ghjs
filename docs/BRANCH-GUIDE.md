@@ -274,3 +274,10 @@ Tidak ada branch refs yang dihapus. Koneksi GitHub yang tersedia tidak memiliki 
 - PR #35 mem-port perubahan kredensial/persistence terpilih dari PR lama #2: API key melalui header, pembatasan redirect origin, serta error saat persistence provider-config gagal.
 - PR #36 memperkuat pemilihan model gratis dan transport secret di Android/Bridge; PR #37 mengunci target symlink bootstrap ke staging/app prefix.
 - Karena port terukur di atas sudah masuk main, branch PR lama #1–#29 yang ditutup tanpa merge bukan antrean merge. Jangan merge branch tersebut wholesale; hanya port ulang satu temuan spesifik jika ada bukti bahwa baseline terkini masih belum menanganinya.
+## Rekonsiliasi PR #64 — 9 Desember 2026
+
+- `fix/ytdlp-download-url-public-only-20261209` ditinjau dan merged sebagai PR #64, main merge `0b8f84715490dab5b4f830b522ed3832c7fe4421` dari exact head `03113debd4f73a618a2577796e2aa97995bfafef`.
+- PR push run `48217726699` dan PR run `48217775430`: SUCCESS 2/2 (237 Python tests; Android Kotlin/JVM/instrumentation-source compile; tanpa APK packaging). Post-merge run `48218108242` masih berjalan pada waktu dokumentasi.
+- Perubahan source: validasi awal URL yt-dlp melalui public-host policy, explicit zero-port rejection pada `engine.fetch`, dan hardening Stock Worker dengan pinned transport/redirects, bounded stream 512 MiB, temporary file serta atomic publish.
+- Residual eksplisit: validasi URL awal tidak mengendalikan request internal yt-dlp untuk extractor/redirect/manifest/segment. Jangan merge/label status keamanan ini sebagai complete; perlu process egress proxy/sandbox yang tervalidasi.
+- Inventaris repo: 74 branch refs, 64 PR historis (33 merged, 31 closed-unmerged), 0 open. Branch #64 merged source branch dipertahankan sebagai arsip; belum ada delete-ref operation.

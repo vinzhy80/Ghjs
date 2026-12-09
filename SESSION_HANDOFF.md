@@ -1024,3 +1024,21 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - PR #35 mem-port perubahan kredensial/persistence terpilih dari PR lama #2: API key melalui header, pembatasan redirect origin, serta error saat persistence provider-config gagal.
 - PR #36 memperkuat pemilihan model gratis dan transport secret di Android/Bridge; PR #37 mengunci target symlink bootstrap ke staging/app prefix.
 - Karena port terukur di atas sudah masuk main, branch PR lama #1–#29 yang ditutup tanpa merge bukan antrean merge. Jangan merge branch tersebut wholesale; hanya port ulang satu temuan spesifik jika ada bukti bahwa baseline terkini masih belum menanganinya.
+## Handoff — setelah PR #64 (9 Desember 2026)
+
+### Mainline
+- Main HEAD: `0b8f84715490dab5b4f830b522ed3832c7fe4421` (PR #64 merge).
+- PR #64 exact head `03113debd4f73a618a2577796e2aa97995bfafef`; push `48217726699` dan PR `48217775430` SUCCESS 2/2. Python suite 237 tests PASS; Android Kotlin/JVM/instrumentation-source compile PASS; tidak ada APK packaging.
+- Post-merge run `48218108242`: Python job SUCCESS, Android compile IN_PROGRESS saat checkpoint. Periksa hasilnya sebelum memperbarui status.
+
+### Remediasi PR #64
+- URL awal yt-dlp dibatasi ke HTTP(S), credential-free, host publik/resolvable, tidak lokal/reserved.
+- Stock Worker sekarang memakai `_safe_urlopen` (pinned public IP + validasi redirect), streaming cap 512 MiB, temporary file + fsync + atomic replace, mempertahankan aset lama saat gagal.
+- `engine.fetch` menolak port eksplisit 0.
+
+### Blocker teknis berikutnya
+- Residual utama keamanan: yt-dlp child process masih melakukan extractor/redirect/manifest/segment requests melalui transport internal. URL awal telah divalidasi tetapi seluruh egress belum dipin/diisolasi. Audit dan implementasikan batas proses (atau nonaktifkan direct yt-dlp URL download sampai bisa dibatasi); jangan klaim selesai hanya dari guard URL awal.
+- Jalankan physical-device acceptance manual dan buktikan Bootstrap, FFmpeg/FFprobe, user-driven UI render, Gallery/MediaStore, playback, delete, restart, dan persistence.
+- Buktikan provider live gratis: harga input/output nol, kuota, billing, rate limit, fallback dan usage evidence.
+- 74 branch refs; 64 PR historis (33 merged, 31 closed-unmerged), 0 open. Branch fix PR #64 tetap sebagai arsip; delete refs belum dilakukan.
+- Product readiness tetap 37/100 NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi. Tidak ada APK release build.

@@ -10,15 +10,15 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 - Peta semua branch dan keputusan retensi/pembersihan: [docs/BRANCH-GUIDE.md](docs/BRANCH-GUIDE.md).
 - Aturan kerja lintas sesi: PROJECT_MEMORY.md dan SESSION_HANDOFF.md.
 
-## Status terkini — 9 Desember 2026 (checkpoint setelah PR #63)
+## Status terkini — 9 Desember 2026 (checkpoint setelah PR #64)
 
-- Baseline kode `main`: `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6`.
-- PR #62 menyatukan state refresh/error/retry Gallery; merge `81827f77e2937bbbf0dc05b07f0e78f6e02e210f`. Exact-head push/PR CI dan post-merge Engine Tests lulus.
-- PR #63 membuat Auto Router menolak route saat bukti status kuota tidak tersedia; merge `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6`. Exact-head push/PR CI dan post-merge Engine Tests lulus.
-- Engine Tests pasca-merge PR #63 run `48216179956`: Python syntax/unit tests dan Android Kotlin compile, JVM tests, instrumentation-source compile **SUCCESS**. Ini bukan uji perangkat fisik.
-- Branch refs: 73; open PR: 0. Branch lama tetap dipertahankan sambil diff unik direkonsiliasi; belum ada ref yang dihapus.
-- **Product readiness terakhir: 37/100 — NOT READY**. Skor kelengkapan audit 84/100 adalah metrik historis terpisah.
-- Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi. Build APK release tidak diprioritaskan.
+- Baseline `main`: `0b8f84715490dab5b4f830b522ed3832c7fe4421` (source + hardening PR #64).
+- PR #62: Gallery refresh/error/retry state disatukan; merge `81827f77e2937bbbf0dc05b07f0e78f6e02e210f`; CI exact-head dan post-merge lulus.
+- PR #63: Auto Router fail-closed jika quota evidence hilang; merge `7f0df192887c07e2d91c0b7e5ac0a8c7630bdfb6`; CI exact-head dan post-merge lulus.
+- PR #64: media download URL/transport hardening; merge `0b8f84715490dab5b4f830b522ed3832c7fe4421`. Push run `48217726699` dan PR run `48217775430` PASS 2/2; 237 Python tests + Android Kotlin/JVM/instrumentation-source compile. Post-merge run `48218108242`: Python PASS, Android compile masih berjalan pada checkpoint.
+- Inventaris: 74 branch refs; 64 PR historis (33 merged, 31 closed-unmerged), 0 open. Tidak ada branch yang dihapus.
+- **Product readiness tetap 37/100 — NOT READY.** Skor kelengkapan audit 84/100 adalah metrik terpisah.
+- Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi. Tidak ada APK release build.
 ## Blocker Fase 0
 
 1. Uji bundled Termux ARM64 dan manifest SYMLINKS.txt pada perangkat Android nyata.

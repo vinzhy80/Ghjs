@@ -937,3 +937,22 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - PR #35 mem-port perubahan kredensial/persistence terpilih dari PR lama #2: API key melalui header, pembatasan redirect origin, serta error saat persistence provider-config gagal.
 - PR #36 memperkuat pemilihan model gratis dan transport secret di Android/Bridge; PR #37 mengunci target symlink bootstrap ke staging/app prefix.
 - Karena port terukur di atas sudah masuk main, branch PR lama #1–#29 yang ditutup tanpa merge bukan antrean merge. Jangan merge branch tersebut wholesale; hanya port ulang satu temuan spesifik jika ada bukti bahwa baseline terkini masih belum menanganinya.
+## Checkpoint mainline — PR #64 (9 Desember 2026)
+
+- PR #64 `fix(media): secure bounded stock and yt-dlp downloads` merged sebagai `0b8f84715490dab5b4f830b522ed3832c7fe4421` dari exact head `03113debd4f73a618a2577796e2aa97995bfafef`.
+- `engine/media_fetcher.py`: URL awal unduhan yt-dlp sekarang wajib HTTP(S), tanpa embedded credentials, host lokal/reserved, DNS failure, atau jawaban DNS non-global. Validasi memakai policy `_resolve_public_http_target` yang juga mem-pin address di jalur HTTP Python.
+- `engine/fetch.py`: explicit port `0` kini ditolak (tidak dianggap sebagai default port).
+- `engine/assets/stock_worker.py`: unduhan stok memakai `_safe_urlopen` dengan IP-pinned public transport dan redirect validation; streaming maksimum 512 MiB, Content-Length/stream checks, minimal payload, temp file satu direktori, fsync, atomic replace. Kegagalan mempertahankan aset lama.
+- Tes PR: push run `48217726699` dan PR run `48217775430` masing-masing **SUCCESS 2/2**. Python suite lulus **237 tests**; Android Kotlin/JVM/instrumentation-source compile lulus tanpa APK packaging.
+- Post-merge run `48218108242`: Python job SUCCESS; Android compile masih IN_PROGRESS pada checkpoint ini. Jangan sebut post-merge CI penuh lulus sebelum job kedua selesai.
+
+### Batas keamanan yang tetap terbuka
+- Guard yt-dlp hanya memvalidasi URL awal sebelum subprocess dipanggil. yt-dlp masih membuat request extractor, redirect, manifest, dan segment melalui networking stack miliknya sendiri. Request internal tersebut belum dipaksa melalui pinned transport/egress policy. Ini residual outbound/SSRF boundary dan belum boleh ditandai CLOSED.
+- Unduhan Stock Worker HTTP (jalur Python-owned) menggunakan pinned transport pada setiap request/redirect; itu berbeda dari yt-dlp subprocess dan tidak menutup residual di atas.
+- Jangan mengklaim semua media download sudah tersandbox atau SSRF-proof sepenuhnya sampai egress untuk seluruh request yt-dlp terbukti terkendali.
+
+### Repository dan acceptance
+- Setelah PR #64: 74 branch refs; 64 historical PR, 33 merged, 31 closed-unmerged, 0 open. Tidak ada ref yang dihapus karena koneksi GitHub belum menyediakan delete-ref action.
+- Product readiness tetap 37/100 — NOT READY; audit deliverable 84/100 adalah metrik terpisah. Phase 0 tetap IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi.
+- CI bukan physical-device acceptance. Firebase lane manual dan memerlukan `FIREBASE_SERVICE_ACCOUNT_JSON` serta `FIREBASE_PROJECT_ID`; belum ada bukti runtime Android nyata, Gallery/MediaStore UI, user-driven full E2E, atau live provider zero-cost/billing/quota/fallback.
+- Tidak ada APK release build.
