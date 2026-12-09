@@ -4048,3 +4048,22 @@ PR #57 pada `test/android-device-render-bridge-restart-acceptance-20261209`:
 - PR #56 post-merge run `48210659438` pada exact merge SHA `ed68fe92126d8a227b636c1154c6b11b3612c006` selesai **SUCCESS**: 203 Python tests, Android Kotlin compile, JVM tests, instrumentation-source compile.
 - PR #57 post-merge run `48210842203` pada exact merge SHA `b98aa05212533502b3cc266907c4767e083137f9` selesai **SUCCESS**: 203 Python tests, Android Kotlin compile, JVM tests, instrumentation-source compile.
 - Hasil di atas hanya CI; Firebase Test Lab physical-device workflow tetap **NOT RUN**.
+
+
+## 117. Remediasi AUD-111 — kegagalan penyimpanan session memory dilaporkan ke UI, bukan ditelan
+
+### Temuan yang ditutup oleh kandidat
+AUD-111 sebelumnya mencatat bahwa `save_state()` dapat mengembalikan `False`, tetapi `refresh_working_memory()` dan `record_turn()` tidak mempropagasikan kegagalan. Akibatnya, chat dapat tampak sukses tanpa menyimpan riwayat atau working memory. Kandidat lama `fix/context-memory-persistence-contract-20261209` tertinggal dari main dan mengubah `llm_hub.py` sebelum reservasi RPM PR #53; perubahan tidak digabung langsung agar tidak menimpa perbaikan quota yang sudah masuk.
+
+### Remediasi kandidat aktif
+PR #59 pada `fix/context-persistence-fail-closed-chat-warning-20261209`:
+- `ContextPersistenceError` dilempar bila mutasi working/visual/session memory gagal disimpan.
+- LLM Hub tetap mengembalikan jawaban AI yang sudah berhasil, tetapi menambahkan `memory_persisted=false` dan peringatan yang dapat dilihat pengguna; request quota tetap memakai reservasi atomik yang sudah ada di main.
+- Android membaca metadata tersebut dan menampilkan peringatan di bawah jawaban asisten.
+- Tes mencakup save failure, readback, warning metadata, serta memastikan jawaban sukses tidak hilang.
+
+### Validasi dan batas
+- PR #59: https://github.com/vinzhy80/Ghjs/pull/59
+- Exact head terakhir: `db2a5156bac1a47f3714b9b4d515812a47faf8ec`.
+- Python compile/unit tests: **212 tests PASS** (push run `48211816543`); Android Kotlin/JVM/instrumentation-source job masih berjalan. PR belum boleh digabung sebelum exact-head push dan PR checks semuanya sukses.
+- Tidak ada device storage fault-injection atau physical-device E2E; tidak ada APK packaging.
