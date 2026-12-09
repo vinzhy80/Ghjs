@@ -1197,3 +1197,13 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Exact-head CI runs `48249852102` / `48249858769` and post-merge run `48250243890` SUCCESS: Python 265, Node 78, Android Kotlin/JVM/instrumentation-source compile PASS.
 - No physical-device storage fault injection or actual Android Bridge restart was run. Other device/provider/E2E hard gates remain open.
 - Phase 0 IN PROGRESS / NOT ACCEPTED. Numeric scorecards retired; Phase 1 unauthorized; APK deferred.
+
+
+### 2026-12-09 — Owner directive: numeric scorecards retired and docs reconciled
+- Removed the numeric audit/progress and product-readiness scorecards from README, PROJECT_MEMORY, SESSION_HANDOFF, BRANCH-GUIDE, official ROADMAP, and Phase 0 audit report. Verified those six files contain no retired score values or duplicated readiness strings.
+- Added the owner directive to `AGENTS.md`: no numeric phase-progress, audit-completion, or readiness scores; report only phase acceptance state and verifiable evidence.
+- Mainline source remains PR #73 merge `23d04adda2c199a7bb1a619013b92312bc1fc150`; current main tip after documentation-only updates is checked separately from the source merge.
+- PR #73 post-merge CI run `48250243890` SUCCESS; Python 265, Node 78, Android Kotlin compile, JVM tests, instrumentation-source compile.
+- Reviewed the physical-device instrumentation source and render validation contract. It tests direct Bridge render/FFprobe/Gallery-index/app restart/Bridge restart; it does not constitute full UI-driven provider flow or MediaStore/System Gallery acceptance.
+- No physical Android device, live provider credentials/requests, or workflow-dispatch action is available in this session. No device/provider result is claimed; no APK packaged.
+- Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; APK deferred. Next: execute the existing manual Android acceptance lane with an ARM64 device and configured Firebase access, then close the remaining UI/provider/MediaStore evidence gates.
