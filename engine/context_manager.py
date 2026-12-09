@@ -178,6 +178,10 @@ def save_state(state: Dict[str, Any], session_id: Optional[str] = None,
         os.makedirs(os.path.dirname(path), exist_ok=True)
         state["updated_at"] = _now_iso()
         with _lock_for(path):
+            # Refuse to replace an existing session file that cannot be read safely.
+            # load_state() validates the document and raises on corruption/permission errors.
+            if os.path.exists(path):
+                load_state(session_id, project)
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(state, f, indent=2, ensure_ascii=False)
             os.replace(tmp, path)
