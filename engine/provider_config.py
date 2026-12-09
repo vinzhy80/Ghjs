@@ -790,9 +790,13 @@ def provider_models(provider: str, config: Optional[Dict[str, Any]] = None) -> L
             )
             free_models.append(model)
         if not any(m.get("id") == "openrouter/free" for m in free_models):
+            # The official Free Models Router dynamically selects only free
+            # variants and filters for image understanding and tool calling.
+            # Do not infer reasoning support; it is not guaranteed by the router.
             free_models.append(_model(
                 "openrouter/free", "OpenRouter Free Router",
-                _caps(), None, free=True
+                _caps(multimodal=True, tools=True, reasoning=False),
+                None, free=True
             ))
         return free_models
 
