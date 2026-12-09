@@ -9,6 +9,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -130,6 +136,28 @@ fun StudioAssetSheet(
     val scope = rememberCoroutineScope()
     var exporting by remember(item.fullPath) { mutableStateOf(false) }
     var exportMessage by remember(item.fullPath) { mutableStateOf<String?>(null) }
+    val exportVideo: () -> Unit = {
+        if (!exporting) {
+            exporting = true
+            exportMessage = null
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    LinuxRuntimeManager.exportVideoToGallery(context, File(item.fullPath))
+                }
+                exportMessage = result.fold(
+                    onSuccess = { "Video tersimpan ke Galeri Android (Movies/ContentStudio)." },
+                    onFailure = { "Gagal menyimpan ke Galeri: ${it.message ?: "kesalahan tidak diketahui"}" },
+                )
+                exporting = false
+            }
+        }
+    }
+    val legacyStoragePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) exportVideo()
+        else exportMessage = "Izin penyimpanan ditolak. Video tidak disalin ke Galeri."
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.surface,
@@ -163,19 +191,12 @@ fun StudioAssetSheet(
             if (item.type.equals("video", ignoreCase = true) && item.fullPath.isNotBlank()) {
                 Button(
                     onClick = {
-                        if (!exporting) {
-                            exporting = true
-                            exportMessage = null
-                            scope.launch {
-                                val result = withContext(Dispatchers.IO) {
-                                    LinuxRuntimeManager.exportVideoToGallery(context, File(item.fullPath))
-                                }
-                                exportMessage = result.fold(
-                                    onSuccess = { "Video tersimpan ke Galeri Android (Movies/ContentStudio)." },
-                                    onFailure = { "Gagal menyimpan ke Galeri: ${it.message ?: "kesalahan tidak diketahui"}" },
-                                )
-                                exporting = false
-                            }
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            legacyStoragePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                        } else {
+                            exportVideo()
                         }
                     },
                     enabled = !exporting,
