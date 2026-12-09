@@ -2157,6 +2157,14 @@ private fun AgentMessageView(
                 color = TextMuted,
                 modifier = Modifier.padding(top = 1.dp)
             )
+            if (!meta.memoryPersisted && meta.memoryWarning.isNotBlank()) {
+                Text(
+                    text = meta.memoryWarning,
+                    fontSize = 10.sp,
+                    color = TextMuted,
+                    modifier = Modifier.padding(top = 3.dp)
+                )
+            }
         }
 
         if (!message.isStreaming && message.text.isNotBlank()) {
