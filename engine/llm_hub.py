@@ -1639,7 +1639,14 @@ def run_agent_turn(
             handoff = cm.build_handoff_payload(
                 session_id, pid, mid, workspace, extra_system=_base_system_prompt(mode)
             )
-            reserved, quota = ut.reserve_request(pid, mid)
+            try:
+                reservation = ut.reserve_request(pid, mid)
+                if not isinstance(reservation, tuple) or len(reservation) != 2:
+                    raise RuntimeError("Hasil reservasi kuota tidak valid")
+                reserved, quota = reservation
+            except Exception as quota_error:
+                reserved = False
+                quota = {"status": "unavailable", "error": str(quota_error)[:120]}
             if not reserved:
                 quota_status = quota.get("status") if isinstance(quota, dict) else "unknown"
                 last_error = f"{pid} kuota tidak tersedia ({quota_status or 'unknown'})"
