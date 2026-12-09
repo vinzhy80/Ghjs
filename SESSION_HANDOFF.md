@@ -5,7 +5,7 @@
 ## Current checkpoint — 9 December 2026 (after PR #78)
 
 - Main product-source merge: PR #78, `0cdf14e6f444caaba49cd32bf9d40b256b89222b`. Later main commits are documentation-only.
-- PR #74–#78 are merged. PR #75 exact-head push/PR CI `48252560385` / `48252573781` SUCCESS. PR #76 post-merge CI `48252096539` SUCCESS. PR #77 post-merge CI `48252275866` SUCCESS. PR #78 exact-head push/PR CI `48252799124` / `48252812741` SUCCESS.
+- PR #74–#78 are merged. PR #75 exact-head push/PR CI `48252560385` / `48252573781` and post-merge main CI `48252921241` SUCCESS. PR #76 post-merge CI `48252096539` SUCCESS. PR #77 post-merge CI `48252275866` SUCCESS. PR #78 exact-head push/PR CI `48252799124` / `48252812741` and post-merge main CI `48253150073` SUCCESS.
 - PR #75 adds MediaStore video export, FileProvider playback, confirmed Gallery deletion, and expanded Android acceptance instrumentation. The test source now covers ARM64 Termux tools, repository workspace creation, FFmpeg/FFprobe, Bridge render, MediaStore, app/Bridge restart, and Gallery deletion.
 - Android physical workflow attempt `48252981548` stopped at credential preflight because `FIREBASE_SERVICE_ACCOUNT_JSON` and `FIREBASE_PROJECT_ID` are missing. No device or FFmpeg test ran.
 - Provider live workflow attempt `48253172692` stopped at credential preflight because `OPENROUTER_API_KEY` is missing. No live request, billing, quota, or provider fallback evidence exists.
