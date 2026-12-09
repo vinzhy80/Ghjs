@@ -329,3 +329,14 @@ Tidak ada branch refs yang dihapus. Koneksi GitHub yang tersedia tidak memiliki 
 - Post-merge Engine Tests run `48245109402` pada exact merge SHA `394138ee6ac07cedb685ca5e22519c6584d9c6c7`: SUCCESS 2/2; Python 257, Node 78, Android Kotlin/JVM/instrumentation-source compile lulus.
 - Inventory setelah PR #69: 79 branch refs, 69 PR historis (38 merged, 31 closed-unmerged), 0 open. Branch ref hasil PR tetap disimpan sebagai arsip; tidak ada ref yang dihapus.
 - Tidak ada APK packaging, physical-device test, atau live-provider request dari PR ini.
+
+
+### Addendum — PR #70 / AUD-142 (9 Desember 2026)
+| Branch | Head | Status/keputusan |
+|---|---|---|
+| fix/legacy-router-state-fail-closed-20261209 | 8f5a408f3dc4 | PR #70 merged ke main sebagai `8ea642c17c4174978c689812e7c352302844d072`; arsip, jangan cherry-pick ulang. |
+- AUD-142 menutup fail-open persistence pada legacy `engine/router.py`: corrupt/unreadable state tidak lagi reset ke kosong; write/replace failure tidak lagi ditelan.
+- Exact-head push/PR runs `48245664568` / `48245697255` SUCCESS: Python 263 tests, Node 78 tests (push), Android Kotlin/JVM/instrumentation-source compile PASS.
+- Post-merge Engine Tests run `48246046019`: Python 263/263 dan Node 78/78 PASS; Android Kotlin/JVM/instrumentation-source compile masih berjalan pada snapshot ini.
+- Inventory setelah PR #70: 80 branch refs, 70 PR historis (39 merged, 31 closed-unmerged), 0 open. Branch refs hasil PR #69/#70 dipertahankan sebagai arsip; tidak ada ref yang dihapus.
+- Tidak ada APK packaging, physical-device test, filesystem fault injection pada Android, atau live-provider test dari PR ini.
