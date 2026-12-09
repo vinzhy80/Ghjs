@@ -1369,3 +1369,12 @@ PR #47 merged ke main sebagai `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Branch guide diperbarui pada main commit `738c6775b7131d6551028a782c6500cb14e05979`: 65 branch refs, 0 open PR, PR #48–#55 merged, PR #46 duplicate closed. Tidak ada branch ref yang dihapus.
 - Tiga ref tanpa commit/file diff terhadap main dicatat sebagai kandidat prune setelah pemeriksaan workflow/reference. Aksi delete-ref tidak tersedia melalui koneksi GitHub saat ini; cleanup belum selesai.
 - Product readiness tetap 37/100 — NOT READY; audit deliverable 84/100 metrik terpisah. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi.
+
+### 2026-12-09 — Asset router write-back reliability (PR #56)
+
+- AUD-112 source fix merged into `main` as `ed68fe92126d8a227b636c1154c6b11b3612c006`.
+- Asset router now uses atomic `project.json` replacement, verifies saved scene references, rejects paths outside the workspace, and reports `partial` rather than false `ok` when required persistence fails.
+- Exact PR head `ece2fe9e10838397a87fc71ea3c7d2cb58ac7a59`: push `48210327047` and PR `48210332734` SUCCESS; 203 Python tests and Android Kotlin/JVM/instrumentation-source checks passed.
+- Post-merge Engine Tests run `48210659438` was still running at this update. No physical-device workflow, FFmpeg/FFprobe E2E, Gallery/MediaStore or restart acceptance is claimed.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. APK packaging remains deferred.
+- Next source remediation: AUD-111 working-memory persistence failures being ignored by context-manager callers.
