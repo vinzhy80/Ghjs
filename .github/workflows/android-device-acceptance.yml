@@ -3,6 +3,9 @@ name: Android Physical Device Acceptance
 # Manual by design: Firebase Spark includes a limited daily physical-device quota.
 # This is a QA workflow, not a release/APK distribution workflow.
 on:
+  push:
+    branches:
+      - test/run-android-physical-acceptance-aptfix-20261209
   workflow_dispatch:
     inputs:
       device_model:
