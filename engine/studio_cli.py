@@ -10,6 +10,10 @@ Menghasilkan output JSON di stdout serta marker [STEP] & [UI_SYNC] <scope>:<targ
 import sys
 import os
 
+# Consume the delegated credential before importing project modules or spawning
+# any subprocess; descendants must never inherit the Bridge token.
+BRIDGE_AUTH_TOKEN = os.environ.pop("CONTENT_STUDIO_BRIDGE_TOKEN", "").strip()
+
 _script_dir = os.path.dirname(os.path.abspath(__file__))
 if sys.path and sys.path[0] == _script_dir:
     sys.path.pop(0)
@@ -39,11 +43,6 @@ from engine.runtime import (
     get_ffprobe_bin,
     resolve_path
 )
-
-# The Bridge token is delegated only to this trusted CLI child by operator.py
-# over its dedicated inherited pipe. Remove it from the environment immediately
-# so FFmpeg/FFprobe and other subprocesses cannot inherit the credential.
-BRIDGE_AUTH_TOKEN = os.environ.pop("CONTENT_STUDIO_BRIDGE_TOKEN", "").strip()
 
 
 def emit_step(message: str) -> None:
