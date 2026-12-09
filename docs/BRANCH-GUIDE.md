@@ -6,9 +6,10 @@ Fase aktif: Fase 0 — IN PROGRESS / NOT ACCEPTED
 
 ## Snapshot terkini (menggantikan inventaris historis di bawah)
 
-- Main HEAD: `d1933bfcb5189f432c2efd1d91cb132cef2c5662`; source merge PR #72: `503e40fd308f4730082e83ff92713624356de010`.
-- PR #69–#72 sudah merged; pencarian PR terkini menunjukkan 0 PR terbuka.
-- Branch refs: 82; PR historis: 72 (41 merged, 31 closed-unmerged). Branch remediation hasil merge tetap arsip sampai rekonsiliasi patch unik membuktikan aman dihapus.
+- Last product-source merge: PR #73, `23d04adda2c199a7bb1a619013b92312bc1fc150`; subsequent main commits in this checkpoint are documentation-only.
+- PR #69–#73 sudah merged; pencarian PR terkini menunjukkan 0 PR terbuka.
+- Branch refs: 84; PR historis: 73 (42 merged, 31 closed-unmerged). Branch remediation hasil merge tetap arsip sampai rekonsiliasi patch unik membuktikan aman dihapus.
+- PR #73 (AUD-145) lulus exact-head push/PR dan post-merge CI: 265 Python, 78 Node, Android Kotlin/JVM/instrumentation-source compile.
 - Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi. APK release/build bukan prioritas.
 - Penilaian numerik progres, kelengkapan audit, dan kesiapan produk dihentikan. Status hanya ditentukan berdasarkan acceptance gate dan bukti uji.
 
