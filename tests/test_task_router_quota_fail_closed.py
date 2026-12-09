@@ -89,7 +89,10 @@ class QuotaFailClosedTests(unittest.TestCase):
             stack.enter_context(patch.object(llm_hub, "_resolve_route", return_value=route))
             stack.enter_context(patch.object(llm_hub, "_fallback_chain_for", return_value=[]))
             stack.enter_context(patch.object(llm_hub, "_probe_candidate", return_value=(True, "")))
-            stack.enter_context(patch.object(llm_hub.ut, "quota_status", return_value={"status": "exhausted"}))
+            stack.enter_context(patch.object(
+                llm_hub.ut, "reserve_request",
+                return_value=(False, {"status": "exhausted"}),
+            ))
             direct_chat = stack.enter_context(patch.object(llm_hub, "direct_chat"))
             with self.assertRaises(llm_hub.HubError):
                 llm_hub.run_agent_turn("hello", provider="auto")
@@ -114,7 +117,10 @@ class QuotaFailClosedTests(unittest.TestCase):
             stack.enter_context(patch.object(llm_hub, "_resolve_route", return_value=route))
             stack.enter_context(patch.object(llm_hub, "_fallback_chain_for", return_value=[]))
             stack.enter_context(patch.object(llm_hub, "_probe_candidate", return_value=(True, "")))
-            stack.enter_context(patch.object(llm_hub.ut, "quota_status", return_value=None))
+            stack.enter_context(patch.object(
+                llm_hub.ut, "reserve_request",
+                return_value=(False, None),
+            ))
             direct_chat = stack.enter_context(patch.object(llm_hub, "direct_chat"))
             with self.assertRaises(llm_hub.HubError):
                 llm_hub.run_agent_turn("hello", provider="auto")
