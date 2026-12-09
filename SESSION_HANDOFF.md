@@ -962,3 +962,12 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Branch inventory 71 refs / 0 open PR. PR #59 duplicate closed; no refs deleted.
 - Product readiness 37/100 NOT READY; audit deliverable 84/100 separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android, live provider billing/quota, and full UI-to-output E2E remain unverified. No APK.
 - Next: verify `48213106325`, then continue remaining physical-device and live-provider acceptance. Avoid duplicate PR #58–#60.
+
+## Handoff — 9 December 2026 (PR #60 merged; PR #61 active)
+
+- Current main: `26ee9caf80903964904f69a662f374ff9cf50fbf`.
+- PR #60 AUD-134 merged as `204b139f5c37002d70c2f93398de62c8d2cd0368`; post-merge run `48213106325` **SUCCESS**. 220 Python tests + Android Kotlin/JVM/instrumentation-source compile passed.
+- PR #61 https://github.com/vinzhy80/Ghjs/pull/61, exact head `e968936acff28845c13069f2d96a03a5ec4ecac1`: Free Router is retained with empty model cache and advertises image/tool capabilities; tests cover automatic visual and pipeline route selection. Exact push `48213545502` and PR `48213617203`: Python 221 tests PASS; Android compile/JVM/instrumentation source jobs IN PROGRESS at checkpoint. Do not merge before both exact-head workflows pass.
+- 71 branch refs, 1 open PR (#61). No branch refs deleted.
+- Physical device Firebase Test Lab NOT RUN. Workflow dispatch + Firebase credentials are not available in this connector context; no real-device pass is claimed.
+- Live provider zero-dollar usage/quota/fallback and complete UI→Bridge→asset→render→Gallery/restart remain hard acceptance gates. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no release APK.
