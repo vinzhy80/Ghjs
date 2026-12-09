@@ -929,3 +929,9 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Audit Section 117 commit `72d88af1ad700816dad02ac405072c8bad4e52e5`; roadmap `e56bf2f73b3feead7bff20593571901cb55d9306`; branch guide `f885cbf19b9df6d6e5ef73ac4f5f752354f50bd4`.
 - Product readiness 37/100 NOT READY; audit deliverable 84/100 separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android, live provider billing/quota, and full E2E remain unverified. No APK packaging.
 - Next: verify `48211944566`; continue physical-device and live-provider acceptance, plus context-state corruption recovery. Avoid duplicate PR #58.
+
+## Verification update — PR #58 post-merge CI
+
+- Run `48211944566` SUCCESS on exact merge SHA `7ae6e9f16f067a545bcff2327d3e43b213ce2631`: 212 Python tests and all Android compile/JVM/instrumentation-source jobs passed.
+- Audit update `5d735b7a1d945376378dde9d17305139413f62f6`; roadmap `f39ef4abc5331b7ee0fa428af2bf8a2e064386b0`.
+- PR #59 closed duplicate; do not repeat AUD-111 implementation. Session-state corruption recovery and physical storage fault injection remain open.
