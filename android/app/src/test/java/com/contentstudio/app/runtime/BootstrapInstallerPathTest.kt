@@ -19,7 +19,7 @@ class BootstrapInstallerPathTest {
     }
 
     @Test
-    fun acceptsZipEntriesPrefixedWithCurrentDirectorySegments() {
+    fun acceptsManifestLinkPathsPrefixedWithCurrentDirectorySegments() {
         val root = Files.createTempDirectory("bootstrap-root").toFile()
         try {
             val leadingDot = BootstrapInstaller.resolveArchiveEntryPath(
