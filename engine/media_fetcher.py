@@ -557,6 +557,23 @@ def qa(args):
 # Download implementation
 # ---------------------------------------------------------------------------
 
+def _validate_media_download_url(raw_url: str) -> str:
+    """Validate the caller-supplied URL before invoking yt-dlp.
+
+    This uses the same public-address policy as Python-owned network fetches.
+    yt-dlp may still issue independent extractor, redirect, manifest, and
+    segment requests; those need a separate process egress boundary.
+    """
+    if not isinstance(raw_url, str):
+        raise ValueError("URL unduhan harus berupa teks HTTP(S)")
+    url = raw_url.strip()
+    if (not url or url != raw_url or len(url) > 4096
+            or any(ord(char) < 32 or ord(char) == 127 for char in url)):
+        raise ValueError("URL unduhan kosong, terlalu panjang, atau mengandung karakter kontrol")
+    from engine.fetch import _resolve_public_http_target
+    _resolve_public_http_target(url)
+    return url
+
 def _resolve_download_project_dir(project_name: str) -> Optional[Path]:
     name = str(project_name or "").strip()
     if (not name or name in {".", ".."} or "/" in name or "\\\\" in name
@@ -604,6 +621,8 @@ def download(args):
     parser.add_argument("--end")
     opts = parser.parse_args(args)
 
+    safe_url = _validate_media_download_url(opts.url)
+
     cache_bin = _ensure_cache_bin()
     ytdlp = cache_bin / "yt-dlp"
     if not ytdlp.exists():
@@ -620,7 +639,7 @@ def download(args):
     # ke file dengan mtime terbaru yang mungkin berasal dari job lain.
     with tempfile.TemporaryDirectory(prefix=".download-", dir=str(lib_media_dir)) as staging:
         out_template = str(Path(staging) / safe_name)
-        cmd = [str(ytdlp), opts.url, "--no-playlist", "-o", out_template]
+        cmd = [str(ytdlp), safe_url, "--no-playlist", "-o", out_template]
         if opts.audio_only:
             cmd.extend(["-x", "--audio-format", "mp3"])
         if opts.start and opts.end:
