@@ -32,8 +32,8 @@ jobs:
 
       - name: Download existing Firebase Test Lab raw results
         env:
-          RESULTS_URI: gs://test-lab-0ya2axh79d7tw-w7qs2kczuwtn2/2026-12-09_13:50:51.778252_gWeK/
-          MATRIX_ID: "7099146439733329341"
+          RESULTS_URI: gs://test-lab-0ya2axh79d7tw-w7qs2kczuwtn2/2026-12-09_14:13:40.779369_FldL/
+          MATRIX_ID: "5630913301701680284"
         run: |
           set -euo pipefail
           mkdir -p artifacts
@@ -98,7 +98,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: firebase-test-lab-raw-results-matrix-7099146439733329341
+          name: firebase-test-lab-raw-results-matrix-5630913301701680284
           path: artifacts/
           if-no-files-found: warn
           retention-days: 14
