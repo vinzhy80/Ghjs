@@ -785,3 +785,14 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Main source remains at `787f45165072b100a4820459bbebc90ca2cc56cd`; the subsequent branch-guide commit is documentation-only.
 - Product readiness remains **37/100 — NOT READY**; audit deliverable 84/100 is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical ARM64 Android, live provider billing/pricing/quota/fallback, and full UI→assets→render→Gallery acceptance remain unverified. No APK built.
 - Next: continue physical-device/live-provider acceptance and close remaining Phase 0 gates; branch deletion remains pending because the available connector lacks delete-ref capability.
+
+## Mainline checkpoint — 9 December 2026, after PR #57
+
+- Main source SHA: `b98aa05212533502b3cc266907c4767e083137f9`; branch-guide documentation commit: `72af911885399d94f4d102f013eda9f56205fdce`.
+- PR #56 merged as `ed68fe92126d8a227b636c1154c6b11b3612c006`: asset-router write-back is atomic, read-back verified, and no longer reports false success. Exact-head push/PR checks `48210327047` / `48210332734` passed; post-merge run `48210659438` was still running at checkpoint.
+- PR #57 merged as `b98aa05212533502b3cc266907c4767e083137f9`: physical-device suite now invokes the actual authenticated Bridge render route, checks final FFprobe audio/video codecs, dimensions and duration, Gallery publication, Android app-process restart, and explicit Bridge-process restart/recovery. Exact-head push/PR runs `48210506872` / `48210534900` SUCCESS; post-merge run `48210842203` queued at checkpoint.
+- Physical Firebase Test Lab workflow remains **NOT RUN**. CI compile of instrumentation sources is not device acceptance. Workflow is manual and requires Firebase service-account secret and project variable; no claim those credentials were available or that device tests ran.
+- Audit report Section 116 / AUD-133 updated: `phase-0/audit-progress@c1adcaa4d87ec4f7262936c86839d21508133805`. Roadmap update: `docs/content-studio-roadmap@eb0819526d5b965cab457e817452666d7876880a`. Branch guide: `main@72af911885399d94f4d102f013eda9f56205fdce`.
+- Branch refs: 67; open PRs: 0. PR #48–#57 merged, except #46 closed duplicate. Three 0-ahead refs remain deletion candidates; no ref deletion action is available.
+- Product readiness remains **37/100 — NOT READY**; audit deliverable 84/100 is separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical ARM64 device acceptance, live provider pricing/billing/quota/fallback, and full UI→assets→render→Gallery user journey remain hard gates. No release APK built.
+- Next: verify post-merge runs `48210659438` and `48210842203`; arrange an actual Firebase Test Lab run only if authorized credentials/variables are available; continue remaining Phase 0 blockers. Do not duplicate PR #48–#57.
