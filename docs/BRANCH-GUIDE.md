@@ -340,3 +340,14 @@ Tidak ada branch refs yang dihapus. Koneksi GitHub yang tersedia tidak memiliki 
 - Post-merge Engine Tests run `48246046019` pada exact merge SHA `8ea642c17c4174978c689812e7c352302844d072`: **SUCCESS 2/2**; Python 263, Node 78, Android Kotlin compile, JVM unit tests, dan instrumentation-source compile PASS.
 - Inventory setelah PR #70: 80 branch refs, 70 PR historis (39 merged, 31 closed-unmerged), 0 open. Branch refs hasil PR #69/#70 dipertahankan sebagai arsip; tidak ada ref yang dihapus.
 - Tidak ada APK packaging, physical-device test, filesystem fault injection pada Android, atau live-provider test dari PR ini.
+
+
+### Addendum — PR #71 / AUD-143 (9 Desember 2026)
+| Branch | Head | Status/keputusan |
+|---|---|---|
+| fix/legacy-router-pacing-serialization-20261209 | 6b0c40511b9d | PR #71 merged ke main sebagai `58f4082626cb07e460e0b7796c21ab4937331aa9`; arsip, jangan cherry-pick ulang. |
+- AUD-143 menutup race read→wait→write pada legacy router pacing dan cooldown mutation. Lock file stabil menggabungkan RLock + POSIX flock; slot start direservasi saat lock dipegang, sleep dilakukan setelah lock dilepas.
+- Exact-head push/PR runs `48246921058` / `48247037533`: SUCCESS; Python 265 tests, Node 78 tests pada push, Android Kotlin/JVM/instrumentation-source compile PASS.
+- Post-merge Engine Tests run `48247365047` pada exact merge SHA `58f4082626cb07e460e0b7796c21ab4937331aa9`: **SUCCESS 2/2**; Python 265, Node 78, Android Kotlin compile, JVM unit tests, instrumentation-source compile PASS.
+- Inventory setelah PR #71: **81 branch refs**, **71 PR historis** (40 merged, 31 closed-unmerged), **0 open**. Branch hasil PR #69–#71 disimpan sebagai arsip; tidak ada branch ref yang dihapus.
+- Tidak ada physical-device, live-provider, UI end-to-end atau APK packaging dalam PR ini.
