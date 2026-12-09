@@ -4307,3 +4307,27 @@ Pada baseline `main@5021582745a4dac7bf87c99843d7ce49b2558f12`, `engine/router.py
 ### Batas dan status fase
 - AUD-141 ditutup pada level source + regression/exact-head CI. Tidak ada live provider request, pemeriksaan billing/kuota akun nyata, atau pengujian perangkat Android dalam PR ini.
 - Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Product readiness **37/100 — NOT READY**; audit deliverable **84/100** tetap metrik terpisah. Phase 1 belum diotorisasi. Tidak ada release APK packaging.
+
+
+## 128. Legacy router mengabaikan kerusakan dan kegagalan simpan ledger cooldown — AUD-142 (P1)
+
+### Temuan source-level
+Pada baseline `main@5f7652f4feebe04968c0bd7c7b86f22195df2c41`, `engine/router.py::load_state()` mengembalikan state kosong jika file `quota_state.json` yang sudah ada gagal dibaca/di-parse atau root bukan object. Akibatnya cooldown dan `last_call_ts` yang sebelumnya tersimpan dapat hilang diam-diam; router melanjutkan seolah-olah tidak ada rate-limit/cooldown sebelumnya. `save_state()` juga menelan semua exception saat write/replace. Caller `enforce_pacing()` dan `mark_key_cooldown()` lalu melanjutkan seolah-olah state benar-benar tersimpan. `engine/director.py` mengimpor dan memanggil `route_call()` untuk repair JSON dan request planning, jadi ini bukan hanya helper yang tidak digunakan.
+
+### Remediasi terintegrasi — PR #70
+- PR #70 merged ke `main` sebagai `8ea642c17c4174978c689812e7c352302844d072`: https://github.com/vinzhy80/Ghjs/pull/70.
+- Empty default hanya dibuat ketika ledger memang belum ada. File existing yang corrupt, tidak terbaca, atau memiliki provider/key schema invalid kini menghasilkan error fail-closed dan byte sumber dipertahankan.
+- State fields yang dikonsumsi router divalidasi: provider records, key map/records, `last_call_ts`, dan `cooldown_until`; nilai timestamp harus numerik dan finite.
+- Writer memakai temporary file unik di direktori yang sama, flush + fsync, lalu atomic replace. Temporary file dibersihkan pada kegagalan; write/replace failure menghasilkan RuntimeError sehingga caller menghentikan request.
+
+### Regression dan validasi exact-head
+- Exact PR head: `8f5a408f3dc47dabe51bdc80d67ff86b7ca7b23a`.
+- Enam regresi baru mencakup missing ledger default, corrupt ledger preservation, nested schema rejection, successful atomic save/no temp leftovers, failed atomic replace with last-good bytes preserved, dan pacing write failure abort-before-provider-call.
+- Push Engine Tests run `48245664568`: **SUCCESS** — Python **263 tests PASS**, Node **78/78 PASS**, Android Kotlin/JVM/instrumentation-source compile **PASS**.
+- Pull-request Engine Tests run `48245697255`: **SUCCESS** — Python **263 tests PASS**, Android Kotlin/JVM/instrumentation-source compile **PASS**.
+- Merge SHA: `8ea642c17c4174978c689812e7c352302844d072`. Post-merge Engine Tests run `48246046019` Python job **SUCCESS (263 tests)**; Android compile job masih berjalan saat catatan audit ini ditulis.
+
+### Batas dan status fase
+- AUD-142 ditutup pada level source + regression/exact-head CI. Belum ada Android storage fault injection atau pengujian concurrent legacy-router processes; legacy state update concurrency belum dinyatakan tertutup oleh PR ini.
+- Tidak ada live provider/billing/quota request, physical-device test, full UI production E2E, atau APK packaging dari PR ini.
+- Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Product readiness **37/100 — NOT READY**; audit deliverable **84/100** metrik terpisah. Phase 1 tidak diotorisasi.
