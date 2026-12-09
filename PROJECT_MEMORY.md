@@ -556,6 +556,8 @@ The owner has explicitly changed the immediate objective from audit-only reporti
 First implementation batch merged:
 - PR #38 / merge `5645e6738033d477a4f34b0087f51b720ed32945`: Bridge token delegation, CLI Bearer auth, canonical render route/job ID requirement, fail-closed workspace deletion, and missing `subprocess` import fix.
 - Exact PR head CI `48193331957` SUCCESS: 162 Python, 65 Node, bootstrap shell syntax, Kotlin compile, Android JVM unit tests and instrumentation-source compile.
-- Post-merge main CI `48193637696` was queued/in progress at the time of this update; recheck before claiming post-merge regression complete.
+- Post-merge main CI `48193637696` completed **SUCCESS** on exact merge SHA `5645e6738033d477a4f34b0087f51b720ed32945`; Python 162, Node 65, shell syntax, Kotlin compile, Android JVM tests and instrumentation-source compile all passed.
 - No physical Android, full UI/provider/render E2E, or live zero-cost provider test was performed. No APK packaged.
 - Next: verify post-merge CI; continue the next confirmed, high-impact workflow defect from the Phase 0 backlog. Phase 0 remains open until hard-gate acceptance evidence is recorded.
+
+- P0-062 and AUD-132 source findings are now CLOSED at the code + regression-CI level, with real Android runtime/E2E acceptance still outstanding.
