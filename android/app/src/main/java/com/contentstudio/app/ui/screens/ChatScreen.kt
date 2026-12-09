@@ -193,6 +193,7 @@ fun ChatScreen(
     var showAddMemoryDialog by remember { mutableStateOf(false) }
     var newMemoryNote by remember { mutableStateOf("") }
     var newMemoryCategory by remember { mutableStateOf("decision") }
+    var attachmentError by remember { mutableStateOf<String?>(null) }
     val contextItems by produceState(
         initialValue = listOf("@script", "@scenes", "@channel_dna", "@memory"),
         key1 = activeWorkspace
@@ -243,17 +244,20 @@ fun ChatScreen(
     ) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
+                attachmentError = null
                 val uploaded = withContext(Dispatchers.IO) {
                     LinuxRuntimeManager.uploadHubAttachment(context, uri)
                 }
-                val localPath = uploaded ?: withContext(Dispatchers.IO) {
-                    LinuxRuntimeManager.copyUriToAttachmentCache(context, uri)
-                }
-                if (localPath != null) {
-                    ChatController.addAttachment(localPath)
+                if (!uploaded.isNullOrBlank()) {
+                    // Only a Bridge-issued workspace path is valid for the
+                    // Termux/Agent process. Never enqueue a display name or an
+                    // app-private cache path as if it were a server attachment.
+                    ChatController.addAttachment(uploaded)
                 } else {
-                    val label = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { uri.toString() } ?: uri.toString()
-                    ChatController.addAttachment(label)
+                    val label = uri.lastPathSegment
+                        ?.substringAfterLast('/')
+                        ?.ifBlank { "file" } ?: "file"
+                    attachmentError = "Gagal mengunggah $label. Lampiran chat mendukung gambar atau video hingga 25 MB. Periksa file/koneksi lalu coba lagi."
                 }
             }
         }
@@ -876,6 +880,31 @@ fun ChatScreen(
                         .background(MatteSurface)
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
+                    if (!attachmentError.isNullOrBlank()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = attachmentError.orEmpty(),
+                                color = StudioDangerText,
+                                fontSize = 11.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = "Dismiss attachment error",
+                                tint = TextMuted,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clickable { attachmentError = null }
+                            )
+                        }
+                    }
+
                     // Pending attachment chips
                     if (pendingAttachments.isNotEmpty()) {
                         Row(
@@ -961,7 +990,10 @@ fun ChatScreen(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(MatteElevated)
-                                    .clickable { attachLauncher.launch(arrayOf("*/*")) }
+                                    .clickable {
+                                        attachmentError = null
+                                        attachLauncher.launch(arrayOf("image/*", "video/*"))
+                                    }
                                     .padding(horizontal = 8.dp, vertical = 6.dp)
                             ) {
                                 Icon(
