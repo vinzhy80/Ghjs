@@ -68,6 +68,15 @@ data class WorkspaceRefreshState(
     val lastSuccessAt: Long = 0L,
 )
 
+internal fun galleryRefreshFailureState(
+    current: GalleryRefreshState,
+    error: Exception,
+): GalleryRefreshState = current.copy(
+    loading = false,
+    error = if (error is CancellationException) null
+    else error.message ?: "Gallery tidak dapat diperbarui",
+)
+
 /**
  * SSOT data studio. Setiap mutasi memperbarui StateFlow lebih dulu (optimistic),
  * lalu menyegarkan ulang dari server agar UI tidak pernah menampilkan data zombie.
@@ -148,12 +157,15 @@ object StudioRepository {
             )
             tree
         } catch (error: Exception) {
-            // Keep the last known-good snapshot. An outage must never look like
-            // a successful empty Gallery and must not erase previously shown media.
-            _galleryRefreshState.value = _galleryRefreshState.value.copy(
-                loading = false,
-                error = error.message ?: "Gallery tidak dapat diperbarui",
+            // Cancellation means the caller/screen has left; reset loading and
+            // rethrow so structured concurrency can stop the remaining work.
+            _galleryRefreshState.value = galleryRefreshFailureState(
+                _galleryRefreshState.value,
+                error,
             )
+            if (error is CancellationException) throw error
+
+            // Keep the last known-good snapshot on an ordinary refresh failure.
             _galleryTree.value
         }
     }
