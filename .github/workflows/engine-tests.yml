@@ -6,13 +6,13 @@ on:
       - "engine/**"
       - "android/**"
       - "tests/**"
-      - ".github/workflows/engine-tests.yml"
+      - ".github/workflows/**"
   pull_request:
     paths:
       - "engine/**"
       - "android/**"
       - "tests/**"
-      - ".github/workflows/engine-tests.yml"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
