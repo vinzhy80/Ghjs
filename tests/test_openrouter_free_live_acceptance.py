@@ -4,7 +4,7 @@ import unittest
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
-from scripts.verify_openrouter_free_live import extract_generation_id, main, zero_price
+from scripts.verify_openrouter_free_live import extract_answer_text, extract_generation_id, main, zero_price
 
 
 class OpenRouterLiveAcceptanceHelpersTests(unittest.TestCase):
@@ -12,6 +12,18 @@ class OpenRouterLiveAcceptanceHelpersTests(unittest.TestCase):
         for value in ("0", "0.0", "0.000000", 0, 0.0):
             with self.subTest(value=value):
                 self.assertTrue(zero_price(value))
+
+    def test_extract_answer_text_supports_text_blocks_and_rejects_non_text(self):
+        self.assertEqual(
+            "hello world",
+            extract_answer_text([
+                {"type": "text", "text": "hello"},
+                {"type": "output_text", "text": "world"},
+                {"type": "image", "url": "ignored"},
+            ]),
+        )
+        self.assertEqual("", extract_answer_text(None))
+        self.assertEqual("", extract_answer_text([{"type": "image", "url": "ignored"}]))
 
     def test_generation_header_takes_precedence_over_chat_completion_id(self):
         self.assertEqual(
