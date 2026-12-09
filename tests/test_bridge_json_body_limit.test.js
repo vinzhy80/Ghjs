@@ -90,6 +90,15 @@ test('oversized-body errors map to HTTP 413 while malformed JSON remains HTTP 40
   assert.equal(bridge.bodyErrorStatus(new Error('invalid JSON')), 400);
 });
 
+test('aborted request rejects and discards any later data events', async () => {
+  const request = fakeRequest();
+  const result = bridge.readJsonBody(request);
+  request.emit('aborted');
+  await assert.rejects(result, (error) => error.code === 'REQUEST_ABORTED');
+  request.emit('data', Buffer.alloc(1024 * 1024));
+  request.emit('end');
+});
+
 test('invalid Content-Length is rejected as a client error', async () => {
   const request = fakeRequest({ 'content-length': '12bytes' });
   const result = bridge.readJsonBody(request);
