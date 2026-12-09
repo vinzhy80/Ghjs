@@ -273,7 +273,7 @@ class DeviceAcceptanceTest {
             val proof = File(context.filesDir, "device-qa-restart-proof.txt")
             assertTrue("Render proof is missing before Bridge restart", proof.isFile)
             val fields = proof.readText().split("|")
-            assertEquals("Restart proof is malformed", 4, fields.size)
+            assertEquals("Restart proof is malformed", 6, fields.size)
             val output = File(fields[1])
             assertTrue("Rendered output is missing before Bridge restart", output.isFile)
 
