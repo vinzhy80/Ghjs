@@ -739,3 +739,14 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Audit report: `phase-0/audit-progress@b286a3a3ee50905d99a5187e9db8cb1ded4577ca`, Section 114 records RPM gap and PR #53. Roadmap: `docs/content-studio-roadmap@1daa216c4a9342d382291d171284fc1f37688156`.
 - Product readiness remains **37/100 — NOT READY**; audit deliverable remains 84/100 (separate metric). Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical ARM64 Android, complete UI→provider→assets→render→Gallery E2E, live provider pricing/quota/fallback acceptance remain unverified. No APK built.
 - Next: verify post-merge run `48208635033`; finish/review PR #54 without duplicating its price-evidence TTL work; then continue physical/live provider and full workflow acceptance blockers.
+
+## Mainline checkpoint — 9 December 2026, after PR #54
+
+- Main baseline: `50ff73483aa9d23c0aa2c4ec6f75646a00cffaeb`.
+- PR #53 post-merge run `48208635033` completed **SUCCESS** on exact merge SHA `c94836fdca3a76fdfa4bc06aa0bd4a3889584bfb`; Python 192 tests and Android Kotlin/JVM/instrumentation-source jobs passed.
+- PR #54 merged: OpenRouter cached price evidence now has a 24-hour TTL. Missing, malformed, boolean, future, or expired timestamps cause the cached model to be rejected; official Free Router remains. Exact PR head `1381266ac1756cd2788ccc02ad33de83be484e06`; push `48208496395` and PR `48208502817` SUCCESS (190 Python tests; Android Kotlin compile, JVM tests, instrumentation-source compile).
+- Post-merge main run `48208857838` on exact SHA `50ff73483aa9d23c0aa2c4ec6f75646a00cffaeb`: Python 193 tests PASS; Android job still IN PROGRESS at checkpoint. Re-fetch before declaring post-merge CI complete.
+- Audit report updated: `phase-0/audit-progress@7a8d5912859f586c4c50ad6b9d53616980df4548`, Sections 113–114. Official roadmap updated: `docs/content-studio-roadmap@4d5a193b73afb1d1df0bce1cde02857e687a82f9`.
+- PRs #48–#54 are integrated except #46 duplicate closed. No APK built.
+- Product readiness remains **37/100 — NOT READY**; audit deliverable 84/100 is separate. Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical ARM64 Android, complete UI→provider→assets→render→Gallery E2E, and live provider transaction/pricing/quota/fallback acceptance remain unverified. A 24-hour cached-price TTL reduces staleness but cannot guarantee the live price at the instant of inference.
+- Next: verify post-merge run `48208857838`; then continue live zero-cost provider verification and physical Android/full workflow acceptance. Do not duplicate completed PR #48–#54. Branch housekeeping remains outstanding; classify refs before any deletion.
