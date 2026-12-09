@@ -991,3 +991,11 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Manual Firebase device lane still requires `FIREBASE_SERVICE_ACCOUNT_JSON` and `FIREBASE_PROJECT_ID`; no physical-device run has been recorded.
 - Still unproven: bootstrap and FFmpeg/FFprobe on real Android, production user-driven UI→Bridge→provider→asset→render→Gallery, Android MediaStore/System Gallery, playback/delete/restart recovery, live provider zero-cost pricing/billing/usage/quota/RPM/fallback.
 - No release APK build. Do not prioritize packaging until readiness blockers pass.
+
+## AUD-137/AUD-138 checkpoint — PR #66 (9 Desember 2026)
+
+- AUD-137 dan AUD-138 dicatat pada laporan audit Phase 0 Sections 124–125.
+- AUD-137: PR #66 memaksa supported yt-dlp HTTP(S) paths melewati loopback proxy yang memvalidasi setiap destination dan mem-pin IP publik; hanya HTTP port 80 / HTTPS port 443, protocol allowlist dan proxy bypass dinonaktifkan. Exact PR push/PR CI dan post-merge CI lulus: 253 Python, 78 Node, Android Kotlin/JVM/instrumentation-source.
+- AUD-138: media_fetcher.download() memakai opts.project setelah menyalin hasil ke workspace, menggantikan identifier project_name yang tidak didefinisikan. Regression memeriksa asset file dan JSON success.
+- Batas AUD-137: ini application-level HTTP(S) proxy, bukan OS firewall/network namespace/seccomp. Direct socket bypass dari kode extractor/helper lain yang tidak menggunakan HTTP(S) proxy tidak terbukti mustahil. Physical-device dan provider-live acceptance belum dilakukan.
+- Baseline source main 6cffdacba4b0f28a115d05d66f4be85cde7f98d8; dokumentasi main kemudian diperbarui melalui checkpoint docs. Product readiness 37/100 NOT READY; audit completeness 84/100 terpisah; Phase 0 IN PROGRESS/NOT ACCEPTED; Phase 1 unauthorized; no APK.

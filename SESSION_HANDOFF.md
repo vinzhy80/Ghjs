@@ -1080,3 +1080,12 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Verify live provider zero-cost claims from actual price/quota/billing/usage evidence and exercise fallback/RPM handling.
 - Maintain product readiness 37/100 — NOT READY; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 not authorized. Audit completeness 84/100 is not product readiness.
 - Keep release APK packaging deferred.
+
+## Handoff — AUD-137/AUD-138 dicatat (9 Desember 2026)
+
+- Laporan audit Phase 0 diperbarui dengan Section 124 (AUD-137) dan Section 125 (AUD-138).
+- AUD-137 merekam PR #66 egress proxy pada jalur yt-dlp HTTP(S), exact-head + post-merge tests hijau. Jangan klaim OS-level sandbox; physical device/live provider belum dijalankan.
+- AUD-138 merekam false failure di project-copy success log; fix project_name → opts.project dan regression copy-to-workspace + JSON success ada pada PR #66.
+- PR #66 main merge SHA 6cffdacba4b0f28a115d05d66f4be85cde7f98d8; exact PR checks 253 Python / 78 Node / Android compile pass; post-merge Engine Tests run 48221065806 SUCCESS 2/2.
+- Phase 0 IN PROGRESS / NOT ACCEPTED; Product readiness 37/100 NOT READY; audit deliverable 84/100 terpisah; Phase 1 unauthorized; no APK build.
+- Remaining hard gates: physical Android ARM64 bootstrap/runtime, FFmpeg/FFprobe, user-driven UI→AI/assets→render→Gallery/MediaStore/playback/delete/restart, dan provider-live zero-cost billing/quota/fallback.
