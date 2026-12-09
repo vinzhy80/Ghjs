@@ -7,10 +7,12 @@ import com.contentstudio.app.MainActivity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.FixMethodOrder
 import org.junit.Test
@@ -22,15 +24,14 @@ import java.io.File
  * Physical-device acceptance tests.
  *
  * Run with Android Test Orchestrator so each method gets a fresh app process
- * while application files remain intact. The second test verifies persisted
- * output and Gallery recovery after a real process restart.
+ * while application files remain intact. The suite validates the actual Bridge
+ * render route, final FFprobe metadata, Gallery recovery, app-process restart,
+ * and an explicit Bridge-process shutdown/restart.
  */
 @RunWith(AndroidJUnit4::class)
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class DeviceAcceptanceTest {
     private val projectId = "__device_qa_smoke__"
-    private val outputName = "final-device-qa-smoke.mp4"
-
 
     private fun targetAppPid(context: android.content.Context): Int {
         val manager = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as ActivityManager
@@ -55,6 +56,52 @@ class DeviceAcceptanceTest {
         paths
     }
 
+    private fun bridgeJson(method: String, path: String, body: String? = null): JSONObject {
+        val connection = LinuxRuntimeManager.openBridgeConnection(
+            "${LinuxRuntimeManager.BRIDGE_BASE_URL}$path"
+        )
+        try {
+            connection.requestMethod = method
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 20_000
+            if (body != null) {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.bufferedReader()?.use { it.readText() } ?: "{}"
+            assertTrue(
+                "Bridge $method $path returned HTTP $code: $response",
+                code in 200..299,
+            )
+            return JSONObject(response)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun awaitRenderJob(jobId: String): JSONObject = runBlocking {
+        withTimeout(10 * 60 * 1000L) {
+            while (true) {
+                val job = bridgeJson(
+                    "GET",
+                    "/workspaces/$projectId/render/status",
+                )
+                assertEquals("Render status changed to another job", jobId, job.optString("id"))
+                when (job.optString("status")) {
+                    "done" -> return@withTimeout job
+                    "error", "interrupted" -> throw AssertionError(
+                        "Render job failed: ${job.optString("error", job.optString("step"))}"
+                    )
+                }
+                delay(1_000)
+            }
+            throw AssertionError("Render did not reach a terminal state")
+        }
+    }
+
     @Test
     fun test00_cleartextPolicyAllowsOnlyLocalBridgeLoopback() {
         val policy = android.security.NetworkSecurityPolicy.getInstance()
@@ -73,42 +120,72 @@ class DeviceAcceptanceTest {
     }
 
     @Test
-    fun test01_bootstrap_ffmpeg_render_and_publish_to_gallery() {
+    fun test01_bootstrap_real_render_ffprobe_and_publish_to_gallery() {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         ActivityScenario.launch(MainActivity::class.java).use {
             val paths = awaitRuntimeReady(context)
             val projectDir = File(paths.homeDir, "ContentStudio/workspaces/$projectId")
-            // Remove artifacts from an earlier run so this smoke test cannot pass on stale output.
             assertTrue("Could not reset previous QA workspace", !projectDir.exists() || projectDir.deleteRecursively())
-            val proof = File(context.filesDir, "device-qa-restart-proof.txt")
-            if (proof.exists()) assertTrue("Could not clear previous restart proof", proof.delete())
-            val outputDir = File(projectDir, "output")
-            assertTrue("Could not create QA output directory", outputDir.mkdirs() || outputDir.isDirectory)
-            File(projectDir, "project.json").writeText("""{"id":"$projectId","title":"Device QA Smoke"}""")
-
-            val output = File(outputDir, outputName)
-            val metadata = File(context.cacheDir, "device-qa-ffprobe.txt")
-            val command = """
-                ffmpeg -hide_banner -loglevel error -y -f lavfi -i color=c=blue:s=320x240:d=1 -an -c:v mpeg4 -pix_fmt yuv420p "${output.absolutePath}" &&
-                ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height -of csv=p=0:s=x "${output.absolutePath}" > "${metadata.absolutePath}" &&
-                test -s "${metadata.absolutePath}"
+            val assetsDir = File(projectDir, "assets")
+            assertTrue("Could not create QA assets directory", assetsDir.mkdirs() || assetsDir.isDirectory)
+            val sourceClip = File(assetsDir, "device-source.mp4")
+            val sourceProbe = File(context.cacheDir, "device-qa-source-ffprobe.json")
+            val sourceCommand = """
+                ffmpeg -hide_banner -loglevel error -y -f lavfi -i color=c=blue:s=320x240:d=1.2:r=30 -an -c:v mpeg4 -pix_fmt yuv420p "${sourceClip.absolutePath}" &&
+                ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height -of json "${sourceClip.absolutePath}" > "${sourceProbe.absolutePath}" &&
+                test -s "${sourceProbe.absolutePath}"
             """.trimIndent()
-            val exitCode = LinuxRuntimeManager.runInPrefix(context, command)
-            assertEquals("FFmpeg encode or FFprobe verification failed", 0, exitCode)
-            assertTrue("FFmpeg output is missing or empty", output.isFile && output.length() > 0)
-            assertTrue("FFprobe did not report a 320x240 video stream", metadata.readText().contains("320x240"))
+            assertEquals("Bootstrap FFmpeg/FFprobe smoke command failed", 0, LinuxRuntimeManager.runInPrefix(context, sourceCommand))
+            assertTrue("Source clip is missing or empty", sourceClip.isFile && sourceClip.length() > 0)
+            val sourceMetadata = JSONObject(sourceProbe.readText())
+            val sourceStream = sourceMetadata.getJSONArray("streams").getJSONObject(0)
+            assertEquals("mpeg4", sourceStream.optString("codec_name"))
+            assertEquals(320, sourceStream.optInt("width"))
+            assertEquals(240, sourceStream.optInt("height"))
+
+            File(projectDir, "project.json").writeText(
+                """{"id":"$projectId","name":"$projectId","title":"Device QA Smoke","aspect_ratio":"16:9","scenes":[{"id":"device-scene-1","duration":1.2,"visual":"assets/device-source.mp4","narration":"Device acceptance smoke"}],"audio":{"vo_file":null,"bgm_file":null,"bgm_volume":0.18},"output_file":null}"""
+            )
+
+            val start = bridgeJson(
+                "POST",
+                "/workspaces/$projectId/render",
+                """{"aspect_ratio":"16:9","resolution":"720p"}""",
+            )
+            assertEquals("ok", start.optString("status"))
+            val jobId = start.optString("job_id")
+            assertTrue("Bridge did not return a render job identity", jobId.startsWith("render_"))
+
+            val job = awaitRenderJob(jobId)
+            assertEquals("done", job.optString("status"))
+            val validation = job.optJSONObject("output_validation")
+            assertNotNull("Render did not persist final FFprobe validation", validation)
+            assertTrue("Final video codec is missing", validation!!.optString("video_codec").isNotBlank())
+            assertTrue("Final audio codec is missing", validation.optString("audio_codec").isNotBlank())
+            assertEquals(1280, validation.optInt("width"))
+            assertEquals(720, validation.optInt("height"))
+            assertTrue("Final render duration is invalid", validation.optDouble("duration") > 0.0)
+
+            val relativeOutput = job.optString("output_file")
+            assertTrue("Final output was not published under renders/", relativeOutput.startsWith("renders/"))
+            val output = File(projectDir, relativeOutput)
+            assertTrue("Rendered video is missing or empty", output.isFile && output.length() > 0)
+            assertEquals("Bridge output size does not match the published file", output.length(), job.optLong("size"))
 
             val gallery = runBlocking { StudioRepository.refreshGallery() }
             val galleryState = StudioRepository.galleryRefreshState.value
             assertTrue("Gallery refresh failed: ${galleryState.error}", galleryState.error == null && galleryState.hasLoaded)
             val project = gallery.projects.firstOrNull { it.projectId == projectId }
             assertNotNull("Bridge Gallery did not return the QA project", project)
+            val outputName = output.name
             assertTrue(
                 "Rendered video was not published in Gallery",
-                project!!.finished.any { it.name == outputName && it.size > 0 }
+                project!!.finished.any { it.name == outputName && it.size == output.length() }
             )
 
-            proof.writeText("${targetAppPid(context)}|${output.absolutePath}|${output.length()}")
+            val proof = File(context.filesDir, "device-qa-restart-proof.txt")
+            if (proof.exists()) assertTrue("Could not clear previous restart proof", proof.delete())
+            proof.writeText("${targetAppPid(context)}|${output.absolutePath}|${output.length()}|$jobId")
         }
     }
 
@@ -120,7 +197,7 @@ class DeviceAcceptanceTest {
             val proof = File(context.filesDir, "device-qa-restart-proof.txt")
             assertTrue("First test did not persist its restart proof", proof.isFile)
             val fields = proof.readText().split("|")
-            assertEquals("Restart proof is malformed", 3, fields.size)
+            assertEquals("Restart proof is malformed", 4, fields.size)
             val currentAppPid = targetAppPid(context)
             assertNotEquals(
                 "Android Test Orchestrator did not restart the Content Studio app process",
@@ -129,17 +206,47 @@ class DeviceAcceptanceTest {
             )
 
             val output = File(fields[1])
-            assertTrue("Rendered output did not survive process restart", output.isFile)
+            assertTrue("Rendered output did not survive app process restart", output.isFile)
             assertEquals("Rendered output size changed after restart", fields[2].toLong(), output.length())
 
             val gallery = runBlocking { StudioRepository.refreshGallery() }
             val galleryState = StudioRepository.galleryRefreshState.value
-            assertTrue("Gallery refresh after restart failed: ${galleryState.error}", galleryState.error == null && galleryState.hasLoaded)
+            assertTrue("Gallery refresh after app restart failed: ${galleryState.error}", galleryState.error == null && galleryState.hasLoaded)
             val project = gallery.projects.firstOrNull { it.projectId == projectId }
-            assertNotNull("Gallery could not recover the project after restart", project)
+            assertNotNull("Gallery could not recover the project after app restart", project)
             assertTrue(
-                "Gallery did not restore the rendered video after restart",
-                project!!.finished.any { it.name == outputName && it.size == output.length() }
+                "Gallery did not restore the rendered video after app restart",
+                project!!.finished.any { it.name == output.name && it.size == output.length() }
+            )
+        }
+    }
+
+    @Test
+    fun test03_bridge_process_restart_recovers_persisted_gallery_output() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        ActivityScenario.launch(MainActivity::class.java).use {
+            awaitRuntimeReady(context)
+            val proof = File(context.filesDir, "device-qa-restart-proof.txt")
+            assertTrue("Render proof is missing before Bridge restart", proof.isFile)
+            val fields = proof.readText().split("|")
+            assertEquals("Restart proof is malformed", 4, fields.size)
+            val output = File(fields[1])
+            assertTrue("Rendered output is missing before Bridge restart", output.isFile)
+
+            assertEquals("Bridge was not healthy before restart", "ok", LinuxRuntimeManager.refreshHealth()?.optString("status"))
+            assertTrue("Bridge process did not stop cleanly", LinuxRuntimeManager.shutdownServerCleanly())
+            assertNull("Bridge health remained available after confirmed shutdown", LinuxRuntimeManager.refreshHealth())
+            assertTrue("Bridge failed to start after explicit process restart", LinuxRuntimeManager.ensureServerRunning(context))
+            assertEquals("Bridge health did not recover after restart", "ok", LinuxRuntimeManager.refreshHealth()?.optString("status"))
+
+            val gallery = runBlocking { StudioRepository.refreshGallery() }
+            val galleryState = StudioRepository.galleryRefreshState.value
+            assertTrue("Gallery refresh after Bridge restart failed: ${galleryState.error}", galleryState.error == null && galleryState.hasLoaded)
+            val project = gallery.projects.firstOrNull { it.projectId == projectId }
+            assertNotNull("Gallery could not recover project after Bridge restart", project)
+            assertTrue(
+                "Gallery did not restore output after Bridge restart",
+                project!!.finished.any { it.name == output.name && it.size == output.length() }
             )
         }
     }
