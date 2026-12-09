@@ -14,9 +14,9 @@ internal object RenderStatusResponseContract {
             return error?.trim()?.takeIf { it.isNotEmpty() }
                 ?: "Respons status render tidak valid"
         }
-        if (cleanStatus == "error" && jobId.isNullOrBlank()) {
+        if (cleanStatus != "idle" && jobId.isNullOrBlank()) {
             return error?.trim()?.takeIf { it.isNotEmpty() }
-                ?: "Bridge gagal mengambil status render"
+                ?: "Respons status render tidak memiliki identitas job"
         }
         return null
     }

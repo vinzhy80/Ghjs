@@ -24,6 +24,16 @@ class RenderStatusResponseContractTest {
     }
 
     @Test
+    fun rejectsNonIdleJobStatusesWithoutIdentity() {
+        listOf("running", "done", "interrupted", "cancelled").forEach { status ->
+            assertEquals(
+                "Respons status render tidak memiliki identitas job",
+                RenderStatusResponseContract.validationError(status, null, null),
+            )
+        }
+    }
+
+    @Test
     fun rejectsHttpErrorEnvelopeThatHasNoJobIdentity() {
         assertEquals(
             "Bridge offline",
