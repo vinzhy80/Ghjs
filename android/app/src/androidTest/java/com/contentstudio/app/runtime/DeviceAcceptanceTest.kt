@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.contentstudio.app.MainActivity
@@ -208,6 +209,16 @@ class DeviceAcceptanceTest {
             val output = File(projectDir, relativeOutput)
             assertTrue("Rendered video is missing or empty", output.isFile && output.length() > 0)
             assertEquals("Bridge output size does not match the published file", output.length(), job.optLong("size"))
+
+            val playbackUri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                output,
+            )
+            val playbackBytes = context.contentResolver.openInputStream(playbackUri)?.use {
+                it.readBytes().size.toLong()
+            } ?: throw AssertionError("Gallery playback URI cannot open the rendered video")
+            assertEquals("Gallery playback stream is truncated", output.length(), playbackBytes)
 
             val gallery = runBlocking { StudioRepository.refreshGallery() }
             val galleryState = StudioRepository.galleryRefreshState.value
