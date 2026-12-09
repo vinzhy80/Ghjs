@@ -103,8 +103,8 @@ class BootstrapAptSecurityTest {
         val command = buildTermuxPrefixSymlinkRelocationCommand(prefix)
 
         assertTrue(command.contains("find \"$prefix\" -type l -exec sh -c"))
-        assertTrue(command.contains("readlink \"\\$link\""))
-        assertTrue(command.contains("ln -sfn \"\\$app_prefix\\$suffix\" \"\\$link\""))
+        assertTrue(command.contains("readlink \"\$link\""))
+        assertTrue(command.contains("ln -sfn \"\$app_prefix\$suffix\" \"\$link\""))
         assertTrue(command.contains("parent traversal"))
     }
 
