@@ -25,7 +25,7 @@ jobs:
 
       - name: Retrieve existing Test Lab JUnit and per-test logs
         env:
-          RAW_RESULTS_BASE: gs://test-lab-0ya2axh79d7tw-w7qs2kczuwtn2/2026-12-09_15:07:16.580715_umGS
+          RAW_RESULTS_BASE: gs://test-lab-0ya2axh79d7tw-w7qs2kczuwtn2/2026-12-09_15:21:56.378773_bjMP
         run: |
           set -euo pipefail
           mkdir -p artifacts/firebase-raw/test_cases
