@@ -14,7 +14,7 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 
 - Main source baseline: dcfa6c3828fbca1a4cc01dc4238a13082266ac96.
 - PR #67: media download memakai shared workspace name validator; backslash alias ditolak konsisten dengan AUD-136. Exact push/PR dan post-merge CI 48222656348 SUCCESS 2/2.
-- PR #68: explicit --project dengan workspace hilang/dihapus sekarang fail-closed sebelum download atau sebelum copy; tidak mengeluarkan status ok/projectFile null. Exact push/PR 48223048775 / 48223105905 dan post-merge 48223405187 SUCCESS 2/2.
+- PR #68 (AUD-140): explicit --project dengan workspace hilang/dihapus sekarang fail-closed sebelum download atau sebelum copy; tidak mengeluarkan status ok/projectFile null. Exact push/PR 48223048775 / 48223105905 dan post-merge 48223405187 SUCCESS 2/2.
 - CI post-merge PR #68: 255 Python tests, 78 Node tests, Android Kotlin compile, JVM tests, instrumentation-source compile PASS. No APK packaging.
 - Repository: 78 branch refs; 68 PR historis (37 merged,31 closed-unmerged), 0 open. No branch refs deleted.
 - Audit deliverable Phase 0: 84/100 (bukan readiness). Product readiness: 37/100 — NOT READY. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase1 unauthorized.
