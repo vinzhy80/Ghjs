@@ -2,6 +2,7 @@ package com.contentstudio.app.runtime
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -11,6 +12,7 @@ import android.provider.OpenableColumns
 import android.system.Os
 import android.system.OsConstants
 import android.util.Log
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -2108,6 +2110,9 @@ object LinuxRuntimeManager {
                     throw error
                 }
             } else {
+                check(
+                    ContextCompat.checkSelfPermission(context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+                ) { "Izin penyimpanan diperlukan untuk menyimpan video ke Galeri pada Android versi lama" }
                 @Suppress("DEPRECATION")
                 val moviesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES)
                 val targetDir = File(moviesDir, "ContentStudio")
