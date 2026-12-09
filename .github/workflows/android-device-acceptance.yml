@@ -112,6 +112,30 @@ jobs:
             --client-details matrixLabel="ContentStudio-physical-device-acceptance" \
             2>&1 | tee artifacts/firebase-test-lab.log
 
+      - name: Collect Firebase Test Lab matrix and device evidence
+        if: always()
+        run: |
+          mkdir -p artifacts/firebase-raw
+          MATRIX_ID="$(sed -n 's/.*Test \\[\\(matrix-[^]]*\\)\\] has been created.*/\\1/p' artifacts/firebase-test-lab.log 2>/dev/null | tail -n 1)"
+          if [ -n "$MATRIX_ID" ]; then
+            echo "Collecting Firebase Test Lab matrix: $MATRIX_ID"
+            gcloud firebase test android describe "$MATRIX_ID" --format=json > artifacts/firebase-test-matrix.json || {
+              echo "::warning::Could not retrieve Firebase Test Lab matrix details."
+            }
+          else
+            echo "::warning::Firebase Test Lab matrix ID was not found in the execution log."
+          fi
+          RAW_RESULTS_PATH="$(sed -n 's#.*Raw results will be stored in your GCS bucket at \\[https://console.developers.google.com/storage/browser/\\([^]]*\\)\\].*#\\1#p' artifacts/firebase-test-lab.log 2>/dev/null | tail -n 1 | sed 's#/*$##')"
+          if [ -n "$RAW_RESULTS_PATH" ]; then
+            echo "Collecting raw device results from gs://$RAW_RESULTS_PATH"
+            gcloud storage cp --recursive "gs://$RAW_RESULTS_PATH/**" artifacts/firebase-raw/ || {
+              echo "::warning::Could not copy all Firebase Test Lab raw device results."
+            }
+          else
+            echo "::warning::Firebase Test Lab raw-results bucket path was not found."
+          fi
+          find artifacts/firebase-raw -type f -printf '%p (%s bytes)\\n' 2>/dev/null | head -n 100 || true
+
       - name: Upload device acceptance evidence and build artifacts
         if: always()
         uses: actions/upload-artifact@v6
