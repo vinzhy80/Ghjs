@@ -313,6 +313,7 @@ object LinuxRuntimeManager {
     const val BRIDGE_BASE_URL = "http://127.0.0.1:$BRIDGE_PORT"
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    @Volatile
     private var setupInProgress = false
     private var bridgeProcess: Process? = null
     private var appContext: Context? = null
@@ -633,34 +634,40 @@ object LinuxRuntimeManager {
         if (_isReady.value && !forceRetry) return
 
         setupInProgress = true
+        _isReady.value = false
         _setupError.value = null
 
         scope.launch {
             try {
                 val paths = BootstrapInstaller.getPaths(context)
+                if (!RuntimeSetupGate.runAfterConfirmedShutdown(::shutdownServerCleanly) {
+                    // Bootstrap, scripts, and the production core are mutable runtime state.
+                    // Never replace them while an older Bridge process may still read them.
+                    BootstrapInstaller.install(context) { msg ->
+                        _setupMessage.value = msg
+                        appendLog("[1/4] $msg")
+                    }
+                    copyAssetToHome(context, "bionic-compat.js", "${paths.homeDir}/bionic-compat.js")
+                    copyAssetToHome(context, "studio-bridge.js", "${paths.homeDir}/studio-bridge.js")
+                    copyAssetToHome(context, "pty-bridge.py", "${paths.homeDir}/pty-bridge.py")
+                    val ptyBridge = File("${paths.homeDir}/pty-bridge.py")
+                    if (!ptyBridge.setExecutable(true, true) && !ptyBridge.canExecute()) {
+                        throw IllegalStateException("Tidak dapat mengaktifkan executable PTY bridge.")
+                    }
+                    extractStudioCore(context, "${paths.homeDir}/ContentStudio")
+                    File("${paths.homeDir}/ContentStudio/workspaces").mkdirs()
+                }) {
+                    throw RuntimeException("Bridge lama belum dipastikan berhenti; setup ulang dibatalkan.")
+                }
+
                 val prefix = paths.prefixDir
                 val home = paths.homeDir
 
-                // TAHAP 1: Ekstrak bootstrap-aarch64.zip -> $PREFIX
+                // TAHAP 1: Bootstrap, Bridge assets, dan production core sudah
+                // dipersiapkan setelah proses Bridge lama berhenti dengan terkonfirmasi.
                 _setupStage.value = 1
                 _setupMessage.value = "Menyiapkan sistem dasar Linux..."
-                appendLog("[1/4] Memeriksa bootstrap Linux di $prefix")
-                BootstrapInstaller.install(context) { msg ->
-                    _setupMessage.value = msg
-                    appendLog("[1/4] $msg")
-                }
-
-                // Salin aset bridge dan helper PTY ke $HOME/
-                copyAssetToHome(context, "bionic-compat.js", "$home/bionic-compat.js")
-                copyAssetToHome(context, "studio-bridge.js", "$home/studio-bridge.js")
-                try {
-                    copyAssetToHome(context, "pty-bridge.py", "$home/pty-bridge.py")
-                    File("$home/pty-bridge.py").setExecutable(true)
-                } catch (_: Exception) {}
-
-                // Ekstrak dapur produksi ContentStudio (AGENTS.md, .agents/skills/, engine/) ke $HOME/ContentStudio/
-                extractStudioCore(context, "$home/ContentStudio")
-                File("$home/ContentStudio/workspaces").mkdirs()
+                appendLog("[1/4] Bootstrap dan asset runtime siap; melanjutkan konfigurasi Linux.")
 
                 // TAHAP 2: Pasang & verifikasi libc++ terbaru + Node.js + npm-cli.js + Python + CA-Certificates
                 _setupStage.value = 2
@@ -1224,6 +1231,10 @@ object LinuxRuntimeManager {
     }
 
     fun ensureServerRunning(context: Context? = null): Boolean = withRuntimeLifecycleLock {
+        if (setupInProgress) {
+            appendLog("[runtime] Setup sedang mengubah runtime; permintaan start Bridge ditunda.")
+            return@withRuntimeLifecycleLock false
+        }
         val ctx = context ?: appContext ?: return@withRuntimeLifecycleLock false
         setApplicationContext(ctx)
         isIntentionalShutdown = false
