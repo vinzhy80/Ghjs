@@ -9,10 +9,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,7 +31,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.contentstudio.app.data.StudioSettings
 import com.contentstudio.app.runtime.GalleryFileItem
+import com.contentstudio.app.runtime.LinuxRuntimeManager
 import com.contentstudio.app.ui.theme.StudioPalette
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -113,6 +126,10 @@ fun StudioAssetSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = StudioPalette.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var exporting by remember(item.fullPath) { mutableStateOf(false) }
+    var exportMessage by remember(item.fullPath) { mutableStateOf<String?>(null) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.surface,
@@ -142,6 +159,41 @@ fun StudioAssetSheet(
             }
             if (item.path.isNotBlank()) {
                 StudioInfoRow("Lokasi", item.path)
+            }
+            if (item.type.equals("video", ignoreCase = true) && item.fullPath.isNotBlank()) {
+                Button(
+                    onClick = {
+                        if (!exporting) {
+                            exporting = true
+                            exportMessage = null
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    LinuxRuntimeManager.exportVideoToGallery(context, File(item.fullPath))
+                                }
+                                exportMessage = result.fold(
+                                    onSuccess = { "Video tersimpan ke Galeri Android (Movies/ContentStudio)." },
+                                    onFailure = { "Gagal menyimpan ke Galeri: ${it.message ?: "kesalahan tidak diketahui"}" },
+                                )
+                                exporting = false
+                            }
+                        }
+                    },
+                    enabled = !exporting,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (exporting) {
+                        CircularProgressIndicator()
+                    } else {
+                        Text("Simpan ke Galeri Android")
+                    }
+                }
+                exportMessage?.let {
+                    Text(
+                        text = it,
+                        fontSize = 12.sp,
+                        color = colors.textSecondary,
+                    )
+                }
             }
         }
     }
