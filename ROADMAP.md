@@ -1497,3 +1497,14 @@ Engine Tests run `48214043248` on exact merge SHA `f2801fb27b4c102705999cc691fb1
 - AUD-138 mencatat undefined `project_name` setelah hasil di-copy ke project. PR #66 menggantinya dengan `opts.project` dan menambahkan regression download→workspace copy→JSON success.
 - Exact-head push/PR `48220729663` / `48220737224`: SUCCESS 2/2; Python 253, Node 78, Android Kotlin/JVM/instrumentation-source compile PASS. Post-merge `48221065806` pada main `6cffdacba4b0f28a115d05d66f4be85cde7f98d8`: SUCCESS 2/2.
 - Batas egress: application proxy, bukan OS firewall/network namespace/seccomp; no physical-device/live provider E2E. Phase 0 masih IN PROGRESS/NOT ACCEPTED dan product readiness tetap 37/100 — NOT READY; audit deliverable 84/100 terpisah.
+
+
+### 2026-12-09 — PR #67: follow-up shared workspace name validation
+- PR #67 merged sebagai 57f520d203e49051728794e2fc822af8cd958bb1. media_fetcher._resolve_download_project_dir kini memakai validate_workspace_name() yang sama dengan CLI/router/workers; backslash tunggal dan path backslash bertingkat ditolak konsisten dengan AUD-136.
+- Exact push/PR checks dan post-merge run 48222656348 SUCCESS 2/2: 253 Python, 78 Node, Android Kotlin/JVM/instrumentation-source compile PASS.
+
+### 2026-12-09 — AUD-140 project download missing workspace fail-closed (PR #68)
+- PR #68 merged sebagai dcfa6c3828fbca1a4cc01dc4238a13082266ac96. Explicit --project workspace divalidasi sebelum cache/tool/network; bila root atau project tidak ada, download dibatalkan dengan error jelas. Workspace dicek ulang sebelum copy agar deletion saat unduhan tidak menghasilkan status ok dengan projectFile null.
+- Regression mencakup root/project hilang sebelum download, workspace dihapus saat download, dan jalur valid project-copy yang sudah ada. File Library tetap dipertahankan pada race case, tetapi command tidak mengeluarkan JSON success.
+- Exact PR head f55a9136af0991354a00af93f4f4f8f677e9be36; push 48223048775, PR 48223105905, dan post-merge 48223405187 semuanya SUCCESS 2/2. Python 255, Node 78, Android Kotlin/JVM/instrumentation-source compile PASS.
+- Product readiness tetap 37/100 NOT READY; audit deliverable 84/100 terpisah. Phase 0 IN PROGRESS/NOT ACCEPTED; Phase 1 unauthorized; no APK.
