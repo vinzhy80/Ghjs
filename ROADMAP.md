@@ -1344,3 +1344,10 @@ PR #47 merged ke main sebagai `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - PR #53 post-merge run `48208635033` pada `c94836fdca3a76fdfa4bc06aa0bd4a3889584bfb` SUCCESS, termasuk 192 Python tests dan seluruh Android compile/JVM/instrumentation-source jobs.
 - TTL membatasi usia bukti cache, bukan jaminan harga tidak berubah di antara verifikasi dan transaksi. Live provider verification tetap hard gate.
 - Product readiness tetap **37/100 — NOT READY**; audit deliverable 84/100 tetap metrik terpisah. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no APK packaging.
+
+### 2026-12-09 — Post-merge verification and Gemini project-tier safety
+
+- PR #54 post-merge run `48208857838` completed **SUCCESS** on exact main merge SHA `50ff73483aa9d23c0aa2c4ec6f75646a00cffaeb`: Python 193 tests and Android Kotlin/JVM/instrumentation-source jobs passed.
+- PR #55 is in progress. Gemini model-level Free Tier compatibility is not treated as proof that the Google AI Studio project is on the Free usage tier. Auto Router now excludes Gemini while that project-tier status is unknown; explicit manual selection remains available with a warning. Exact-head Python push/PR checks passed (193 tests); Android jobs still pending.
+- No live Gemini request or billing-tier verification was performed. The conservative exclusion avoids automatic use until the project tier can be confirmed.
+- Product readiness remains **37/100 — NOT READY**; Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no APK packaging.
