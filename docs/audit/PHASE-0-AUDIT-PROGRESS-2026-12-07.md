@@ -3719,3 +3719,34 @@ Daftar `tests/` pada main mencakup test Bridge auth, render lifecycle/delete-rac
 - Batas bukti: ini adalah **static source finding** dengan call graph yang ditelusuri. Belum dilakukan request HTTP runtime atau fault injection; belum ada tes yang dijalankan pada sesi ini. Jangan menyebut issue fixed.
 - Tidak ada production source yang diubah. Pengerjaan tetap dalam otorisasi Fase 0 audit; implementasi remediasi dicatat sebagai pekerjaan fase berikutnya setelah otorisasi yang sesuai. Product readiness tidak dinaikkan; skor tetap 37/100 karena belum ada acceptance evidence baru.
 
+
+
+## 106. Remediasi Master CLI ↔ Bridge untuk render dan penghapusan workspace — 2026-12-09
+
+### Temuan yang ditangani
+Berdasarkan P0-062 dan AUD-132 pada Section 105, PR #38 dibuat dari `main`, diuji, ditinjau, lalu di-merge.
+
+### Perubahan yang masuk baseline
+- `engine/studio_cli.py` sekarang mengambil token Bridge yang didelegasikan, menghapus token dari environment segera saat startup, dan mengirim `Authorization: Bearer` pada request Bridge.
+- `engine/operator.py` membaca token satu kali dari inherited fd 3 lalu hanya meneruskannya kepada child Master CLI. Import `subprocess` yang hilang juga ditambahkan; sebelumnya `run_studio_cli` akan menghasilkan AttributeError ketika mencoba menjalankan `subprocess.run`.
+- `studio-bridge.js` menyediakan fd 3 khusus untuk proses Agent Hub dan mengirim token melalui pipe tersebut, bukan argv atau stdin.
+- Render CLI menggunakan route canonical `POST /workspaces/{name}/render`; hasil hanya sukses jika Bridge mengembalikan `status=ok` dan `job_id` non-kosong. Fallback yang hanya mengubah `project.stage` lalu mengklaim render berhasil dihapus.
+- Penghapusan workspace sekarang mewajibkan respons Bridge yang mengonfirmasi nama workspace persis. Fallback `shutil.rmtree` lokal yang dapat melewati render/deletion guard dihapus.
+- Error Bridge terstruktur untuk pembuatan Channel dan penerapan Template tidak lagi ditutupi oleh fallback lokal.
+
+### Regression tests dan hasil
+PR #38: https://github.com/vinzhy80/Ghjs/pull/38
+- PR head `55241452445491763b14eaa36dc3a2e5317cc115`.
+- Engine Tests run `48193331957`: **SUCCESS** pada exact PR head.
+- Python deterministic tests: **162 passed**.
+- Node tests: **65 passed, 0 failed**; bridge JavaScript syntax/auth contract lulus.
+- Bootstrap shell syntax lulus.
+- Android `:app:compileDebugKotlin`, `:app:testDebugUnitTest`, dan `:app:compileDebugAndroidTestKotlin` lulus.
+- Main merge commit: `5645e6738033d477a4f34b0087f51b720ed32945`.
+- Post-merge Engine Tests run `48193637696` pada merge commit sedang berjalan saat Section ini dicatat; perbarui kesimpulan setelah run tersebut selesai.
+
+### Batas bukti dan status
+- Source-level P0-062 dan AUD-132 telah diperbaiki dan test contract-nya lulus pada exact PR head; penutupan permanen pada audit menunggu hasil regresi pasca-merge.
+- Tidak ada uji perangkat Android nyata, full UI→provider→render E2E, provider zero-cost live, atau Gallery/restart E2E yang dijalankan pada batch ini.
+- Tidak ada release APK yang dibangun.
+- Phase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Jangan mengubahnya menjadi selesai atau menaikkan readiness hanya berdasarkan batch ini.
