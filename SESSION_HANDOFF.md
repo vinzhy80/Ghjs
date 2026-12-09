@@ -919,3 +919,13 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - PR #56 and #57 post-merge CI both SUCCESS. PR #57 supplies a physical-device acceptance harness, but Firebase Test Lab workflow has NOT RUN; no physical device result is claimed.
 - Remaining hard gates: Firebase Test Lab on an actual supported ARM64 device, actual FFmpeg/FFprobe render, Gallery/MediaStore, restart/recovery, live provider zero-cost billing/price/quota/fallback, and full UI → Bridge → assets → render → Gallery journey. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; no release APK.
 - Next: finish post-merge run `48211944566`, then move to the next outstanding, evidenced Phase 0 blocker without repeating AUD-111 or other merged PRs.
+
+## Handoff — 9 December 2026 (after PR #58)
+
+- Main source merge `7ae6e9f16f067a545bcff2327d3e43b213ce2631`; main HEAD at checkpoint `a021f2aaf2c3041a0646f8f51c24dde0eba038e5`.
+- PR #58 merged AUD-111: context persistence failures are surfaced without discarding a successful AI reply; Android displays the warning. Exact PR head `e5a7988909c0f0a3f109450898e4a55fea00bc8e`; push/PR runs `48211579739` / `48211587824` SUCCESS.
+- PR #59 closed as duplicate; no duplicate merge.
+- Main post-merge run `48211944566` was still running at checkpoint.
+- Audit Section 117 commit `72d88af1ad700816dad02ac405072c8bad4e52e5`; roadmap `e56bf2f73b3feead7bff20593571901cb55d9306`; branch guide `f885cbf19b9df6d6e5ef73ac4f5f752354f50bd4`.
+- Product readiness 37/100 NOT READY; audit deliverable 84/100 separate. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. Physical Android, live provider billing/quota, and full E2E remain unverified. No APK packaging.
+- Next: verify `48211944566`; continue physical-device and live-provider acceptance, plus context-state corruption recovery. Avoid duplicate PR #58.
