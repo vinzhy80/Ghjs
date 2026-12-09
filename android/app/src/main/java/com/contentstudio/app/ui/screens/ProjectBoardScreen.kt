@@ -539,7 +539,7 @@ fun ProjectBoardScreen(
     // Recoverable status polling. A network/Bridge failure must not be
     // silently ignored: preserve the last progress and retry until status is
     // discovered, and keep polling while a render remains active.
-    LaunchedEffect(workspaceName, renderStatusLoaded) {
+    LaunchedEffect(workspaceName, isRendering, renderStatusLoaded) {
         while (RenderStatusPollingContract.shouldContinue(isRendering, renderStatusLoaded)) {
             val res = LinuxRuntimeManager.getRenderStatus(workspaceName)
             res.onSuccess { statusObj ->
