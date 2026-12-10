@@ -14,7 +14,11 @@ class AndroidEmulatorWorkflowTests(unittest.TestCase):
         self.assertIn("arch: x86_64", workflow)
         self.assertIn("bash android/scripts/download-bootstrap.sh x86_64", workflow)
         self.assertIn(":app:connectedDebugAndroidTest", workflow)
-        self.assertGreaterEqual(workflow.count("cd android"), 2)
+        self.assertIn('ROOT_DIR="$PWD"', workflow)
+        self.assertIn('cd "$ROOT_DIR/android"', workflow)
+        self.assertIn('"$ROOT_DIR/artifacts/android-emulator-logcat.txt"', workflow)
+        self.assertNotIn("(
+", workflow)
         self.assertGreaterEqual(workflow.count("./gradlew --no-daemon"), 3)
         self.assertNotIn("./android/gradlew", workflow)
         self.assertNotIn("firebase test android run", workflow.lower())
