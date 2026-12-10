@@ -117,12 +117,12 @@ class DeviceAcceptanceTest {
         assertEquals("MediaStore video content is truncated", expectedSize, bytes.size.toLong())
     }
 
-    private fun awaitRenderJob(jobId: String): JSONObject = runBlocking {
+    private fun awaitRenderJob(jobId: String, workspace: String = projectId): JSONObject = runBlocking {
         withTimeout(10 * 60 * 1000L) {
             while (true) {
                 val job = bridgeJson(
                     "GET",
-                    "/workspaces/$projectId/render/status",
+                    "/workspaces/$workspace/render/status",
                 )
                 assertEquals("Render status changed to another job", jobId, job.optString("id"))
                 when (job.optString("status")) {
@@ -368,7 +368,7 @@ class DeviceAcceptanceTest {
                 assertEquals("Bridge did not accept the TTS-backed render: ${start.optString("error")}", "ok", start.optString("status"))
                 val jobId = start.optString("job_id")
                 assertTrue("TTS-backed render returned no job identity", jobId.startsWith("render_"))
-                val job = awaitRenderJob(jobId)
+                val job = awaitRenderJob(jobId, ttsProjectId)
                 assertEquals("TTS-backed FFmpeg render failed: ${job.optString("error")}", "done", job.optString("status"))
 
                 val validation = job.optJSONObject("output_validation")
