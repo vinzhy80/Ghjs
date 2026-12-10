@@ -1276,3 +1276,10 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - The one live OpenRouter zero-cost request from run `48310129918` remains valid evidence for that provider smoke test only; it is not complete Android UI/workflow acceptance.
 - Continue only Phase 0. Remaining gates: post-merge CI #83; device acceptance after Firebase quota becomes available; full UI-driven AI→scenes/assets→TTS→render→Gallery acceptance; fix any newly reproduced device/runtime failures; final regression and evidence-backed Phase 0 review. Phase 1 unauthorized; release APK packaging deferred.
 - Branch cleanup remains a reconciliation task. Candidate source patches inspected so far are already represented on main; do not wholesale merge or prune divergent historical refs without reviewing unique source/test deltas. No branch deletion has been performed.
+
+### Post-merge verification update — PR #83
+
+- Post-merge Engine Tests run `48439674485` completed **SUCCESS** on exact merge SHA `cf49ce60088f1a51779977d253939fca0102af23`.
+- Both jobs passed: Python syntax/unit + shell/Node syntax and all Node tests; Android Kotlin production compile, JVM unit tests, and instrumentation-source compile.
+- Source baseline remains `main@cf49ce60088f1a51779977d253939fca0102af23`; the latest main commit may be documentation-only. No open PRs. Branch Guide and audit/roadmap checkpoints are refreshed separately.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED because the Android physical-device retest after PR #82 and the user-driven full production flow are still unverified. This successful CI does not close those gates.
