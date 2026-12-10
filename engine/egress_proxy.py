@@ -153,6 +153,7 @@ class _ProxyHandler(socketserver.StreamRequestHandler):
             raise _ProxyBlocked("HTTPS CONNECT port is not allowed")
         url = "https://" + _authority(parsed_authority) + "/"
         _parsed, _ip, _port, upstream = self._open_pinned(url, "https")
+        self.server.register_socket(upstream)
         try:
             self.request.sendall(
                 b"HTTP/1.1 200 Connection Established\r\n"
@@ -160,6 +161,7 @@ class _ProxyHandler(socketserver.StreamRequestHandler):
             )
             self._relay(self.request, upstream)
         finally:
+            self.server.unregister_socket(upstream)
             upstream.close()
 
     def _handle_http(self, method: str, target: str, headers):
@@ -171,6 +173,7 @@ class _ProxyHandler(socketserver.StreamRequestHandler):
         if parsed.username or parsed.password:
             raise _ProxyBlocked("Embedded credentials are not allowed")
         parsed, _ip, _port, upstream = self._open_pinned(target, "http")
+        self.server.register_socket(upstream)
         try:
             path = parsed.path or "/"
             if parsed.query:
@@ -197,6 +200,7 @@ class _ProxyHandler(socketserver.StreamRequestHandler):
             upstream.sendall(b"".join(outgoing))
             self._relay(self.request, upstream)
         finally:
+            self.server.unregister_socket(upstream)
             upstream.close()
 
     @staticmethod
@@ -229,9 +233,45 @@ class _ProxyHandler(socketserver.StreamRequestHandler):
 
 class _ThreadingProxyServer(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
-    daemon_threads = True
-    block_on_close = False
+    # The proxy owns the lifetime of both client and upstream sockets. Handler
+    # threads must not outlive the context manager and race Python/OpenSSL
+    # teardown after yt-dlp exits (including extractor-error paths).
+    daemon_threads = False
+    block_on_close = True
     request_queue_size = 32
+
+    def __init__(self, *args, **kwargs):
+        self._active_socket_lock = threading.Lock()
+        self._active_sockets = set()
+        super().__init__(*args, **kwargs)
+
+    def register_socket(self, connection):
+        with self._active_socket_lock:
+            self._active_sockets.add(connection)
+
+    def unregister_socket(self, connection):
+        with self._active_socket_lock:
+            self._active_sockets.discard(connection)
+
+    def process_request_thread(self, request, client_address):
+        self.register_socket(request)
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.unregister_socket(request)
+
+    def close_active_connections(self):
+        with self._active_socket_lock:
+            active = tuple(self._active_sockets)
+        for connection in active:
+            try:
+                connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                connection.close()
+            except OSError:
+                pass
 
 
 class PublicEgressProxy:
@@ -266,6 +306,10 @@ class PublicEgressProxy:
         self._thread = None
         if server is not None:
             server.shutdown()
+            # Close active clients and CONNECT upstreams before joining handler
+            # threads. This guarantees no daemon relay is left running when the
+            # Python runtime starts process-wide native-library finalization.
+            server.close_active_connections()
             server.server_close()
         if thread is not None:
             thread.join(timeout=5)
