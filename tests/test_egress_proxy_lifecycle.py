@@ -12,7 +12,7 @@ class EgressProxyLifecycleTests(unittest.TestCase):
         self.assertFalse(_ThreadingProxyServer.daemon_threads)
         self.assertTrue(_ThreadingProxyServer.block_on_close)
 
-    def test_shutdown_signals_registered_sockets_without_cross_thread_close(self):
+    def test_shutdown_signals_handlers_without_mutating_handler_owned_sockets(self):
         server = _ThreadingProxyServer(("127.0.0.1", 0), _ProxyHandler)
         client = Mock()
         upstream = Mock()
@@ -20,9 +20,10 @@ class EgressProxyLifecycleTests(unittest.TestCase):
             server.register_socket(client)
             server.register_socket(upstream)
             server.close_active_connections()
-            client.shutdown.assert_called_once_with(socket.SHUT_RDWR)
-            upstream.shutdown.assert_called_once_with(socket.SHUT_RDWR)
-            # Socket-owning request handlers perform their own final close().
+            self.assertTrue(server._shutdown_event.is_set())
+            # The coordinator must not race handler-owned socket/file objects.
+            client.shutdown.assert_not_called()
+            upstream.shutdown.assert_not_called()
             client.close.assert_not_called()
             upstream.close.assert_not_called()
         finally:

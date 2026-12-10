@@ -224,7 +224,7 @@ class _ProxyHandler(socketserver.StreamRequestHandler):
                     min(_RELAY_POLL_INTERVAL, remaining),
                 )
             except (OSError, ValueError):
-                # The context manager may close a socket from another thread.
+                # The peer may disappear while this handler is tearing down.
                 return
             if self.server._shutdown_event.is_set() or exceptional:
                 return
@@ -281,17 +281,12 @@ class _ThreadingProxyServer(socketserver.ThreadingTCPServer):
             self.unregister_socket(request)
 
     def close_active_connections(self):
+        # Only signal handler threads here. Do not call shutdown() or close()
+        # on sockets owned by another thread: socketserver's rfile/wfile
+        # wrappers share the same descriptor and must be finalized by their
+        # handler thread. Relay handlers poll this event at a bounded interval;
+        # request reads and upstream connects also have finite timeouts.
         self._shutdown_event.set()
-        with self._active_socket_lock:
-            active = tuple(self._active_sockets)
-        # Signal active handlers, but leave final close() to the handler that
-        # owns each socket. Closing a socket from this coordinator races the
-        # handler's socket.makefile()/relay teardown on Android's Python runtime.
-        for connection in active:
-            try:
-                connection.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
 
 
 class PublicEgressProxy:
