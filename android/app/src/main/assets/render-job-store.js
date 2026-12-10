@@ -119,26 +119,49 @@ function recoverRenderJobs(directory, onInterrupted = null) {
       continue;
     }
     if (!entry.endsWith('.json')) continue;
+
+    let job;
     try {
-      const job = JSON.parse(fs.readFileSync(file, 'utf8'));
-      const workspace = safeWorkspaceKey(job.workspace);
-      if (entry !== workspace + '.json' || !job.id || !job.status) continue;
-      if (job.status === 'running') {
-        if (typeof onInterrupted === 'function') {
-          try { onInterrupted(job); } catch (_) {}
-        }
-        job.status = 'interrupted';
-        job.progress = Math.min(Number(job.progress) || 0, 99);
-        job.step = 'Render terhenti karena Bridge dimulai ulang';
-        job.error = 'Bridge restart sebelum render selesai. Jalankan render ulang untuk membuat hasil baru.';
-        job.cancel_requested = false;
-        job.updated_at = new Date().toISOString();
-        persistRenderJob(job, directory);
-      }
-      jobs.set(workspace, job);
+      job = JSON.parse(fs.readFileSync(file, 'utf8'));
     } catch (_) {
-      // Ignore malformed manifests; never let one corrupt file block Bridge startup.
+      // An unreadable or malformed manifest is not safe to interpret as a job.
+      continue;
     }
+
+    let workspace;
+    try {
+      workspace = safeWorkspaceKey(job && job.workspace);
+    } catch (_) {
+      continue;
+    }
+    if (entry !== workspace + '.json' || !job.id || !job.status) continue;
+
+    if (job.status === 'running') {
+      if (typeof onInterrupted === 'function') {
+        try { onInterrupted(job); } catch (_) {}
+      }
+      const interrupted = {
+        ...job,
+        status: 'interrupted',
+        progress: Math.min(Number(job.progress) || 0, 99),
+        step: 'Render terhenti karena Bridge dimulai ulang',
+        error: 'Bridge restart sebelum render selesai. Jalankan render ulang untuk membuat hasil baru.',
+        cancel_requested: false,
+        updated_at: new Date().toISOString(),
+      };
+      try {
+        persistRenderJob(interrupted, directory);
+        Object.assign(job, interrupted);
+      } catch (error) {
+        // Keep the job visible in memory even if the recovery state cannot be
+        // persisted. Returning "idle" would hide an interrupted render.
+        Object.assign(job, interrupted, {
+          error: 'Bridge restart menghentikan render, tetapi status pemulihan gagal disimpan.',
+          persistence_error: true,
+        });
+      }
+    }
+    jobs.set(workspace, job);
   }
   return jobs;
 }
