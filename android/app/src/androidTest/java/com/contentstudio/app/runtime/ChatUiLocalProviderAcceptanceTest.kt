@@ -89,11 +89,11 @@ class ChatUiLocalProviderAcceptanceTest {
                     ).joinToString("")
                     val bytes = events.toByteArray(StandardCharsets.UTF_8)
                     val responseHeaders = (
-                        "HTTP/1.1 200 OK\\r\\n" +
-                        "Content-Type: text/event-stream; charset=utf-8\\r\\n" +
-                        "Cache-Control: no-cache\\r\\n" +
-                        "Connection: close\\r\\n" +
-                        "Content-Length: ${bytes.size}\\r\\n\\r\\n"
+                        "HTTP/1.1 200 OK\r\n" +
+                        "Content-Type: text/event-stream; charset=utf-8\r\n" +
+                        "Cache-Control: no-cache\r\n" +
+                        "Connection: close\r\n" +
+                        "Content-Length: ${bytes.size}\r\n\r\n"
                     ).toByteArray(StandardCharsets.US_ASCII)
                     socket.getOutputStream().apply {
                         write(responseHeaders)
