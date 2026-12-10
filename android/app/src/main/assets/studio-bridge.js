@@ -838,7 +838,7 @@ function getMemoryFilePath(project) {
     const cleanP = path.basename(String(project).trim());
     return path.join(WORKSPACES_DIR, cleanP, 'memory.json');
   }
-  return path.join(CACHE_DIR, 'user_preferences.json');
+  return path.join(CONTENT_STUDIO_DIR, '.cache', 'user_preferences.json');
 }
 
 function readMemory(project) {
@@ -4324,8 +4324,10 @@ const server = http.createServer(async (req, res) => {
       writeState(st);
       return sendJson(res, 200, { status: 'ok', workspace: created });
     } catch (e) {
-      const statusCode = ['RENDER_IN_PROGRESS', 'WORKSPACE_DELETING', 'WORKSPACE_EXISTS'].includes(e.code) ? 409 : 400;
-      return sendJson(res, statusCode, { status: 'error', error: e.message || 'Gagal membuat workspace' });
+      const statusCode = ['RENDER_IN_PROGRESS', 'WORKSPACE_DELETING', 'WORKSPACE_EXISTS'].includes(e.code)
+        ? 409
+        : (/^PERSISTENCE_/.test(e.code || '') ? 503 : 400);
+      return sendJson(res, statusCode, { status: 'error', code: e.code, error: e.message || 'Gagal membuat workspace' });
     }
   }
 
@@ -4528,7 +4530,7 @@ const server = http.createServer(async (req, res) => {
       const updatedProj = applyPatternToWorkspace(wsName, body);
       return sendJson(res, 200, { status: 'ok', project: updatedProj, scenes: updatedProj.scenes || [] });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal menerapkan pola ke proyek' });
+      return sendJson(res, /^PERSISTENCE_/.test(e.code || '') ? 503 : 400, { status: 'error', code: e.code, error: e.message || 'Gagal menerapkan pola ke proyek' });
     }
   }
 
@@ -4539,7 +4541,7 @@ const server = http.createServer(async (req, res) => {
       const result = promoteWorkspaceDna(wsName);
       return sendJson(res, 200, { status: 'ok', ...result });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal mempromosikan ritme ke DNA channel' });
+      return sendJson(res, /^PERSISTENCE_/.test(e.code || '') ? 503 : 400, { status: 'error', code: e.code, error: e.message || 'Gagal mempromosikan ritme ke DNA channel' });
     }
   }
 
@@ -4561,7 +4563,7 @@ const server = http.createServer(async (req, res) => {
       const kit = await generatePublishKit(wsName);
       return sendJson(res, 200, { status: 'ok', publish_kit: kit });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal membuat Publish Kit' });
+      return sendJson(res, /^PERSISTENCE_/.test(e.code || '') ? 503 : 400, { status: 'error', code: e.code, error: e.message || 'Gagal membuat Publish Kit' });
     }
   }
 
