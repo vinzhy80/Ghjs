@@ -116,40 +116,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           working-directory: ./android
-          script: |
-            set -eu
-            ROOT_DIR="$PWD/.."
-            ARTIFACT_DIR="$ROOT_DIR/artifacts"
-            mkdir -p "$ARTIFACT_DIR"
-            trap 'adb logcat -d > "$ARTIFACT_DIR/android-emulator-logcat.txt" 2>&1 || true' EXIT
-            adb wait-for-device
-
-            adb shell getprop ro.product.cpu.abi > "$ARTIFACT_DIR/device-abi.raw"
-            tr -d '\r' < "$ARTIFACT_DIR/device-abi.raw" > "$ARTIFACT_DIR/device-abi.txt"
-            grep -qx 'x86_64' "$ARTIFACT_DIR/device-abi.txt"
-
-            adb shell getprop ro.build.version.sdk > "$ARTIFACT_DIR/device-sdk.raw"
-            tr -d '\r' < "$ARTIFACT_DIR/device-sdk.raw" > "$ARTIFACT_DIR/device-sdk.txt"
-            read -r DEVICE_SDK < "$ARTIFACT_DIR/device-sdk.txt"
-            test "$DEVICE_SDK" -ge 35
-
-            ./gradlew --no-daemon --stacktrace \
-              -PcontentStudioEnableX86_64EmulatorAbi=true \
-              -Pandroid.testInstrumentationRunnerArguments.EXPECTED_TERMUX_ARCH=x86_64 \
-              -Pandroid.testInstrumentationRunnerArguments.notClass=com.contentstudio.app.runtime.OpenRouterFreeChatUiAcceptanceTest \
-              :app:connectedDebugAndroidTest
-
-            if [ "$RUN_LIVE_PROVIDER" = "true" ]; then
-              test -n "$OPENROUTER_API_KEY"
-              test -n "$OPENROUTER_FREE_MODEL"
-              ./gradlew --no-daemon --stacktrace \
-                -PcontentStudioEnableX86_64EmulatorAbi=true \
-                -Pandroid.testInstrumentationRunnerArguments.EXPECTED_TERMUX_ARCH=x86_64 \
-                -Pandroid.testInstrumentationRunnerArguments.class=com.contentstudio.app.runtime.OpenRouterFreeChatUiAcceptanceTest \
-                -Pandroid.testInstrumentationRunnerArguments.OPENROUTER_API_KEY="$OPENROUTER_API_KEY" \
-                -Pandroid.testInstrumentationRunnerArguments.OPENROUTER_FREE_MODEL="$OPENROUTER_FREE_MODEL" \
-                :app:connectedDebugAndroidTest
-            fi
+          script: bash scripts/run-emulator-acceptance.sh
 
       - name: Upload emulator JUnit, reports, provider evidence and logcat
         if: always()
