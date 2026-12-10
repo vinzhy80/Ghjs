@@ -4679,7 +4679,7 @@ Pada `LinuxRuntimeManager.copyAssetToHome()`, file script Bridge disalin langsun
 
 ### Validasi dan batas
 - Exact PR #89 head `148eb298da684d51b5e94664db9730ee5e13fa22`; PR run `48451206333` dan push run `48451147979`: SUCCESS. Python **285/285**, Node/Bridge **91/91**, Android Kotlin production compile, JVM tests, dan instrumentation-source compile lulus.
-- Post-merge run `48451567941` queued pada checkpoint ini.
+- Post-merge run `48451567941` pada merge SHA `35804bc4236236661de77fddc7106bd82edc3aab`: SUCCESS untuk Python/unit, Node/Bridge 91/91, Android production Kotlin compile, JVM tests, dan instrumentation-source compile.
 - Engine Tests hanya compile instrumentation; test tool round-trip belum dieksekusi di perangkat Android fisik.
 - Test membuktikan pembuatan project/script/scenes melalui Master CLI. Belum membuktikan pencarian/pengunduhan aset stok, penugasan visual, atau keseluruhan pipeline UI hingga video.
 
