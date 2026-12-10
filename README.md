@@ -10,22 +10,22 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 - Peta semua branch dan keputusan retensi/pembersihan: [docs/BRANCH-GUIDE.md](docs/BRANCH-GUIDE.md).
 - Aturan kerja lintas sesi: PROJECT_MEMORY.md dan SESSION_HANDOFF.md.
 
-## Status terkini — 10 Desember 2026 (PR #82–#87 terintegrasi)
+## Status terkini — 10 Desember 2026 (PR #82–#88 terintegrasi)
 
-- Baseline produk: `main@654b7eda6fba0c82d6c428f8dc7dc414f53b4ec7`. PR #82–#87 merged. Tidak ada PR terbuka pada pemeriksaan terakhir.
+- Baseline produk: `main@7e30be117aa277507a2a000bdf20fdb959d42351`. PR #82–#88 merged. Tidak ada PR terbuka pada pemeriksaan terakhir.
 - PR #82 (`60deb6f9ede7f873eec10eb5934cebe5a483548e`): hardening bootstrap Termux/CA, relokasi symlink paket ke prefix privat, instalasi paket fail-closed, dan kompatibilitas respons Gallery. Post-merge Engine Tests `48438322817` SUCCESS.
 - PR #83 (`cf49ce60088f1a51779977d253939fca0102af23`): persistensi transisi render job dan pemulihan status interrupted saat manifest gagal ditulis. Exact-head runs `48439033387` / `48439390932` dan post-merge run `48439674485` SUCCESS.
 - PR #84 (`3eb51fc600014ccd663871d01c16d4b82d943f29`, AUD-149): strict no-follow JSON reads dan atomic persistence untuk Channel DNA, Living Patterns, serta global/project Memory. Exact-head runs `48441781072` / `48441790946` dan post-merge run `48442216146` SUCCESS.
 - PR #85 (`fdf42fd38b2fdc7a0d4de143983613d34c476726`, AUD-150): Compose instrumentation Home → Chat UI → ChatController → Bridge → engine via OpenAI-compatible loopback; fallback provider dimatikan; stream response dan isi riwayat sesi diverifikasi. Exact-head run `48446744629` dan post-merge run `48447135519` SUCCESS.
 - PR #86 (`7ddcc126ecb65c751bbf6c8d7d08733cab521426`): isolasi test agar workspace/sesi pengguna sebelumnya dipulihkan, sesi QA dibuat terpisah, dan hanya sesi QA yang dihapus. Exact-head PR run `48447268158` dan post-merge run `48447928987` SUCCESS.
-- PR #87 (`654b7eda6fba0c82d6c428f8dc7dc414f53b4ec7`, AUD-151): instrumentation terpisah untuk Edge neural TTS gratis → FFprobe → render FFmpeg dengan visual lokal → verifikasi audio non-silent → Gallery. Exact-head PR run `48448948955` dan post-merge run `48449296374` SUCCESS untuk Python/unit, Kotlin production compile, JVM tests, dan instrumentation-source compile.
-- Push CI PR #86 run `48447246978` sempat gagal karena Maven Central HTTP 429 saat dependency resolution; exact-head PR dan post-merge runs lulus. Ini throttling eksternal, bukan source compile failure.
-- Batas bukti: seluruh Engine Tests mengompilasi instrumentation source; belum ada eksekusi test Chat UI atau TTS baru pada perangkat. Loopback mock dan Edge TTS instrumentation harus dijalankan di Android ARM64; mock bukan pengganti provider live AI.
+- PR #87 (`654b7eda6fba0c82d6c428f8dc7dc414f53b4ec7`, AUD-151): instrumentation Edge neural TTS gratis → FFprobe → render FFmpeg dengan visual lokal → verifikasi audio non-silent → Gallery. Exact-head PR run `48448948955` dan post-merge run `48449296374` SUCCESS.
+- PR #88 (`7e30be117aa277507a2a000bdf20fdb959d42351`, AUD-152): Edge TTS dipin ke `7.4.2`, versi terpasang diverifikasi, dan endpoint mengembalikan 503 bila dependency tidak dapat dipasang/diverifikasi. Exact-head push runs `48449912214` / `48449894983` SUCCESS; Python 285/285, Node 91/91, Kotlin production compile, JVM tests, dan instrumentation-source compile lulus. Post-merge run `48450347383` masih queued pada checkpoint ini.
+- Batas bukti: CI mengompilasi instrumentation source; belum menjalankan Chat UI/TTS tests pada perangkat. Edge TTS memakai layanan online Microsoft Edge tanpa API key/provider berbayar, tetapi memerlukan internet dan bukan offline TTS.
 - Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Fase 1 belum diotorisasi. Release APK packaging tetap ditunda. Skor dan persentase progres tidak digunakan.
 
 ## Blocker Fase 0
 
-1. Jalankan seluruh instrumentation suite pada Android ARM64 fisik setelah PR #82–#87, termasuk bootstrap/PIP CA, Chat UI local-provider, Edge TTS → FFmpeg render → Gallery, FFmpeg/FFprobe, Gallery/MediaStore, playback/delete, dan app/Bridge restart. Firebase Test Lab sebelumnya pernah menolak alokasi dengan `TEST_QUOTA_EXCEEDED`.
+1. Jalankan seluruh instrumentation suite pada Android ARM64 fisik setelah PR #82–#88, termasuk bootstrap/PIP CA, Chat UI local-provider, Edge TTS → FFmpeg render → Gallery, FFmpeg/FFprobe, Gallery/MediaStore, playback/delete, dan app/Bridge restart. Firebase Test Lab sebelumnya pernah menolak alokasi dengan `TEST_QUOTA_EXCEEDED`.
 2. Jalankan acceptance terpisah dengan provider AI free-tier live yang terverifikasi: Chat UI → provider → respons streaming → riwayat sesi. Loopback mock hanya menguji jalur UI/Bridge/engine secara deterministik, bukan pengganti provider live.
 3. Jalankan pipeline produksi penuh dari prompt → script/scenes → sumber/generasi aset → TTS/audio → FFmpeg render → FFprobe → Gallery; instrumentation TTS saat ini memakai visual lokal deterministik, bukan seluruh proses generasi aset.
 4. Verifikasi Gallery/MediaStore, refresh/retry, playback, delete, dan last-known-good state pada perangkat.
