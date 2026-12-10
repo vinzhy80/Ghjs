@@ -21,6 +21,7 @@ class AndroidDeviceWorkflowDefaultsTests(unittest.TestCase):
         self.assertIn("OPENROUTER_API_KEY", workflow)
         self.assertIn("OPENROUTER_FREE_MODEL", workflow)
         self.assertIn("--environment-variables", workflow)
+        self.assertIn("EXPECTED_TERMUX_ARCH=aarch64", workflow)
         self.assertIn("artifacts/openrouter-free-live.json", workflow)
 
 
