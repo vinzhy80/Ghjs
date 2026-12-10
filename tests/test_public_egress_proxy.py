@@ -230,7 +230,7 @@ class PublicEgressProxyTests(unittest.TestCase):
         try:
             with PublicEgressProxy() as proxy:
                 parsed_proxy = urllib.parse.urlsplit(proxy.proxy_url)
-                with patch("engine.fetch._resolve_public_http_target", side_effect=public_target), \
+                with patch("engine.egress_proxy.resolve_public_http_target", side_effect=public_target), \
                      patch("engine.egress_proxy.socket.create_connection", side_effect=route_pinned_connection):
                     first = proxy_request(parsed_proxy.hostname, parsed_proxy.port,
                                           "http://cdn.example.org/redirect", "cdn.example.org")
