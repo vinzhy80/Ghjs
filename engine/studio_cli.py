@@ -149,7 +149,9 @@ def read_json_file_strict(file_path: str, default: Any = None) -> Any:
 
 def read_json_list_strict(file_path: str, label: str) -> List[Any]:
     value = read_json_file_strict(file_path, [])
-    if not isinstance(value, list):
+    if not isinstance(value, list) or any(
+        not isinstance(item, dict) for item in value
+    ):
         raise ValueError(f"Format {label} tidak valid; data lama dipertahankan")
     return value
 
