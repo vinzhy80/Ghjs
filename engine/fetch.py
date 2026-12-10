@@ -143,10 +143,13 @@ class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
     def https_open(self, req):
         _parsed, pinned_ip = _resolve_public_http_target(req.full_url)
         return self.do_open(
-            lambda host, **kwargs: _PinnedHTTPSConnection(host, pinned_ip=pinned_ip, **kwargs),
+            lambda host, **kwargs: _PinnedHTTPSConnection(
+                host,
+                pinned_ip=pinned_ip,
+                context=self._context,
+                **kwargs,
+            ),
             req,
-            context=self._context,
-            check_hostname=self._check_hostname,
         )
 
 
