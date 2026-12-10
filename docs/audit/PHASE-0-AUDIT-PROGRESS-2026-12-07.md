@@ -4604,3 +4604,31 @@ Pada `LinuxRuntimeManager.copyAssetToHome()`, file script Bridge disalin langsun
 - Physical-device execution dan bukti hasil JUnit/logcat tetap OPEN.
 - Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; full script/scenes/assets/TTS/render/Gallery workflow juga tetap OPEN. Fase 1 belum diotorisasi dan release APK tetap ditunda.
 
+
+
+## 143. AUD-151 — belum ada perangkat acceptance untuk neural TTS yang benar-benar dimux ke video — 10 December 2026
+
+### Gap
+- Render fixture yang sudah ada memakai klip visual lokal dan tidak menguji hasil neural TTS aktual sebagai input audio project.
+- Keberadaan stream audio pada MP4 saja tidak cukup membuktikan TTS terdengar; render bisa tetap memiliki silent audio stream.
+
+### Remediasi — PR #87
+- PR #87 merged ke `main` sebagai `654b7eda6fba0c82d6c428f8dc7dc414f53b4ec7`.
+- Menambahkan `test04_free_neural_tts_is_muxed_into_real_render_and_gallery` sebagai tes terpisah agar kegagalan layanan TTS tidak merusak fixture bukti restart dari tes sebelumnya.
+- Test membuat workspace QA terisolasi, memanggil route TTS yang sama dengan Voice Studio menggunakan suara Edge Brian tanpa API key, dan memverifikasi MP3 dengan FFprobe.
+- Test membuat visual klip lokal deterministik, memasang file TTS pada `project.audio.vo_file`, lalu menjalankan render Bridge/FFmpeg sebenarnya.
+- Hasil video diperiksa dengan metadata FFprobe dan FFmpeg `volumedetect`; mean volume harus terukur dan bukan `-inf`, sehingga silent track tidak lolos sebagai voiceover.
+- Gallery harus mengindeks output video; workspace QA dihapus setelah test.
+
+### Validasi dan batas
+- Exact PR #87 head `a355959a43ffd9dd99bd5ff8d28f70d3e77ae231`; Engine Tests PR run `48448948955`: SUCCESS. Python/unit, Kotlin production compile, JVM tests, dan instrumentation-source compile lulus.
+- Post-merge Engine Tests run `48449296374` pada merge SHA `654b7eda6fba0c82d6c428f8dc7dc414f53b4ec7`: Python SUCCESS; Android compile masih berjalan pada checkpoint ini.
+- Test belum dieksekusi pada Android fisik. Engine Tests hanya compile instrumentation source.
+- Implementasi saat ini menginstal paket `edge-tts` secara otomatis melalui pip jika belum tersedia, lalu memanggil layanan neural TTS eksternal. Ini tidak membutuhkan API key/provider berbayar, tetapi memerlukan internet, bukan offline, dan ketersediaan layanan pihak ketiga dapat berubah.
+- Live Edge TTS request dan hasil muxed non-silent masih menunggu Firebase Test Lab ARM64/local-device execution.
+
+### Status
+- AUD-151 instrumentation implementation merged; deterministic source compile lulus pada exact PR head.
+- Physical-device execution dan bukti JUnit/logcat masih OPEN.
+- Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Live provider AI, Chat UI physical execution, full script/scenes/assets/TTS/render/Gallery, dan restart acceptance tetap harus dibuktikan di perangkat.
+
