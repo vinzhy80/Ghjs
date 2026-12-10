@@ -60,7 +60,7 @@ class MediaAcquisitionAcceptanceTest {
             val paths = BootstrapInstaller.getPaths(context)
             val studioRoot = File(paths.homeDir, "ContentStudio")
             val projectId = "qa_media_acquisition_${System.currentTimeMillis()}"
-            val workspace = File(studioRoot, "workspaces/\$projectId")
+            val workspace = File(studioRoot, "workspaces/$projectId")
             val assetsDir = File(workspace, "assets")
             assertTrue("Cannot create isolated QA workspace", assetsDir.mkdirs() || assetsDir.isDirectory)
             File(workspace, "audio").mkdirs()
@@ -81,9 +81,9 @@ class MediaAcquisitionAcceptanceTest {
 
             val update = runInRuntime(
                 context,
-                """cd "$HOME/ContentStudio" &&
+                """cd "${'$'}HOME/ContentStudio" &&
                    python3 engine/media_fetcher.py update-ytdlp &&
-                   "$HOME/.cache/bin/yt-dlp" --version""".trimIndent(),
+                   "${'$'}HOME/.cache/bin/yt-dlp" --version""".trimIndent(),
             )
             val version = Regex("""\d{4}\.\d{2}\.\d{2}(?:\.\d+)?""")
                 .findAll(update.output)
@@ -96,12 +96,12 @@ class MediaAcquisitionAcceptanceTest {
             }
 
             if (ytDlpReady) {
-                val searchJson = File(paths.tmpDir, "media-search-\$projectId.json")
+                val searchJson = File(paths.tmpDir, "media-search-$projectId.json")
                 searchJson.parentFile?.mkdirs()
                 searchJson.delete()
                 val search = runInRuntime(
                     context,
-                    """cd "$HOME/ContentStudio" &&
+                    """cd "${'$'}HOME/ContentStudio" &&
                        python3 engine/media_fetcher.py search --query 'Sintel trailer Blender Foundation' --source ytdlp --type video --limit 1 > "${searchJson.absolutePath}"""".trimIndent(),
                 )
                 try {
@@ -119,21 +119,21 @@ class MediaAcquisitionAcceptanceTest {
                     searchJson.delete()
                 }
 
-                val downloadJson = File(paths.tmpDir, "media-download-\$projectId.json")
+                val downloadJson = File(paths.tmpDir, "media-download-$projectId.json")
                 downloadJson.delete()
                 val download = runInRuntime(
                     context,
-                    """cd "$HOME/ContentStudio" &&
-                       python3 engine/media_fetcher.py download --url 'https://media.w3.org/2010/05/sintel/trailer.mp4' --project '\$projectId' > "${downloadJson.absolutePath}"""".trimIndent(),
+                    """cd "${'$'}HOME/ContentStudio" &&
+                       python3 engine/media_fetcher.py download --url 'https://media.w3.org/2010/05/sintel/trailer.mp4' --project '$projectId' > "${downloadJson.absolutePath}"""".trimIndent(),
                 )
                 try {
                     assertTrue("yt-dlp real-media download failed (exit=${download.exitCode}): ${download.output}", download.exitCode == 0)
                     assertTrue("yt-dlp download returned no result JSON", downloadJson.isFile)
                     val result = JSONObject(downloadJson.readText(Charsets.UTF_8))
-                    assertTrue("yt-dlp did not return status=ok: \$result", result.optString("status") == "ok")
+                    assertTrue("yt-dlp did not return status=ok: $result", result.optString("status") == "ok")
                     val qa = result.optJSONObject("qa")
                     assertNotNull("Downloaded media has no FFprobe QA result", qa)
-                    assertTrue("Downloaded media failed FFprobe QA: \$qa", qa!!.optBoolean("passed"))
+                    assertTrue("Downloaded media failed FFprobe QA: $qa", qa!!.optBoolean("passed"))
                     val projectPath = result.optString("projectFile")
                     assertTrue("yt-dlp result has no projectFile path", projectPath.isNotBlank())
                     val projectFile = File(studioRoot, projectPath)
@@ -153,19 +153,19 @@ class MediaAcquisitionAcceptanceTest {
                 failures += "YouTube search and yt-dlp download were not run because binary installation failed"
             }
 
-            val stockOut = "workspaces/\$projectId/assets/stock-scrape-qa.jpg"
-            val stockJson = File(paths.tmpDir, "stock-scrape-\$projectId.json")
+            val stockOut = "workspaces/$projectId/assets/stock-scrape-qa.jpg"
+            val stockJson = File(paths.tmpDir, "stock-scrape-$projectId.json")
             stockJson.delete()
             val stock = runInRuntime(
                 context,
-                """cd "$HOME/ContentStudio" &&
-                   python3 engine/assets/stock_worker.py --project '\$projectId' --out '\$stockOut' --query 'nature landscape' --aspect-ratio '16:9' > "${stockJson.absolutePath}"""".trimIndent(),
+                """cd "${'$'}HOME/ContentStudio" &&
+                   python3 engine/assets/stock_worker.py --project '$projectId' --out '$stockOut' --query 'nature landscape' --aspect-ratio '16:9' > "${stockJson.absolutePath}"""".trimIndent(),
             )
             try {
                 assertTrue("Stock scraper command failed (exit=${stock.exitCode}): ${stock.output}", stock.exitCode == 0)
                 assertTrue("Stock scraper returned no result JSON", stockJson.isFile)
                 val result = JSONObject(stockJson.readText(Charsets.UTF_8))
-                assertTrue("Stock scraper did not return status=ok: \$result", result.optString("status") == "ok")
+                assertTrue("Stock scraper did not return status=ok: $result", result.optString("status") == "ok")
                 assertTrue("Stock scraper has no source provider", result.optString("provider").isNotBlank())
                 val asset = File(studioRoot, result.optString("file"))
                 assertTrue("Scraped stock asset is missing or empty", asset.isFile && asset.length() > 0)
@@ -184,10 +184,10 @@ class MediaAcquisitionAcceptanceTest {
                 assertNotNull("Gallery did not index the QA workspace", project)
                 val rawNames = project!!.raw.map { it.name }.toSet()
                 downloadedProjectName?.let {
-                    assertTrue("Gallery is missing the yt-dlp downloaded video \$it", it in rawNames)
+                    assertTrue("Gallery is missing the yt-dlp downloaded video $it", it in rawNames)
                 }
                 scrapedAssetName?.let {
-                    assertTrue("Gallery is missing the scraped stock image \$it", it in rawNames)
+                    assertTrue("Gallery is missing the scraped stock image $it", it in rawNames)
                 }
                 assertTrue(
                     "Gallery contains neither the yt-dlp nor stock-scraper result",
