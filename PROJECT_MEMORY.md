@@ -1136,3 +1136,20 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Phase 0 remains IN PROGRESS / NOT ACCEPTED. Phase 1 remains unauthorized. APK release remains deferred. Numeric progress/readiness scores remain retired.
 - Next: finish PR #86 exact-head CI and merge; then execute the full instrumentation suite on ARM64 when Firebase Test Lab quota or a local QA device is available. Separately run the live free-provider and complete production content-to-video workflow, then inspect JUnit/logcat/artifacts before closing Phase 0.
 
+
+
+## Verified checkpoint — 10 December 2026 (PR #82–#86 integrated)
+
+- Product source baseline: `main@7ddcc126ecb65c751bbf6c8d7d08733cab521426`. PR #82–#86 merged; no open PR remained at the last repository check.
+- PR #82 (`60deb6f9ede7f873eec10eb5934cebe5a483548e)): Termux bootstrap/CA hardening, private-prefix package symlink relocation, fail-closed package extraction, and current/legacy Gallery response compatibility. Post-merge Engine Tests `48438322817`: SUCCESS.
+- PR #83 (`cf49ce60088f1a51779977d253939fca0102af23)): render job persistence and interrupted-state recovery when manifest writes fail. Exact-head runs `48439033387` / `48439390932` and post-merge run `48439674485`: SUCCESS.
+- PR #84 / AUD-149 (`3eb51fc600014ccd663871d01c16d4b82d943f29)): strict no-follow JSON reads and atomic persistence for Channel DNA, Living Patterns, global/project Memory; persistence failures are surfaced rather than reported as success. Exact-head runs `48441781072` / `48441790946` and post-merge run `48442216146`: SUCCESS.
+- PR #85 / AUD-150 (`fdf42fd38b2fdc7a0d4de143983613d34c476726)): adds Compose instrumentation for Home prompt → Chat UI → ChatController → Bridge → engine using a loopback OpenAI-compatible SSE endpoint. Auto fallback is disabled; the test verifies the provider request, streamed assistant output in Chat UI, and persisted user/assistant history. No external provider request, real credential, or provider cost is used. Exact-head PR run `48446744629` and post-merge run `48447135519`: SUCCESS.
+- PR #86 (`7ddcc126ecb65c751bbf6c8d7d08733cab521426)): test isolation now captures/restores previous workspace and session, asserts a distinct QA session, deletes only the QA session, and restores prior selection. Exact-head PR Engine Tests run `48447268158`: SUCCESS (Python/unit, Android Kotlin production compile, JVM tests, instrumentation-source compile). Push run `48447246978` failed at dependency resolution because Maven Central returned HTTP 429; this is external throttling, not a source compilation failure. Post-merge run `48447928987` had Python SUCCESS and Android job still running at checkpoint.
+- No release APK was built or packaged. CI's Android task compiles instrumentation source; it does not execute the test on a physical device.
+- Physical Android acceptance remains OPEN: prior Firebase Test Lab attempts `48394353849` and `48395932272` were rejected before device allocation with `TEST_QUOTA_EXCEEDED`. Do not claim post-fix PIP CA, Gallery/MediaStore, playback/delete, app/Bridge restart, or Chat UI instrumentation execution on a device.
+- The local mock test proves the deterministic UI/Bridge/engine route only when it is executed; it is not a substitute for live zero-cost provider acceptance or the full script/scenes/assets/TTS/render/Gallery production flow.
+- One OpenRouter free request `48310129918` remains evidence for a single successful zero-cost provider smoke test only.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED. Phase 1 remains unauthorized. APK release remains deferred. Numeric progress/readiness scores remain retired.
+- Next: verify post-merge run `48447928987` reaches terminal SUCCESS; execute the full instrumentation suite on ARM64 when Firebase Test Lab quota or a local QA device is available; separately run live free-provider and complete production content-to-video acceptance, then inspect JUnit/logcat/artifacts before closing Phase 0.
+
