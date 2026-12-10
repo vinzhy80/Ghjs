@@ -25,7 +25,7 @@ class AndroidEmulatorWorkflowTests(unittest.TestCase):
         self.assertIn("OpenRouterFreeChatUiAcceptanceTest", workflow)
         self.assertIn("android.testInstrumentationRunnerArguments.notClass", workflow)
         self.assertIn("OPENROUTER_FREE_MODEL", workflow)
-        self.assertIn("generation", workflow)
+        self.assertIn("artifacts/openrouter-free-live.json", workflow)
 
     def test_emulator_abi_is_opt_in_and_shipped_default_remains_arm64(self):
         gradle = Path("android/app/build.gradle.kts").read_text(encoding="utf-8")
