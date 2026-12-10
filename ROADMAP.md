@@ -4,7 +4,7 @@
 
 - Repository: `vinzhy80/Ghjs`
 - Baseline audit awal: branch `main`, commit `ca2a5287167e40b5908f9310cf3f8b10d8af34af`.
-- Baseline terbaru yang diperiksa: branch `main`, commit `5201824f1f1714c4c579b0005ef73ed2c60d72fb` (9 Desember 2026; source baseline sesudah PR #65).
+- Baseline source produk terbaru: `main@cf49ce60088f1a51779977d253939fca0102af23` (PR #82 dan #83 terintegrasi; Branch Guide terbaru berada pada main commit `3e8cc910e392f92823b0390317e2598cfc4ea1c9`).
 - Dokumen dibuat pada: 2026-12-06
 - Status keseluruhan: **IN PROGRESS — belum siap digunakan**
 - Product readiness terakhir (9 Desember 2026): **NOT READY**. Ini metrik kesiapan produk; bukan skor kelengkapan audit.
@@ -1602,3 +1602,16 @@ Pemilik proyek menghentikan seluruh persentase progres dan scorecard numerik, te
 - Separate QA Engine Tests run `48320408430`: SUCCESS.
 - Live zero-cost provider proof remains valid from run `48310129918` (`liquid/lfm-3-1.7b:free`, actual usage cost 0, non-empty 128-token response, unchanged free quota). This is a provider smoke test, not a complete user-driven AI→assets→render UI flow.
 - Phase 0 **IN PROGRESS / NOT ACCEPTED**. Do not mark Android runtime, FFmpeg/FFprobe, Bridge render, Gallery/MediaStore, playback/delete, or app/Bridge restart acceptance as passed until the new physical-device test finishes and its raw JUnit/logcat are inspected. Phase 1 unauthorized; release APK deferred.
+
+
+### 2026-12-10 — PR #82 / #83 integration and current acceptance boundary
+
+- PR #82 merged to main as `60deb6f9ede7f873eec10eb5934cebe5a483548e`. It integrates the safe Termux `./` symlink-manifest path, app-private package symlink/CA relocation for APT packages, fail-closed extraction/setup behavior, and Bridge Gallery response compatibility. Post-merge Engine Tests run `48438322817` completed SUCCESS.
+- PR #83 merged to main as `cf49ce60088f1a51779977d253939fca0102af23`. It persists candidate render-job snapshots before mutating live state, retains terminal failure visibility when manifest persistence fails, and keeps restart-interrupted jobs visible if the recovery write fails. Three `ENOSPC` fault-injection regressions cover these cases.
+- Exact-head PR #83 push run `48439033387` and PR run `48439390932` both completed SUCCESS on `716173fb479b601a97da6dbbcd951defb3dc2332`, including Python/Node tests, Kotlin production compilation, JVM tests, and instrumentation-source compilation.
+- PR #83 post-merge run `48439674485` on exact merge SHA `cf49ce60088f1a51779977d253939fca0102af23`: Python/Node job SUCCESS; Android Kotlin/JVM/instrumentation-source job was still IN PROGRESS at the latest check. Do not record this run as fully successful until the second job completes.
+- No open product PR remained after PR #83. No release APK was built or packaged.
+- Physical-device retest after PR #82's bootstrap/CA/Gallery fixes remains unverified: prior Test Lab attempts `48394353849` and `48395932272` were blocked before device allocation by `TEST_QUOTA_EXCEEDED`. Do not treat these as runtime failures or as passing tests.
+- The existing Android device acceptance suite covers bootstrap/runtime, FFmpeg/FFprobe, a Bridge render from a QA fixture project, Gallery, MediaStore, playback, deletion, and app/Bridge restart. It still does not prove the full user-driven Chat UI → live AI → script/scenes → asset sourcing/generation → TTS/audio → render → Gallery flow.
+- The OpenRouter free-model live request `48310129918` remains valid evidence of one real zero-cost provider request (actual usage cost `0`, non-empty response, no free-tier quota change); it is not evidence of complete Android UI acceptance.
+- Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Phase 1 is not authorized. Release APK packaging remains deferred until all core acceptance gates pass and the owner authorizes it.
