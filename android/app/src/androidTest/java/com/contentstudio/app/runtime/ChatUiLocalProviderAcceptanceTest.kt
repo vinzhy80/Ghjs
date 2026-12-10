@@ -128,7 +128,10 @@ class ChatUiLocalProviderAcceptanceTest {
             }
             val saved = StudioApiClient.postBlocking("/api/settings/providers", configPayload)
             assertTrue("Could not install isolated local provider config: ${saved.body}", saved.isOk)
-            ChatController.setHubSelection("custom", "qa-model", "medium")
+            val activeModels = runBlocking { StudioRepository.refreshModels() }
+            assertEquals("Custom local QA provider was not loaded from Bridge settings", "custom", activeModels.activeProvider)
+            assertEquals("qa-model", activeModels.activeModel)
+            ChatController.applyHubSnapshot(activeModels.activeProvider, activeModels.activeModel, activeModels.effort)
             ChatController.setHubQuotaStatus("ok")
             LinuxRuntimeManager.setActiveWorkspace("")
 
@@ -196,16 +199,16 @@ class ChatUiLocalProviderAcceptanceTest {
             } else {
                 providerConfig.delete()
             }
-            if (providerConfig.exists()) {
-                runCatching {
-                    val restored = LinuxRuntimeManager.getHubSettings()
-                    if (restored != null) {
-                        ChatController.applyHubSnapshot(
-                            restored.activeProvider,
-                            restored.activeModel,
-                            restored.effort,
-                        )
-                    }
+            runCatching {
+                val restored = LinuxRuntimeManager.getHubSettings()
+                if (restored != null) {
+                    ChatController.applyHubSnapshot(
+                        restored.activeProvider,
+                        restored.activeModel,
+                        restored.effort,
+                    )
+                } else {
+                    ChatController.setHubSelection("auto", "smart-auto", "medium")
                 }
             }
             val cleanupSessionId = sessionId.ifBlank { ChatController.activeSessionId.value }
