@@ -117,12 +117,12 @@ class DeviceAcceptanceTest {
         assertEquals("MediaStore video content is truncated", expectedSize, bytes.size.toLong())
     }
 
-    private fun awaitRenderJob(jobId: String): JSONObject = runBlocking {
+    private fun awaitRenderJob(jobId: String, workspace: String = projectId): JSONObject = runBlocking {
         withTimeout(10 * 60 * 1000L) {
             while (true) {
                 val job = bridgeJson(
                     "GET",
-                    "/workspaces/$projectId/render/status",
+                    "/workspaces/$workspace/render/status",
                 )
                 assertEquals("Render status changed to another job", jobId, job.optString("id"))
                 when (job.optString("status")) {
@@ -304,6 +304,104 @@ class DeviceAcceptanceTest {
             )
 
             assertPublishedMediaStoreVideo(context, fields[4], output.name, output.length())
+        }
+    }
+
+    @Test
+    fun test04_free_neural_tts_is_muxed_into_real_render_and_gallery() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        ActivityScenario.launch(MainActivity::class.java).use {
+            val paths = awaitRuntimeReady(context)
+            val ttsProjectId = "__device_qa_tts__"
+            val projectDir = File(paths.homeDir, "ContentStudio/workspaces/$ttsProjectId")
+            if (projectDir.exists()) {
+                StudioRepository.deleteWorkspace(ttsProjectId)
+                assertFalse("Previous TTS QA workspace could not be removed", projectDir.exists())
+            }
+
+            try {
+                val created = StudioRepository.createWorkspace(ttsProjectId)
+                assertEquals("TTS QA workspace creation failed", "ok", created.optString("status"))
+                assertTrue("TTS QA workspace directory is missing", projectDir.isDirectory)
+
+                val ttsText = "This is a short free neural voiceover for Content Studio device acceptance."
+                val tts = LinuxRuntimeManager.generateTts(
+                    workspace = ttsProjectId,
+                    text = ttsText,
+                    voice = "en-US-BrianMultilingualNeural",
+                    rate = "+0%",
+                    pitch = "+0Hz",
+                )
+                assertEquals("Edge neural TTS request failed: ${tts.optString("error")}", "ok", tts.optString("status"))
+                val ttsFile = tts.optJSONObject("file") ?: throw AssertionError("TTS returned no file metadata")
+                val ttsName = ttsFile.optString("name")
+                assertTrue("TTS returned an unsafe or empty file name", ttsName.isNotBlank() && File(ttsName).name == ttsName)
+                val ttsAudio = File(projectDir, "audio/$ttsName")
+                assertTrue("Neural TTS output is missing or empty", ttsAudio.isFile && ttsAudio.length() > 0)
+
+                val ttsProbe = File(context.cacheDir, "device-qa-tts-ffprobe.json")
+                val ttsProbeCommand = "ffprobe -v error -show_entries stream=codec_type,codec_name -show_entries format=duration -of json \"${ttsAudio.absolutePath}\" > \"${ttsProbe.absolutePath}\" && test -s \"${ttsProbe.absolutePath}\""
+                assertEquals("FFprobe could not inspect generated neural TTS audio", 0, LinuxRuntimeManager.runInPrefix(context, ttsProbeCommand))
+                val ttsMetadata = JSONObject(ttsProbe.readText())
+                val ttsStreams = ttsMetadata.optJSONArray("streams") ?: throw AssertionError("TTS FFprobe returned no streams")
+                val ttsStream = (0 until ttsStreams.length())
+                    .mapNotNull { ttsStreams.optJSONObject(it) }
+                    .firstOrNull { it.optString("codec_type") == "audio" }
+                assertNotNull("Neural TTS file has no decodable audio stream", ttsStream)
+                assertTrue("Neural TTS duration is invalid", (ttsMetadata.optJSONObject("format")?.optDouble("duration", 0.0) ?: 0.0) > 0.0)
+
+                val assetsDir = File(projectDir, "assets")
+                assertTrue("Could not create TTS QA assets directory", assetsDir.mkdirs() || assetsDir.isDirectory)
+                val sourceClip = File(assetsDir, "tts-scene-source.mp4")
+                val sourceCommand = "ffmpeg -hide_banner -loglevel error -y -f lavfi -i color=c=blue:s=320x240:d=4:r=30 -an -c:v mpeg4 -pix_fmt yuv420p \"${sourceClip.absolutePath}\" && test -s \"${sourceClip.absolutePath}\""
+                assertEquals("FFmpeg could not create the TTS QA scene visual", 0, LinuxRuntimeManager.runInPrefix(context, sourceCommand))
+
+                File(projectDir, "project.json").writeText(
+                    """{"id":"$ttsProjectId","name":"$ttsProjectId","title":"Free TTS Device QA","aspect_ratio":"16:9","scenes":[{"id":"tts-scene-1","duration":4.0,"visual":"assets/tts-scene-source.mp4","narration":"$ttsText"}],"audio":{"vo_file":"$ttsName","bgm_file":null,"bgm_volume":0.18},"output_file":null}"""
+                )
+
+                val start = bridgeJson(
+                    "POST",
+                    "/workspaces/$ttsProjectId/render",
+                    """{"aspect_ratio":"16:9","resolution":"720p"}""",
+                )
+                assertEquals("Bridge did not accept the TTS-backed render: ${start.optString("error")}", "ok", start.optString("status"))
+                val jobId = start.optString("job_id")
+                assertTrue("TTS-backed render returned no job identity", jobId.startsWith("render_"))
+                val job = awaitRenderJob(jobId, ttsProjectId)
+                assertEquals("TTS-backed FFmpeg render failed: ${job.optString("error")}", "done", job.optString("status"))
+
+                val validation = job.optJSONObject("output_validation")
+                    ?: throw AssertionError("TTS-backed render omitted final FFprobe validation")
+                assertTrue("Rendered video stream is missing", validation.optString("video_codec").isNotBlank())
+                assertTrue("Muxed TTS audio stream is missing", validation.optString("audio_codec").isNotBlank())
+                assertTrue("Muxed TTS render duration is invalid", validation.optDouble("duration") > 0.0)
+                val relativeOutput = job.optString("output_file")
+                assertTrue("TTS-backed output was not published under renders/", relativeOutput.startsWith("renders/") && !relativeOutput.contains(".."))
+                val output = File(projectDir, relativeOutput)
+                assertTrue("TTS-backed rendered video is missing or empty", output.isFile && output.length() > 0)
+                assertEquals("TTS-backed render output size is inconsistent", output.length(), job.optLong("size"))
+                val audioLevel = File(context.cacheDir, "device-qa-tts-audio-level.txt")
+                val audioLevelCommand = "ffmpeg -hide_banner -i \"${output.absolutePath}\" -map 0:a:0 -af volumedetect -f null - > \"${audioLevel.absolutePath}\" 2>&1"
+                assertEquals("Could not measure the muxed TTS audio track", 0, LinuxRuntimeManager.runInPrefix(context, audioLevelCommand))
+                val audioLevelText = audioLevel.readText()
+                assertTrue("Muxed audio track did not contain a measured voice signal", audioLevelText.contains("mean_volume:") && !audioLevelText.contains("mean_volume: -inf"))
+
+                val gallery = runBlocking { StudioRepository.refreshGallery() }
+                val galleryState = StudioRepository.galleryRefreshState.value
+                assertTrue("Gallery refresh after TTS-backed render failed: ${galleryState.error}", galleryState.error == null && galleryState.hasLoaded)
+                val project = gallery.projects.firstOrNull { it.projectId == ttsProjectId }
+                assertNotNull("Gallery did not index the TTS QA project", project)
+                assertTrue(
+                    "TTS-backed rendered video is missing from Gallery",
+                    project!!.finished.any { it.name == output.name && it.size == output.length() },
+                )
+            } finally {
+                if (projectDir.exists()) {
+                    val cleanup = StudioRepository.deleteWorkspace(ttsProjectId)
+                    assertEquals("TTS QA workspace cleanup failed", "ok", cleanup.optString("status"))
+                }
+            }
         }
     }
 
