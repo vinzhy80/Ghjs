@@ -4658,3 +4658,33 @@ Pada `LinuxRuntimeManager.copyAssetToHome()`, file script Bridge disalin langsun
 - Runtime TTS execution tetap membutuhkan internet untuk mengakses layanan online Microsoft Edge TTS; tidak ada API key berbayar, tetapi ini bukan offline TTS.
 - Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; physical-device TTS/FFmpeg/Gallery, live AI provider, full script/scenes/assets, dan restart acceptance masih OPEN.
 
+
+
+## 145. AUD-153 — Chat UI belum membuktikan eksekusi tool Master CLI untuk membuat proyek dan scenes — 10 December 2026
+
+### Gap
+- Tes Chat UI sebelumnya hanya memverifikasi request ke provider lokal, jawaban streaming, dan persistensi sesi. Itu belum membuktikan bahwa AI dapat menggunakan tool Master CLI untuk menjalankan tindakan produksi.
+- Tool schema `run_studio_cli` sudah tersedia pada agent, tetapi belum ada instrumentation yang memverifikasi tool call benar-benar dieksekusi dan artefak proyek berubah sesuai hasilnya.
+
+### Remediasi — PR #89
+- PR #89 merged ke `main` sebagai `35804bc4236236661de77fddc7106bd82edc3aab`.
+- Local OpenAI-compatible SSE server kini mengirim tiga function calls dalam satu streamed assistant turn:
+  1. `project create --name <isolated QA workspace> --ratio 9:16`
+  2. `script set --project <workspace> --text <three-beat script>`
+  3. `script split-scenes --project <workspace>`
+- Test memverifikasi request pertama memuat tool schema `run_studio_cli`, request kedua memuat tiga tool-result messages, dan hasil split mengembalikan `scenes_count=3`.
+- Test memeriksa workspace nyata, `scripts/main.txt`, metadata aspect ratio/stage, dan tiga scene narration cocok dengan paragraf naskah.
+- Final assistant response dan riwayat sesi Bridge tetap diverifikasi. Workspace/sesi QA dibersihkan; sesi dan workspace pengguna sebelumnya dipulihkan.
+- Semua tool calls diarahkan ke runtime lokal melalui loopback provider mock; tidak ada API/provider eksternal atau biaya.
+
+### Validasi dan batas
+- Exact PR #89 head `148eb298da684d51b5e94664db9730ee5e13fa22`; PR run `48451206333` dan push run `48451147979`: SUCCESS. Python **285/285**, Node/Bridge **91/91**, Android Kotlin production compile, JVM tests, dan instrumentation-source compile lulus.
+- Post-merge run `48451567941` queued pada checkpoint ini.
+- Engine Tests hanya compile instrumentation; test tool round-trip belum dieksekusi di perangkat Android fisik.
+- Test membuktikan pembuatan project/script/scenes melalui Master CLI. Belum membuktikan pencarian/pengunduhan aset stok, penugasan visual, atau keseluruhan pipeline UI hingga video.
+
+### Status
+- AUD-153 instrumentation implementation merged; exact-head CI lulus.
+- Physical-device execution dan JUnit/logcat tetap OPEN.
+- Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; asset acquisition, live free AI provider, TTS/render/Gallery di satu alur pengguna, dan restart acceptance masih harus dibuktikan.
+
