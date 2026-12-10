@@ -1,7 +1,7 @@
 # Branch Guide — Content Studio
 
 Diperbarui: 10 Desember 2026
-Baseline produk: `main@fdf42fd38b2fdc7a0d4de143983613d34c476726`
+Baseline produk: `main@7ddcc126ecb65c751bbf6c8d7d08733cab521426`
 Fase aktif: Fase 0 — IN PROGRESS / NOT ACCEPTED
 
 ## Snapshot terkini
@@ -9,10 +9,10 @@ Fase aktif: Fase 0 — IN PROGRESS / NOT ACCEPTED
 - PR #82 merged sebagai `60deb6f9ede7f873eec10eb5934cebe5a483548e`; post-merge Engine Tests `48438322817` SUCCESS. Integrasi mencakup bootstrap Termux, CA/private-prefix symlink relocation, fail-closed package extraction, dan Gallery response compatibility.
 - PR #83 merged sebagai `cf49ce60088f1a51779977d253939fca0102af23`; exact-head runs `48439033387` / `48439390932` dan post-merge run `48439674485` SUCCESS. Perbaikan mencakup durable render state transition dan recovery ketika manifest tidak dapat ditulis.
 - PR #84 (AUD-149) merged sebagai `3eb51fc600014ccd663871d01c16d4b82d943f29`; exact-head runs `48441781072` / `48441790946` dan post-merge run `48442216146` SUCCESS. Channel DNA, Living Patterns, serta global/project Memory memakai strict no-follow reads dan atomic persistence.
-- PR #85 (AUD-150) merged sebagai `fdf42fd38b2fdc7a0d4de143983613d34c476726`; exact-head PR run `48446744629` dan post-merge Engine Tests `48447135519` SUCCESS. Ditambahkan Compose instrumentation untuk Home → Chat UI → ChatController → Bridge → engine menggunakan loopback OpenAI-compatible SSE; fallback provider dinonaktifkan; respons stream dan konten riwayat sesi diverifikasi.
-- PR #85 post-merge run `48447135519`: Python syntax/unit dan Android Kotlin production compile, JVM unit tests, instrumentation-source compile seluruhnya SUCCESS. Ini tetap compile-only, bukan eksekusi test pada perangkat.
-- PR #86 (`91ba98e0d8c80cef4f5596ae4ffa4d0baac8f5ed`) adalah follow-up test isolation agar workspace dan sesi pengguna sebelumnya dipulihkan, serta hanya sesi QA yang dihapus. Exact-head Python tests SUCCESS; Android compile masih berjalan pada checkpoint ini.
-- PR terbuka terakhir: #86 saja. Branch audit/QA/remediation lama tetap arsip; jangan merge atau hapus massal. Rekonsiliasi patch unik sebelum pruning.
+- PR #85 (AUD-150) merged sebagai `fdf42fd38b2fdc7a0d4de143983613d34c476726`; exact-head PR run `48446744629` dan post-merge Engine Tests `48447135519` SUCCESS. Ditambahkan Compose instrumentation untuk Home → Chat UI → ChatController → Bridge → engine menggunakan loopback OpenAI-compatible SSE; fallback provider dimatikan; respons stream dan konten riwayat sesi diverifikasi.
+- PR #86 merged sebagai `7ddcc126ecb65c751bbf6c8d7d08733cab521426`; exact-head PR run `48447268158` SUCCESS. Test kini menjaga sesi dan workspace lama, membuat sesi QA terpisah, dan menghapus hanya sesi QA. Post-merge run `48447928987`: Python SUCCESS; Android compile masih berjalan pada checkpoint ini.
+- Push CI PR #86 run `48447246978` gagal karena Maven Central HTTP 429 saat dependency resolution; exact-head PR CI run lulus. Ini kegagalan layanan dependency eksternal, bukan bukti source compile gagal.
+- PR terbuka terakhir: 0. Branch audit/QA/remediation lama tetap arsip; jangan merge atau hapus massal. Rekonsiliasi patch unik sebelum pruning.
 - Acceptance ARM64 fisik sesudah PR #82 belum berhasil diulang; dua percobaan Test Lab terakhir ditolak sebelum alokasi perangkat dengan `TEST_QUOTA_EXCEEDED`. Test Chat UI baru juga belum dieksekusi di perangkat.
 - Satu OpenRouter free run `48310129918` membuktikan satu request aktual dengan cost 0 dan kuota tidak berubah; bukan bukti seluruh UI workflow atau semua kondisi fallback/kuota.
 - Fase 0 IN PROGRESS / NOT ACCEPTED; Fase 1 belum diotorisasi. APK release/build bukan prioritas sebelum core acceptance lulus. Tidak menggunakan progress/readiness scorecard numerik.
