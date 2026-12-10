@@ -4547,3 +4547,32 @@ Pada `LinuxRuntimeManager.copyAssetToHome()`, file script Bridge disalin langsun
 3. Tambahkan acceptance untuk interaksi Chat UI yang sesungguhnya dan rantai user flow lengkap hingga output tersimpan; gunakan provider gratis yang benar-benar diverifikasi, tanpa fallback berbayar.
 4. Perbaiki seluruh kegagalan baru berdasarkan bukti runtime, lalu ulangi regresi pada baseline gabungan.
 5. Tinjau matriks semua acceptance criteria Fase 0 satu per satu sebelum mengusulkan penutupan fase.
+
+
+## 141. AUD-149 — channel, pattern, dan cross-session memory dapat melaporkan sukses tanpa persistensi durable — 10 December 2026
+
+### Temuan dan dampak
+- Jalur fallback Master CLI untuk Channel DNA serta mutasi global/project Memory dapat mengabaikan hasil boolean penulisan JSON atau memperlakukan data JSON corrupt sebagai data kosong. Dalam kondisi storage penuh, permission gagal, symlink, atau file rusak, operasi berisiko terlihat berhasil padahal nilai baru tidak tersimpan atau data lama hilang.
+- Mutasi Bridge untuk channel, Living Patterns, serta global/project Memory juga perlu memastikan pembacaan dan penulisan gagal secara eksplisit. UI tidak boleh menerima status sukses atau UI sync jika penyimpanan gagal.
+- Path Memory global harus konsisten antara Bridge dan Master CLI; sumber kebenaran yang dipakai adalah `ContentStudio/.cache/user_preferences.json`.
+
+### Remediasi terintegrasi — PR #84
+- PR #84 merged ke `main` sebagai `3eb51fc600014ccd663871d01c16d4b82d943f29`.
+- Bridge memakai pembaca JSON ketat yang membuka file dengan `O_NOFOLLOW`, memeriksa file reguler melalui `fstat`, membedakan file yang benar-benar tidak ada dari korupsi/IO error, dan menolak root/entry yang tidak sesuai skema.
+- Bridge memublikasikan file melalui temporary file unik di direktori yang sama, flush/fsync, lalu atomic rename. Kegagalan penulisan mengembalikan error HTTP eksplisit dan tidak mengubah file last-good.
+- Channel DNA, Living Patterns, dan global/project Memory memakai helper persistence yang sama. GET tidak mengubah data rusak menjadi daftar kosong. POST/DELETE/PATCH tidak mengembalikan status sukses atau memancarkan UI sync palsu ketika penulisan gagal.
+- Master CLI menambahkan strict no-follow JSON reader, list-schema validation, dan wrapper penulisan yang melempar error jika fungsi atomic write gagal. Fallback channel dan operasi Memory hanya mengeluarkan UI sync setelah hasil penyimpanan terkonfirmasi.
+- Global Memory CLI dan Bridge kini memakai lokasi file yang sama: `ContentStudio/.cache/user_preferences.json`.
+
+### Regresi dan validasi
+- Regression suite Bridge menguji missing/corrupt/symlinked catalog, gagal atomic rename pada channel/pattern/global/project Memory, serta preservasi byte dari data last-good.
+- Regression Python menguji strict read, malformed list entry, symlink rejection, fallback Channel create, Memory mutation, kegagalan write, dan larangan UI sync palsu.
+- Exact PR #84 head `6875bbf871cc58a70d1bb717a0a313c88f540ce9`: push run `48441781072` dan PR run `48441790946` keduanya SUCCESS. Python **285/285**, Node/Bridge **89/89**, Android Kotlin production compile, JVM unit tests, dan instrumentation-source compile lulus.
+- Post-merge Engine Tests run `48442216146` pada exact merge SHA `3eb51fc600014ccd663871d01c16d4b82d943f29`: **SUCCESS**. Python **285/285**, Node **89/89**, Android production Kotlin compile, JVM unit tests, dan instrumentation-source compile semuanya lulus.
+
+### Batas penerimaan dan status fase
+- AUD-149 ditutup pada level source + deterministic regression + exact post-merge CI. Belum ada fault injection storage pada Android perangkat fisik khusus untuk Channel/Pattern/Memory; tidak mengklaim penerimaan storage Android nyata.
+- PR #82–#84 telah terintegrasi ke baseline; pencarian PR terbuka terakhir menunjukkan tidak ada PR produk yang menunggu integrasi. Branch historis tetap arsip sampai delta unik direkonsiliasi; tidak ada branch yang dihapus.
+- Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Acceptance ARM64 pasca-PR #82, full Chat UI → provider AI → script/scenes/assets → TTS → render → Gallery, Gallery/MediaStore/playback/delete, dan app/Bridge restart pasca-fix belum memiliki bukti penerimaan terbaru.
+- Fase 1 belum diotorisasi. APK release tetap ditunda. Progress/readiness scorecard numerik tidak digunakan.
+
