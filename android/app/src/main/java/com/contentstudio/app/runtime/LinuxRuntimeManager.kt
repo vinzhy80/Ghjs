@@ -812,64 +812,68 @@ object LinuxRuntimeManager {
                     appendLog("[2/4] edge-tts belum tersedia: ${e.message}")
                 }
 
-                // TAHAP 3: Unduh Antigravity CLI (ARM64)
+                // TAHAP 3: Antigravity CLI Android only runs on the supported ARM64 ABI.
                 _setupStage.value = 3
-                val agyBin = File(prefix, "bin/antigravity")
-                var agyOk = false
-                if (agyBin.exists()) {
-                    val code = runBinary(context, agyBin.absolutePath, listOf("--help"))
-                    if (code == 0) {
-                        agyOk = true
-                    }
-                }
-
-                if (!agyOk) {
-                    _setupMessage.value = "Mengunduh Antigravity CLI (ARM64)..."
-                    appendLog("[3/4] Mengunduh Antigravity CLI (ARM64)...")
-
-                    val manifestUrl = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/android_arm64.json"
-                    val fallbackUrl = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.17-4823843970351104/android-arm/cli_android_arm64.tar.gz"
-
-                    var downloadUrl = fallbackUrl
-                    try {
-                        val conn = URL(manifestUrl).openConnection() as HttpURLConnection
-                        conn.connectTimeout = 8000
-                        conn.readTimeout = 8000
-                        if (conn.responseCode == 200) {
-                            val jsonText = conn.inputStream.bufferedReader().use { it.readText() }
-                            val manifest = JSONObject(jsonText)
-                            val parsedUrl = manifest.optString("url", "")
-                            if (parsedUrl.isNotBlank()) {
-                                downloadUrl = parsedUrl
-                            }
+                if (Build.SUPPORTED_ABIS.contains("arm64-v8a")) {
+                    val agyBin = File(prefix, "bin/antigravity")
+                    var agyOk = false
+                    if (agyBin.exists()) {
+                        val code = runBinary(context, agyBin.absolutePath, listOf("--help"))
+                        if (code == 0) {
+                            agyOk = true
                         }
-                    } catch (e: Exception) {
-                        appendLog("[3/4] Gagal membaca manifest: ${e.message}, menggunakan fallback URL.")
                     }
 
-                    appendLog("[3/4] Mengunduh paket dari $downloadUrl...")
-                    val dlScript = """
-                        TMP_DIR="$prefix/tmp/agy_install" &&
-                        mkdir -p "${'$'}TMP_DIR" &&
-                        rm -f "${'$'}TMP_DIR/cli_android_arm64.tar.gz" &&
-                        curl -fsSL --retry 3 "$downloadUrl" -o "${'$'}TMP_DIR/cli_android_arm64.tar.gz" 2>&1 &&
-                        tar -xzf "${'$'}TMP_DIR/cli_android_arm64.tar.gz" -C "$prefix/bin" 2>&1 &&
-                        chmod 755 "$prefix/bin/antigravity" 2>&1 &&
-                        rm -rf "${'$'}TMP_DIR"
-                    """.trimIndent()
-                    val dlCode = runInPrefix(context, dlScript)
-                    if (dlCode != 0 || !agyBin.exists()) {
-                        throw RuntimeException("Gagal mengunduh atau mengekstrak Antigravity CLI (exit=$dlCode)")
+                    if (!agyOk) {
+                        _setupMessage.value = "Mengunduh Antigravity CLI (ARM64)..."
+                        appendLog("[3/4] Mengunduh Antigravity CLI (ARM64)...")
+
+                        val manifestUrl = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/android_arm64.json"
+                        val fallbackUrl = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.17-4823843970351104/android-arm/cli_android_arm64.tar.gz"
+
+                        var downloadUrl = fallbackUrl
+                        try {
+                            val conn = URL(manifestUrl).openConnection() as HttpURLConnection
+                            conn.connectTimeout = 8000
+                            conn.readTimeout = 8000
+                            if (conn.responseCode == 200) {
+                                val jsonText = conn.inputStream.bufferedReader().use { it.readText() }
+                                val manifest = JSONObject(jsonText)
+                                val parsedUrl = manifest.optString("url", "")
+                                if (parsedUrl.isNotBlank()) {
+                                    downloadUrl = parsedUrl
+                                }
+                            }
+                        } catch (e: Exception) {
+                            appendLog("[3/4] Gagal membaca manifest: ${e.message}, menggunakan fallback URL.")
+                        }
+
+                        appendLog("[3/4] Mengunduh paket dari $downloadUrl...")
+                        val dlScript = """
+                            TMP_DIR="$prefix/tmp/agy_install" &&
+                            mkdir -p "${'$'}TMP_DIR" &&
+                            rm -f "${'$'}TMP_DIR/cli_android_arm64.tar.gz" &&
+                            curl -fsSL --retry 3 "$downloadUrl" -o "${'$'}TMP_DIR/cli_android_arm64.tar.gz" 2>&1 &&
+                            tar -xzf "${'$'}TMP_DIR/cli_android_arm64.tar.gz" -C "$prefix/bin" 2>&1 &&
+                            chmod 755 "$prefix/bin/antigravity" 2>&1 &&
+                            rm -rf "${'$'}TMP_DIR"
+                        """.trimIndent()
+                        val dlCode = runInPrefix(context, dlScript)
+                        if (dlCode != 0 || !agyBin.exists()) {
+                            throw RuntimeException("Gagal mengunduh atau mengekstrak Antigravity CLI (exit=$dlCode)")
+                        }
+                        val verifyCode = runBinary(context, agyBin.absolutePath, listOf("--help"))
+                        if (verifyCode != 0) {
+                            throw RuntimeException("Verifikasi binary Antigravity CLI gagal (exit=$verifyCode)")
+                        }
+                        appendLog("[3/4] Antigravity CLI berhasil dipasang dan diverifikasi.")
+                    } else {
+                        appendLog("[3/4] Antigravity CLI ($prefix/bin/antigravity) sudah terpasang dan siap.")
                     }
-                    val verifyCode = runBinary(context, agyBin.absolutePath, listOf("--help"))
-                    if (verifyCode != 0) {
-                        throw RuntimeException("Verifikasi binary Antigravity CLI gagal (exit=$verifyCode)")
-                    }
-                    appendLog("[3/4] Antigravity CLI berhasil dipasang dan diverifikasi.")
                 } else {
-                    appendLog("[3/4] Antigravity CLI ($prefix/bin/antigravity) sudah terpasang dan siap.")
+                    val abi = Build.SUPPORTED_ABIS.joinToString()
+                    appendLog("[3/4] Antigravity CLI ARM64 dilewati pada ABI $abi; integrasi CLI Antigravity dari aplikasi pihak ketiga memang tidak diaktifkan. Melanjutkan Bridge dan provider API.")
                 }
-
                 patchShebangs(File(prefix, "bin"), prefix)
 
                 // TAHAP 4: Jalankan studio-bridge.js pada loopback lokal.

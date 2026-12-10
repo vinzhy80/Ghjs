@@ -44,6 +44,15 @@ class DeviceAcceptanceTest {
 
     private val projectId = "__device_qa_smoke__"
 
+    private fun countStreamBytes(input: java.io.InputStream): Long {
+        val buffer = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) return total
+            total += count.toLong()
+        }
+    }
     private fun targetAppPid(context: android.content.Context): Int {
         val manager = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as ActivityManager
         return manager.runningAppProcesses
@@ -118,9 +127,9 @@ class DeviceAcceptanceTest {
             assertEquals(0, cursor.getInt(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_PENDING)))
         } ?: throw AssertionError("MediaStore returned a null query cursor")
 
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        val streamedSize = context.contentResolver.openInputStream(uri)?.use { countStreamBytes(it) }
             ?: throw AssertionError("MediaStore video cannot be opened by a consumer")
-        assertEquals("MediaStore video content is truncated", expectedSize, bytes.size.toLong())
+        assertEquals("MediaStore video content is truncated", expectedSize, streamedSize)
     }
 
     private fun awaitRenderJob(jobId: String, workspace: String = projectId): JSONObject = runBlocking {
@@ -276,7 +285,7 @@ class DeviceAcceptanceTest {
                 output,
             )
             val playbackBytes = context.contentResolver.openInputStream(playbackUri)?.use {
-                it.readBytes().size.toLong()
+                countStreamBytes(it)
             } ?: throw AssertionError("Gallery playback URI cannot open the rendered video")
             assertEquals("Gallery playback stream is truncated", output.length(), playbackBytes)
 
