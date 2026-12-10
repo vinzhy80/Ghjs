@@ -25,7 +25,6 @@ import json
 import subprocess
 import shutil
 import argparse
-import urllib.request
 import urllib.parse
 import time
 import re
@@ -75,6 +74,7 @@ def _ensure_cache_bin() -> Path:
     return cache_dir
 
 def _download_file(url: str, dest: Path, timeout: int = 30,
+    import urllib.request
                    max_bytes: int = 64 * 1024 * 1024) -> None:
     """Bounded streaming download. Caller owns the staging path and publication."""
     from engine.fetch import _safe_urlopen
@@ -114,6 +114,7 @@ def _download_file(url: str, dest: Path, timeout: int = 30,
 # ---------------------------------------------------------------------------
 
 def _get_ytdlp_release_asset() -> tuple[str, str, int]:
+    import urllib.request
     """Resolve the official release asset and GitHub-published SHA-256 digest."""
     api_url = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
     from engine.fetch import _safe_urlopen
@@ -236,6 +237,7 @@ def update_ytdlp() -> None:
 # ---------------------------------------------------------------------------
 
 def _search_wikimedia(query: str, limit: int):
+    import urllib.request
     params = {
         "action": "query",
         "format": "json",
@@ -274,6 +276,7 @@ def _search_wikimedia(query: str, limit: int):
     return results[:limit]
 
 def _search_pexels(query: str, limit: int, key: str):
+    import urllib.request
     url = f"https://api.pexels.com/v1/search?query={urllib.parse.quote(query)}&per_page={limit}"
     req = urllib.request.Request(
         url,
@@ -303,6 +306,7 @@ def _search_pexels(query: str, limit: int, key: str):
     return results[:limit]
 
 def _search_pixabay(query: str, limit: int, key: str):
+    import urllib.request
     params = {"key": key, "q": query, "per_page": limit, "image_type": "photo"}
     url = "https://pixabay.com/api/?" + urllib.parse.urlencode(params)
     request = urllib.request.Request(
