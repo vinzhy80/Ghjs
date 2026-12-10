@@ -100,5 +100,19 @@ class StudioCliPersistenceContractTests(unittest.TestCase):
             self.assertEqual(target.read_text(encoding="utf-8"), original)
 
 
+    def test_memory_remove_refuses_malformed_list_entries_without_dropping_them(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "user_preferences.json"
+            original = '[{"id":"remove-me"},"malformed-entry"]'
+            target.write_text(original, encoding="utf-8")
+            with patch.object(studio_cli, "get_global_memory_path", return_value=str(target)), \
+                 patch.object(studio_cli, "write_json_file") as writer, \
+                 patch.object(studio_cli, "emit_step"):
+                with self.assertRaisesRegex(ValueError, "Format memori global tidak valid"):
+                    studio_cli.cmd_memory_remove("remove-me")
+            writer.assert_not_called()
+            self.assertEqual(target.read_text(encoding="utf-8"), original)
+
+
 if __name__ == "__main__":
     unittest.main()
