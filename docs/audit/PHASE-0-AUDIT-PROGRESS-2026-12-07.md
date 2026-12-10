@@ -4622,7 +4622,7 @@ Pada `LinuxRuntimeManager.copyAssetToHome()`, file script Bridge disalin langsun
 
 ### Validasi dan batas
 - Exact PR #87 head `a355959a43ffd9dd99bd5ff8d28f70d3e77ae231`; Engine Tests PR run `48448948955`: SUCCESS. Python/unit, Kotlin production compile, JVM tests, dan instrumentation-source compile lulus.
-- Post-merge Engine Tests run `48449296374` pada merge SHA `654b7eda6fba0c82d6c428f8dc7dc414f53b4ec7`: Python SUCCESS; Android compile masih berjalan pada checkpoint ini.
+- Post-merge Engine Tests run `48449296374` pada merge SHA `654b7eda6fba0c82d6c428f8dc7dc414f53b4ec7`: SUCCESS untuk Python/unit, Android production Kotlin compile, JVM tests, dan instrumentation-source compile.
 - Test belum dieksekusi pada Android fisik. Engine Tests hanya compile instrumentation source.
 - Implementasi saat ini menginstal paket `edge-tts` secara otomatis melalui pip jika belum tersedia, lalu memanggil layanan neural TTS eksternal. Ini tidak membutuhkan API key/provider berbayar, tetapi memerlukan internet, bukan offline, dan ketersediaan layanan pihak ketiga dapat berubah.
 - Live Edge TTS request dan hasil muxed non-silent masih menunggu Firebase Test Lab ARM64/local-device execution.
