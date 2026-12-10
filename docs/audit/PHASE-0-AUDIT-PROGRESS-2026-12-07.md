@@ -4595,7 +4595,7 @@ Pada `LinuxRuntimeManager.copyAssetToHome()`, file script Bridge disalin langsun
 ### Regresi dan validasi
 - Exact PR #85 head `07b6525b1b14df8088a86a959a39c32582dea0b7`; Engine Tests PR run `48446744629`: SUCCESS. Python/unit, Android Kotlin production compile, JVM unit tests, dan instrumentation-source compile lulus.
 - PR #85 post-merge run `48447135519` pada merge SHA `fdf42fd38b2fdc7a0d4de143983613d34c476726`: SUCCESS untuk Python/unit, Android production Kotlin compile, JVM tests, dan instrumentation-source compile.
-- PR #86 exact head `91ba98e0d8c80cef4f5596ae4ffa4d0baac8f5ed`; exact-head PR Engine Tests run `48447268158`: SUCCESS. Push run `48447246978` gagal pada dependency resolution karena Maven Central HTTP 429, bukan karena source compile. Post-merge run `48447928987` masih berjalan pada checkpoint ini.
+- PR #86 exact head `91ba98e0d8c80cef4f5596ae4ffa4d0baac8f5ed`; exact-head PR run `48447268158` dan post-merge run `48447928987`: SUCCESS untuk Python/unit, Android Kotlin production compile, JVM tests, dan instrumentation-source compile. Push run `48447246978` gagal pada dependency resolution karena Maven Central HTTP 429, bukan karena source compile.
 - Tidak ada klaim test instrumentation benar-benar dijalankan pada perangkat fisik. Engine Tests hanya mengompilasi sumber instrumentation, tidak mengeksekusi test di Android.
 - Workflow fisik `.github/workflows/android-device-acceptance.yml` menjalankan seluruh instrumentation suite pada ARM64 via Firebase Test Lab. Penerimaan aktual untuk test baru masih menunggu eksekusi pada perangkat; quota Test Lab sebelumnya pernah menolak alokasi dengan `TEST_QUOTA_EXCEEDED`.
 
