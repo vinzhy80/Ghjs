@@ -34,6 +34,8 @@ import http.client
 from datetime import datetime
 from typing import Dict, Any, List, Optional, Tuple, Callable
 
+from engine.public_network import resolve_public_http_target
+
 from engine.runtime import (
     get_root_dir,
     get_ffmpeg_bin,
@@ -47,49 +49,7 @@ try:
 except ImportError:
     HAS_YT_DLP = False
 
-def _resolve_public_http_target(url: str):
-    """Validate an HTTP(S) destination and return one pinned public IP.
-
-    DNS is resolved immediately before connection; the connection handler uses
-    that exact IP while retaining the original Host header and TLS hostname.
-    Redirects are validated and resolved independently.
-    """
-    parsed = urllib.parse.urlsplit(str(url or "").strip())
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
-        raise ValueError("URL harus berupa HTTP(S) dengan hostname yang valid")
-    if parsed.username or parsed.password:
-        raise ValueError("URL dengan kredensial tertanam tidak diizinkan")
-    try:
-        explicit_port = parsed.port
-        port = explicit_port if explicit_port is not None else (443 if parsed.scheme == "https" else 80)
-    except ValueError as exc:
-        raise ValueError("Port URL tidak valid") from exc
-    if not 1 <= port <= 65535:
-        raise ValueError("Port URL tidak valid")
-
-    host = parsed.hostname.rstrip(".").lower()
-    if "%" in host or host == "localhost" or host.endswith((
-        ".localhost", ".local", ".internal", ".test", ".invalid", ".home.arpa"
-    )):
-        raise ValueError("Host lokal/internal tidak diizinkan")
-
-    try:
-        addresses = [ipaddress.ip_address(host)]
-    except ValueError:
-        try:
-            infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-        except OSError as exc:
-            raise ValueError(f"Host URL tidak dapat di-resolve: {host}") from exc
-        addresses = []
-        for info in infos:
-            try:
-                addresses.append(ipaddress.ip_address(info[4][0].split("%", 1)[0]))
-            except (ValueError, IndexError, TypeError):
-                continue
-
-    if not addresses or any(not address.is_global for address in addresses):
-        raise ValueError("URL menuju alamat IP non-publik tidak diizinkan")
-    return parsed, str(addresses[0])
+_resolve_public_http_target = resolve_public_http_target
 
 
 def _validate_public_http_url(url: str):
