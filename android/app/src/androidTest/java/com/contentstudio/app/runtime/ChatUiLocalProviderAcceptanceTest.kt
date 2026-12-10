@@ -172,7 +172,7 @@ class ChatUiLocalProviderAcceptanceTest {
             LinuxRuntimeManager.setActiveWorkspace("")
 
             compose.onNodeWithTag("home_prompt_input").assertIsDisplayed().performTextInput(
-                "Create the QA project and three-scene script using your project/script tools, then reply with the configured local QA response."
+                "Create a QA project and three-scene script using your project/script tools, then reply exactly QA_REPLY_OK."
             )
             compose.onNodeWithTag("home_prompt_send").assertIsDisplayed().performClick()
 
@@ -201,9 +201,13 @@ class ChatUiLocalProviderAcceptanceTest {
             )
             val secondMessages = JSONObject(requestBodies[1]).optJSONArray("messages")
                 ?: throw AssertionError("Second provider request omitted tool history")
+            val toolMessages = (0 until secondMessages.length())
+                .mapNotNull { secondMessages.optJSONObject(it) }
+                .filter { it.optString("role") == "tool" }
+            assertEquals("Chat agent did not execute all three Master CLI operations", 3, toolMessages.size)
             assertTrue(
-                "Master CLI tool results were not returned to the model",
-                (0 until secondMessages.length()).any { index -> secondMessages.optJSONObject(index)?.optString("role") == "tool" },
+                "Scene split tool result was not returned to the model",
+                toolMessages.any { it.optString("content").contains("scenes_count") && it.optString("content").contains("3") },
             )
 
             compose.waitUntil(60_000) {
@@ -242,12 +246,16 @@ class ChatUiLocalProviderAcceptanceTest {
             assertTrue("Chat agent did not persist the project script", scriptFile.isFile)
             assertEquals("Chat agent persisted a different script", qaScript, scriptFile.readText())
             val projectMetadata = JSONObject(File(qaProjectDir, "project.json").readText())
+            assertEquals("Chat agent did not preserve the requested aspect ratio", "9:16", projectMetadata.optString("aspect_ratio"))
             assertEquals("Chat agent did not advance the project to visual stage", "visual", projectMetadata.optString("stage"))
             val scenes = projectMetadata.optJSONArray("scenes") ?: throw AssertionError("Project script split produced no scenes")
-            assertEquals("Chat agent did not split the script into three scenes", 3, scenes.length())
+            val expectedParagraphs = qaScript.split("\n\n")
+            assertEquals("Chat agent did not split the script into three scenes", expectedParagraphs.size, scenes.length())
             assertTrue(
                 "Generated scene narration does not match the script",
-                (0 until scenes.length()).all { index -> scenes.optJSONObject(index)?.optString("narration").orEmpty().isNotBlank() },
+                (0 until scenes.length()).all { index ->
+                    scenes.optJSONObject(index)?.optString("narration") == expectedParagraphs[index]
+                },
             )
         } finally {
             runCatching { server.close() }
