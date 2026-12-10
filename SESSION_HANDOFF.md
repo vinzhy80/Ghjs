@@ -1589,3 +1589,16 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Scene keyword extraction filters generic story-beat labels from generated stock queries; direct Python regression covers this.
 - This batch awaits CI/runtime proof. Remaining: live external zero-cost provider, physical ARM64, YouTube extraction with non-bot-challenged egress, playback/delete/retry and restart. Phase 0 not accepted; APK release deferred.
 - Keep memory and handoff updated after every durable batch.
+
+
+## 11 December 2026 (Jakarta) — emulator integrated Chat UI PASS and media boundaries
+
+- PR #90 current head `1600227b4af2b63a65cd4674c903b472efa39e35`; baseline `main@ce067d4e411948d68f4706f663eed83d253958a3`; PR open/unmerged.
+- Earlier head `3667a648` emulator run `48675273503` terminal SUCCESS. Artifact `16468583900`; Android API 35 x86_64. JUnit: **7/7 passed, 0 failure/error/skip**. Chat UI local-provider test passed in 154.117s and proved eight Master CLI calls on one project, session persistence, sample media assignment to all scenes, neural TTS, render job, FFprobe, Gallery, MediaStore and playback stream.
+- Other passes: local cleartext policy, bootstrap/FFmpeg/FFprobe/Gallery, app-process restart, Bridge-process restart, free Edge neural TTS, and yt-dlp/stock acquisition Gallery assertions.
+- Full logcat contained no Scudo allocator corruption, corrupted chunk, SIGABRT, SIGSEGV, fatal signal, Compose deactivated-node crash, FATAL EXCEPTION or ANR marker. This validates the earlier crash remediations on this x86_64 emulator only, not physical ARM64.
+- Media acquisition: yt-dlp 2026.12.06 install succeeded; YouTube search was logged `[NOT-VERIFIED]` due CI bot/sign-in challenge and is not a pass. Wikimedia returned 5 stock candidates; a stock download + QA ran and the media-acquisition JUnit passed.
+- Latest head `1600227b` changes the local-provider Chat flow to run automatic `resolve-assets` for all three scenes, then TTS and render. Its exact-head Engine/Emulator workflows `48676942557`, `48676934403`, `48676942465` are still running/pending at this checkpoint. Do not claim this new automatic stock-router journey passes until JUnit/logcat is read.
+- Parent `25cc798f` Engine tests: PR and push both SUCCESS; Python 313, Node 91, Kotlin/JVM/instrumentation source compile pass.
+- Remaining blockers: live external free-provider Chat UI, physical ARM64, YouTube extraction, automatic router run proof, playback/delete/retry and app/Bridge restart in one uninterrupted generated-project flow. Phase 0 not accepted; release APK deferred.
+- Update this handoff and project memory with each durable test/source batch.
