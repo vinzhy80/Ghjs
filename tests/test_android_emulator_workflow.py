@@ -13,7 +13,6 @@ class AndroidEmulatorWorkflowTests(unittest.TestCase):
         self.assertIn("api-level: 35", workflow)
         self.assertIn("arch: x86_64", workflow)
         self.assertIn("bash android/scripts/download-bootstrap.sh x86_64", workflow)
-        self.assertIn(":app:connectedDebugAndroidTest", workflow)
         self.assertIn("working-directory: ./android", workflow)
         self.assertIn("script: bash scripts/run-emulator-acceptance.sh", workflow)
         self.assertEqual(workflow.count("script:"), 1)
@@ -51,10 +50,15 @@ class AndroidEmulatorWorkflowTests(unittest.TestCase):
         )
         self.assertIn("include_live_provider", workflow)
         self.assertIn("scripts/verify_openrouter_free_live.py", workflow)
-        self.assertIn("OpenRouterFreeChatUiAcceptanceTest", workflow)
-        self.assertIn("android.testInstrumentationRunnerArguments.notClass", workflow)
-        self.assertIn("OPENROUTER_FREE_MODEL", workflow)
         self.assertIn("artifacts/openrouter-free-live.json", workflow)
+        runner_script = Path("android/scripts/run-emulator-acceptance.sh").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("OpenRouterFreeChatUiAcceptanceTest", runner_script)
+        self.assertIn("android.testInstrumentationRunnerArguments.notClass", runner_script)
+        self.assertIn("OPENROUTER_FREE_MODEL", runner_script)
+        self.assertIn("android.testInstrumentationRunnerArguments.OPENROUTER_FREE_MODEL", runner_script)
+        self.assertIn(":app:connectedDebugAndroidTest", runner_script)
 
     def test_emulator_abi_is_opt_in_and_shipped_default_remains_arm64(self):
         gradle = Path("android/app/build.gradle.kts").read_text(encoding="utf-8")
