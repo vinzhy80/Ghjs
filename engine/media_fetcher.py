@@ -290,19 +290,58 @@ def _search_pixabay(query: str, limit: int, key: str):
     return results[:limit]
 
 def _search_ytdlp(query: str, limit: int):
-    # yt‑dlp can perform a YouTube search and return JSON lines.
+    """Search YouTube through the same isolated public-egress boundary as downloads."""
     cache_bin = _ensure_cache_bin()
     ytdlp = cache_bin / "yt-dlp"
     if not ytdlp.exists():
         _log_step("yt‑dlp not found – running update‑ytdlp first")
         update_ytdlp()
-    cmd = [str(ytdlp), f"ytsearch{limit}:{query}", "--dump-json", "--skip-download", "--no-warnings"]
-    _log_step(f"yt‑dlp search command: {' '.join(cmd)}")
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+
+    child_env = os.environ.copy()
+    safe_args = [
+        str(ytdlp),
+        "--ignore-config",
+        "--socket-timeout", "20",
+        "--retries", "1",
+        "--extractor-retries", "1",
+        f"ytsearch{limit}:{query}",
+        "--dump-json",
+        "--skip-download",
+        "--no-warnings",
+    ]
+    try:
+        with PublicEgressProxy() as proxy:
+            child_env["HTTP_PROXY"] = proxy.proxy_url
+            child_env["HTTPS_PROXY"] = proxy.proxy_url
+            child_env["ALL_PROXY"] = proxy.proxy_url
+            child_env["http_proxy"] = proxy.proxy_url
+            child_env["https_proxy"] = proxy.proxy_url
+            child_env["all_proxy"] = proxy.proxy_url
+            child_env["NO_PROXY"] = ""
+            child_env["no_proxy"] = ""
+            cmd = safe_args[:1] + ["--proxy", proxy.proxy_url] + safe_args[1:]
+            _log_step(f"yt‑dlp search command: {' '.join(cmd)}")
+            proc = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+                env=child_env,
+            )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("Pencarian yt-dlp melewati batas waktu 120 detik") from exc
+
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "unknown error").strip()[:240]
+        raise RuntimeError("Pencarian yt-dlp gagal: " + detail)
+
     results = []
     for line in proc.stdout.splitlines():
         try:
             entry = json.loads(line)
+            if not isinstance(entry, dict) or not entry.get("id"):
+                continue
             results.append({
                 "id": entry.get("id", ""),
                 "provider": "yt-dlp",
@@ -315,9 +354,9 @@ def _search_ytdlp(query: str, limit: int):
                 "durationSec": entry.get("duration", 0),
                 "author": entry.get("uploader", ""),
             })
-        except Exception:
+        except (TypeError, ValueError):
             continue
-    return results
+    return results[:limit]
 
 def search(args):
     parser = argparse.ArgumentParser(prog="media_fetcher.py search")

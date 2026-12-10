@@ -87,5 +87,70 @@ class YtDlpProxyLaunchTests(unittest.TestCase):
             self.assertEqual(len(list((work / "library" / "media").glob("download-*.mp4"))), 1)
 
 
+    def test_search_forces_yt_dlp_child_through_loopback_proxy_and_ignores_user_config(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            binary_dir = root / "bin"
+            binary_dir.mkdir()
+            fake = binary_dir / "yt-dlp"
+            capture = root / "search-proxy-env.txt"
+            args_capture = root / "search-args.txt"
+            fake.write_text(
+                "#!/usr/bin/env python3\\n"
+                "import json, os, pathlib, sys\\n"
+                "pathlib.Path(os.environ['SEARCH_PROXY_CAPTURE']).write_text('|'.join([os.environ.get(k, '') for k in "
+                "('HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','http_proxy','https_proxy','all_proxy','NO_PROXY','no_proxy')]))\\n"
+                "pathlib.Path(os.environ['SEARCH_ARGS_CAPTURE']).write_text('\\\\n'.join(sys.argv[1:]))\\n"
+                "print(json.dumps({'id':'qa-video','title':'Sintel QA','thumbnail':'https://i.ytimg.com/qa.jpg','duration':12,'uploader':'QA'}))\\n"
+            )
+            fake.chmod(0o755)
+            keys = (
+                "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
+                "http_proxy", "https_proxy", "all_proxy",
+                "NO_PROXY", "no_proxy",
+                "SEARCH_PROXY_CAPTURE", "SEARCH_ARGS_CAPTURE",
+            )
+            old_env = {key: os.environ.get(key) for key in keys}
+            os.environ.update({
+                "HTTP_PROXY": "http://attacker.invalid:8888",
+                "HTTPS_PROXY": "http://attacker.invalid:8888",
+                "ALL_PROXY": "http://attacker.invalid:8888",
+                "http_proxy": "http://attacker.invalid:8888",
+                "https_proxy": "http://attacker.invalid:8888",
+                "all_proxy": "http://attacker.invalid:8888",
+                "NO_PROXY": "*",
+                "no_proxy": "*",
+                "SEARCH_PROXY_CAPTURE": str(capture),
+                "SEARCH_ARGS_CAPTURE": str(args_capture),
+            })
+            try:
+                with patch.object(media_fetcher, "_ensure_cache_bin", return_value=binary_dir), \\
+                     patch.object(media_fetcher, "_log_step"):
+                    results = media_fetcher._search_ytdlp("Sintel QA", 1)
+            finally:
+                for key, value in old_env.items():
+                    if value is None:
+                        os.environ.pop(key, None)
+                    else:
+                        os.environ[key] = value
+
+            self.assertEqual(len(results), 1)
+            self.assertEqual(results[0]["provider"], "yt-dlp")
+            self.assertEqual(results[0]["downloadUrl"], "https://www.youtube.com/watch?v=qa-video")
+            values = capture.read_text().split("|")
+            self.assertEqual(len(values), 8)
+            self.assertTrue(values[0].startswith("http://127.0.0.1:"))
+            self.assertEqual(values[:6], [values[0]] * 6)
+            self.assertEqual(values[6:], ["", ""])
+            args = args_capture.read_text().splitlines()
+            self.assertIn("--ignore-config", args)
+            self.assertIn("--proxy", args)
+            self.assertEqual(args[args.index("--proxy") + 1], values[0])
+            self.assertIn("--socket-timeout", args)
+            self.assertIn("--extractor-retries", args)
+            self.assertIn("ytsearch1:Sintel QA", args)
+
+
+
 if __name__ == "__main__":
     unittest.main()

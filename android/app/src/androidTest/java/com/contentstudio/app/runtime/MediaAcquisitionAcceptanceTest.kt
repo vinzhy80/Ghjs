@@ -1,0 +1,214 @@
+package com.contentstudio.app.runtime
+
+import android.content.Context
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.contentstudio.app.MainActivity
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/**
+ * Live Android acceptance for yt-dlp and stock-media acquisition:
+ * install/update, YouTube metadata extraction, actual media download,
+ * Wikimedia-backed stock fetch, then Bridge Gallery indexing.
+ */
+@RunWith(AndroidJUnit4::class)
+class MediaAcquisitionAcceptanceTest {
+    private data class ShellResult(val exitCode: Int, val output: String)
+
+    private fun runInRuntime(context: Context, command: String): ShellResult {
+        val output = StringBuilder()
+        val exitCode = LinuxRuntimeManager.runInPrefix(context, command) { line ->
+            output.append(line).append('\n')
+        }
+        return ShellResult(exitCode, output.toString())
+    }
+
+    private fun awaitRuntimeReady() {
+        runBlocking {
+            withTimeout(35 * 60 * 1000L) {
+                while (!LinuxRuntimeManager.isReady.value) {
+                    LinuxRuntimeManager.setupError.value?.let {
+                        throw AssertionError("Runtime setup failed: ${it}")
+                    }
+                    delay(1_000)
+                }
+            }
+        }
+    }
+
+    private fun bridgeHealthCheck() {
+        assertNotNull("Bridge health check failed", LinuxRuntimeManager.refreshHealth())
+    }
+
+    @Test
+    fun liveYtDlpAndStockScraperAssetsAreVisibleInGallery() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        ActivityScenario.launch(MainActivity::class.java).use {
+            awaitRuntimeReady()
+            bridgeHealthCheck()
+
+            val paths = BootstrapInstaller.getPaths(context)
+            val studioRoot = File(paths.homeDir, "ContentStudio")
+            val projectId = "qa_media_acquisition_${System.currentTimeMillis()}"
+            val workspace = File(studioRoot, "workspaces/\$projectId")
+            val assetsDir = File(workspace, "assets")
+            assertTrue("Cannot create isolated QA workspace", assetsDir.mkdirs() || assetsDir.isDirectory)
+            File(workspace, "audio").mkdirs()
+            File(workspace, "project.json").writeText(
+                JSONObject()
+                    .put("name", projectId)
+                    .put("title", "Media Acquisition QA")
+                    .put("aspect_ratio", "16:9")
+                    .toString(),
+                Charsets.UTF_8,
+            )
+
+            val failures = mutableListOf<String>()
+            var ytDlpReady = false
+            var downloadedProjectName: String? = null
+            var downloadedLibraryPath: String? = null
+            var scrapedAssetName: String? = null
+
+            val update = runInRuntime(
+                context,
+                """cd "$HOME/ContentStudio" &&
+                   python3 engine/media_fetcher.py update-ytdlp &&
+                   "$HOME/.cache/bin/yt-dlp" --version""".trimIndent(),
+            )
+            val version = Regex("""\d{4}\.\d{2}\.\d{2}(?:\.\d+)?""")
+                .findAll(update.output)
+                .lastOrNull()
+                ?.value
+            if (update.exitCode == 0 && version != null) {
+                ytDlpReady = true
+            } else {
+                failures += "yt-dlp install/version failed (exit=${update.exitCode}): ${update.output.takeLast(1200)}"
+            }
+
+            if (ytDlpReady) {
+                val searchJson = File(paths.tmpDir, "media-search-\$projectId.json")
+                searchJson.parentFile?.mkdirs()
+                searchJson.delete()
+                val search = runInRuntime(
+                    context,
+                    """cd "$HOME/ContentStudio" &&
+                       python3 engine/media_fetcher.py search --query 'Sintel trailer Blender Foundation' --source ytdlp --type video --limit 1 > "${searchJson.absolutePath}"""".trimIndent(),
+                )
+                try {
+                    assertTrue("yt-dlp YouTube search command failed (exit=${search.exitCode}): ${search.output}", search.exitCode == 0)
+                    assertTrue("yt-dlp search returned no JSON output", searchJson.isFile)
+                    val results = JSONArray(searchJson.readText(Charsets.UTF_8))
+                    assertTrue("yt-dlp YouTube extractor returned no results", results.length() > 0)
+                    val first = results.getJSONObject(0)
+                    assertTrue("yt-dlp result has no video ID", first.optString("id").isNotBlank())
+                    assertTrue("yt-dlp result has no title", first.optString("title").isNotBlank())
+                    assertTrue("yt-dlp returned the wrong source", first.optString("provider") == "yt-dlp")
+                } catch (error: Throwable) {
+                    failures += "yt-dlp YouTube search/extraction failed: ${error.message ?: error.javaClass.simpleName}"
+                } finally {
+                    searchJson.delete()
+                }
+
+                val downloadJson = File(paths.tmpDir, "media-download-\$projectId.json")
+                downloadJson.delete()
+                val download = runInRuntime(
+                    context,
+                    """cd "$HOME/ContentStudio" &&
+                       python3 engine/media_fetcher.py download --url 'https://media.w3.org/2010/05/sintel/trailer.mp4' --project '\$projectId' > "${downloadJson.absolutePath}"""".trimIndent(),
+                )
+                try {
+                    assertTrue("yt-dlp real-media download failed (exit=${download.exitCode}): ${download.output}", download.exitCode == 0)
+                    assertTrue("yt-dlp download returned no result JSON", downloadJson.isFile)
+                    val result = JSONObject(downloadJson.readText(Charsets.UTF_8))
+                    assertTrue("yt-dlp did not return status=ok: \$result", result.optString("status") == "ok")
+                    val qa = result.optJSONObject("qa")
+                    assertNotNull("Downloaded media has no FFprobe QA result", qa)
+                    assertTrue("Downloaded media failed FFprobe QA: \$qa", qa!!.optBoolean("passed"))
+                    val projectPath = result.optString("projectFile")
+                    assertTrue("yt-dlp result has no projectFile path", projectPath.isNotBlank())
+                    val projectFile = File(studioRoot, projectPath)
+                    assertTrue("Downloaded media was not copied into the project assets folder", projectFile.isFile && projectFile.length() > 0)
+                    downloadedProjectName = projectFile.name
+
+                    val libraryPath = result.optString("file")
+                    if (libraryPath.isNotBlank()) downloadedLibraryPath = libraryPath
+                    val libraryFile = File(studioRoot, libraryPath)
+                    assertTrue("Downloaded media was not retained in the media library", libraryFile.isFile && libraryFile.length() > 0)
+                } catch (error: Throwable) {
+                    failures += "yt-dlp real-media download/QA/project-copy failed: ${error.message ?: error.javaClass.simpleName}"
+                } finally {
+                    downloadJson.delete()
+                }
+            } else {
+                failures += "YouTube search and yt-dlp download were not run because binary installation failed"
+            }
+
+            val stockOut = "workspaces/\$projectId/assets/stock-scrape-qa.jpg"
+            val stockJson = File(paths.tmpDir, "stock-scrape-\$projectId.json")
+            stockJson.delete()
+            val stock = runInRuntime(
+                context,
+                """cd "$HOME/ContentStudio" &&
+                   python3 engine/assets/stock_worker.py --project '\$projectId' --out '\$stockOut' --query 'nature landscape' --aspect-ratio '16:9' > "${stockJson.absolutePath}"""".trimIndent(),
+            )
+            try {
+                assertTrue("Stock scraper command failed (exit=${stock.exitCode}): ${stock.output}", stock.exitCode == 0)
+                assertTrue("Stock scraper returned no result JSON", stockJson.isFile)
+                val result = JSONObject(stockJson.readText(Charsets.UTF_8))
+                assertTrue("Stock scraper did not return status=ok: \$result", result.optString("status") == "ok")
+                assertTrue("Stock scraper has no source provider", result.optString("provider").isNotBlank())
+                val asset = File(studioRoot, result.optString("file"))
+                assertTrue("Scraped stock asset is missing or empty", asset.isFile && asset.length() > 0)
+                scrapedAssetName = asset.name
+            } catch (error: Throwable) {
+                failures += "Wikimedia/Pexels/Pixabay stock scraping/download failed: ${error.message ?: error.javaClass.simpleName}"
+            } finally {
+                stockJson.delete()
+            }
+
+            try {
+                val tree = runBlocking { StudioRepository.refreshGallery() }
+                val state = StudioRepository.galleryRefreshState.value
+                assertTrue("Gallery refresh returned an error: ${state.error}", state.error == null && state.hasLoaded)
+                val project = tree.projects.firstOrNull { it.projectId == projectId }
+                assertNotNull("Gallery did not index the QA workspace", project)
+                val rawNames = project!!.raw.map { it.name }.toSet()
+                downloadedProjectName?.let {
+                    assertTrue("Gallery is missing the yt-dlp downloaded video \$it", it in rawNames)
+                }
+                scrapedAssetName?.let {
+                    assertTrue("Gallery is missing the scraped stock image \$it", it in rawNames)
+                }
+                assertTrue(
+                    "Gallery contains neither the yt-dlp nor stock-scraper result",
+                    downloadedProjectName != null || scrapedAssetName != null,
+                )
+            } catch (error: Throwable) {
+                failures += "Bridge Gallery indexing/refresh failed: ${error.message ?: error.javaClass.simpleName}"
+            } finally {
+                // Remove only this test's library artifact and workspace; preserve installed yt-dlp.
+                downloadedLibraryPath?.let { relative ->
+                    val libraryRoot = File(studioRoot, "library/media").canonicalFile
+                    val candidate = File(studioRoot, relative).canonicalFile
+                    if (candidate.parentFile == libraryRoot) candidate.delete()
+                }
+                workspace.deleteRecursively()
+            }
+
+            assertTrue(
+                "Android media-acquisition acceptance failures:\n${failures.joinToString("\n")}",
+                failures.isEmpty(),
+            )
+        }
+    }
+}

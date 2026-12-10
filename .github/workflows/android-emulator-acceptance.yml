@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   android-emulator-acceptance:
-    name: x86_64 runtime, Chat UI, FFmpeg, Gallery and restart
+    name: x86_64 runtime, media acquisition, Chat UI, FFmpeg, Gallery and restart
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:
@@ -51,6 +51,20 @@ jobs:
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
           "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Enable KVM or allow Android Emulator TCG fallback
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm || true
+          fi
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "::notice::Android Emulator will use KVM hardware acceleration."
+          else
+            echo 'ANDROID_I_WANT_MY_TCG=yes' >> "$GITHUB_ENV"
+            echo "::warning::KVM is unavailable; enabling the supported TCG software-emulation fallback."
+          fi
 
       - name: Download and verify x86_64 Termux runtime for the emulator
         run: bash android/scripts/download-bootstrap.sh x86_64
@@ -96,6 +110,7 @@ jobs:
         with:
           api-level: 35
           target: google_apis
+          emulator-boot-timeout: 1200
           arch: x86_64
           profile: pixel_6
           disable-animations: true

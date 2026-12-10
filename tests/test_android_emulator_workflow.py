@@ -16,6 +16,17 @@ class AndroidEmulatorWorkflowTests(unittest.TestCase):
         self.assertIn(":app:connectedDebugAndroidTest", workflow)
         self.assertGreaterEqual(workflow.count("./android/gradlew"), 2)
         self.assertNotIn("firebase test android run", workflow.lower())
+        self.assertIn("Enable KVM or allow Android Emulator TCG fallback", workflow)
+        self.assertIn("ANDROID_I_WANT_MY_TCG=yes", workflow)
+        self.assertIn("emulator-boot-timeout: 1200", workflow)
+        media_test = Path(
+            "android/app/src/androidTest/java/com/contentstudio/app/runtime/MediaAcquisitionAcceptanceTest.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("engine/media_fetcher.py update-ytdlp", media_test)
+        self.assertIn("engine/media_fetcher.py search", media_test)
+        self.assertIn("engine/media_fetcher.py download", media_test)
+        self.assertIn("engine/assets/stock_worker.py", media_test)
+        self.assertIn("StudioRepository.refreshGallery()", media_test)
 
     def test_real_provider_test_is_opt_in_and_uses_verified_free_model(self):
         workflow = Path(".github/workflows/android-emulator-acceptance.yml").read_text(
