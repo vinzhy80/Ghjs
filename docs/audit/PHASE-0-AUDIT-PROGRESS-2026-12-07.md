@@ -4511,3 +4511,39 @@ Pada `LinuxRuntimeManager.copyAssetToHome()`, file script Bridge disalin langsun
 - Exact product-source commit `688915b21b03b999c40869d12cca189e50008b26` memiliki dua Engine Tests run SUCCESS: Python 276/276, Node/auth contract 78/78, Android Kotlin compile, JVM unit tests, instrumentation-source compile.
 - QA branch head `1d5b7c3fa16f76264c27254c76260a670a68a27b` telah menghasilkan debug/instrumentation APK, tetapi retest Test Lab tidak menjalankan device test karena `TEST_QUOTA_EXCEEDED`.
 - Tidak ada klaim acceptance Gallery/MediaStore/playback/delete/restart atau PIP TLS pasca-fix. Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 unauthorized; release APK ditunda.
+
+
+## 140. Integrasi PR #82/#83 dan sisa acceptance — 2026-12-10
+
+### Perubahan produk yang sudah masuk baseline
+
+- PR #82 merged pada `60deb6f9ede7f873eec10eb5934cebe5a483548e`: safe `./` di symlink manifest Termux; relokasi absolute symlink paket APT dari prefix Termux asal ke prefix privat aplikasi; fail-closed saat ekstraksi/instalasi paket dan setup; serta parser Android untuk bentuk respons Gallery saat ini (array) dan envelope legacy.
+- Post-merge Engine Tests PR #82 run `48438322817` selesai SUCCESS. Job Python/Node dan job Android Kotlin production compile, JVM unit tests, serta instrumentation-source compile semuanya lulus.
+- PR #83 merged pada `cf49ce60088f1a51779977d253939fca0102af23`: render state transition kini menulis candidate snapshot secara durable sebelum memublikasikan state baru ke memori. Jika manifest tidak dapat ditulis, kegagalan akhir tetap terlihat pada Bridge aktif dengan penanda `persistence_error`; pada restart, job yang gagal dipersist sebagai interrupted tetap dimasukkan ke state hasil recovery, bukan disamarkan sebagai `idle`.
+- Tiga regression tests baru menginjeksikan `ENOSPC`: transisi state yang gagal tidak mengubah state durable/in-memory; terminal failure tetap terlihat pada proses aktif; dan restart recovery mempertahankan status interrupted saat write gagal serta dapat retry ketika storage pulih.
+- Exact PR #83 head `716173fb479b601a97da6dbbcd951defb3dc2332`: push run `48439033387` dan PR run `48439390932` keduanya SUCCESS, mencakup Python/Node, Kotlin compile, JVM unit tests, serta instrumentation-source compile.
+- Post-merge Engine Tests PR #83 run `48439674485` pada merge SHA `cf49ce60088f1a51779977d253939fca0102af23`: Python/Node SUCCESS; job Android compile masih IN PROGRESS saat checkpoint ini dicatat. Status lengkap pascamerge wajib diperbarui setelah job tersebut selesai.
+- PR #82 dan #83 sudah merge; pencarian PR terbuka menunjukkan tidak ada PR produk yang masih menunggu integrasi. Tidak ada release APK packaging.
+
+### Rekonsiliasi branch historis
+
+- Kandidat `phase-0/final-residual-fixes-20261208` dibandingkan langsung terhadap main terbaru. ChatController main memiliki penyimpanan attachment gagal untuk retry dan mempertahankan pesan sebelumnya saat retry, sedangkan kandidat lama tidak memiliki perubahan tersebut; kandidat ditolak sebagai sumber cherry-pick/merge wholesale karena berisiko mengembalikan perilaku yang lebih lama.
+- Tes `tests/test_chat_history_persistence.py` pada kandidat dan main memiliki blob yang sama. Implementasi atomic `save_chat_history()` juga ada pada main; tidak perlu mengambil ulang patch lama.
+- Branch `phase-0/remediate-aud-123-validation` tidak diperlukan untuk merge ulang: final FFprobe validation, video/audio stream presence, duration, pending-output transaction, rollback, dan partial-output cleanup sudah berada pada pipeline main. Tes kandidatnya bergantung pada nama/fungsi dari implementasi lama dan tidak sesuai sebagai regression test bagi source main saat ini.
+- Branch lama tetap arsip; tidak ada branch dihapus. Perbandingan graph ahead/behind tidak diperlakukan sebagai ukuran patch unik setelah squash merge.
+
+### Acceptance yang masih terbuka
+
+- Perangkat Android fisik belum di-accept ulang setelah fix PR #82. Retest terakhir yang diketahui berhenti sebelum alokasi perangkat akibat `TEST_QUOTA_EXCEEDED`; tidak ada hasil JUnit pasca-fix untuk Bootstrap PIP CA, Gallery/MediaStore, playback/delete, atau restart.
+- Suite instrumentasi saat ini membuat fixture QA/project secara langsung dan menjalankan Bootstrap/runtime → FFmpeg/FFprobe → Bridge render → Gallery/MediaStore → playback/delete → app/Bridge restart. Ini bukan pengujian user-driven lengkap dari Chat UI → provider AI live → script/scenes → source/generate assets → TTS/audio → render → Gallery.
+- Satu request OpenRouter zero-cost run `48310129918` tetap menjadi bukti provider smoke test: actual usage cost `0`, respons tidak kosong, dan kuota free tidak berubah. Ini tidak membuktikan full app flow atau semua kondisi provider/region/quota/fallback.
+- Akses Android Test Lab masih dibatasi hasil kuota yang tercatat; jangan mengulang run beruntun selama quota habis. Perangkat ARM64 melalui USB dapat menjadi jalur QA alternatif, tetapi belum ada bukti eksekusi dari jalur itu pada checkpoint ini.
+- Status Fase 0: **IN PROGRESS / NOT ACCEPTED**. Fase 1 belum diotorisasi. APK rilis tetap ditunda. Tidak ada skor/persentase kemajuan.
+
+### Gerbang kerja berikutnya
+
+1. Tutup verifikasi post-merge run `48439674485` pada exact main source SHA.
+2. Jalankan ulang physical-device acceptance hanya saat Test Lab quota tersedia atau perangkat ARM64 nyata tersedia; simpan dan periksa JUnit/logcat, bukan hanya status workflow.
+3. Tambahkan acceptance untuk interaksi Chat UI yang sesungguhnya dan rantai user flow lengkap hingga output tersimpan; gunakan provider gratis yang benar-benar diverifikasi, tanpa fallback berbayar.
+4. Perbaiki seluruh kegagalan baru berdasarkan bukti runtime, lalu ulangi regresi pada baseline gabungan.
+5. Tinjau matriks semua acceptance criteria Fase 0 satu per satu sebelum mengusulkan penutupan fase.
