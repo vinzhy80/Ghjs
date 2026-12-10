@@ -75,6 +75,7 @@ class OpenRouterFreeChatUiAcceptanceTest {
         if (hadProviderConfig) providerConfig.copyTo(backup, overwrite = true)
 
         var sessionId = ""
+        var exportedMediaStoreUri: String? = null
         try {
             val configPayload = JSONObject().apply {
                 put("active_provider", "custom")
@@ -105,18 +106,22 @@ class OpenRouterFreeChatUiAcceptanceTest {
             LinuxRuntimeManager.setActiveWorkspace("")
 
             val prompt = """
-                Use the run_studio_cli tool to execute these four operations in order:
+                Use the run_studio_cli tool to execute these eight operations in order:
                 1. project create --name $qaWorkspace --ratio 9:16
                 2. script set --project $qaWorkspace --text "$qaScript"
                 3. script split-scenes --project $qaWorkspace
                 4. media assign --project $qaWorkspace --scene 0 --url https://media.w3.org/2010/05/sintel/trailer.mp4
-                Do not claim completion until all four tool results confirm success.
+                5. Read the exact visual path returned by step 4; use it for scene set-visual --project $qaWorkspace --index 1 --file <visual path>
+                6. Use the same exact visual path for scene set-visual --project $qaWorkspace --index 2 --file <visual path>
+                7. voice generate --project $qaWorkspace --voice en-US-BrianMultilingualNeural
+                8. render start --project $qaWorkspace
+                Do not skip or reorder operations. Do not claim completion until all eight tool results confirm success and the render job has started.
                 Afterward reply exactly CONTENTSTUDIO_OPENROUTER_UI_OK.
             """.trimIndent()
             compose.onNodeWithTag("home_prompt_input").assertIsDisplayed().performTextInput(prompt)
             compose.onNodeWithTag("home_prompt_send").assertIsDisplayed().performClick()
 
-            compose.waitUntil(420_000L) {
+            compose.waitUntil(900_000L) {
                 !ChatController.isStreaming.value &&
                     ChatController.messages.value.any {
                         !it.isUser && it.text.contains("CONTENTSTUDIO_OPENROUTER_UI_OK")
@@ -134,7 +139,12 @@ class OpenRouterFreeChatUiAcceptanceTest {
             assertEquals("Live provider persisted an incorrect project script", qaScript, scriptFile.readText())
             val projectMetadata = JSONObject(File(qaProjectDir, "project.json").readText())
             assertEquals("Live provider did not preserve the requested project ratio", "9:16", projectMetadata.optString("aspect_ratio"))
-            assertEquals("Live provider did not advance the project to visual stage", "visual", projectMetadata.optString("stage"))
+            val audioMetadata = projectMetadata.optJSONObject("audio")
+                ?: throw AssertionError("Live provider did not persist project audio metadata")
+            val voiceoverPath = audioMetadata.optString("vo_file")
+            assertTrue("Live provider did not persist the generated voiceover reference", voiceoverPath.startsWith("audio/"))
+            val voiceoverFile = File(qaProjectDir, voiceoverPath)
+            assertTrue("Live provider's TTS voiceover file is missing or empty", voiceoverFile.isFile && voiceoverFile.length() > 0L)
             val scenes = projectMetadata.optJSONArray("scenes")
                 ?: throw AssertionError("Live provider's script split produced no scenes")
             val expectedParagraphs = qaScript.split("\n\n")
@@ -145,10 +155,20 @@ class OpenRouterFreeChatUiAcceptanceTest {
                     scenes.optJSONObject(index)?.optString("narration") == expectedParagraphs[index]
                 },
             )
-            val assignedVisual = scenes.optJSONObject(0)?.optString("visual").orEmpty()
-            assertTrue("Live Chat provider did not assign the downloaded project asset to a scene", assignedVisual.startsWith("assets/"))
-            val assignedAsset = File(qaProjectDir, assignedVisual)
-            assertTrue("Live Chat provider scene asset is missing or empty", assignedAsset.isFile && assignedAsset.length() > 0L)
+            val assignedVisuals = (0 until scenes.length()).map { index ->
+                scenes.optJSONObject(index)?.optString("visual").orEmpty()
+            }
+            assertTrue("Live provider did not assign a project-relative asset to every scene", assignedVisuals.all { it.startsWith("assets/") })
+            assertTrue(
+                "One or more live-provider scene assets are missing",
+                assignedVisuals.all { File(qaProjectDir, it).isFile && File(qaProjectDir, it).length() > 0L },
+            )
+            val completedRender = ProductionFlowAcceptanceSupport.awaitCompletedRenderJob(qaWorkspace)
+            exportedMediaStoreUri = ProductionFlowAcceptanceSupport.assertRenderedOutputGalleryAndMediaStore(
+                context,
+                qaWorkspace,
+                completedRender,
+            )
             assertTrue("Live Chat UI reused the pre-existing user session", sessionId != previousSessionId)
 
             val sessions = LinuxRuntimeManager.listSessions()
@@ -184,6 +204,8 @@ class OpenRouterFreeChatUiAcceptanceTest {
                 },
             )
         } finally {
+            runCatching { ProductionFlowAcceptanceSupport.cancelActiveRenderForCleanup(qaWorkspace) }
+            runCatching { ProductionFlowAcceptanceSupport.deleteMediaStoreExport(context, exportedMediaStoreUri) }
             if (hadProviderConfig && backup.isFile) {
                 val restore = File(providerConfig.parentFile, "providers.json.openrouter-qa-restore")
                 backup.copyTo(restore, overwrite = true)
