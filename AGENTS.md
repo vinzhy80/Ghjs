@@ -45,7 +45,7 @@ Gunakan selalu perintah Python Master CLI untuk memanipulasi dapur produksi:
 - `python3 engine/studio_cli.py scene set-prompt --project <nama> --index <0_based> --prompt "<prompt_gambar>"`
 
 ### D. Voiceover AI & Audio Mastering
-- `python3 engine/studio_cli.py voice generate --project <nama> [--voice id-ID-ArdiNeural|id-ID-GadisNeural]`
+- `python3 engine/studio_cli.py voice generate --project <nama> [--voice en-US-BrianMultilingualNeural|en-US-AndrewMultilingualNeural|fr-FR-RemyMultilingualNeural|en-US-EmmaMultilingualNeural|en-US-AvaMultilingualNeural]` (menggunakan Bridge `/tts`, edge-tts 7.4.2 terverifikasi)
 - `python3 engine/studio_cli.py voice master --project <nama> --preset podcast|cinematic|clean`
 - `python3 engine/studio_cli.py audio set-bgm --project <nama> --file <path_bgm> [--volume 0.18]`
 

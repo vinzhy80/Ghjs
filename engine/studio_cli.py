@@ -597,76 +597,159 @@ def probe_audio_duration(audio_path: str) -> float:
     return duration
 
 
-def cmd_voice_generate(project: str, voice: str = "id-ID-ArdiNeural", text: Optional[str] = None) -> Dict[str, Any]:
-    clean_p = validate_workspace_name(project)
-    emit_step(f"Menghasilkan audio Voiceover AI ({voice}) untuk proyek '{clean_p}'...")
-    ws_dir = get_workspace_dir(clean_p)
+BRIDGE_TTS_DEFAULT_VOICE = "en-US-BrianMultilingualNeural"
+BRIDGE_TTS_VOICES = {
+    "brian": "en-US-BrianMultilingualNeural",
+    "en-us-brianmultilingualneural": "en-US-BrianMultilingualNeural",
+    "andrew": "en-US-AndrewMultilingualNeural",
+    "en-us-andrewmultilingualneural": "en-US-AndrewMultilingualNeural",
+    "remy": "fr-FR-RemyMultilingualNeural",
+    "fr-fr-remymultilingualneural": "fr-FR-RemyMultilingualNeural",
+    "emma": "en-US-EmmaMultilingualNeural",
+    "en-us-emmamultilingualneural": "en-US-EmmaMultilingualNeural",
+    "ava": "en-US-AvaMultilingualNeural",
+    "en-us-avamultilingualneural": "en-US-AvaMultilingualNeural",
+}
 
-    narration_text = text
+
+def normalize_bridge_tts_voice(voice: Optional[str]) -> str:
+    """Use the same multilingual voice aliases and fallback as the Bridge /tts route."""
+    key = str(voice or "").strip().lower()
+    return BRIDGE_TTS_VOICES.get(key, BRIDGE_TTS_DEFAULT_VOICE)
+
+
+def cmd_voice_generate(
+    project: str,
+    voice: str = BRIDGE_TTS_DEFAULT_VOICE,
+    text: Optional[str] = None,
+) -> Dict[str, Any]:
+    clean_p = validate_workspace_name(project)
+    selected_voice = normalize_bridge_tts_voice(voice)
+    emit_step(f"Menghasilkan audio Voiceover AI ({selected_voice}) untuk proyek '{clean_p}'...")
+    ws_dir = os.path.realpath(get_workspace_dir(clean_p))
+
+    narration_text = str(text or "").strip()
     if not narration_text:
         sc_file = os.path.join(ws_dir, "scripts", "main.txt")
-        if os.path.exists(sc_file):
+        if os.path.isfile(sc_file):
             with open(sc_file, "r", encoding="utf-8") as f:
                 narration_text = f.read().strip()
 
     if not narration_text:
         pj = read_project_json(clean_p)
         scenes = pj.get("scenes", [])
-        narration_text = " ".join([s.get("narration", "") for s in scenes if s.get("narration")])
+        if isinstance(scenes, list):
+            narration_text = " ".join(
+                str(scene.get("narration") or "").strip()
+                for scene in scenes
+                if isinstance(scene, dict) and scene.get("narration")
+            ).strip()
 
     if not narration_text:
         return {"status": "error", "message": "Tidak ada teks narasi untuk voiceover"}
 
-    audio_dir = os.path.join(ws_dir, "audio")
-    os.makedirs(audio_dir, exist_ok=True)
-    out_vo = os.path.join(audio_dir, "vo.mp3")
-    fd, tmp_vo = tempfile.mkstemp(prefix=".vo_", suffix=".tmp.mp3", dir=audio_dir)
-    os.close(fd)
+    # The Bridge owns the pinned edge-tts==7.4.2 installation/verification
+    # contract. Never spawn an unpinned edge_tts module directly from the CLI.
+    response = call_bridge(
+        "POST",
+        "/tts",
+        {
+            "workspace": clean_p,
+            "text": narration_text,
+            "voice": selected_voice,
+            "rate": "+0%",
+            "pitch": "+0Hz",
+        },
+        timeout=300.0,
+    )
+    if not isinstance(response, dict):
+        return {
+            "status": "error",
+            "message": "Bridge TTS tidak tersedia; audio tidak dibuat",
+        }
+    if response.get("status") != "ok":
+        detail = response.get("error") or response.get("message") or "Bridge menolak pembuatan TTS"
+        return {"status": "error", "message": str(detail)}
 
-    # Generate ke file sementara; jangan sentuh VO lama sebelum FFprobe memvalidasi MP3.
+    file_info = response.get("file")
+    if not isinstance(file_info, dict):
+        return {"status": "error", "message": "Bridge TTS tidak mengembalikan metadata file"}
+    file_name = file_info.get("name")
+    rel_path = file_info.get("rel_path")
+    if (
+        not isinstance(file_name, str)
+        or not file_name
+        or os.path.basename(file_name) != file_name
+        or file_name in {".", ".."}
+        or not file_name.lower().endswith(".mp3")
+        or rel_path != "audio/" + file_name
+    ):
+        return {"status": "error", "message": "Path audio dari Bridge TTS tidak valid"}
+
+    audio_dir = os.path.join(ws_dir, "audio")
+    if os.path.islink(audio_dir) or not os.path.isdir(audio_dir):
+        return {"status": "error", "message": "Direktori audio proyek tidak valid"}
+    audio_dir_real = os.path.realpath(audio_dir)
     try:
-        cmd = [
-            sys.executable, "-m", "edge_tts",
-            "--voice", voice,
-            "--text", narration_text,
-            "--write-media", tmp_vo
-        ]
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
-        if res.returncode != 0:
-            raise RuntimeError(f"Gagal generate edge-tts: {res.stderr}")
-        total_sec = probe_audio_duration(tmp_vo)
-        os.replace(tmp_vo, out_vo)
-    except Exception as e:
+        if os.path.commonpath((ws_dir, audio_dir_real)) != ws_dir or os.path.dirname(audio_dir_real) != ws_dir:
+            return {"status": "error", "message": "Direktori audio berada di luar workspace proyek"}
+    except ValueError:
+        return {"status": "error", "message": "Direktori audio berada di luar workspace proyek"}
+
+    out_vo = os.path.join(audio_dir_real, file_name)
+    try:
+        file_stat = os.lstat(out_vo)
+        if not stat.S_ISREG(file_stat.st_mode) or file_stat.st_size <= 0:
+            raise ValueError("File TTS kosong atau bukan file reguler")
+        expected_size = file_info.get("size")
+        if isinstance(expected_size, int) and expected_size > 0 and file_stat.st_size != expected_size:
+            raise ValueError("Ukuran file TTS tidak cocok dengan metadata Bridge")
+        total_sec = probe_audio_duration(out_vo)
+
+        pj = read_project_json(clean_p)
+        scenes = pj.get("scenes", [])
+        if not isinstance(scenes, list) or any(not isinstance(scene, dict) for scene in scenes):
+            raise ValueError("Metadata adegan proyek tidak valid")
+        audio = pj.setdefault("audio", {})
+        if not isinstance(audio, dict):
+            raise ValueError("Metadata audio proyek tidak valid")
+        audio["vo_file"] = rel_path
+
+        # Sinkronisasi durasi scene terhadap panjang voiceover.
+        if scenes:
+            word_counts = [len(str(scene.get("narration") or "").split()) for scene in scenes]
+            total_words = sum(word_counts)
+            if total_words > 0:
+                accumulated = 0.0
+                for index, scene in enumerate(scenes):
+                    if index == len(scenes) - 1:
+                        scene["duration"] = max(1.0, round(total_sec - accumulated, 1))
+                    else:
+                        duration = round(total_sec * word_counts[index] / total_words, 1)
+                        scene["duration"] = max(1.0, duration)
+                        accumulated += duration
+
+        pj["stage"] = "audio"
+        write_project_json(clean_p, pj)
+    except Exception as exc:
+        # Delete only the unique filename returned by this authenticated Bridge
+        # response; do not leave an invalid/unreferenced TTS artifact behind.
         try:
-            os.unlink(tmp_vo)
+            if os.path.isfile(out_vo) and not os.path.islink(out_vo):
+                os.unlink(out_vo)
         except OSError:
             pass
-        emit_step(f"Peringatan edge-tts: {e}")
-        return {"status": "error", "message": str(e)}
+        emit_step(f"Peringatan Edge TTS: {exc}")
+        return {"status": "error", "message": str(exc)}
 
-    pj = read_project_json(clean_p)
-    pj.setdefault("audio", {})["vo_file"] = os.path.relpath(out_vo, ws_dir)
-
-    # Sinkronisasi durasi scene terhadap panjang voiceover
-    scenes = pj.get("scenes", [])
-    if scenes:
-        word_counts = [len(s.get("narration", "").split()) for s in scenes]
-        total_w = sum(word_counts)
-        if total_w > 0:
-            accum = 0.0
-            for i, s in enumerate(scenes):
-                if i == len(scenes) - 1:
-                    s["duration"] = max(1.0, round(total_sec - accum, 1))
-                else:
-                    ratio = word_counts[i] / total_w
-                    d = round(total_sec * ratio, 1)
-                    s["duration"] = max(1.0, d)
-                    accum += d
-
-    pj["stage"] = "audio"
-    write_project_json(clean_p, pj)
     emit_ui_sync("project", clean_p)
-    return {"status": "ok", "project": clean_p, "vo_file": pj["audio"]["vo_file"], "duration": total_sec}
+    return {
+        "status": "ok",
+        "project": clean_p,
+        "vo_file": rel_path,
+        "duration": total_sec,
+        "voice": selected_voice,
+    }
 
 def cmd_voice_master(project: str, preset: str = "podcast") -> Dict[str, Any]:
     clean_p = validate_workspace_name(project)
@@ -1154,7 +1237,7 @@ def main():
     p_voice_sub = p_voice.add_subparsers(dest="action")
     p_vgen = p_voice_sub.add_parser("generate")
     p_vgen.add_argument("--project", required=True)
-    p_vgen.add_argument("--voice", default="id-ID-ArdiNeural")
+    p_vgen.add_argument("--voice", default=BRIDGE_TTS_DEFAULT_VOICE)
     p_vgen.add_argument("--text", default=None)
     p_vmast = p_voice_sub.add_parser("master")
     p_vmast.add_argument("--project", required=True)
