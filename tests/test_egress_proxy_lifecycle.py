@@ -2,7 +2,7 @@ import socket
 import time
 import unittest
 from urllib.parse import urlsplit
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from engine.egress_proxy import PublicEgressProxy, _ThreadingProxyServer, _ProxyHandler
 
@@ -34,7 +34,7 @@ class EgressProxyLifecycleTests(unittest.TestCase):
         server = None
         elapsed = None
 
-        with unittest.mock.patch.object(
+        with patch.object(
             _ProxyHandler,
             "_open_pinned",
             return_value=(urlsplit("https://example.com/"), "93.184.216.34", 443, upstream),
