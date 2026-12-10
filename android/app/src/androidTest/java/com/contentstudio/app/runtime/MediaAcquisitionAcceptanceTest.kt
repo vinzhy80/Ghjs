@@ -1,8 +1,10 @@
 package com.contentstudio.app.runtime
 
+import android.Manifest
 import android.content.Context
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.rule.GrantPermissionRule
 import androidx.test.platform.app.InstrumentationRegistry
 import com.contentstudio.app.MainActivity
 import kotlinx.coroutines.delay
@@ -12,6 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -23,6 +26,10 @@ import java.io.File
  */
 @RunWith(AndroidJUnit4::class)
 class MediaAcquisitionAcceptanceTest {
+    @get:Rule
+    val notificationPermission = GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+
+
     private data class ShellResult(val exitCode: Int, val output: String)
 
     private fun runInRuntime(context: Context, command: String): ShellResult {
