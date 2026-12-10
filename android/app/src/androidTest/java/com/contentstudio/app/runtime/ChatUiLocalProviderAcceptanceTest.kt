@@ -1,6 +1,6 @@
 package com.contentstudio.app.runtime
 
-import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -135,10 +135,10 @@ class ChatUiLocalProviderAcceptanceTest {
             ChatController.setHubQuotaStatus("ok")
             LinuxRuntimeManager.setActiveWorkspace("")
 
-            compose.onNodeWithTag("home_prompt_input").assertExists().performTextInput(
+            compose.onNodeWithTag("home_prompt_input").assertIsDisplayed().performTextInput(
                 "Reply with the configured local QA response."
             )
-            compose.onNodeWithTag("home_prompt_send").assertExists().performClick()
+            compose.onNodeWithTag("home_prompt_send").assertIsDisplayed().performClick()
 
             assertTrue(
                 "The Home prompt never reached the local OpenAI-compatible endpoint",
@@ -160,9 +160,9 @@ class ChatUiLocalProviderAcceptanceTest {
                 !ChatController.isStreaming.value &&
                     ChatController.messages.value.any { !it.isUser && it.text.contains("QA_REPLY_OK") }
             }
-            compose.onNodeWithTag("chat_message_input").assertExists()
-            compose.onNodeWithTag("chat_message_send").assertExists()
-            compose.onNodeWithText("QA_REPLY_OK", substring = true).assertExists()
+            compose.onNodeWithTag("chat_message_input").assertIsDisplayed()
+            compose.onNodeWithTag("chat_message_send").assertIsDisplayed()
+            compose.onNodeWithText("QA_REPLY_OK", substring = true).assertIsDisplayed()
 
             sessionId = ChatController.activeSessionId.value
             assertTrue("Chat UI did not resolve a persistent Bridge session ID", sessionId.isNotBlank())
@@ -200,7 +200,7 @@ class ChatUiLocalProviderAcceptanceTest {
                 providerConfig.delete()
             }
             runCatching {
-                val restored = LinuxRuntimeManager.getHubSettings()
+                val restored = runBlocking { LinuxRuntimeManager.getHubSettings() }
                 if (restored != null) {
                     ChatController.applyHubSnapshot(
                         restored.activeProvider,
