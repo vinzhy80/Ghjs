@@ -14,6 +14,7 @@ class AndroidEmulatorWorkflowTests(unittest.TestCase):
         self.assertIn("arch: x86_64", workflow)
         self.assertIn("bash android/scripts/download-bootstrap.sh x86_64", workflow)
         self.assertIn(":app:connectedDebugAndroidTest", workflow)
+        self.assertGreaterEqual(workflow.count("./android/gradlew"), 2)
         self.assertNotIn("firebase test android run", workflow.lower())
 
     def test_real_provider_test_is_opt_in_and_uses_verified_free_model(self):
