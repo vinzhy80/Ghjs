@@ -1566,3 +1566,15 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Product scene change on `b1a387d8` fills source_type, visual_goal, keywords, style_anchor, stable seed and long-form chapter, with free stock first by default but configurable via Reference DNA. Android test checks those fields, but runtime proof remains pending.
 - Current task: inspect exact-head Engine Tests and Android Emulator Acceptance for `7505f871`; read JUnit/logcat before claiming the integrated path. Keep Phase 0 IN PROGRESS / NOT ACCEPTED; no external-provider/ARM64 proof, no YouTube extraction pass, no APK release.
 - Always append durable checkpoint to both memory and handoff immediately after a test/source batch.
+
+
+## 11 December 2026 (Jakarta) — 313 tests and SHA-isolated emulator queue
+
+- Current parent: PR #90 branch `test/phase0-live-provider-ui-acceptance-20261210`, head `562a0a473f3462b3b86f337ab9a29bac087a61ca`; main baseline `ce067d4e411948d68f4706f663eed83d253958a3`; PR remains open/unmerged.
+- New Python test file `tests/test_studio_cli_scene_contract.py` was committed at `7505f8715a81a2a79cfa43682540560102ee6149`. Direct Master CLI checks cover short-form source/goal/keywords/style/seed consistency, long-form chapters and explicit source-priority, and empty-script fail-closed behavior.
+- Engine PR `48676006329` and push `48675998744` at source head `7505f871`: both Python jobs reported **313 tests OK** and Node/Bridge **91 passed, 0 failed**. Kotlin compile remained in progress at last query; no full workflow terminal status yet.
+- Emulator run `48675273503` at older head `3667a648` was still in instrumentation and had no available JUnit artifact/log. The next emulator run at head `7505f871` was canceled while pending due GitHub's one-pending-run-per-concurrency-group behavior, even though `cancel-in-progress: false`.
+- Workflow fix in this checkpoint adds `github.sha` to emulator concurrency group, preserving each commit's queued acceptance and preventing newer PR syncs from replacing it. Avoid further commits while the next emulator job is queued.
+- Previous UI integrated test at `7a008659` failed two stale prompt-phrase assertions; corrected at `3667a648`. It covers local provider, eight tool operations, controlled W3C sample assignment, neural TTS, render start, and final render/Gallery/MediaStore assertions, but this full route still awaits emulator JUnit/logcat success.
+- Remaining: stock-router `resolve-assets` inside the same Chat journey; actual live external free provider; physical ARM64 device; YouTube extractor in a non-bot-challenged network; playback/delete/retry + app/Bridge restart integrated in one continuous path. Phase 0 NOT ACCEPTED; APK release deferred.
+- Next action: verify Engine terminal status and obtain a queued emulator run at the latest head; inspect JUnit/logcat before acceptance. Keep checkpoint/memory updates synchronized after each durable batch.
