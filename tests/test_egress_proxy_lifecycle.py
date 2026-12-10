@@ -45,8 +45,8 @@ class EgressProxyLifecycleTests(unittest.TestCase):
                 client = socket.create_connection(server.server_address, timeout=2)
                 client.settimeout(2)
                 client.sendall(
-                    b"CONNECT example.com:443 HTTP/1.1\\r\\n"
-                    b"Host: example.com:443\\r\\n\\r\\n"
+                    b"CONNECT example.com:443 HTTP/1.1\r\n"
+                    b"Host: example.com:443\r\n\r\n"
                 )
                 response = client.recv(1024)
                 self.assertIn(b"200 Connection Established", response)
