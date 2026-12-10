@@ -1,20 +1,21 @@
 # Branch Guide — Content Studio
 
 Diperbarui: 10 Desember 2026
-Baseline produk: `main@cf49ce60088f1a51779977d253939fca0102af23`
+Baseline produk: `main@3eb51fc600014ccd663871d01c16d4b82d943f29`
 Fase aktif: Fase 0 — IN PROGRESS / NOT ACCEPTED
 
 ## Snapshot terkini
 
-- PR #82 merged sebagai `60deb6f9ede7f873eec10eb5934cebe5a483548e`; menyatukan hardening bootstrap/CA private prefix, fail-closed package extraction, symlink manifest `./`, dan Gallery response compatibility. Post-merge Engine Tests `48438322817` SUCCESS.
-- PR #83 merged sebagai `cf49ce60088f1a51779977d253939fca0102af23`; memperbaiki render manifest persistence ordering dan recovery saat storage write gagal. Exact-head push/PR Engine Tests `48439033387` dan `48439390932` SUCCESS pada `716173fb479b601a97da6dbbcd951defb3dc2332`; post-merge Engine Tests `48439674485` juga **SUCCESS** pada exact merge SHA.
-- Pencarian GitHub setelah PR #83: tidak ada PR terbuka.
-- Branch utama produk tetap hanya `main`. Branch audit, QA, dan remediasi lama adalah referensi/arsip; jangan merge atau menghapus secara massal. Kandidat patch yang diperiksa terhadap baseline terkini sudah terwakili pada `main`; audit delta unik sebelum keputusan prune.
-- Fase 0 tetap IN PROGRESS / NOT ACCEPTED. Fase 1 belum diotorisasi. Tidak ada APK rilis dibangun.
-- Acceptance fisik Android belum lulus ulang setelah perubahan Gallery/CA: percobaan Test Lab terbaru terhenti sebelum device allocation karena `TEST_QUOTA_EXCEEDED`.
-- Instrumentasi saat ini membuktikan jalur bootstrap, FFmpeg/FFprobe, render Bridge langsung dari fixture proyek QA, Gallery/MediaStore, playback/delete, dan app/Bridge restart ketika dapat dieksekusi. Instrumentasi itu belum menutupi seluruh user journey Chat UI→AI live→script/scenes/assets→TTS→render→Gallery.
-- Satu request OpenRouter gratis run `48310129918` terbukti menghasilkan respons dengan actual usage cost `0` dan quota tidak berubah; ini provider smoke test, bukan bukti full UI workflow.
-- Progress, audit completion, dan readiness scorecards numerik dihentikan. Status hanya berdasarkan perubahan, tes, dan acceptance evidence.
+- PR #82 merged sebagai `60deb6f9ede7f873eec10eb5934cebe5a483548e`; post-merge Engine Tests `48438322817` SUCCESS. Integrasi mencakup bootstrap Termux, CA/private-prefix symlink relocation, fail-closed package extraction, dan Gallery response compatibility.
+- PR #83 merged sebagai `cf49ce60088f1a51779977d253939fca0102af23`; exact-head runs `48439033387` / `48439390932` dan post-merge run `48439674485` SUCCESS. Perbaikan mencakup durable render state transition dan recovery ketika manifest tidak dapat ditulis.
+- PR #84 (AUD-149) merged sebagai `3eb51fc600014ccd663871d01c16d4b82d943f29`; exact-head runs `48441781072` / `48441790946` dan post-merge run `48442216146` SUCCESS. Channel DNA, Living Patterns, serta global/project Memory kini memakai pembacaan ketat dan atomic persistence; error tidak disamarkan sebagai keberhasilan.
+- Hasil post-merge PR #84: Python 285/285; Node/Bridge 89/89; Android Kotlin production compile, JVM unit tests, dan instrumentation-source compile SUCCESS. Tidak ada release APK packaging.
+- Pemeriksaan PR terbuka terakhir: 0. Branch audit, QA, dan remediation lama tetap arsip; jangan merge atau hapus massal. Lakukan rekonsiliasi patch unik sebelum pruning.
+- Acceptance Android fisik sesudah perbaikan PR #82 belum berhasil diulang: dua percobaan Test Lab terakhir ditolak sebelum alokasi perangkat dengan `TEST_QUOTA_EXCEEDED`. Tidak ada klaim PIP CA, Gallery/MediaStore, playback/delete, atau restart lulus pasca-fix.
+- Suite instrumentation yang ada menjalankan bootstrap, FFmpeg/FFprobe, render Bridge dari fixture QA, Gallery/MediaStore, playback/delete, serta app/Bridge restart. Itu belum membuktikan seluruh alur pengguna Chat UI → provider AI live → script/scenes/assets → TTS → render → Gallery.
+- OpenRouter free run `48310129918` membuktikan satu request aktual dengan cost 0 dan kuota tidak berubah; bukan bukti seluruh UI workflow atau semua kondisi fallback/kuota.
+- Fase 0 IN PROGRESS / NOT ACCEPTED; Fase 1 belum diotorisasi. APK release/build bukan prioritas sebelum core acceptance lulus. Tidak menggunakan progress/readiness scorecard numerik.
+
 
 ## Snapshot repository (historical; superseded by Snapshot terkini above)
 
