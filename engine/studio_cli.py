@@ -710,6 +710,18 @@ def cmd_audio_set_bgm(project: str, file_path: str, volume: float = 0.18) -> Dic
 
 def cmd_media_assign(project: str, scene_idx: int, url: str, start: Optional[str] = None, end: Optional[str] = None) -> Dict[str, Any]:
     clean_p = validate_workspace_name(project)
+
+    # Validate the destination before performing a network download. An invalid
+    # scene index must never leave an orphaned file in the project/library.
+    pj = read_project_json(clean_p)
+    scenes = pj.get("scenes", [])
+    if not isinstance(scenes, list):
+        return {"status": "error", "message": "Metadata adegan proyek tidak valid"}
+    if scene_idx < 0 or scene_idx >= len(scenes):
+        return {"status": "error", "message": f"Index {scene_idx} di luar jumlah adegan ({len(scenes)})"}
+    if not isinstance(scenes[scene_idx], dict):
+        return {"status": "error", "message": f"Metadata adegan {scene_idx} tidak valid"}
+
     emit_step(f"Mengunduh & menetapkan media untuk adegan {scene_idx+1} proyek '{clean_p}'...")
 
     # Panggil media_fetcher.py
@@ -728,22 +740,42 @@ def cmd_media_assign(project: str, scene_idx: int, url: str, start: Optional[str
 
     try:
         dl_res = json.loads(proc.stdout)
-        dest_path = dl_res.get("project_path") or dl_res.get("file_path")
-        if not dest_path:
-            return {"status": "error", "message": "Gagal memperoleh path hasil unduhan"}
+        if not isinstance(dl_res, dict) or dl_res.get("status") != "ok":
+            detail = dl_res.get("message") if isinstance(dl_res, dict) else None
+            return {"status": "error", "message": detail or "Downloader tidak mengonfirmasi keberhasilan"}
+        # media_fetcher.download currently returns projectFile (not project_path
+        # or file_path). Keep the older names as compatibility aliases.
+        dest_path = dl_res.get("projectFile") or dl_res.get("project_path") or dl_res.get("file_path")
+        if not isinstance(dest_path, str) or not dest_path.strip():
+            return {"status": "error", "message": "Gagal memperoleh path hasil unduhan di project"}
 
-        ws_dir = get_workspace_dir(clean_p)
-        rel_visual = os.path.relpath(dest_path, ws_dir) if dest_path.startswith(ws_dir) else dest_path
+        ws_dir = os.path.realpath(get_workspace_dir(clean_p))
+        candidate = dest_path if os.path.isabs(dest_path) else os.path.join(ws_dir, dest_path)
+        resolved_path = os.path.realpath(candidate)
+        try:
+            common_root = os.path.commonpath((ws_dir, resolved_path))
+        except ValueError:
+            common_root = ""
+        if common_root != ws_dir or resolved_path == ws_dir:
+            return {"status": "error", "message": "Path hasil unduhan berada di luar workspace proyek"}
+        if not os.path.isfile(resolved_path):
+            return {"status": "error", "message": "File hasil unduhan tidak ditemukan atau bukan file reguler di workspace"}
+        rel_visual = os.path.relpath(resolved_path, ws_dir)
+        if rel_visual == os.pardir or rel_visual.startswith(os.pardir + os.sep):
+            return {"status": "error", "message": "Path visual hasil unduhan tidak valid"}
 
-        pj = read_project_json(clean_p)
-        scenes = pj.get("scenes", [])
-        if 0 <= scene_idx < len(scenes):
-            scenes[scene_idx]["visual"] = rel_visual
-            write_project_json(clean_p, pj)
-            emit_ui_sync("project", clean_p)
-            return {"status": "ok", "scene_index": scene_idx, "visual": rel_visual}
-        else:
-            return {"status": "error", "message": f"Index {scene_idx} di luar jumlah adegan ({len(scenes)})"}
+        # Re-read metadata after the download so a concurrent scene edit/delete
+        # cannot cause the downloaded file to be attached to a stale scene slot.
+        current = read_project_json(clean_p)
+        current_scenes = current.get("scenes", [])
+        if not isinstance(current_scenes, list) or scene_idx < 0 or scene_idx >= len(current_scenes):
+            return {"status": "error", "message": f"Index {scene_idx} tidak lagi tersedia setelah unduhan selesai"}
+        if not isinstance(current_scenes[scene_idx], dict):
+            return {"status": "error", "message": f"Metadata adegan {scene_idx} tidak valid"}
+        current_scenes[scene_idx]["visual"] = rel_visual
+        write_project_json(clean_p, current)
+        emit_ui_sync("project", clean_p)
+        return {"status": "ok", "scene_index": scene_idx, "visual": rel_visual}
     except Exception as e:
         return {"status": "error", "message": str(e)}
 
