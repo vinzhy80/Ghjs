@@ -1406,3 +1406,18 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Phase 1 remains unauthorized. Release APK packaging remains deferred.
 - Communication/resumption rule requested by the owner: provide a visible update before and after every meaningful batch; record durable checkpoints in this file during the work, not only at session end. On any resumed session, verify this checkpoint against current GitHub state before continuing.
 - Next executable action: inspect whether the exact-head CI remains green on the latest documentation-updated PR head; then resolve/execute the physical ARM64 acceptance lane using Firebase when quota permits. If Firebase is still unavailable, use an actual local ARM64 Android device if one is connected; never treat CI compilation or Test Lab quota refusal as a device test result.
+
+
+## 10 December 2026 — Cloud Android Emulator acceptance lane (PR #90)
+
+- Branch checkpoint before this handoff append: `0895cccd982b02652f097f6e25c57ae73132b0fd`; PR #90 remains open and unmerged.
+- Added `.github/workflows/android-emulator-acceptance.yml`: pull-request and manual workflow for Android API 35 / x86_64 cloud emulator. It downloads the pinned x86_64 Termux bootstrap through the repository checksum-verifying script, builds test-only debug/instrumentation APKs, and runs the shared Android instrumentation suite without Firebase Test Lab.
+- Added an opt-in Gradle property `contentStudioEnableX86_64EmulatorAbi`. Default builds retain `arm64-v8a` only; x86_64 is included only when the emulator workflow explicitly sets the property. No release APK was produced.
+- Updated `DeviceAcceptanceTest` to validate the expected Termux architecture supplied through instrumentation arguments. Emulator run expects `x86_64`; Firebase physical-device workflow now explicitly passes `aarch64`. This keeps the physical lane's ARM64 requirement intact.
+- Added deterministic Python tests for the emulator workflow, optional live-provider gate, ABI isolation, and architecture assertion. Corrected one overly broad string assertion after the first pre-fix run.
+- Exact current-head Engine Tests run `48455560708`: Python syntax/unit + Node/Bridge checks SUCCESS; Kotlin/JVM/instrumentation-source job was still IN PROGRESS at this checkpoint.
+- Exact current-head Android Emulator Acceptance run `48455560743`: Java/Python setup, Android SDK install, and x86_64 bootstrap download/checksum SUCCESS; emulator-only APK build was IN PROGRESS. No Android emulator instrumentation result was available yet. Earlier run `48455520521` was automatically cancelled when the branch advanced; it is not a test failure.
+- The live OpenRouter Chat UI test is an explicit manual opt-in in the emulator workflow to avoid consuming free-provider quota on every PR. Standard PR automation excludes only that external-provider test while running deterministic Chat UI/CLI, Android runtime, FFmpeg/render, Gallery, TTS, and restart instrumentation.
+- Emulator x86_64 results are supplemental. Physical POCO F3 / ARM64 runtime acceptance remains OPEN and cannot be inferred from emulator or compile evidence.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED. Phase 1 remains unauthorized. Release APK packaging remains deferred.
+- Next action: inspect the exact-head Kotlin and emulator build results; execute and repair the emulator instrumentation failures, then use the manual live-provider gate where appropriate. Keep physical ARM64 acceptance separate.
