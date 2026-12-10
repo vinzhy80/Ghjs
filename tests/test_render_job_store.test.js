@@ -9,6 +9,7 @@ const {
   safeWorkspaceKey,
   persistRenderJob,
   createTrackedRenderJob,
+  updateRenderJobInMemory,
   recoverRenderJobs,
 } = require('../android/app/src/main/assets/render-job-store');
 
@@ -114,4 +115,87 @@ test('startup recovery removes abandoned atomic manifest temporary files', () =>
   fs.writeFileSync(abandoned, '{partial');
   recoverRenderJobs(directory);
   assert.equal(fs.existsSync(abandoned), false);
+});
+
+
+test('failed manifest replacement leaves the last durable in-memory snapshot unchanged', () => {
+  const job = createTrackedRenderJob({
+    id: 'render-write-failure',
+    workspace: 'demo',
+    status: 'running',
+    progress: 5,
+    step: 'starting',
+  }, directory);
+  const manifest = path.join(directory, 'demo.json');
+  const originalRename = fs.renameSync;
+
+  fs.renameSync = function (source, target) {
+    if (path.resolve(String(target)) === path.resolve(manifest)) {
+      const error = new Error('simulated storage full');
+      error.code = 'ENOSPC';
+      throw error;
+    }
+    return originalRename.call(fs, source, target);
+  };
+
+  try {
+    assert.throws(() => { job.progress = 80; }, (error) => error.code === 'ENOSPC');
+    assert.equal(job.progress, 5);
+    assert.equal(
+      JSON.parse(fs.readFileSync(manifest, 'utf8')).progress,
+      5,
+    );
+    assert.deepEqual(fs.readdirSync(directory), ['demo.json']);
+  } finally {
+    fs.renameSync = originalRename;
+  }
+});
+
+
+test('terminal render failure remains visible when manifest persistence is unavailable', () => {
+  const job = createTrackedRenderJob({
+    id: 'render-terminal-fallback',
+    workspace: 'demo',
+    status: 'running',
+    progress: 25,
+    step: 'encoding',
+  }, directory);
+  const manifest = path.join(directory, 'demo.json');
+  const originalRename = fs.renameSync;
+
+  fs.renameSync = function (source, target) {
+    if (path.resolve(String(target)) === path.resolve(manifest)) {
+      const error = new Error('simulated storage full');
+      error.code = 'ENOSPC';
+      throw error;
+    }
+    return originalRename.call(fs, source, target);
+  };
+
+  try {
+    assert.throws(() => { job.status = 'error'; }, (error) => error.code === 'ENOSPC');
+    updateRenderJobInMemory(job, {
+      status: 'error',
+      error: 'Render gagal; status tidak dapat disimpan',
+      step: 'Gagal menyimpan status render',
+      persistence_error: true,
+    });
+
+    assert.equal(job.status, 'error');
+    assert.equal(job.persistence_error, true);
+    const persisted = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+    assert.equal(persisted.status, 'running');
+    assert.equal(persisted.progress, 25);
+  } finally {
+    fs.renameSync = originalRename;
+  }
+
+  // Once storage recovers, the next successful transition becomes durable and
+  // clears the in-memory-only persistence warning.
+  job.step = 'failure recorded';
+  assert.equal(job.persistence_error, undefined);
+  const saved = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+  assert.equal(saved.status, 'error');
+  assert.equal(saved.step, 'failure recorded');
+  assert.equal('persistence_error' in saved, false);
 });
