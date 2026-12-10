@@ -687,39 +687,121 @@ const DEFAULT_PATTERNS = [
   },
 ];
 
-function readPatterns() {
+function createPersistentStoreError(code, label, filePath, cause) {
+  const detail = cause && cause.message ? cause.message : String(cause || 'unknown error');
+  const error = new Error(`${label} gagal dibaca/disimpan: ${detail}`);
+  error.code = code;
+  error.cause = cause;
+  error.file = filePath;
+  return error;
+}
+
+function readPersistentJsonArray(filePath, label) {
+  const noFollow = fs.constants && fs.constants.O_NOFOLLOW;
+  if (typeof noFollow !== 'number') {
+    throw createPersistentStoreError(
+      'PERSISTENCE_READ_FAILED',
+      label,
+      filePath,
+      new Error('Platform tidak mendukung pembukaan file tanpa mengikuti symlink'),
+    );
+  }
+
+  let fd = null;
   try {
-    if (fs.existsSync(PATTERNS_FILE)) {
-      const data = JSON.parse(fs.readFileSync(PATTERNS_FILE, 'utf8'));
-      if (Array.isArray(data)) {
-        return data.map((p) => {
-          const beats = Array.isArray(p.beats) ? p.beats : [];
-          const totalDur = beats.reduce((sum, b) => sum + (parseFloat(b.duration) || 0), 0);
-          return {
-            id: p.id,
-            name: p.name || 'Pola Ritme',
-            aspect_ratio: p.aspect_ratio || '9:16',
-            beats_count: beats.length,
-            total_duration: parseFloat(totalDur.toFixed(1)),
-            beats,
-          };
-        });
+    fd = fs.openSync(filePath, fs.constants.O_RDONLY | noFollow);
+    if (!fs.fstatSync(fd).isFile()) {
+      throw new Error('Data persisten bukan file reguler');
+    }
+    const parsed = JSON.parse(fs.readFileSync(fd, 'utf8'));
+    if (!Array.isArray(parsed) || parsed.some((item) =>
+      !item || typeof item !== 'object' || Array.isArray(item)
+    )) {
+      throw new Error('Format harus berupa daftar object JSON');
+    }
+    return parsed;
+  } catch (cause) {
+    if (cause && cause.code === 'ENOENT') return null;
+    throw createPersistentStoreError('PERSISTENCE_READ_FAILED', label, filePath, cause);
+  } finally {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch (_) {}
+    }
+  }
+}
+
+function writePersistentJsonArray(filePath, label, list) {
+  if (!Array.isArray(list) || list.some((item) =>
+    !item || typeof item !== 'object' || Array.isArray(item)
+  )) {
+    throw new TypeError(`${label} harus berupa daftar object`);
+  }
+
+  const directory = path.dirname(filePath);
+  const tempPath = `${filePath}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  let fd = null;
+  try {
+    fs.mkdirSync(directory, { recursive: true });
+    fd = fs.openSync(tempPath, 'wx', 0o600);
+    fs.writeFileSync(fd, JSON.stringify(list, null, 2), 'utf8');
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = null;
+    fs.renameSync(tempPath, filePath);
+
+    // Directory fsync is best-effort on Android filesystems; the file itself
+    // has already been flushed before the atomic rename.
+    let dirFd = null;
+    try {
+      dirFd = fs.openSync(directory, fs.constants.O_RDONLY);
+      fs.fsyncSync(dirFd);
+    } catch (_) {
+      // Some Android filesystems do not support directory fsync.
+    } finally {
+      if (dirFd !== null) {
+        try { fs.closeSync(dirFd); } catch (_) {}
       }
     }
-  } catch (_) {}
+  } catch (cause) {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch (_) {}
+    }
+    try { fs.unlinkSync(tempPath); } catch (_) {}
+    throw createPersistentStoreError('PERSISTENCE_WRITE_FAILED', label, filePath, cause);
+  }
+}
 
-  try {
-    fs.mkdirSync(path.dirname(PATTERNS_FILE), { recursive: true });
-    fs.writeFileSync(PATTERNS_FILE, JSON.stringify(DEFAULT_PATTERNS, null, 2));
-  } catch (_) {}
-  return DEFAULT_PATTERNS;
+function readPatterns() {
+  let data = readPersistentJsonArray(PATTERNS_FILE, 'Daftar pola ritme');
+  if (data === null) {
+    data = DEFAULT_PATTERNS.map((pattern) => ({ ...pattern, beats: pattern.beats.map((beat) => ({ ...beat })) }));
+    writePersistentJsonArray(PATTERNS_FILE, 'Daftar pola ritme', data);
+  }
+
+  return data.map((pattern) => {
+    const beats = Array.isArray(pattern.beats) ? pattern.beats : [];
+    if (beats.some((beat) => !beat || typeof beat !== 'object' || Array.isArray(beat))) {
+      throw createPersistentStoreError(
+        'PERSISTENCE_READ_FAILED',
+        'Daftar pola ritme',
+        PATTERNS_FILE,
+        new Error('Format beat pola tidak valid'),
+      );
+    }
+    const totalDur = beats.reduce((sum, beat) => sum + (parseFloat(beat.duration) || 0), 0);
+    return {
+      id: pattern.id,
+      name: pattern.name || 'Pola Ritme',
+      aspect_ratio: pattern.aspect_ratio || '9:16',
+      beats_count: beats.length,
+      total_duration: parseFloat(totalDur.toFixed(1)),
+      beats,
+    };
+  });
 }
 
 function writePatterns(list) {
-  try {
-    fs.mkdirSync(path.dirname(PATTERNS_FILE), { recursive: true });
-    fs.writeFileSync(PATTERNS_FILE, JSON.stringify(list, null, 2));
-  } catch (_) {}
+  writePersistentJsonArray(PATTERNS_FILE, 'Daftar pola ritme', list);
 }
 
 function createPattern(data) {
@@ -756,28 +838,17 @@ function getMemoryFilePath(project) {
     const cleanP = path.basename(String(project).trim());
     return path.join(WORKSPACES_DIR, cleanP, 'memory.json');
   }
-  return path.join(CACHE_DIR, 'user_preferences.json');
+  return path.join(CONTENT_STUDIO_DIR, '.cache', 'user_preferences.json');
 }
 
 function readMemory(project) {
   const filePath = getMemoryFilePath(project);
-  try {
-    if (fs.existsSync(filePath)) {
-      const data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-      if (Array.isArray(data)) return data;
-    }
-  } catch (_) {}
-  return [];
+  return readPersistentJsonArray(filePath, 'Memori lintas-sesi') || [];
 }
 
 function writeMemory(project, list) {
   const filePath = getMemoryFilePath(project);
-  try {
-    fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    const tmp = filePath + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(list, null, 2), 'utf8');
-    fs.renameSync(tmp, filePath);
-  } catch (_) {}
+  writePersistentJsonArray(filePath, 'Memori lintas-sesi', list);
 }
 
 function deletePattern(id) {
@@ -882,39 +953,29 @@ function normalizeVoiceProfile(vp, fallback) {
 }
 
 function readChannels() {
-  try {
-    if (fs.existsSync(CHANNELS_FILE)) {
-      const data = JSON.parse(fs.readFileSync(CHANNELS_FILE, 'utf8'));
-      if (Array.isArray(data)) {
-        return data.map((c) => {
-          if (!c.dna || typeof c.dna !== 'object') {
-            c.dna = {
-              learned_traits: [],
-              reference_notes: c.style_notes || '',
-              avg_scene_duration: 3.5,
-              style_summary: c.tone || '',
-              voice_profile: { ...DEFAULT_VOICE_PROFILE },
-            };
-          } else {
-            if (!Array.isArray(c.dna.learned_traits)) c.dna.learned_traits = [];
-            if (typeof c.dna.reference_notes !== 'string') c.dna.reference_notes = '';
-            if (typeof c.dna.avg_scene_duration !== 'number') c.dna.avg_scene_duration = 3.5;
-            if (typeof c.dna.style_summary !== 'string') c.dna.style_summary = '';
-            c.dna.voice_profile = normalizeVoiceProfile(c.dna.voice_profile);
-          }
-          return c;
-        });
-      }
+  const data = readPersistentJsonArray(CHANNELS_FILE, 'Daftar channel') || [];
+  return data.map((channel) => {
+    if (!channel.dna || typeof channel.dna !== 'object' || Array.isArray(channel.dna)) {
+      channel.dna = {
+        learned_traits: [],
+        reference_notes: channel.style_notes || '',
+        avg_scene_duration: 3.5,
+        style_summary: channel.tone || '',
+        voice_profile: { ...DEFAULT_VOICE_PROFILE },
+      };
+    } else {
+      if (!Array.isArray(channel.dna.learned_traits)) channel.dna.learned_traits = [];
+      if (typeof channel.dna.reference_notes !== 'string') channel.dna.reference_notes = '';
+      if (typeof channel.dna.avg_scene_duration !== 'number') channel.dna.avg_scene_duration = 3.5;
+      if (typeof channel.dna.style_summary !== 'string') channel.dna.style_summary = '';
+      channel.dna.voice_profile = normalizeVoiceProfile(channel.dna.voice_profile);
     }
-  } catch (_) {}
-  return [];
+    return channel;
+  });
 }
 
 function writeChannels(list) {
-  try {
-    fs.mkdirSync(path.dirname(CHANNELS_FILE), { recursive: true });
-    fs.writeFileSync(CHANNELS_FILE, JSON.stringify(list, null, 2));
-  } catch (_) {}
+  writePersistentJsonArray(CHANNELS_FILE, 'Daftar channel', list);
 }
 
 function createChannel(data) {
@@ -4168,8 +4229,16 @@ const server = http.createServer(async (req, res) => {
 
   // ── Channels Endpoints ────────────────────────────────────────────────────
   if (req.method === 'GET' && pathname === '/channels') {
-    const channels = readChannels();
-    return sendJson(res, 200, { status: 'ok', channels });
+    try {
+      const channels = readChannels();
+      return sendJson(res, 200, { status: 'ok', channels });
+    } catch (error) {
+      return sendJson(res, 503, {
+        status: 'error',
+        code: error.code || 'PERSISTENCE_READ_FAILED',
+        error: error.message || 'Daftar channel tidak dapat dibaca',
+      });
+    }
   }
 
   if (req.method === 'POST' && pathname === '/channels') {
@@ -4181,7 +4250,7 @@ const server = http.createServer(async (req, res) => {
       const chan = createChannel(body);
       return sendJson(res, 200, { status: 'ok', channel: chan });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal membuat channel' });
+      return sendJson(res, /^PERSISTENCE_/.test(e.code || '') ? 503 : 400, { status: 'error', code: e.code, error: e.message || 'Gagal membuat channel' });
     }
   }
 
@@ -4196,7 +4265,7 @@ const server = http.createServer(async (req, res) => {
       const updated = updateChannel(chanId, body);
       return sendJson(res, 200, { status: 'ok', channel: updated });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal memperbarui channel' });
+      return sendJson(res, /^PERSISTENCE_/.test(e.code || '') ? 503 : 400, { status: 'error', code: e.code, error: e.message || 'Gagal memperbarui channel' });
     }
   }
 
@@ -4206,7 +4275,7 @@ const server = http.createServer(async (req, res) => {
       const result = deleteChannel(chanId);
       return sendJson(res, 200, { status: 'ok', ...result });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal menghapus channel' });
+      return sendJson(res, /^PERSISTENCE_/.test(e.code || '') ? 503 : 400, { status: 'error', code: e.code, error: e.message || 'Gagal menghapus channel' });
     }
   }
 
@@ -4221,7 +4290,7 @@ const server = http.createServer(async (req, res) => {
       const updated = await extractChannelDna(chanId, body.reference_text || body.text || '');
       return sendJson(res, 200, { status: 'ok', channel: updated });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal mengekstrak DNA channel' });
+      return sendJson(res, /^PERSISTENCE_/.test(e.code || '') ? 503 : 400, { status: 'error', code: e.code, error: e.message || 'Gagal mengekstrak DNA channel' });
     }
   }
 
@@ -4255,8 +4324,10 @@ const server = http.createServer(async (req, res) => {
       writeState(st);
       return sendJson(res, 200, { status: 'ok', workspace: created });
     } catch (e) {
-      const statusCode = ['RENDER_IN_PROGRESS', 'WORKSPACE_DELETING', 'WORKSPACE_EXISTS'].includes(e.code) ? 409 : 400;
-      return sendJson(res, statusCode, { status: 'error', error: e.message || 'Gagal membuat workspace' });
+      const statusCode = ['RENDER_IN_PROGRESS', 'WORKSPACE_DELETING', 'WORKSPACE_EXISTS'].includes(e.code)
+        ? 409
+        : (/^PERSISTENCE_/.test(e.code || '') ? 503 : 400);
+      return sendJson(res, statusCode, { status: 'error', code: e.code, error: e.message || 'Gagal membuat workspace' });
     }
   }
 
@@ -4459,7 +4530,7 @@ const server = http.createServer(async (req, res) => {
       const updatedProj = applyPatternToWorkspace(wsName, body);
       return sendJson(res, 200, { status: 'ok', project: updatedProj, scenes: updatedProj.scenes || [] });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal menerapkan pola ke proyek' });
+      return sendJson(res, /^PERSISTENCE_/.test(e.code || '') ? 503 : 400, { status: 'error', code: e.code, error: e.message || 'Gagal menerapkan pola ke proyek' });
     }
   }
 
@@ -4470,7 +4541,7 @@ const server = http.createServer(async (req, res) => {
       const result = promoteWorkspaceDna(wsName);
       return sendJson(res, 200, { status: 'ok', ...result });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal mempromosikan ritme ke DNA channel' });
+      return sendJson(res, /^PERSISTENCE_/.test(e.code || '') ? 503 : 400, { status: 'error', code: e.code, error: e.message || 'Gagal mempromosikan ritme ke DNA channel' });
     }
   }
 
@@ -4492,14 +4563,22 @@ const server = http.createServer(async (req, res) => {
       const kit = await generatePublishKit(wsName);
       return sendJson(res, 200, { status: 'ok', publish_kit: kit });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal membuat Publish Kit' });
+      return sendJson(res, /^PERSISTENCE_/.test(e.code || '') ? 503 : 400, { status: 'error', code: e.code, error: e.message || 'Gagal membuat Publish Kit' });
     }
   }
 
   // ── Living Patterns Endpoints ─────────────────────────────────────────────
   if (req.method === 'GET' && pathname === '/patterns') {
-    const patterns = readPatterns();
-    return sendJson(res, 200, { status: 'ok', patterns });
+    try {
+      const patterns = readPatterns();
+      return sendJson(res, 200, { status: 'ok', patterns });
+    } catch (error) {
+      return sendJson(res, 503, {
+        status: 'error',
+        code: error.code || 'PERSISTENCE_READ_FAILED',
+        error: error.message || 'Daftar pola tidak dapat dibaca',
+      });
+    }
   }
 
   if (req.method === 'POST' && pathname === '/patterns') {
@@ -4511,7 +4590,7 @@ const server = http.createServer(async (req, res) => {
       const created = createPattern(body);
       return sendJson(res, 200, { status: 'ok', pattern: created });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal membuat pola ritme' });
+      return sendJson(res, /^PERSISTENCE_/.test(e.code || '') ? 503 : 400, { status: 'error', code: e.code, error: e.message || 'Gagal membuat pola ritme' });
     }
   }
 
@@ -4522,7 +4601,7 @@ const server = http.createServer(async (req, res) => {
       const result = deletePattern(patId);
       return sendJson(res, 200, { status: 'ok', ...result });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal menghapus pola ritme' });
+      return sendJson(res, /^PERSISTENCE_/.test(e.code || '') ? 503 : 400, { status: 'error', code: e.code, error: e.message || 'Gagal menghapus pola ritme' });
     }
   }
 
@@ -4891,10 +4970,18 @@ const server = http.createServer(async (req, res) => {
 
   // ── Memory Endpoints (Cross-Session Project & Global) ─────────────────────
   if (req.method === 'GET' && pathname === '/memory') {
-    const qProject = query.project ? path.basename(String(query.project).trim()) : '';
-    const globalMem = readMemory('');
-    const projectMem = qProject ? readMemory(qProject) : [];
-    return sendJson(res, 200, { status: 'ok', project: qProject, projectMemory: projectMem, globalMemory: globalMem });
+    try {
+      const qProject = query.project ? path.basename(String(query.project).trim()) : '';
+      const globalMem = readMemory('');
+      const projectMem = qProject ? readMemory(qProject) : [];
+      return sendJson(res, 200, { status: 'ok', project: qProject, projectMemory: projectMem, globalMemory: globalMem });
+    } catch (error) {
+      return sendJson(res, 503, {
+        status: 'error',
+        code: error.code || 'PERSISTENCE_READ_FAILED',
+        error: error.message || 'Memori tidak dapat dibaca',
+      });
+    }
   }
 
   if (req.method === 'POST' && pathname === '/memory') {
@@ -4916,10 +5003,18 @@ const server = http.createServer(async (req, res) => {
       category: cat,
       createdAt: new Date().toISOString()
     };
-    const items = readMemory(qProject);
-    items.push(entry);
-    writeMemory(qProject, items);
-    return sendJson(res, 200, { status: 'ok', project: qProject, entry });
+    try {
+      const items = readMemory(qProject);
+      items.push(entry);
+      writeMemory(qProject, items);
+      return sendJson(res, 200, { status: 'ok', project: qProject, entry });
+    } catch (error) {
+      return sendJson(res, 503, {
+        status: 'error',
+        code: error.code || 'PERSISTENCE_WRITE_FAILED',
+        error: error.message || 'Memori tidak dapat disimpan',
+      });
+    }
   }
 
   if (req.method === 'DELETE' && pathname === '/memory') {
@@ -4934,10 +5029,18 @@ const server = http.createServer(async (req, res) => {
     if (!memId) {
       return sendJson(res, 400, { status: 'error', error: 'ID memori kosong' });
     }
-    let items = readMemory(qProject);
-    items = items.filter((m) => m.id !== memId);
-    writeMemory(qProject, items);
-    return sendJson(res, 200, { status: 'ok', project: qProject, removed_id: memId });
+    try {
+      const items = readMemory(qProject);
+      const filtered = items.filter((item) => item.id !== memId);
+      writeMemory(qProject, filtered);
+      return sendJson(res, 200, { status: 'ok', project: qProject, removed_id: memId });
+    } catch (error) {
+      return sendJson(res, 503, {
+        status: 'error',
+        code: error.code || 'PERSISTENCE_WRITE_FAILED',
+        error: error.message || 'Memori tidak dapat diperbarui',
+      });
+    }
   }
 
   // ── Extensions: Skills & MCP Endpoints ────────────────────────────────────
