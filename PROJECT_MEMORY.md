@@ -1097,3 +1097,9 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - A real OpenRouter free request passed in run `48310129918` with actual usage cost `0`, non-empty output, and unchanged free-tier quota; this proves one provider smoke case only.
 - Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. No release APK packaging until all core workflows and acceptance gates are passed and the owner authorizes it.
 - Do not use numeric progress/readiness metrics. Keep source CI, provider-live, Android device, and user-flow evidence as distinct test classes.
+
+### Post-merge CI confirmation — PR #83
+
+- Engine Tests run `48439674485` on exact merge SHA `cf49ce60088f1a51779977d253939fca0102af23` completed **SUCCESS**. Both Python/Node and Android Kotlin/JVM/instrumentation-source jobs passed.
+- PR #82 post-merge run `48438322817` and PR #83 post-merge run `48439674485` are both successful. The source baseline `cf49ce60088f1a51779977d253939fca0102af23` is fully CI-validated for the Engine Tests workflow.
+- Do not infer physical Android acceptance or complete user-driven E2E from CI. Phase 0 remains IN PROGRESS / NOT ACCEPTED; APK release deferred.
