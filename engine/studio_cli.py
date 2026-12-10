@@ -137,7 +137,7 @@ def read_json_file_strict(file_path: str, default: Any = None) -> Any:
             return json.load(stream)
     except FileNotFoundError:
         return default
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
         raise ValueError(f"File JSON persisten rusak/tidak dapat dibaca: {file_path}") from exc
     finally:
         if fd is not None:
@@ -846,7 +846,7 @@ def cmd_memory_remove(id: str, project: Optional[str] = None) -> Dict[str, Any]:
         emit_step(f"Menghapus memori '{target_id}' dari proyek '{clean_p}'...")
         p_path = get_project_memory_path(clean_p)
         items = read_json_list_strict(p_path, "memori proyek")
-        items = [m for m in items if isinstance(m, dict) and m.get("id") != target_id]
+        items = [m for m in items if m.get("id") != target_id]
         write_json_file_or_raise(p_path, items)
         emit_ui_sync("memory", clean_p)
         return {"status": "ok", "scope": "project", "project": clean_p, "removed_id": target_id}
