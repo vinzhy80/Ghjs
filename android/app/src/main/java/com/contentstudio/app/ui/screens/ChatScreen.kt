@@ -99,6 +99,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -959,7 +960,8 @@ fun ChatScreen(
                         maxLines = 5,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 24.dp, max = 110.dp),
+                            .heightIn(min = 24.dp, max = 110.dp)
+                            .testTag("chat_message_input"),
                         decorationBox = { innerTextField ->
                             Box(modifier = Modifier.fillMaxWidth()) {
                                 if (draftText.isEmpty()) {
@@ -1131,7 +1133,8 @@ fun ChatScreen(
                                         .size(34.dp)
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(if (canSend) StudioPrimary else MatteElevated)
-                                        .clickable(enabled = canSend) { sendCurrentInput() },
+                                        .clickable(enabled = canSend) { sendCurrentInput() }
+                                        .testTag("chat_message_send"),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
