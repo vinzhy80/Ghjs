@@ -1488,3 +1488,15 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Not run/proven: live OpenRouter Chat UI path (standard PR workflow skips manual opt-in); physical ARM64 Test Lab acceptance; complete live prompt → AI script/scenes → stock/generation assets and scene assignment → TTS/audio → FFmpeg/FFprobe → Gallery/MediaStore workflow. No APK release packaging.
 - Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 unauthorized. APK packaging deferred. Numeric progress and readiness metrics retired.
 - Next: inspect terminal exact-head run results and artifact for `40a36eaf0f4981977626eb5be11ccb615e3f60bc`; continue from the resulting evidence, not from prior status. Keep this PR as the single active acceptance/remediation stream; do not create overlapping branches.
+
+ 
+## 10 December 2026 — latest session resume checkpoint (PR #90)
+
+- Current product baseline: `main@ce067d4e411948d68f4706f663eed83d253958a3`. Active branch: `test/phase0-live-provider-ui-acceptance-20261210`. PR #90 is OPEN / UNMERGED; verified PR head at this checkpoint: `0f5ed08c2c97f3c6224cf07915aab21fde519b5e`.
+- Latest exact-head Engine Tests PR run `48506169405`: SUCCESS. Latest Android Emulator Acceptance run `48506169394`: still IN PROGRESS at instrumentation when checked. Android SDK setup, x86_64 Termux bootstrap checksum validation, and emulator-only test APK assembly succeeded; optional OpenRouter live preflight was skipped by the standard PR event.
+- Previous exact-head runtime run `48503590287` exposed two real failures: (1) Chat Compose LazyList deactivated-node crash; (2) Python/yt-dlp process Scudo allocator corruption and SIGABRT/134. Not environment-only failures.
+- Same-branch fixes already committed: `f5b0cc51d6e77c9e551e5096f2491456d278c18c` keeps Chat LazyColumn mounted and fixes scroll indexing; `40a36eaf0f4981977626eb5be11ccb615e3f60bc` changes egress-proxy shutdown ownership to avoid cross-thread socket close and adds lifecycle coverage. Do not call either runtime-verified until run `48506169394` JUnit/logcat is inspected.
+- Not proven: physical ARM64 Android acceptance; live OpenRouter Chat UI + Master CLI tool invocation; full AI prompt-to-final-video production route including generated scenes, real asset acquisition/assignment, TTS, FFmpeg/FFprobe, Gallery/MediaStore, playback/delete/retry, and app/Bridge restart. x86_64 emulator and compile-only evidence do not satisfy physical ARM64 acceptance.
+- Physical workflow configuration: secret `FIREBASE_SERVICE_ACCOUNT_JSON`, secret `OPENROUTER_API_KEY`, variable `FIREBASE_PROJECT_ID`, with actual Test Lab device allocation required. This session's GitHub connector does not expose workflow_dispatch; do not claim the physical run was triggered.
+- Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; release APK deferred; numeric progress/readiness metrics retired.
+- Next executable step: retrieve terminal state and JUnit/logcat artifact of `48506169394`, diagnose any genuine failure, and continue on this one branch. Update `PROJECT_MEMORY.md` and this handoff immediately after each durable batch.
