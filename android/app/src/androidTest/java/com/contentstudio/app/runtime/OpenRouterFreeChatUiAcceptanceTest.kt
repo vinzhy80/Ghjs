@@ -49,7 +49,7 @@ class OpenRouterFreeChatUiAcceptanceTest {
         val paths = BootstrapInstaller.getPaths(context)
         val qaWorkspace = "qa_openrouter_live_${System.currentTimeMillis()}"
         val qaProjectDir = File(paths.homeDir, "ContentStudio/workspaces/$qaWorkspace")
-        val qaScript = "Hook: Back up your photos before your phone is lost.\\n\\nProblem: A broken phone can erase irreplaceable memories.\\n\\nSolution: Keep an encrypted copy in a separate location."
+        val qaScript = "Hook: Back up your photos before your phone is lost.\n\nProblem: A broken phone can erase irreplaceable memories.\n\nSolution: Keep an encrypted copy in a separate location."
         val providerConfig = File(paths.homeDir, "ContentStudio/config/providers.json")
         val backup = File(context.cacheDir, "providers-before-openrouter-ui-qa.json")
         val hadProviderConfig = providerConfig.isFile
@@ -118,7 +118,7 @@ class OpenRouterFreeChatUiAcceptanceTest {
             assertEquals("Live provider did not advance the project to visual stage", "visual", projectMetadata.optString("stage"))
             val scenes = projectMetadata.optJSONArray("scenes")
                 ?: throw AssertionError("Live provider's script split produced no scenes")
-            val expectedParagraphs = qaScript.split("\\n\\n")
+            val expectedParagraphs = qaScript.split("\n\n")
             assertEquals("Live provider did not split the script into three scenes", 3, scenes.length())
             assertTrue(
                 "Live provider scene narration does not match the script",
