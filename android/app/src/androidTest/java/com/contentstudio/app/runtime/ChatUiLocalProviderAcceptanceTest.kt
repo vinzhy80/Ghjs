@@ -132,6 +132,7 @@ class ChatUiLocalProviderAcceptanceTest {
             val activeModels = runBlocking { StudioRepository.refreshModels() }
             assertEquals("Custom local QA provider was not loaded from Bridge settings", "custom", activeModels.activeProvider)
             assertEquals("qa-model", activeModels.activeModel)
+            assertFalse("Local QA must never fall back to an external provider", activeModels.autoFallback)
             ChatController.applyHubSnapshot(activeModels.activeProvider, activeModels.activeModel, activeModels.effort)
             ChatController.setHubQuotaStatus("ok")
             LinuxRuntimeManager.setActiveWorkspace("")
