@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// The shipped app remains ARM64-only. x86_64 is opt-in for cloud emulator acceptance.
+val enableX86_64EmulatorAbi =
+    providers.gradleProperty("contentStudioEnableX86_64EmulatorAbi").orNull == "true"
+
 android {
     namespace = "com.contentstudio.app"
     compileSdk = 34
@@ -20,7 +24,11 @@ android {
         testInstrumentationRunnerArguments["clearPackageData"] = "false"
 
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            abiFilters += if (enableX86_64EmulatorAbi) {
+                listOf("arm64-v8a", "x86_64")
+            } else {
+                listOf("arm64-v8a")
+            }
         }
     }
 
