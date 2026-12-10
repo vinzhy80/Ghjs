@@ -4229,8 +4229,16 @@ const server = http.createServer(async (req, res) => {
 
   // ── Channels Endpoints ────────────────────────────────────────────────────
   if (req.method === 'GET' && pathname === '/channels') {
-    const channels = readChannels();
-    return sendJson(res, 200, { status: 'ok', channels });
+    try {
+      const channels = readChannels();
+      return sendJson(res, 200, { status: 'ok', channels });
+    } catch (error) {
+      return sendJson(res, 503, {
+        status: 'error',
+        code: error.code || 'PERSISTENCE_READ_FAILED',
+        error: error.message || 'Daftar channel tidak dapat dibaca',
+      });
+    }
   }
 
   if (req.method === 'POST' && pathname === '/channels') {
@@ -4242,7 +4250,7 @@ const server = http.createServer(async (req, res) => {
       const chan = createChannel(body);
       return sendJson(res, 200, { status: 'ok', channel: chan });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal membuat channel' });
+      return sendJson(res, /^PERSISTENCE_/.test(e.code || '') ? 503 : 400, { status: 'error', code: e.code, error: e.message || 'Gagal membuat channel' });
     }
   }
 
@@ -4257,7 +4265,7 @@ const server = http.createServer(async (req, res) => {
       const updated = updateChannel(chanId, body);
       return sendJson(res, 200, { status: 'ok', channel: updated });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal memperbarui channel' });
+      return sendJson(res, /^PERSISTENCE_/.test(e.code || '') ? 503 : 400, { status: 'error', code: e.code, error: e.message || 'Gagal memperbarui channel' });
     }
   }
 
@@ -4267,7 +4275,7 @@ const server = http.createServer(async (req, res) => {
       const result = deleteChannel(chanId);
       return sendJson(res, 200, { status: 'ok', ...result });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal menghapus channel' });
+      return sendJson(res, /^PERSISTENCE_/.test(e.code || '') ? 503 : 400, { status: 'error', code: e.code, error: e.message || 'Gagal menghapus channel' });
     }
   }
 
@@ -4282,7 +4290,7 @@ const server = http.createServer(async (req, res) => {
       const updated = await extractChannelDna(chanId, body.reference_text || body.text || '');
       return sendJson(res, 200, { status: 'ok', channel: updated });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal mengekstrak DNA channel' });
+      return sendJson(res, /^PERSISTENCE_/.test(e.code || '') ? 503 : 400, { status: 'error', code: e.code, error: e.message || 'Gagal mengekstrak DNA channel' });
     }
   }
 
@@ -4559,8 +4567,16 @@ const server = http.createServer(async (req, res) => {
 
   // ── Living Patterns Endpoints ─────────────────────────────────────────────
   if (req.method === 'GET' && pathname === '/patterns') {
-    const patterns = readPatterns();
-    return sendJson(res, 200, { status: 'ok', patterns });
+    try {
+      const patterns = readPatterns();
+      return sendJson(res, 200, { status: 'ok', patterns });
+    } catch (error) {
+      return sendJson(res, 503, {
+        status: 'error',
+        code: error.code || 'PERSISTENCE_READ_FAILED',
+        error: error.message || 'Daftar pola tidak dapat dibaca',
+      });
+    }
   }
 
   if (req.method === 'POST' && pathname === '/patterns') {
@@ -4572,7 +4588,7 @@ const server = http.createServer(async (req, res) => {
       const created = createPattern(body);
       return sendJson(res, 200, { status: 'ok', pattern: created });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal membuat pola ritme' });
+      return sendJson(res, /^PERSISTENCE_/.test(e.code || '') ? 503 : 400, { status: 'error', code: e.code, error: e.message || 'Gagal membuat pola ritme' });
     }
   }
 
@@ -4583,7 +4599,7 @@ const server = http.createServer(async (req, res) => {
       const result = deletePattern(patId);
       return sendJson(res, 200, { status: 'ok', ...result });
     } catch (e) {
-      return sendJson(res, 400, { status: 'error', error: e.message || 'Gagal menghapus pola ritme' });
+      return sendJson(res, /^PERSISTENCE_/.test(e.code || '') ? 503 : 400, { status: 'error', code: e.code, error: e.message || 'Gagal menghapus pola ritme' });
     }
   }
 
@@ -4952,10 +4968,18 @@ const server = http.createServer(async (req, res) => {
 
   // ── Memory Endpoints (Cross-Session Project & Global) ─────────────────────
   if (req.method === 'GET' && pathname === '/memory') {
-    const qProject = query.project ? path.basename(String(query.project).trim()) : '';
-    const globalMem = readMemory('');
-    const projectMem = qProject ? readMemory(qProject) : [];
-    return sendJson(res, 200, { status: 'ok', project: qProject, projectMemory: projectMem, globalMemory: globalMem });
+    try {
+      const qProject = query.project ? path.basename(String(query.project).trim()) : '';
+      const globalMem = readMemory('');
+      const projectMem = qProject ? readMemory(qProject) : [];
+      return sendJson(res, 200, { status: 'ok', project: qProject, projectMemory: projectMem, globalMemory: globalMem });
+    } catch (error) {
+      return sendJson(res, 503, {
+        status: 'error',
+        code: error.code || 'PERSISTENCE_READ_FAILED',
+        error: error.message || 'Memori tidak dapat dibaca',
+      });
+    }
   }
 
   if (req.method === 'POST' && pathname === '/memory') {
@@ -4977,10 +5001,18 @@ const server = http.createServer(async (req, res) => {
       category: cat,
       createdAt: new Date().toISOString()
     };
-    const items = readMemory(qProject);
-    items.push(entry);
-    writeMemory(qProject, items);
-    return sendJson(res, 200, { status: 'ok', project: qProject, entry });
+    try {
+      const items = readMemory(qProject);
+      items.push(entry);
+      writeMemory(qProject, items);
+      return sendJson(res, 200, { status: 'ok', project: qProject, entry });
+    } catch (error) {
+      return sendJson(res, 503, {
+        status: 'error',
+        code: error.code || 'PERSISTENCE_WRITE_FAILED',
+        error: error.message || 'Memori tidak dapat disimpan',
+      });
+    }
   }
 
   if (req.method === 'DELETE' && pathname === '/memory') {
@@ -4995,10 +5027,18 @@ const server = http.createServer(async (req, res) => {
     if (!memId) {
       return sendJson(res, 400, { status: 'error', error: 'ID memori kosong' });
     }
-    let items = readMemory(qProject);
-    items = items.filter((m) => m.id !== memId);
-    writeMemory(qProject, items);
-    return sendJson(res, 200, { status: 'ok', project: qProject, removed_id: memId });
+    try {
+      const items = readMemory(qProject);
+      const filtered = items.filter((item) => item.id !== memId);
+      writeMemory(qProject, filtered);
+      return sendJson(res, 200, { status: 'ok', project: qProject, removed_id: memId });
+    } catch (error) {
+      return sendJson(res, 503, {
+        status: 'error',
+        code: error.code || 'PERSISTENCE_WRITE_FAILED',
+        error: error.message || 'Memori tidak dapat diperbarui',
+      });
+    }
   }
 
   // ── Extensions: Skills & MCP Endpoints ────────────────────────────────────
