@@ -4576,3 +4576,31 @@ Pada `LinuxRuntimeManager.copyAssetToHome()`, file script Bridge disalin langsun
 - Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Acceptance ARM64 pasca-PR #82, full Chat UI → provider AI → script/scenes/assets → TTS → render → Gallery, Gallery/MediaStore/playback/delete, dan app/Bridge restart pasca-fix belum memiliki bukti penerimaan terbaru.
 - Fase 1 belum diotorisasi. APK release tetap ditunda. Progress/readiness scorecard numerik tidak digunakan.
 
+
+
+## 142. AUD-150 — user-driven Home → Chat UI path belum memiliki instrumentation acceptance — 10 December 2026
+
+### Gap
+- Instrumentasi sebelumnya menjalankan endpoint Bridge/engine secara langsung dan tidak membuktikan prompt yang diketik pada Beranda benar-benar melewati navigasi Chat UI, ChatController, Bridge, engine/provider, streaming balik, serta penyimpanan riwayat sesi.
+- Provider live zero-cost smoke test sebelumnya hanya membuktikan satu transaksi provider; tidak membuktikan jalur UI pengguna.
+
+### Remediasi terintegrasi — PR #85
+- PR #85 merged ke `main` sebagai `fdf42fd38b2fdc7a0d4de143983613d34c476726`.
+- Menambahkan Compose UI test tags untuk composer Beranda dan Chat serta dependensi UI instrumentation.
+- Menambahkan `ChatUiLocalProviderAcceptanceTest` yang meluncurkan MainActivity, menunggu runtime Bridge, mengonfigurasi custom OpenAI-compatible provider sementara ke server SSE loopback `127.0.0.1`, menonaktifkan auto fallback, mengirim prompt lewat composer Home, dan memverifikasi respons streaming pada Chat UI.
+- Test memverifikasi request menggunakan model QA yang dikonfigurasi dan prompt yang dikirim, lalu memuat ulang sesi dari Bridge dan memverifikasi konten pesan user serta assistant benar-benar tersimpan.
+- Server QA hanya loopback; menggunakan dummy credential lokal, tanpa provider eksternal, tanpa API key riil, dan tanpa biaya provider.
+- Konfigurasi provider asli disalin untuk pemulihan setelah test. Follow-up PR #86 memperbaiki isolasi lebih lanjut agar workspace dan sesi pengguna sebelumnya juga dipulihkan serta hanya sesi QA yang dihapus.
+
+### Regresi dan validasi
+- Exact PR #85 head `07b6525b1b14df8088a86a959a39c32582dea0b7`; Engine Tests PR run `48446744629`: SUCCESS. Python/unit, Android Kotlin production compile, JVM unit tests, dan instrumentation-source compile lulus.
+- PR #85 post-merge run `48447135519` pada merge SHA `fdf42fd38b2fdc7a0d4de143983613d34c476726`: Python/unit SUCCESS; Android job masih berjalan pada checkpoint ini.
+- PR #86 (`91ba98e0d8c80cef4f5596ae4ffa4d0baac8f5ed`) adalah follow-up test isolation; exact-head CI masih berjalan.
+- Tidak ada klaim test instrumentation benar-benar dijalankan pada perangkat fisik. Engine Tests hanya mengompilasi sumber instrumentation, tidak mengeksekusi test di Android.
+- Workflow fisik `.github/workflows/android-device-acceptance.yml` menjalankan seluruh instrumentation suite pada ARM64 via Firebase Test Lab. Penerimaan aktual untuk test baru masih menunggu eksekusi pada perangkat; quota Test Lab sebelumnya pernah menolak alokasi dengan `TEST_QUOTA_EXCEEDED`.
+
+### Status
+- AUD-150 source/instrumentation implementation terintegrasi; deterministic test compile telah lulus pada exact PR head.
+- Physical-device execution dan bukti hasil JUnit/logcat tetap OPEN.
+- Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; full script/scenes/assets/TTS/render/Gallery workflow juga tetap OPEN. Fase 1 belum diotorisasi dan release APK tetap ditunda.
+
