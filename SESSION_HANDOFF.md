@@ -1555,3 +1555,14 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Outstanding gates: live external zero-cost provider UI/Master CLI; physical ARM64 Firebase Test Lab; automatic `resolve-assets` across all scene metadata within the same integrated prompt flow; final render/gallery/playback/delete/retry/restart in one continuous acceptance. YouTube extractor still NOT VERIFIED under CI bot challenge.
 - Phase 0 NOT ACCEPTED; Phase 1 unauthorized; release APK deferred; no numeric progress claim.
 - Next: inspect terminal PR Engine and emulator acceptance for `b1a387d8` JUnit/logcat; fix only evidenced failures, then close the automatic stock-router integration gap on the same branch and update this memory/handoff immediately after that batch.
+
+
+## 11 December 2026 (Jakarta) — Python regression batch for generated scene contracts
+
+- Current PR #90 branch head: `7505f8715a81a2a79cfa43682540560102ee6149`; PR remains open/unmerged. Main baseline: `ce067d4e411948d68f4706f663eed83d253958a3`.
+- Commit `7505f871` adds `tests/test_studio_cli_scene_contract.py` with three direct Master CLI regressions using isolated workspaces: complete short-form metadata + deterministic seed; long-form chapters + explicit Reference DNA source priority; empty script rejection with no project mutation. Tests have not yet been run on this new head.
+- Engine run `48675500663` on parent product head `b1a387d8` passed 310 Python and 91 Node/Bridge tests plus Kotlin/JVM and instrumentation source compile. Its count predates the 3 new scene CLI tests.
+- Existing emulator local-provider workflow was expanded to 8 tool calls across 3 streaming rounds and continues to render/Gallery on one project. Two stale prompt-string assertions were repaired at `3667a648`; previous run `48581335371` therefore remains a FAIL, not acceptance. The run `48675273503` at `3667a648` was still in instrumentation; its log endpoint was not yet readable and it has no published JUnit artifact at the last check.
+- Product scene change on `b1a387d8` fills source_type, visual_goal, keywords, style_anchor, stable seed and long-form chapter, with free stock first by default but configurable via Reference DNA. Android test checks those fields, but runtime proof remains pending.
+- Current task: inspect exact-head Engine Tests and Android Emulator Acceptance for `7505f871`; read JUnit/logcat before claiming the integrated path. Keep Phase 0 IN PROGRESS / NOT ACCEPTED; no external-provider/ARM64 proof, no YouTube extraction pass, no APK release.
+- Always append durable checkpoint to both memory and handoff immediately after a test/source batch.
