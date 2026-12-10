@@ -1350,3 +1350,23 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; APK release deferred; numeric progress/readiness scores retired.
 - Next: verify post-merge run `48449296374` reaches terminal SUCCESS; execute the full instrumentation suite on ARM64 when Test Lab quota or a local QA device is available; separately execute live free-provider and full script/scenes/assets/TTS/render/Gallery acceptance; inspect raw artifacts before acceptance.
 
+
+
+## Continuation checkpoint — 10 December 2026 (PR #82–#88 merged)
+
+- Product source baseline: `main@7e30be117aa277507a2a000bdf20fdb959d42351`. PR #82–#88 are merged; no open PR was found. Documentation commits after this source SHA update README, Branch Guide, Project Memory, and audit evidence only.
+- PR #82 (`60deb6f9ede7f873eec10eb5934cebe5a483548e`): bootstrap Termux/CA/private-prefix symlink/Gallery hardening; post-merge Engine Tests `48438322817` SUCCESS.
+- PR #83 (`cf49ce60088f1a51779977d253939fca0102af23`): render manifest persistence and recovery; exact-head runs `48439033387` / `48439390932`, post-merge `48439674485` SUCCESS.
+- PR #84 / AUD-149 (`3eb51fc600014ccd663871d01c16d4b82d943f29`): strict no-follow reads and atomic durable writes for Channel DNA, Living Patterns, and global/project Memory; exact-head runs `48441781072` / `48441790946`, post-merge `48442216146` SUCCESS.
+- PR #85 / AUD-150 (`fdf42fd38b2fdc7a0d4de143983613d34c476726`): Compose instrumentation from Home prompt through Chat UI, ChatController, Bridge, and engine using a loopback OpenAI-compatible SSE server. Provider fallback disabled; no real key or external request; test verifies streamed response and persisted user/assistant history. Exact-head run `48446744629`, post-merge `48447135519` SUCCESS.
+- PR #86 (`7ddcc126ecb65c751bbf6c8d7d08733cab521426`): preserves pre-existing active workspace/session, asserts Home creates a new QA session, deletes only the QA session, and restores prior selection. Exact-head run `48447268158`, post-merge `48447928987` SUCCESS.
+- PR #87 / AUD-151 (`654b7eda6fba0c82d6c428f8dc7dc414f53b4ec7`): separate ARM64 instrumentation for free Edge neural TTS → MP3 FFprobe → real Bridge/FFmpeg render with local visual → non-silent audio verification via `volumedetect` → Gallery indexing. Exact-head run `48448948955`, post-merge `48449296374` SUCCESS.
+- PR #88 / AUD-152 (`7e30be117aa277507a2a000bdf20fdb959d42351`): pins Edge TTS to `7.4.2`, verifies installed distribution version, and returns HTTP 503 before spawn if installation/version check fails. Exact-head push runs `48449912214` / `48449894983` SUCCESS; Python 285/285, Node 91/91, Android production Kotlin compile, JVM tests, instrumentation-source compile passed. Post-merge run `48450347383` was queued at checkpoint.
+- CI runs compile instrumentation source; they do not execute Chat UI/TTS tests on a physical Android device. No release APK was built or packaged.
+- Edge TTS is an online third-party client for Microsoft Edge neural voices. No paid API key is required, but it needs network access and is not offline TTS.
+- Physical Android acceptance remains unverified. Firebase Test Lab attempts `48394353849` and `48395932272` were rejected before device allocation with `TEST_QUOTA_EXCEEDED`. Do not claim updated bootstrap PIP CA, Chat UI, neural TTS, FFmpeg muxing, Gallery/MediaStore, playback/delete, or app/Bridge restart passed on a device without a new ARM64 JUnit/logcat artifact.
+- The loopback mock test is deterministic UI/Bridge/engine evidence only; it does not replace a live zero-cost AI provider request. The TTS test uses a local visual fixture and does not prove AI script/scenes/assets generation. The complete production flow prompt → script/scenes → assets → TTS → FFmpeg render → FFprobe → Gallery remains OPEN.
+- One OpenRouter free request `48310129918` proves a single zero-cost provider transaction only; it does not prove the full product flow.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; APK release deferred; numeric progress/readiness scores retired.
+- Next: verify post-merge run `48450347383` reaches terminal SUCCESS; execute the full instrumentation suite on ARM64 when Test Lab quota or a local QA device is available; separately execute live free-provider and full script/scenes/assets/TTS/render/Gallery acceptance; inspect raw artifacts before acceptance.
+
