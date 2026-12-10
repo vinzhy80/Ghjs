@@ -129,7 +129,7 @@ jobs:
             --app "$APP_APK" \
             --test "$TEST_APK" \
             --device "model=$DEVICE_MODEL,version=$OS_VERSION,locale=en,orientation=portrait" \
-            --environment-variables "OPENROUTER_API_KEY=$OPENROUTER_API_KEY,OPENROUTER_FREE_MODEL=$OPENROUTER_FREE_MODEL" \
+            --environment-variables "OPENROUTER_API_KEY=$OPENROUTER_API_KEY,OPENROUTER_FREE_MODEL=$OPENROUTER_FREE_MODEL,EXPECTED_TERMUX_ARCH=aarch64" \
             --timeout 40m \
             --use-orchestrator \
             --record-video \
