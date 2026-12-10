@@ -128,15 +128,13 @@ class MediaAcquisitionAcceptanceTest {
                     assertTrue("yt-dlp result has no title", first.optString("title").isNotBlank())
                     assertTrue("yt-dlp returned the wrong source", first.optString("provider") == "yt-dlp")
                 } catch (error: Throwable) {
-                    val detail = (search.output + "\n" + (error.message ?: "")).lowercase()
-                    val upstreamBotChallenge =
-                        detail.contains("sign in to confirm") && detail.contains("not a bot")
-                    if (upstreamBotChallenge) {
+                    val detail = search.output + "\n" + (error.message ?: "")
+                    if (isRecoverableYtDlpBotChallenge(search.exitCode, detail)) {
                         val message = "YouTube search could not be verified: the public CI egress was challenged by YouTube bot protection (exit=${search.exitCode}). This is an upstream access restriction, not a successful search."
                         environmentSkips += message
                         System.err.println("[NOT-VERIFIED] $message")
                     } else {
-                        failures += "yt-dlp YouTube search/extraction failed: ${error.message ?: error.javaClass.simpleName}"
+                        failures += "yt-dlp YouTube search/extraction failed (exit=${search.exitCode}): ${error.message ?: error.javaClass.simpleName}; output=${search.output.takeLast(800)}"
                     }
                 } finally {
                     searchJson.delete()
