@@ -381,6 +381,11 @@ class DeviceAcceptanceTest {
                 val output = File(projectDir, relativeOutput)
                 assertTrue("TTS-backed rendered video is missing or empty", output.isFile && output.length() > 0)
                 assertEquals("TTS-backed render output size is inconsistent", output.length(), job.optLong("size"))
+                val audioLevel = File(context.cacheDir, "device-qa-tts-audio-level.txt")
+                val audioLevelCommand = "ffmpeg -hide_banner -i \\"${output.absolutePath}\\" -map 0:a:0 -af volumedetect -f null - > \\"${audioLevel.absolutePath}\\" 2>&1"
+                assertEquals("Could not measure the muxed TTS audio track", 0, LinuxRuntimeManager.runInPrefix(context, audioLevelCommand))
+                val audioLevelText = audioLevel.readText()
+                assertTrue("Muxed audio track did not contain a measured voice signal", audioLevelText.contains("mean_volume:") && !audioLevelText.contains("mean_volume: -inf"))
 
                 val gallery = runBlocking { StudioRepository.refreshGallery() }
                 val galleryState = StudioRepository.galleryRefreshState.value
