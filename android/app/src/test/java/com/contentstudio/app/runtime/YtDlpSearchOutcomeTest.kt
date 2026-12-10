@@ -39,7 +39,12 @@ class YtDlpSearchOutcomeTest {
     }
 
     @Test
-    fun successfulSearchIsNotClassifiedAsAnEnvironmentSkip() {
-        assertFalse(isRecoverableYtDlpBotChallenge(0, botChallenge))
+    fun swallowedProviderFailureWithEmptySearchResultIsAnUpstreamLimitation() {
+        assertTrue(isRecoverableYtDlpBotChallenge(0, botChallenge))
+    }
+
+    @Test
+    fun emptySearchWithoutBotChallengeIsNotAnEnvironmentSkip() {
+        assertFalse(isRecoverableYtDlpBotChallenge(0, "[]"))
     }
 }
