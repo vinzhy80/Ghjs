@@ -122,6 +122,42 @@ def read_json_file(file_path: str, default: Any = None) -> Any:
             pass
     return default
 
+def read_json_file_strict(file_path: str, default: Any = None) -> Any:
+    """Read a durable JSON file without following symlinks or hiding corruption."""
+    no_follow = getattr(os, "O_NOFOLLOW", None)
+    if no_follow is None:
+        raise OSError("Platform tidak mendukung pembacaan JSON tanpa mengikuti symlink")
+    fd = None
+    try:
+        fd = os.open(file_path, os.O_RDONLY | no_follow)
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("File JSON persisten harus berupa file reguler")
+        with os.fdopen(fd, "r", encoding="utf-8") as stream:
+            fd = None
+            return json.load(stream)
+    except FileNotFoundError:
+        return default
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        raise ValueError(f"File JSON persisten rusak/tidak dapat dibaca: {file_path}") from exc
+    finally:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+
+def read_json_list_strict(file_path: str, label: str) -> List[Any]:
+    value = read_json_file_strict(file_path, [])
+    if not isinstance(value, list):
+        raise ValueError(f"Format {label} tidak valid; data lama dipertahankan")
+    return value
+
+
+def write_json_file_or_raise(file_path: str, data: Any) -> None:
+    if not write_json_file(file_path, data):
+        raise OSError(f"Gagal menyimpan JSON persisten: {file_path}")
+
 def write_json_file(file_path: str, data: Any) -> bool:
     fd = None
     tmp = None
@@ -323,7 +359,7 @@ def cmd_channel_list() -> List[Dict[str, Any]]:
     res = call_bridge("GET", "/channels")
     if res and res.get("status") == "ok":
         return res.get("channels", [])
-    return read_json_file(get_channels_path(), [])
+    return read_json_list_strict(get_channels_path(), "daftar channel")
 
 def cmd_channel_create(name: str, dna_notes: str = "", aspect_ratio: str = "9:16") -> Dict[str, Any]:
     emit_step(f"Membuat Channel DNA baru: '{name}'...")
@@ -343,7 +379,7 @@ def cmd_channel_create(name: str, dna_notes: str = "", aspect_ratio: str = "9:16
         emit_ui_sync("channel", "list")
         return res
 
-    channels = read_json_file(get_channels_path(), [])
+    channels = read_json_list_strict(get_channels_path(), "daftar channel")
     cid = f"chan_{int(datetime.now().timestamp())}"
     new_c = {
         "id": cid,
@@ -357,7 +393,7 @@ def cmd_channel_create(name: str, dna_notes: str = "", aspect_ratio: str = "9:16
         }
     }
     channels.append(new_c)
-    write_json_file(get_channels_path(), channels)
+    write_json_file_or_raise(get_channels_path(), channels)
     emit_ui_sync("channel", "list")
     return {"status": "ok", "channel": new_c}
 
@@ -759,16 +795,12 @@ def get_global_memory_path() -> str:
 
 def cmd_memory_list(project: Optional[str] = None) -> Dict[str, Any]:
     emit_step(f"Membaca memori lintas-sesi ({project or 'global'})...")
-    global_items = read_json_file(get_global_memory_path(), [])
-    if not isinstance(global_items, list):
-        global_items = []
+    global_items = read_json_list_strict(get_global_memory_path(), "memori global")
 
     project_items = []
     if project:
         p_path = get_project_memory_path(project)
-        p_items = read_json_file(p_path, [])
-        if isinstance(p_items, list):
-            project_items = p_items
+        project_items = read_json_list_strict(p_path, "memori proyek")
 
     return {
         "status": "ok",
@@ -793,21 +825,17 @@ def cmd_memory_add(note: str, project: Optional[str] = None, category: str = "de
         clean_p = validate_workspace_name(project)
         emit_step(f"Menyimpan catatan memori ke proyek '{clean_p}' [{cat}]...")
         p_path = get_project_memory_path(clean_p)
-        items = read_json_file(p_path, [])
-        if not isinstance(items, list):
-            items = []
+        items = read_json_list_strict(p_path, "memori proyek")
         items.append(entry)
-        write_json_file(p_path, items)
+        write_json_file_or_raise(p_path, items)
         emit_ui_sync("memory", clean_p)
         return {"status": "ok", "scope": "project", "project": clean_p, "entry": entry}
     else:
         emit_step(f"Menyimpan catatan preferensi global [{cat}]...")
         g_path = get_global_memory_path()
-        items = read_json_file(g_path, [])
-        if not isinstance(items, list):
-            items = []
+        items = read_json_list_strict(g_path, "memori global")
         items.append(entry)
-        write_json_file(g_path, items)
+        write_json_file_or_raise(g_path, items)
         emit_ui_sync("memory", "global")
         return {"status": "ok", "scope": "global", "entry": entry}
 
@@ -817,19 +845,17 @@ def cmd_memory_remove(id: str, project: Optional[str] = None) -> Dict[str, Any]:
         clean_p = validate_workspace_name(project)
         emit_step(f"Menghapus memori '{target_id}' dari proyek '{clean_p}'...")
         p_path = get_project_memory_path(clean_p)
-        items = read_json_file(p_path, [])
-        if isinstance(items, list):
-            items = [m for m in items if m.get("id") != target_id]
-            write_json_file(p_path, items)
+        items = read_json_list_strict(p_path, "memori proyek")
+        items = [m for m in items if isinstance(m, dict) and m.get("id") != target_id]
+        write_json_file_or_raise(p_path, items)
         emit_ui_sync("memory", clean_p)
         return {"status": "ok", "scope": "project", "project": clean_p, "removed_id": target_id}
     else:
         emit_step(f"Menghapus memori '{target_id}' dari preferensi global...")
         g_path = get_global_memory_path()
-        items = read_json_file(g_path, [])
-        if isinstance(items, list):
-            items = [m for m in items if m.get("id") != target_id]
-            write_json_file(g_path, items)
+        items = read_json_list_strict(g_path, "memori global")
+        items = [m for m in items if isinstance(m, dict) and m.get("id") != target_id]
+        write_json_file_or_raise(g_path, items)
         emit_ui_sync("memory", "global")
         return {"status": "ok", "scope": "global", "removed_id": target_id}
 
