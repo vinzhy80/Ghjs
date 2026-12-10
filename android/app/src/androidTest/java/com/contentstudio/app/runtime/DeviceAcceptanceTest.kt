@@ -26,7 +26,7 @@ import org.junit.runners.MethodSorters
 import java.io.File
 
 /**
- * Physical-device acceptance tests.
+ * Android runtime acceptance tests for physical devices and compatible cloud emulators.
  *
  * Run with Android Test Orchestrator so each method gets a fresh app process
  * while application files remain intact. The suite validates the actual Bridge
@@ -168,18 +168,41 @@ class DeviceAcceptanceTest {
                 0,
                 pipTlsCheck,
             )
+            val requestedTermuxArch = androidx.test.platform.app.InstrumentationRegistry
+                .getArguments()
+                .getString("EXPECTED_TERMUX_ARCH")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: when {
+                    Build.SUPPORTED_ABIS.contains("arm64-v8a") -> "aarch64"
+                    Build.SUPPORTED_ABIS.contains("x86_64") -> "x86_64"
+                    else -> throw AssertionError(
+                        "Android runtime acceptance does not support ABIs: ${Build.SUPPORTED_ABIS.joinToString()}"
+                    )
+                }
+            val requiredAbi = when (requestedTermuxArch) {
+                "aarch64" -> "arm64-v8a"
+                "x86_64" -> "x86_64"
+                else -> throw AssertionError("Unsupported expected Termux architecture: $requestedTermuxArch")
+            }
             assertTrue(
-                "Physical-device acceptance target must be ARM64",
-                Build.SUPPORTED_ABIS.contains("arm64-v8a"),
+                "Android acceptance target does not provide required ABI $requiredAbi: ${Build.SUPPORTED_ABIS.joinToString()}",
+                Build.SUPPORTED_ABIS.contains(requiredAbi),
             )
             val runtimeEvidence = mutableListOf<String>()
             val runtimeExit = LinuxRuntimeManager.runInPrefix(
                 context,
                 "set -eu; printf 'uname='; uname -m; printf 'dpkg='; dpkg --print-architecture; printf 'apt='; apt --version | head -n 1",
             ) { runtimeEvidence.add(it.trim()) }
-            assertEquals("Termux core package tools failed on device", 0, runtimeExit)
-            assertTrue("Termux runtime is not aarch64: $runtimeEvidence", runtimeEvidence.contains("uname=aarch64"))
-            assertTrue("dpkg architecture is not aarch64: $runtimeEvidence", runtimeEvidence.contains("dpkg=aarch64"))
+            assertEquals("Termux core package tools failed on Android target", 0, runtimeExit)
+            assertTrue(
+                "Termux runtime architecture mismatch; expected uname=$requestedTermuxArch: $runtimeEvidence",
+                runtimeEvidence.contains("uname=$requestedTermuxArch"),
+            )
+            assertTrue(
+                "dpkg architecture mismatch; expected $requestedTermuxArch: $runtimeEvidence",
+                runtimeEvidence.contains("dpkg=$requestedTermuxArch"),
+            )
             assertTrue("apt did not execute from the installed bootstrap: $runtimeEvidence", runtimeEvidence.any { it.startsWith("apt=apt ") })
             val projectDir = File(paths.homeDir, "ContentStudio/workspaces/$projectId")
             if (projectDir.exists()) {
