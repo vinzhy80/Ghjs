@@ -819,6 +819,8 @@ object LinuxRuntimeManager {
                 val supportedAbis = Build.SUPPORTED_ABIS
                 if (isNativeArm64Runtime(supportedAbis)) {
                     val agyBin = File(prefix, "bin/antigravity")
+                    val installDir = File(prefix, "tmp/agy_install")
+                    val archive = File(installDir, "cli_android_arm64.tar.gz")
                     try {
                         var agyOk = false
                         if (agyBin.isFile) {
@@ -832,28 +834,60 @@ object LinuxRuntimeManager {
 
                             val manifestUrl = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/android_arm64.json"
                             val fallbackUrl = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.17-4823843970351104/android-arm/cli_android_arm64.tar.gz"
-
                             var downloadUrl = fallbackUrl
                             try {
                                 val conn = URL(manifestUrl).openConnection() as HttpURLConnection
                                 conn.connectTimeout = 8000
                                 conn.readTimeout = 8000
-                                if (conn.responseCode == 200) {
-                                    val jsonText = conn.inputStream.bufferedReader().use { it.readText() }
-                                    val manifest = JSONObject(jsonText)
-                                    val parsedUrl = manifest.optString("url", "")
-                                    if (parsedUrl.isNotBlank()) {
-                                        downloadUrl = parsedUrl
+                                try {
+                                    if (conn.responseCode == 200) {
+                                        val jsonText = conn.inputStream.bufferedReader().use { it.readText() }
+                                        val manifest = JSONObject(jsonText)
+                                        val parsedUrl = manifest.optString("url", "")
+                                        if (parsedUrl.isNotBlank()) downloadUrl = parsedUrl
                                     }
+                                } finally {
+                                    conn.disconnect()
                                 }
                             } catch (e: Exception) {
                                 appendLog("[3/4] Manifest Antigravity tidak tersedia: ${e.message}; mencoba paket cadangan.")
                             }
 
-                            appendLog("[3/4] Mengunduh helper Antigravity opsional dari $downloadUrl...")
-                            val dlScript = """
-                                TMP_DIR="$prefix/tmp/agy_install" &&
-                                mkdir -p "${'                patchShebangs(File(prefix, "bin"), prefix)
+                            val binDir = File(prefix, "bin")
+                            val dlScript = listOf(
+                                "mkdir -p ${shellQuotePosixArgument(installDir.absolutePath)}",
+                                "rm -f ${shellQuotePosixArgument(archive.absolutePath)}",
+                                "curl -fsSL --retry 3 ${shellQuotePosixArgument(downloadUrl)} -o ${shellQuotePosixArgument(archive.absolutePath)}",
+                                "tar -xzf ${shellQuotePosixArgument(archive.absolutePath)} -C ${shellQuotePosixArgument(binDir.absolutePath)}",
+                                "chmod 755 ${shellQuotePosixArgument(agyBin.absolutePath)}",
+                                "rm -rf ${shellQuotePosixArgument(installDir.absolutePath)}",
+                            ).joinToString(" && ")
+                            appendLog("[3/4] Memasang helper Antigravity opsional dari sumber terverifikasi...")
+                            val dlCode = runInPrefix(context, dlScript)
+                            if (dlCode != 0 || !agyBin.isFile) {
+                                throw RuntimeException("Unduh/ekstrak helper Antigravity gagal (exit=$dlCode)")
+                            }
+                            val verifyCode = runBinary(context, agyBin.absolutePath, listOf("--help"))
+                            if (verifyCode != 0) {
+                                throw RuntimeException("Verifikasi helper Antigravity gagal (exit=$verifyCode)")
+                            }
+                            appendLog("[3/4] Helper Antigravity opsional berhasil diverifikasi.")
+                        } else {
+                            appendLog("[3/4] Helper Antigravity ARM64 sudah terpasang dan siap.")
+                        }
+                    } catch (e: Exception) {
+                        // Bridge DNA/publish helpers have local fallbacks. A third-party CLI
+                        // failure must not block the free API-based Chat/runtime.
+                        agyBin.delete()
+                        installDir.deleteRecursively()
+                        appendLog("[3/4] Helper Antigravity opsional tidak tersedia: ${e.message}. Melanjutkan tanpa CLI; Bridge dan provider API tetap aktif.")
+                    }
+                } else {
+                    val abi = supportedAbis.joinToString()
+                    File(prefix, "bin/antigravity").delete()
+                    appendLog("[3/4] Helper Antigravity ARM64 dilewati pada ABI utama ${supportedAbis.firstOrNull() ?: "unknown"} (didukung: $abi). Bridge dan provider API tetap aktif.")
+                }
+                patchShebangs(File(prefix, "bin"), prefix)
 
                 // TAHAP 4: Jalankan studio-bridge.js pada loopback lokal.
                 _setupStage.value = 4
