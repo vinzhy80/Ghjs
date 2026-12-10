@@ -70,9 +70,7 @@ class MediaAcquisitionAcceptanceTest {
             awaitRuntimeReady()
             bridgeHealthCheck()
 
-            // The yt-dlp parent process only needs DNS + the local CONNECT proxy.
-            // Importing urllib.request / engine.fetch loads OpenSSL into that
-            // process; on Android its libcrypto finalizer has crashed with Scudo.
+            // Keep the yt-dlp parent process free of Python ssl/libcrypto imports.
             val importIsolation = runInRuntime(
                 context,
                 """cd "${'            val studioRoot = File(paths.homeDir, "ContentStudio")
@@ -257,14 +255,13 @@ class MediaAcquisitionAcceptanceTest {
 }HOME/ContentStudio" && python3 -c 'import sys; import engine.media_fetcher; from engine.egress_proxy import PublicEgressProxy; print("SSL_MODULE_LOADED=" + str("ssl" in sys.modules)); print("ENGINE_FETCH_MODULE_LOADED=" + str("engine.fetch" in sys.modules))'""".trimIndent(),
             )
             assertTrue(
-                "yt-dlp search parent must not load Python ssl/libcrypto: exit=${importIsolation.exitCode}; output=${importIsolation.output}",
+                "yt-dlp parent must not load Python ssl/libcrypto: exit=${importIsolation.exitCode}; output=${importIsolation.output}",
                 importIsolation.exitCode == 0 &&
                     importIsolation.output.contains("SSL_MODULE_LOADED=False") &&
                     importIsolation.output.contains("ENGINE_FETCH_MODULE_LOADED=False"),
             )
 
-            val paths = BootstrapInstaller.getPaths(context)
-            val studioRoot = File(paths.homeDir, "ContentStudio")
+            val paths = BootstrapInstaller.getPaths(context)            val studioRoot = File(paths.homeDir, "ContentStudio")
             val projectId = "qa_media_acquisition_${System.currentTimeMillis()}"
             val workspace = File(studioRoot, "workspaces/$projectId")
             val assetsDir = File(workspace, "assets")
