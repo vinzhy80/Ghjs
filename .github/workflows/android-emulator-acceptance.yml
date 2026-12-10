@@ -20,7 +20,7 @@ permissions:
 
 concurrency:
   group: android-emulator-acceptance-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   android-emulator-acceptance:
