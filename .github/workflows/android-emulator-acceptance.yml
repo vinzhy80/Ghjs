@@ -115,16 +115,24 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          working-directory: ./android
           script: |
-            set -euo pipefail
-            ROOT_DIR="$PWD"
-            mkdir -p "$ROOT_DIR/artifacts"
-            trap 'adb logcat -d > "$ROOT_DIR/artifacts/android-emulator-logcat.txt" 2>&1 || true' EXIT
+            set -eu
+            ROOT_DIR="$PWD/.."
+            ARTIFACT_DIR="$ROOT_DIR/artifacts"
+            mkdir -p "$ARTIFACT_DIR"
+            trap 'adb logcat -d > "$ARTIFACT_DIR/android-emulator-logcat.txt" 2>&1 || true' EXIT
             adb wait-for-device
-            test "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" = "x86_64"
-            test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 35
 
-            cd "$ROOT_DIR/android"
+            adb shell getprop ro.product.cpu.abi > "$ARTIFACT_DIR/device-abi.raw"
+            tr -d '\r' < "$ARTIFACT_DIR/device-abi.raw" > "$ARTIFACT_DIR/device-abi.txt"
+            grep -qx 'x86_64' "$ARTIFACT_DIR/device-abi.txt"
+
+            adb shell getprop ro.build.version.sdk > "$ARTIFACT_DIR/device-sdk.raw"
+            tr -d '\r' < "$ARTIFACT_DIR/device-sdk.raw" > "$ARTIFACT_DIR/device-sdk.txt"
+            read -r DEVICE_SDK < "$ARTIFACT_DIR/device-sdk.txt"
+            test "$DEVICE_SDK" -ge 35
+
             ./gradlew --no-daemon --stacktrace \
               -PcontentStudioEnableX86_64EmulatorAbi=true \
               -Pandroid.testInstrumentationRunnerArguments.EXPECTED_TERMUX_ARCH=x86_64 \
