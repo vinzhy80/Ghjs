@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.contentstudio.app.MainActivity
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,6 +22,7 @@ import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.nio.charset.StandardCharsets
+import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -44,6 +46,9 @@ class ChatUiLocalProviderAcceptanceTest {
         val previousSessionId = ChatController.activeSessionId.value
         val previousWorkspace = LinuxRuntimeManager.activeWorkspace.value
         val paths = BootstrapInstaller.getPaths(context)
+        val qaWorkspace = "qa_chat_tools_${System.currentTimeMillis()}"
+        val qaProjectDir = File(paths.homeDir, "ContentStudio/workspaces/$qaWorkspace")
+        val qaScript = "Hook: Back up your photos before your phone is lost.\n\nProblem: A broken phone can erase irreplaceable memories.\n\nSolution: Keep an encrypted copy in a separate location."
         val providerConfig = File(paths.homeDir, "ContentStudio/config/providers.json")
         val backup = File(context.cacheDir, "providers-before-chat-ui-qa.json")
         val hadProviderConfig = providerConfig.isFile
@@ -51,56 +56,84 @@ class ChatUiLocalProviderAcceptanceTest {
         if (hadProviderConfig) providerConfig.copyTo(backup, overwrite = true)
 
         val server = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
-        val requestBody = AtomicReference("")
-        val requestReceived = CountDownLatch(1)
+        val requestBodies = Collections.synchronizedList(mutableListOf<String>())
+        val requestReceived = CountDownLatch(2)
         val serverFailure = AtomicReference<Throwable?>(null)
         val serverThread = Thread {
             try {
-                server.accept().use { socket ->
-                    socket.soTimeout = 30_000
-                    val input = socket.getInputStream()
-                    val headerBytes = ByteArrayOutputStream()
-                    var matched = 0
-                    val delimiter = byteArrayOf(13, 10, 13, 10)
-                    while (matched < delimiter.size) {
-                        val next = input.read()
-                        if (next < 0) throw IllegalStateException("Client closed before HTTP headers completed")
-                        headerBytes.write(next)
-                        matched = if (next.toByte() == delimiter[matched]) matched + 1
-                            else if (next.toByte() == delimiter[0]) 1 else 0
-                    }
-                    val headers = headerBytes.toString(StandardCharsets.US_ASCII.name())
-                    val contentLength = headers.lineSequence()
-                        .firstOrNull { it.startsWith("Content-Length:", ignoreCase = true) }
-                        ?.substringAfter(":")
-                        ?.trim()
-                        ?.toIntOrNull() ?: 0
-                    val body = ByteArray(contentLength)
-                    var offset = 0
-                    while (offset < contentLength) {
-                        val count = input.read(body, offset, contentLength - offset)
-                        if (count < 0) throw IllegalStateException("Client closed before request body completed")
-                        offset += count
-                    }
-                    requestBody.set(String(body, StandardCharsets.UTF_8))
-                    requestReceived.countDown()
+                for (requestIndex in 0..1) {
+                    server.accept().use { socket ->
+                        socket.soTimeout = 30_000
+                        val input = socket.getInputStream()
+                        val headerBytes = ByteArrayOutputStream()
+                        var matched = 0
+                        val delimiter = byteArrayOf(13, 10, 13, 10)
+                        while (matched < delimiter.size) {
+                            val next = input.read()
+                            if (next < 0) throw IllegalStateException("Client closed before HTTP headers completed")
+                            headerBytes.write(next)
+                            matched = if (next.toByte() == delimiter[matched]) matched + 1
+                                else if (next.toByte() == delimiter[0]) 1 else 0
+                        }
+                        val headers = headerBytes.toString(StandardCharsets.US_ASCII.name())
+                        val contentLength = headers.lineSequence()
+                            .firstOrNull { it.startsWith("Content-Length:", ignoreCase = true) }
+                            ?.substringAfter(":")
+                            ?.trim()
+                            ?.toIntOrNull() ?: 0
+                        val body = ByteArray(contentLength)
+                        var offset = 0
+                        while (offset < contentLength) {
+                            val count = input.read(body, offset, contentLength - offset)
+                            if (count < 0) throw IllegalStateException("Client closed before request body completed")
+                            offset += count
+                        }
+                        requestBodies.add(String(body, StandardCharsets.UTF_8))
+                        requestReceived.countDown()
 
-                    val events = listOf(
-                        "data: {\"id\":\"chatcmpl-qa\",\"model\":\"qa-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"QA_REPLY_OK\"},\"finish_reason\":null}]}\n\n",
-                        "data: [DONE]\n\n",
-                    ).joinToString("")
-                    val bytes = events.toByteArray(StandardCharsets.UTF_8)
-                    val responseHeaders = (
-                        "HTTP/1.1 200 OK\r\n" +
-                        "Content-Type: text/event-stream; charset=utf-8\r\n" +
-                        "Cache-Control: no-cache\r\n" +
-                        "Connection: close\r\n" +
-                        "Content-Length: ${bytes.size}\r\n\r\n"
-                    ).toByteArray(StandardCharsets.US_ASCII)
-                    socket.getOutputStream().apply {
-                        write(responseHeaders)
-                        write(bytes)
-                        flush()
+                        val events = if (requestIndex == 0) {
+                            fun toolCall(index: Int, id: String, args: JSONArray): JSONObject =
+                                JSONObject().put("index", index).put("id", id).put("type", "function")
+                                    .put("function", JSONObject().put("name", "run_studio_cli")
+                                        .put("arguments", JSONObject().put("args", args).toString()))
+                            val calls = JSONArray()
+                                .put(toolCall(0, "call_project_create", JSONArray()
+                                    .put("project").put("create").put("--name").put(qaWorkspace).put("--ratio").put("9:16")))
+                                .put(toolCall(1, "call_script_set", JSONArray()
+                                    .put("script").put("set").put("--project").put(qaWorkspace).put("--text").put(qaScript)))
+                                .put(toolCall(2, "call_split_scenes", JSONArray()
+                                    .put("script").put("split-scenes").put("--project").put(qaWorkspace)))
+                            val event = JSONObject()
+                                .put("id", "chatcmpl-qa-tools")
+                                .put("model", "qa-model")
+                                .put("choices", JSONArray().put(JSONObject()
+                                    .put("index", 0)
+                                    .put("delta", JSONObject().put("tool_calls", calls))
+                                    .put("finish_reason", "tool_calls")))
+                            "data: ${event}\n\ndata: [DONE]\n\n"
+                        } else {
+                            val event = JSONObject()
+                                .put("id", "chatcmpl-qa-final")
+                                .put("model", "qa-model")
+                                .put("choices", JSONArray().put(JSONObject()
+                                    .put("index", 0)
+                                    .put("delta", JSONObject().put("content", "QA_REPLY_OK"))
+                                    .put("finish_reason", null)))
+                            "data: ${event}\n\ndata: [DONE]\n\n"
+                        }
+                        val bytes = events.toByteArray(StandardCharsets.UTF_8)
+                        val responseHeaders = (
+                            "HTTP/1.1 200 OK\r\n" +
+                            "Content-Type: text/event-stream; charset=utf-8\r\n" +
+                            "Cache-Control: no-cache\r\n" +
+                            "Connection: close\r\n" +
+                            "Content-Length: ${bytes.size}\r\n\r\n"
+                        ).toByteArray(StandardCharsets.US_ASCII)
+                        socket.getOutputStream().apply {
+                            write(responseHeaders)
+                            write(bytes)
+                            flush()
+                        }
                     }
                 }
             } catch (error: Throwable) {
@@ -139,24 +172,42 @@ class ChatUiLocalProviderAcceptanceTest {
             LinuxRuntimeManager.setActiveWorkspace("")
 
             compose.onNodeWithTag("home_prompt_input").assertIsDisplayed().performTextInput(
-                "Reply with the configured local QA response."
+                "Create a QA project and three-scene script using your project/script tools, then reply exactly QA_REPLY_OK."
             )
             compose.onNodeWithTag("home_prompt_send").assertIsDisplayed().performClick()
 
             assertTrue(
                 "The Home prompt never reached the local OpenAI-compatible endpoint",
-                requestReceived.await(45, TimeUnit.SECONDS),
+                requestReceived.await(60, TimeUnit.SECONDS),
             )
             serverFailure.get()?.let { throw AssertionError("Local provider server failed", it) }
-            val captured = JSONObject(requestBody.get())
-            assertEquals("qa-model", captured.optString("model"))
-            assertTrue("Provider request did not enable streaming", captured.optBoolean("stream"))
-            val messages = captured.optJSONArray("messages") ?: throw AssertionError("Provider request omitted messages")
+            assertEquals("Chat agent did not complete its tool round-trip", 2, requestBodies.size)
+            val firstRequest = JSONObject(requestBodies[0])
+            assertEquals("qa-model", firstRequest.optString("model"))
+            assertTrue("Provider request did not enable streaming", firstRequest.optBoolean("stream"))
+            val messages = firstRequest.optJSONArray("messages") ?: throw AssertionError("Provider request omitted messages")
             assertTrue(
                 "Provider request did not contain the Home prompt",
                 (0 until messages.length()).any { index ->
-                    messages.optJSONObject(index)?.optString("content")?.contains("configured local QA response") == true
+                    messages.optJSONObject(index)?.optString("content")?.contains("project and three-scene script") == true
                 },
+            )
+            val tools = firstRequest.optJSONArray("tools") ?: throw AssertionError("Chat agent omitted its tool schema")
+            assertTrue(
+                "Chat agent did not expose the Master CLI tool",
+                (0 until tools.length()).any { index ->
+                    tools.optJSONObject(index)?.optJSONObject("function")?.optString("name") == "run_studio_cli"
+                },
+            )
+            val secondMessages = JSONObject(requestBodies[1]).optJSONArray("messages")
+                ?: throw AssertionError("Second provider request omitted tool history")
+            val toolMessages = (0 until secondMessages.length())
+                .mapNotNull { secondMessages.optJSONObject(it) }
+                .filter { it.optString("role") == "tool" }
+            assertEquals("Chat agent did not execute all three Master CLI operations", 3, toolMessages.size)
+            assertTrue(
+                "Scene split tool result was not returned to the model",
+                toolMessages.any { it.optString("content").contains("scenes_count") && it.optString("content").contains("3") },
             )
 
             compose.waitUntil(60_000) {
@@ -183,13 +234,29 @@ class ChatUiLocalProviderAcceptanceTest {
                 ?: throw AssertionError("Persisted session did not contain its message history")
             assertTrue("Persisted history omitted the Home prompt", (0 until persistedMessages.length()).any { index ->
                 val item = persistedMessages.optJSONObject(index)
-                item?.optString("role") == "user" && item.optString("content").contains("configured local QA response")
+                item?.optString("role") == "user" && item.optString("content").contains("three-scene script")
             })
             assertTrue("Persisted history omitted the streamed assistant response", (0 until persistedMessages.length()).any { index ->
                 val item = persistedMessages.optJSONObject(index)
                 item?.optString("role") == "assistant" && item.optString("content").contains("QA_REPLY_OK")
             })
-            assertTrue("Local provider request was not observed", requestBody.get().isNotBlank())
+            assertTrue("Local provider request was not observed", requestBodies.isNotEmpty())
+            assertTrue("Chat agent did not create the QA project workspace", qaProjectDir.isDirectory)
+            val scriptFile = File(qaProjectDir, "scripts/main.txt")
+            assertTrue("Chat agent did not persist the project script", scriptFile.isFile)
+            assertEquals("Chat agent persisted a different script", qaScript, scriptFile.readText())
+            val projectMetadata = JSONObject(File(qaProjectDir, "project.json").readText())
+            assertEquals("Chat agent did not preserve the requested aspect ratio", "9:16", projectMetadata.optString("aspect_ratio"))
+            assertEquals("Chat agent did not advance the project to visual stage", "visual", projectMetadata.optString("stage"))
+            val scenes = projectMetadata.optJSONArray("scenes") ?: throw AssertionError("Project script split produced no scenes")
+            val expectedParagraphs = qaScript.split("\n\n")
+            assertEquals("Chat agent did not split the script into three scenes", expectedParagraphs.size, scenes.length())
+            assertTrue(
+                "Generated scene narration does not match the script",
+                (0 until scenes.length()).all { index ->
+                    scenes.optJSONObject(index)?.optString("narration") == expectedParagraphs[index]
+                },
+            )
         } finally {
             runCatching { server.close() }
             runCatching { serverThread.join(2_000) }
@@ -220,6 +287,9 @@ class ChatUiLocalProviderAcceptanceTest {
             }
             if (cleanupSessionId.isNotBlank() && cleanupSessionId != previousSessionId && !cleanupSessionId.startsWith("local_")) {
                 runCatching { LinuxRuntimeManager.deleteSession(cleanupSessionId) }
+            }
+            if (qaProjectDir.exists()) {
+                runCatching { StudioRepository.deleteWorkspace(qaWorkspace) }
             }
             if (previousSessionId.isNotBlank() && !previousSessionId.startsWith("local_")) {
                 ChatController.loadSession(previousSessionId)
