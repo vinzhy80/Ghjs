@@ -1421,3 +1421,14 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Emulator x86_64 results are supplemental. Physical POCO F3 / ARM64 runtime acceptance remains OPEN and cannot be inferred from emulator or compile evidence.
 - Phase 0 remains IN PROGRESS / NOT ACCEPTED. Phase 1 remains unauthorized. Release APK packaging remains deferred.
 - Next action: inspect the exact-head Kotlin and emulator build results; execute and repair the emulator instrumentation failures, then use the manual live-provider gate where appropriate. Keep physical ARM64 acceptance separate.
+
+
+### 10 December 2026 — Emulator lane CI correction and compile verification
+
+- Updated the emulator-runner script to invoke the Gradle wrapper at `./android/gradlew` from repository root. Added a static regression assertion that both instrumentation invocations use this path. Commits: workflow fix `a46a11faa2a9f840ca04538caf196332222925e2`; test guard `4520578bee7c1a072afa2d6ee8d0320589a8c57e`.
+- Exact current code head `4520578bee7c1a072afa2d6ee8d0320589a8c57e`; PR #90 remains open/unmerged and mergeable at the last metadata check.
+- Exact-head Engine Tests PR run `48455820507`: **SUCCESS**. Python syntax/unit tests and Node/Bridge checks passed; Android Kotlin production compile, JVM unit tests, and instrumentation-source compile also passed. No release APK packaging.
+- Exact-head Android Emulator Acceptance run `48455820449`: Android SDK setup and x86_64 Termux bootstrap checksum verification **SUCCESS**; emulator-only debug/instrumentation APK assembly remained **IN PROGRESS** at this checkpoint. The emulator itself had not started the instrumentation suite yet, so no emulator runtime result is claimed.
+- Earlier run `48455560743` was cancelled automatically when the branch advanced during APK assembly; it is not a test failure and did not execute instrumentation.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED. Emulator evidence will not substitute for physical POCO F3 ARM64 acceptance. Phase 1 remains unauthorized; release APK packaging remains deferred.
+- Next: inspect completion of run `48455820449`; repair any build/bootstrap/instrumentation failure with a focused regression, and preserve the physical-device ARM64 gate separately.
