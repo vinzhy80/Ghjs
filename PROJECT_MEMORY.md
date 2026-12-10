@@ -1084,3 +1084,16 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Current QA branch includes an explicit PIP vendored-certifi/OpenSSL CA test. Do not claim it passed until an actual physical-device JUnit result exists.
 - Phase 0: **IN PROGRESS / NOT ACCEPTED**. The free OpenRouter zero-cost smoke test is valid but does not prove full UI production flow. Phase 1 remains unauthorized. Release APK packaging remains deferred. Numeric readiness/progress scorecards remain retired.
 - Resume from the open PR #82 and existing QA branch. Do not reopen PR #81 or create another overlapping Android bootstrap branch. Re-run physical acceptance only after Firebase Test Lab quota is available; then inspect raw JUnit/logcat and continue closing failures.
+
+## Verified checkpoint — 10 December 2026 (after PR #83)
+
+- Product baseline is `main@cf49ce60088f1a51779977d253939fca0102af23`. PR #82 (`60deb6f9ede7f873eec10eb5934cebe5a483548e`) and PR #83 (`cf49ce60088f1a51779977d253939fca0102af23`) are merged.
+- PR #82 integrates the safe Termux `./` symlink-manifest path, private-prefix APT package symlink/CA relocation, fail-closed extraction, and Gallery response-shape compatibility. Its post-merge Engine Tests run `48438322817` is SUCCESS.
+- PR #83 closes a residual render status persistence failure path. Render job transitions persist a candidate before changing live in-memory state; terminal failure can remain explicitly visible in the current Bridge process if its manifest cannot be persisted; recovery keeps interrupted jobs visible even when the recovery write fails. Three deterministic `ENOSPC` tests cover transition, terminal fallback, and restart recovery.
+- PR #83 exact-head runs `48439033387` (push) and `48439390932` (pull request) both SUCCESS, including Python/Node tests, Android Kotlin compile, JVM tests, and instrumentation-source compile. Post-merge run `48439674485` was still in progress at checkpoint; recheck before claiming baseline post-merge CI complete.
+- Current open PR search returned none. Do not merge old branches wholesale; reviewed candidate source/test changes from old render/session remediation branches that were compared are already represented on main. Preserve historical refs until every unique delta is reconciled.
+- Physical-device acceptance remains not accepted. Latest Test Lab retries after the Gallery/CA changes were stopped before device allocation with `TEST_QUOTA_EXCEEDED`; no post-fix device result exists. The physical workflow is manual and should be run only when quota is available.
+- Existing Android device tests validate bootstrap, FFmpeg/FFprobe, direct Bridge render, Gallery/MediaStore, playback/delete, and process restart. They do not yet validate a complete user-driven Chat UI→live AI→script/scenes/assets→TTS→render→Gallery journey. Do not call this full product E2E.
+- A real OpenRouter free request passed in run `48310129918` with actual usage cost `0`, non-empty output, and unchanged free-tier quota; this proves one provider smoke case only.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized. No release APK packaging until all core workflows and acceptance gates are passed and the owner authorizes it.
+- Do not use numeric progress/readiness metrics. Keep source CI, provider-live, Android device, and user-flow evidence as distinct test classes.
