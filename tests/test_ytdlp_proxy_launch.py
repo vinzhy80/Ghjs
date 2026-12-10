@@ -100,7 +100,7 @@ class YtDlpProxyLaunchTests(unittest.TestCase):
                 "import json, os, pathlib, sys\n"
                 "pathlib.Path(os.environ['SEARCH_PROXY_CAPTURE']).write_text('|'.join([os.environ.get(k, '') for k in "
                 "('HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','http_proxy','https_proxy','all_proxy','NO_PROXY','no_proxy')]))\n"
-                "pathlib.Path(os.environ['SEARCH_ARGS_CAPTURE']).write_text('\\\\n'.join(sys.argv[1:]))\n"
+                "pathlib.Path(os.environ['SEARCH_ARGS_CAPTURE']).write_text('\\n'.join(sys.argv[1:]))\n"
                 "print(json.dumps({'id':'qa-video','title':'Sintel QA','thumbnail':'https://i.ytimg.com/qa.jpg','duration':12,'uploader':'QA'}))\n"
             )
             fake.chmod(0o755)
