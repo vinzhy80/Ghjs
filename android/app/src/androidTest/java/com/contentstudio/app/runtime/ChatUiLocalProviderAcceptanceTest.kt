@@ -185,10 +185,12 @@ class ChatUiLocalProviderAcceptanceTest {
             assertEquals("Custom local QA provider was not loaded from Bridge settings", "custom", activeModels.activeProvider)
             assertEquals("qa-model", activeModels.activeModel)
             assertFalse("Local QA must never fall back to an external provider", activeModels.autoFallback)
-            ChatController.applyHubSnapshot(activeModels.activeProvider, activeModels.activeModel, activeModels.effort)
-            ChatController.setHubQuotaStatus("ok")
-            ChatController.clearError()
-            LinuxRuntimeManager.setActiveWorkspace("")
+            compose.runOnUiThread {
+                ChatController.applyHubSnapshot(activeModels.activeProvider, activeModels.activeModel, activeModels.effort)
+                ChatController.setHubQuotaStatus("ok")
+                ChatController.clearError()
+                LinuxRuntimeManager.setActiveWorkspace("")
+            }
 
             compose.onNodeWithTag("home_prompt_input").assertIsDisplayed().performTextInput(
                 "Create a QA project and three-scene script using your project/script tools, then reply exactly QA_REPLY_OK."
@@ -310,14 +312,16 @@ class ChatUiLocalProviderAcceptanceTest {
             }
             runCatching {
                 val restored = runBlocking { LinuxRuntimeManager.getHubSettings() }
-                if (restored != null) {
-                    ChatController.applyHubSnapshot(
-                        restored.activeProvider,
-                        restored.activeModel,
-                        restored.effort,
-                    )
-                } else {
-                    ChatController.setHubSelection("auto", "smart-auto", "medium")
+                compose.runOnUiThread {
+                    if (restored != null) {
+                        ChatController.applyHubSnapshot(
+                            restored.activeProvider,
+                            restored.activeModel,
+                            restored.effort,
+                        )
+                    } else {
+                        ChatController.setHubSelection("auto", "smart-auto", "medium")
+                    }
                 }
             }
             val cleanupSessionId = sessionId.ifBlank {
@@ -329,10 +333,12 @@ class ChatUiLocalProviderAcceptanceTest {
             if (qaProjectDir.exists()) {
                 runCatching { StudioRepository.deleteWorkspace(qaWorkspace) }
             }
-            if (previousSessionId.isNotBlank() && !previousSessionId.startsWith("local_")) {
-                ChatController.loadSession(previousSessionId)
+            compose.runOnUiThread {
+                if (previousSessionId.isNotBlank() && !previousSessionId.startsWith("local_")) {
+                    ChatController.loadSession(previousSessionId)
+                }
+                LinuxRuntimeManager.setActiveWorkspace(previousWorkspace)
             }
-            LinuxRuntimeManager.setActiveWorkspace(previousWorkspace)
             backup.delete()
             runBlocking { StudioRepository.refreshModels() }
         }
