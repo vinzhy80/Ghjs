@@ -105,17 +105,18 @@ class OpenRouterFreeChatUiAcceptanceTest {
             LinuxRuntimeManager.setActiveWorkspace("")
 
             val prompt = """
-                Use the run_studio_cli tool to execute these three operations in order:
+                Use the run_studio_cli tool to execute these four operations in order:
                 1. project create --name $qaWorkspace --ratio 9:16
                 2. script set --project $qaWorkspace --text "$qaScript"
                 3. script split-scenes --project $qaWorkspace
-                Do not claim completion until all three tool results confirm success.
+                4. media assign --project $qaWorkspace --scene 0 --url https://media.w3.org/2010/05/sintel/trailer.mp4
+                Do not claim completion until all four tool results confirm success.
                 Afterward reply exactly CONTENTSTUDIO_OPENROUTER_UI_OK.
             """.trimIndent()
             compose.onNodeWithTag("home_prompt_input").assertIsDisplayed().performTextInput(prompt)
             compose.onNodeWithTag("home_prompt_send").assertIsDisplayed().performClick()
 
-            compose.waitUntil(180_000L) {
+            compose.waitUntil(420_000L) {
                 !ChatController.isStreaming.value &&
                     ChatController.messages.value.any {
                         !it.isUser && it.text.contains("CONTENTSTUDIO_OPENROUTER_UI_OK")
@@ -144,6 +145,10 @@ class OpenRouterFreeChatUiAcceptanceTest {
                     scenes.optJSONObject(index)?.optString("narration") == expectedParagraphs[index]
                 },
             )
+            val assignedVisual = scenes.optJSONObject(0)?.optString("visual").orEmpty()
+            assertTrue("Live Chat provider did not assign the downloaded project asset to a scene", assignedVisual.startsWith("assets/"))
+            val assignedAsset = File(qaProjectDir, assignedVisual)
+            assertTrue("Live Chat provider scene asset is missing or empty", assignedAsset.isFile && assignedAsset.length() > 0L)
             assertTrue("Live Chat UI reused the pre-existing user session", sessionId != previousSessionId)
 
             val sessions = LinuxRuntimeManager.listSessions()
@@ -213,6 +218,12 @@ class OpenRouterFreeChatUiAcceptanceTest {
                 runCatching { LinuxRuntimeManager.deleteSession(cleanupSessionId) }
             }
             if (qaProjectDir.exists()) {
+                // Delete only the uniquely named QA media library copy.
+                runCatching {
+                    File(qaProjectDir, "assets").listFiles()
+                        ?.filter { it.isFile && it.name.startsWith("download-") }
+                        ?.forEach { File(paths.homeDir, "ContentStudio/library/media/" + it.name).delete() }
+                }
                 runCatching { StudioRepository.deleteWorkspace(qaWorkspace) }
             }
             if (previousSessionId.isNotBlank() && !previousSessionId.startsWith("local_")) {

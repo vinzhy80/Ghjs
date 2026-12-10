@@ -121,6 +121,10 @@ class ChatUiLocalProviderAcceptanceTest {
                                     .put("script").put("set").put("--project").put(qaWorkspace).put("--text").put(qaScript)))
                                 .put(toolCall(2, "call_split_scenes", JSONArray()
                                     .put("script").put("split-scenes").put("--project").put(qaWorkspace)))
+                                .put(toolCall(3, "call_media_assign", JSONArray()
+                                    .put("media").put("assign").put("--project").put(qaWorkspace)
+                                    .put("--scene").put("0").put("--url")
+                                    .put("https://media.w3.org/2010/05/sintel/trailer.mp4")))
                             val event = JSONObject()
                                 .put("id", "chatcmpl-qa-tools")
                                 .put("model", "qa-model")
@@ -244,13 +248,13 @@ class ChatUiLocalProviderAcceptanceTest {
             val toolMessages = (0 until secondMessages.length())
                 .mapNotNull { secondMessages.optJSONObject(it) }
                 .filter { it.optString("role") == "tool" }
-            assertEquals("Chat agent did not execute all three Master CLI operations", 3, toolMessages.size)
+            assertEquals("Chat agent did not execute all four Master CLI operations", 4, toolMessages.size)
             assertTrue(
                 "Scene split tool result was not returned to the model",
                 toolMessages.any { it.optString("content").contains("scenes_count") && it.optString("content").contains("3") },
             )
 
-            compose.waitUntil(60_000) {
+            compose.waitUntil(300_000) {
                 !ChatController.isStreaming.value &&
                     ChatController.messages.value.any { !it.isUser && it.text.contains("QA_REPLY_OK") }
             }
@@ -297,6 +301,14 @@ class ChatUiLocalProviderAcceptanceTest {
                     scenes.optJSONObject(index)?.optString("narration") == expectedParagraphs[index]
                 },
             )
+            val assignedVisual = scenes.optJSONObject(0)?.optString("visual").orEmpty()
+            assertTrue("Master CLI media assign did not save a project-relative scene asset", assignedVisual.startsWith("assets/"))
+            val assignedAsset = File(qaProjectDir, assignedVisual)
+            assertTrue("Master CLI media assign did not persist the downloaded scene asset", assignedAsset.isFile && assignedAsset.length() > 0L)
+            assertTrue(
+                "Media assign tool result was not returned to the chat model",
+                toolMessages.any { it.optString("content").contains("scene_index") && it.optString("content").contains("assets/") },
+            )
         } finally {
             runCatching { server.close() }
             runCatching { serverThread.join(2_000) }
@@ -331,6 +343,12 @@ class ChatUiLocalProviderAcceptanceTest {
                 runCatching { LinuxRuntimeManager.deleteSession(cleanupSessionId) }
             }
             if (qaProjectDir.exists()) {
+                // The downloader also keeps a uniquely named copy in the media library.
+                runCatching {
+                    File(qaProjectDir, "assets").listFiles()
+                        ?.filter { it.isFile && it.name.startsWith("download-") }
+                        ?.forEach { File(paths.homeDir, "ContentStudio/library/media/" + it.name).delete() }
+                }
                 runCatching { StudioRepository.deleteWorkspace(qaWorkspace) }
             }
             compose.runOnUiThread {
