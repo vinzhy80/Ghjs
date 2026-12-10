@@ -65,18 +65,48 @@ function persistRenderJob(job, directory) {
   }
 }
 
+const trackedRenderJobTargets = new WeakMap();
+
 function createTrackedRenderJob(job, directory) {
   const target = { ...job };
   const proxy = new Proxy(target, {
     set(current, property, value) {
-      current[property] = value;
-      current.updated_at = new Date().toISOString();
-      persistRenderJob(current, directory);
+      // Persist a candidate snapshot before publishing it to the in-memory job.
+      // A disk-full/permission/rename failure must not leave memory ahead of
+      // the last durable manifest.
+      const next = {
+        ...current,
+        [property]: value,
+        updated_at: new Date().toISOString(),
+      };
+      delete next.persistence_error;
+      persistRenderJob(next, directory);
+      if (Object.prototype.hasOwnProperty.call(current, 'persistence_error')) {
+        delete current.persistence_error;
+      }
+      Object.assign(current, next);
       return true;
     },
   });
   persistRenderJob(target, directory);
+  trackedRenderJobTargets.set(proxy, target);
   return proxy;
+}
+
+/**
+ * Keep a terminal failure visible to the current Bridge process when the
+ * render manifest itself cannot be written. This is deliberately in-memory
+ * only; the last durable manifest remains intact and restart recovery will
+ * report its running job as interrupted.
+ */
+function updateRenderJobInMemory(job, updates) {
+  const target = trackedRenderJobTargets.get(job);
+  if (!target || !updates || typeof updates !== 'object' || Array.isArray(updates)) {
+    throw new TypeError('Tracked render job and updates are required');
+  }
+  Object.assign(target, updates);
+  target.updated_at = new Date().toISOString();
+  return target;
 }
 
 function recoverRenderJobs(directory, onInterrupted = null) {
@@ -118,5 +148,6 @@ module.exports = {
   renderJobPath,
   persistRenderJob,
   createTrackedRenderJob,
+  updateRenderJobInMemory,
   recoverRenderJobs,
 };
