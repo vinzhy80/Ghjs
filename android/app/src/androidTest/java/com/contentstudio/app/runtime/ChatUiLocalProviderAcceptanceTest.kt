@@ -54,7 +54,7 @@ class ChatUiLocalProviderAcceptanceTest {
         val serverFailure = AtomicReference<Throwable?>(null)
         val serverThread = Thread {
             try {
-                server.use { socket ->
+                server.accept().use { socket ->
                     socket.soTimeout = 30_000
                     val input = socket.getInputStream()
                     val headerBytes = ByteArrayOutputStream()
