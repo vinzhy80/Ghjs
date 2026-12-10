@@ -71,7 +71,7 @@ test('channel writer preserves the last good catalog when atomic replacement fai
   );
 
   assert.equal(fs.readFileSync(channelsFile, 'utf8'), originalBytes);
-  assert.deepEqual(fs.readdirSync(contentStudioDir), ['channels.json']);
+  assert.deepEqual(fs.readdirSync(contentStudioDir).sort(), ['channels.json', 'workspaces']);
 });
 
 test('channel reader rejects symlinked persistent catalogs', () => {
@@ -109,7 +109,7 @@ test('pattern creation fails explicitly and preserves prior patterns when storag
     (error) => error.code === 'PERSISTENCE_WRITE_FAILED',
   );
   assert.equal(fs.readFileSync(patternsFile, 'utf8'), originalBytes);
-  assert.deepEqual(fs.readdirSync(contentStudioDir), ['patterns.json']);
+  assert.deepEqual(fs.readdirSync(contentStudioDir).sort(), ['patterns.json', 'workspaces']);
 });
 
 test('memory readers distinguish absent files from corrupt or malformed memory data', () => {
