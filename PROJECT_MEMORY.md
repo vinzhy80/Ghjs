@@ -1103,3 +1103,18 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Engine Tests run `48439674485` on exact merge SHA `cf49ce60088f1a51779977d253939fca0102af23` completed **SUCCESS**. Both Python/Node and Android Kotlin/JVM/instrumentation-source jobs passed.
 - PR #82 post-merge run `48438322817` and PR #83 post-merge run `48439674485` are both successful. The source baseline `cf49ce60088f1a51779977d253939fca0102af23` is fully CI-validated for the Engine Tests workflow.
 - Do not infer physical Android acceptance or complete user-driven E2E from CI. Phase 0 remains IN PROGRESS / NOT ACCEPTED; APK release deferred.
+
+
+## Verified checkpoint — 10 December 2026 (PR #82–#84 integrated)
+
+- Current product source baseline at this checkpoint: `main@3eb51fc600014ccd663871d01c16d4b82d943f29`. PR #82, #83, and #84 are merged; no open product PR was found after PR #84.
+- PR #82 (`60deb6f9ede7f873eec10eb5934cebe5a483548e)) hardens Termux bootstrap archive paths, relocates package symlinks/CA paths into the app-private prefix, makes package extraction fail-closed, and supports both current and legacy Gallery response shapes. Post-merge Engine Tests `48438322817`: SUCCESS.
+- PR #83 (`cf49ce60088f1a51779977d253939fca0102af23)) hardens render job persistence/recovery when manifest writes fail. Exact-head push/PR runs `48439033387` / `48439390932` and post-merge run `48439674485`: SUCCESS.
+- PR #84 / AUD-149 (`3eb51fc600014ccd663871d01c16d4b82d943f29)) hardens Bridge and CLI persistence for Channel DNA, Living Patterns, and global/project Memory. Strict no-follow JSON reads reject symlinks/corruption; atomic writes preserve last-good data; Bridge returns explicit persistence failures; CLI only emits UI sync after confirmed persistence.
+- PR #84 exact-head push/PR Engine Tests `48441781072` / `48441790946`: SUCCESS. Python 285/285; Node/Bridge 89/89; Android Kotlin compile, JVM unit tests, and instrumentation-source compile all passed. Post-merge main run `48442216146` on exact merge SHA `3eb51fc600014ccd663871d01c16d4b82d943f29`: SUCCESS with the same jobs passing.
+- No release APK was built or packaged. The debug/instrumentation compile path is CI QA only.
+- Physical Android acceptance after PR #82 remains unverified: Test Lab attempts `48394353849` and `48395932272` were blocked before device allocation by `TEST_QUOTA_EXCEEDED`. Do not claim the updated PIP CA symlink, Gallery/MediaStore, playback/delete, or restart flows passed on a physical device.
+- Existing instrumentation creates fixture workspaces and calls the Bridge render endpoint directly. It still does not prove a complete user-driven Chat UI → free provider AI → script/scenes/assets → TTS → FFmpeg render → Gallery path.
+- One OpenRouter free request `48310129918` remains evidence for a single successful zero-cost provider smoke test only; actual usage cost was 0, response non-empty, free quota unchanged.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED. Phase 1 is unauthorized. APK release remains deferred. Numeric progress/readiness scores remain retired.
+- Next work: add a deterministic Chat UI-to-Bridge/engine acceptance test using an isolated local OpenAI-compatible mock endpoint, then run/inspect physical-device acceptance when a real ARM64 device or Test Lab quota is available. Keep mock-flow evidence separate from live zero-cost provider and physical-device evidence.
