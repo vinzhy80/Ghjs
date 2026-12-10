@@ -170,6 +170,18 @@ class ChatUiLocalProviderAcceptanceTest {
                 .mapNotNull { stored.optJSONObject(it) }
                 .firstOrNull { it.optString("id") == sessionId }
             assertTrue("Completed Chat UI session was not persisted by Bridge", (savedSession?.optInt("message_count") ?: 0) >= 2)
+            val persisted = LinuxRuntimeManager.getSession(sessionId)
+            assertEquals("Bridge could not reload the completed session", "ok", persisted.optString("status"))
+            val persistedMessages = persisted.optJSONObject("session")?.optJSONArray("messages")
+                ?: throw AssertionError("Persisted session did not contain its message history")
+            assertTrue("Persisted history omitted the Home prompt", (0 until persistedMessages.length()).any { index ->
+                val item = persistedMessages.optJSONObject(index)
+                item?.optString("role") == "user" && item.optString("content").contains("configured local QA response")
+            })
+            assertTrue("Persisted history omitted the streamed assistant response", (0 until persistedMessages.length()).any { index ->
+                val item = persistedMessages.optJSONObject(index)
+                item?.optString("role") == "assistant" && item.optString("content").contains("QA_REPLY_OK")
+            })
             assertTrue("Local provider request was not observed", requestBody.get().isNotBlank())
         } finally {
             runCatching { server.close() }
