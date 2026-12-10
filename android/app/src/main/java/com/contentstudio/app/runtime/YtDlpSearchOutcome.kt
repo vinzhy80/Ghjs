@@ -20,7 +20,10 @@ internal fun isRecoverableYtDlpBotChallenge(exitCode: Int, detail: String): Bool
     )
     if (nativeFailureMarkers.any { marker -> normalized.contains(marker) }) return false
 
-    return exitCode != 0 &&
-        normalized.contains("sign in to confirm") &&
+    // media_fetcher.search intentionally catches individual provider failures
+    // and can emit [] with process exit code 0. The captured bot-challenge
+    // diagnostic is therefore the discriminator; signal-style exits above
+    // remain fatal regardless of the diagnostic text.
+    return normalized.contains("sign in to confirm") &&
         normalized.contains("not a bot")
 }
