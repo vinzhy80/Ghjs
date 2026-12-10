@@ -234,7 +234,7 @@ class ChatUiLocalProviderAcceptanceTest {
                 ?: throw AssertionError("Persisted session did not contain its message history")
             assertTrue("Persisted history omitted the Home prompt", (0 until persistedMessages.length()).any { index ->
                 val item = persistedMessages.optJSONObject(index)
-                item?.optString("role") == "user" && item.optString("content").contains("configured local QA response")
+                item?.optString("role") == "user" && item.optString("content").contains("three-scene script")
             })
             assertTrue("Persisted history omitted the streamed assistant response", (0 until persistedMessages.length()).any { index ->
                 val item = persistedMessages.optJSONObject(index)
