@@ -74,9 +74,9 @@ def _ensure_cache_bin() -> Path:
     return cache_dir
 
 def _download_file(url: str, dest: Path, timeout: int = 30,
-    import urllib.request
                    max_bytes: int = 64 * 1024 * 1024) -> None:
     """Bounded streaming download. Caller owns the staging path and publication."""
+    import urllib.request
     from engine.fetch import _safe_urlopen
 
     _log_step(f"Downloading {url} → {dest}")
@@ -114,8 +114,8 @@ def _download_file(url: str, dest: Path, timeout: int = 30,
 # ---------------------------------------------------------------------------
 
 def _get_ytdlp_release_asset() -> tuple[str, str, int]:
-    import urllib.request
     """Resolve the official release asset and GitHub-published SHA-256 digest."""
+    import urllib.request
     api_url = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
     from engine.fetch import _safe_urlopen
 
