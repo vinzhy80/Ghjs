@@ -4632,3 +4632,29 @@ Pada `LinuxRuntimeManager.copyAssetToHome()`, file script Bridge disalin langsun
 - Physical-device execution dan bukti JUnit/logcat masih OPEN.
 - Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Live provider AI, Chat UI physical execution, full script/scenes/assets/TTS/render/Gallery, dan restart acceptance tetap harus dibuktikan di perangkat.
 
+
+
+## 144. AUD-152 — pemasangan Edge TTS tidak reproducible dan hasil instalasi tidak diperiksa — 10 December 2026
+
+### Temuan
+- Bridge sebelumnya menerima versi `edge-tts` apa pun selama `import edge_tts` berhasil.
+- Auto-install menggunakan `pip install edge-tts` tanpa versi pin, sehingga instalasi baru dapat berubah mengikuti rilis PyPI terbaru.
+- `handleTts` mengabaikan boolean hasil `ensureEdgeTts()` dan tetap mencoba spawn modul meskipun instalasi gagal.
+
+### Remediasi — PR #88
+- PR #88 merged ke `main` sebagai `7e30be117aa277507a2a000bdf20fdb959d42351`.
+- Runtime dependency dipin ke `edge-tts==7.4.2`; versi terpasang diverifikasi melalui `importlib.metadata.version`, bukan hanya import module.
+- Instalasi tetap mendukung dua mode pip Termux: dengan dan tanpa `--break-system-packages`, tetapi keduanya memasang versi yang sama.
+- Jika versi tidak dapat dipasang/diverifikasi, endpoint TTS berhenti lebih awal dan mengembalikan HTTP 503 dengan pesan yang jelas; proses `edge_tts` tidak dijalankan.
+- PyPI mencatat release 7.4.2 pada 30 Nov 2026, wheel universal Python dengan provenance, dan requirement Python >=3.9: https://pypi.org/project/edge-tts/7.4.2/
+
+### Validasi
+- Exact-head push runs `48449912214` dan `48449894983`: SUCCESS. Python **285/285**, Node/Bridge **91/91**, Android Kotlin production compile, JVM unit tests, dan instrumentation-source compile lulus.
+- Post-merge Engine Tests run `48450347383` masih queued pada checkpoint ini.
+- Validasi source/CI tidak membuktikan layanan Edge TTS dapat dijangkau atau suara berhasil dihasilkan pada Android fisik; itu tetap diuji oleh AUD-151 di perangkat.
+
+### Status
+- AUD-152 source remediation dan deterministic contract tests merged; exact-head CI lulus.
+- Runtime TTS execution tetap membutuhkan internet untuk mengakses layanan online Microsoft Edge TTS; tidak ada API key berbayar, tetapi ini bukan offline TTS.
+- Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; physical-device TTS/FFmpeg/Gallery, live AI provider, full script/scenes/assets, dan restart acceptance masih OPEN.
+
