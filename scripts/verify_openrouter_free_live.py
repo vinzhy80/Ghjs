@@ -50,6 +50,24 @@ def zero_price(value) -> bool:
         return False
 
 
+def is_zero_cost_tool_model(item: dict) -> bool:
+    """Only accept explicitly free chat models that advertise tool calling."""
+    if not isinstance(item, dict):
+        return False
+    model_id = str(item.get("id") or "").strip().lower()
+    supported = item.get("supported_parameters")
+    if not isinstance(supported, list):
+        return False
+    parameters = {str(value).strip().lower() for value in supported}
+    pricing = item.get("pricing") or {}
+    return (
+        model_id.endswith(":free")
+        and "tools" in parameters
+        and zero_price(pricing.get("prompt"))
+        and zero_price(pricing.get("completion"))
+    )
+
+
 def extract_generation_id(response: dict, headers: dict) -> str:
     # OpenRouter may return an OpenAI-compatible chatcmpl ID in the body.
     # The X-Generation-Id response header is the authoritative billing lookup ID.
@@ -94,17 +112,21 @@ def main() -> int:
             continue
         model_id = str(item.get("id") or "")
         pricing = item.get("pricing") or {}
-        if model_id.lower().endswith(":free") and zero_price(pricing.get("prompt")) and zero_price(pricing.get("completion")):
+        if is_zero_cost_tool_model(item):
             candidates.append({
                 "id": model_id,
                 "name": str(item.get("name") or model_id),
                 "prompt_price": str(pricing.get("prompt")),
                 "completion_price": str(pricing.get("completion")),
+                "supported_parameters": sorted({
+                    str(value).strip().lower()
+                    for value in item.get("supported_parameters", [])
+                }),
             })
     candidates.sort(key=lambda item: item["id"])
     candidates = candidates[:3]
     if not candidates:
-        raise RuntimeError("Tidak ada model :free dengan harga input dan output nol pada katalog live.")
+        raise RuntimeError("Tidak ada model :free dengan harga input/output nol dan dukungan tools pada katalog live.")
 
     # A zero paid-spend budget is not proof that a zero-priced :free model
     # cannot run. OpenRouter permits free variants without a credit purchase;
