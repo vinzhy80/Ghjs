@@ -7,7 +7,7 @@ Fase aktif: Fase 0 — IN PROGRESS / NOT ACCEPTED
 ## Snapshot terkini
 
 - PR #82 merged sebagai `60deb6f9ede7f873eec10eb5934cebe5a483548e`; menyatukan hardening bootstrap/CA private prefix, fail-closed package extraction, symlink manifest `./`, dan Gallery response compatibility. Post-merge Engine Tests `48438322817` SUCCESS.
-- PR #83 merged sebagai `cf49ce60088f1a51779977d253939fca0102af23`; memperbaiki render manifest persistence ordering dan recovery saat storage write gagal. Exact-head push/PR Engine Tests `48439033387` dan `48439390932` SUCCESS pada `716173fb479b601a97da6dbbcd951defb3dc2332`. Post-merge Engine Tests `48439674485` harus diperiksa sebelum status CI pascamerge dinyatakan selesai.
+- PR #83 merged sebagai `cf49ce60088f1a51779977d253939fca0102af23`; memperbaiki render manifest persistence ordering dan recovery saat storage write gagal. Exact-head push/PR Engine Tests `48439033387` dan `48439390932` SUCCESS pada `716173fb479b601a97da6dbbcd951defb3dc2332`; post-merge Engine Tests `48439674485` juga **SUCCESS** pada exact merge SHA.
 - Pencarian GitHub setelah PR #83: tidak ada PR terbuka.
 - Branch utama produk tetap hanya `main`. Branch audit, QA, dan remediasi lama adalah referensi/arsip; jangan merge atau menghapus secara massal. Kandidat patch yang diperiksa terhadap baseline terkini sudah terwakili pada `main`; audit delta unik sebelum keputusan prune.
 - Fase 0 tetap IN PROGRESS / NOT ACCEPTED. Fase 1 belum diotorisasi. Tidak ada APK rilis dibangun.
