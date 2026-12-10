@@ -18,7 +18,7 @@ internal fun isRecoverableYtDlpBotChallenge(exitCode: Int, detail: String): Bool
         "segmentation fault",
         "core dumped",
     )
-    if (nativeFailureMarkers.any(normalized::contains)) return false
+    if (nativeFailureMarkers.any { marker -> normalized.contains(marker) }) return false
 
     return exitCode != 0 &&
         normalized.contains("sign in to confirm") &&
