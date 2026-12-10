@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -147,7 +148,8 @@ fun HomeScreen(
                         onValueChange = { prompt = it },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(84.dp),
+                            .height(84.dp)
+                            .testTag("home_prompt_input"),
                         textStyle = TextStyle(
                             color = colors.textPrimary,
                             fontSize = 14.sp,
@@ -226,7 +228,8 @@ fun HomeScreen(
                                 .size(32.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (prompt.isBlank()) colors.pill else colors.action)
-                                .clickable { submit() },
+                                .clickable { submit() }
+                                .testTag("home_prompt_send"),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
