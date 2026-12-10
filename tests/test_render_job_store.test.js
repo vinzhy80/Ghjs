@@ -199,3 +199,45 @@ test('terminal render failure remains visible when manifest persistence is unava
   assert.equal(saved.step, 'failure recorded');
   assert.equal('persistence_error' in saved, false);
 });
+
+
+test('startup recovery keeps an interrupted job visible when manifest persistence fails', () => {
+  persistRenderJob({
+    id: 'render-recovery-write-failure',
+    workspace: 'recovery_ws',
+    status: 'running',
+    progress: 72,
+    step: 'encoding',
+  }, directory);
+  const manifest = path.join(directory, 'recovery_ws.json');
+  const originalRename = fs.renameSync;
+
+  fs.renameSync = function (source, target) {
+    if (path.resolve(String(target)) === path.resolve(manifest)) {
+      const error = new Error('simulated storage full');
+      error.code = 'ENOSPC';
+      throw error;
+    }
+    return originalRename.call(fs, source, target);
+  };
+
+  let recovered;
+  try {
+    recovered = recoverRenderJobs(directory);
+  } finally {
+    fs.renameSync = originalRename;
+  }
+
+  const inMemory = recovered.get('recovery_ws');
+  assert.ok(inMemory);
+  assert.equal(inMemory.status, 'interrupted');
+  assert.equal(inMemory.persistence_error, true);
+  assert.match(inMemory.error, /gagal disimpan/);
+  assert.equal(JSON.parse(fs.readFileSync(manifest, 'utf8')).status, 'running');
+
+  // A later restart can complete the recovery write once storage is healthy.
+  const retried = recoverRenderJobs(directory);
+  assert.equal(retried.get('recovery_ws').status, 'interrupted');
+  assert.equal(retried.get('recovery_ws').persistence_error, undefined);
+  assert.equal(JSON.parse(fs.readFileSync(manifest, 'utf8')).status, 'interrupted');
+});
