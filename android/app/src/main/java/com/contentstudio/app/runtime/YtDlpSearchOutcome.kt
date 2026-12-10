@@ -24,6 +24,13 @@ internal fun isRecoverableYtDlpBotChallenge(exitCode: Int, detail: String): Bool
     // and can emit [] with process exit code 0. The captured bot-challenge
     // diagnostic is therefore the discriminator; signal-style exits above
     // remain fatal regardless of the diagnostic text.
-    return normalized.contains("sign in to confirm") &&
-        normalized.contains("not a bot")
+    val youtubeChallengePhrase =
+        normalized.contains("not a bot") ||
+            normalized.contains("confirm you're human") ||
+            normalized.contains("confirm you are human") ||
+            normalized.contains("confirm you're a human") ||
+            normalized.contains("confirm you are a human")
+    return normalized.contains("[youtube]") &&
+        normalized.contains("sign in to confirm") &&
+        youtubeChallengePhrase
 }

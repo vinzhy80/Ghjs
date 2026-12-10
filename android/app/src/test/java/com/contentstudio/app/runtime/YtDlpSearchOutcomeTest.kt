@@ -14,6 +14,31 @@ class YtDlpSearchOutcomeTest {
     }
 
     @Test
+    fun modernYoutubeChallengeAskingToConfirmHumanIsAnUpstreamLimitation() {
+        val modernChallenge =
+            "ERROR: [youtube] Sign in to confirm you're human. This helps protect our community from bots."
+        assertTrue(isRecoverableYtDlpBotChallenge(0, modernChallenge))
+        assertTrue(isRecoverableYtDlpBotChallenge(1, modernChallenge))
+    }
+
+    @Test
+    fun modernYoutubeChallengeWithSignalExitRemainsFatal() {
+        val modernChallenge =
+            "ERROR: [youtube] Sign in to confirm you're human. This helps protect our community from bots."
+        assertFalse(isRecoverableYtDlpBotChallenge(134, modernChallenge))
+    }
+
+    @Test
+    fun genericHumanVerificationMessageIsNotSilentlySkipped() {
+        assertFalse(
+            isRecoverableYtDlpBotChallenge(
+                0,
+                "Sign in to confirm you're human",
+            ),
+        )
+    }
+
+    @Test
     fun signalStyleExitCannotBeHiddenByBotChallengeText() {
         assertFalse(isRecoverableYtDlpBotChallenge(134, botChallenge))
     }
