@@ -1328,3 +1328,14 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Current integrated test still uses a deterministic local provider and a controlled W3C media URL, not an external live free provider or automatic stock-router `resolve-assets` for every scene. YouTube extractor remains NOT VERIFIED due the CI bot/sign-in challenge. Physical Android ARM64 acceptance remains open.
 - Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; release APK deferred; numeric progress/readiness scores retired.
 - Immediate next: validate Kotlin/Engine terminal outcome for `7505f871`; let the exact-head emulator acceptance run execute using the SHA-isolated concurrency key; inspect JUnit/logcat. Update this file and handoff immediately after every durable source/test batch.
+
+
+## Durable checkpoint — 11 December 2026 (Jakarta) — automatic stock-router Chat integration
+
+- Parent source/CI head: `25cc798f81700d0f0f9937fa1c4b0dc7bd11b5cb`, PR #90 branch `test/phase0-live-provider-ui-acceptance-20261210`; PR open/unmerged; baseline `main@ce067d4e411948d68f4706f663eed83d253958a3`.
+- Exact-head Engine Tests for `25cc798f`: PR run `48676271312` and push run `48676264118` both terminal SUCCESS. Logs show Python **313/313**, Node/Bridge **91/91**, Kotlin production compile, JVM tests, and Android instrumentation-source compile succeeded. No release APK packaging.
+- Emulator run `48676271217` on head `25cc798f` and older run `48675273503` on `3667a648` have entered instrumentation; no JUnit/artifacts yet; no runtime pass claimed.
+- Current source batch changes local-provider Chat UI acceptance to run `resolve-assets` after `script split-scenes` on the same Chat-created project. First turn calls create, set script, split scenes and resolve assets; second turn calls TTS and render. It asserts 3 scenes resolved, 0 failed, and verified `project.json` write-back before rendering, then checks final render/Gallery/MediaStore. Manual media assignment remains covered separately in acquisition/CLI tests.
+- Scene keyword extraction now filters structural beat labels Hook/Problem/Solution/Insight/Climax/Call/Action/Beat/CTA from stock-search keywords; Python regression verifies those labels are absent.
+- This batch is committed with CI/runtime validation PENDING. Do not claim free-stock search/download, render or Gallery pass until exact-head emulator JUnit/logcat is inspected. Current queue policy uses commit SHA in emulator concurrency.
+- Remaining gates: external zero-cost provider UI/Master CLI, physical Android ARM64, YouTube extraction outside CI bot challenge, playback/delete/retry plus app/Bridge restart in one integrated flow. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; release APK deferred.

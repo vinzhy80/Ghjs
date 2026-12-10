@@ -1578,3 +1578,14 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Previous UI integrated test at `7a008659` failed two stale prompt-phrase assertions; corrected at `3667a648`. It covers local provider, eight tool operations, controlled W3C sample assignment, neural TTS, render start, and final render/Gallery/MediaStore assertions, but this full route still awaits emulator JUnit/logcat success.
 - Remaining: stock-router `resolve-assets` inside the same Chat journey; actual live external free provider; physical ARM64 device; YouTube extractor in a non-bot-challenged network; playback/delete/retry + app/Bridge restart integrated in one continuous path. Phase 0 NOT ACCEPTED; APK release deferred.
 - Next action: verify Engine terminal status and obtain a queued emulator run at the latest head; inspect JUnit/logcat before acceptance. Keep checkpoint/memory updates synchronized after each durable batch.
+
+
+## 11 December 2026 (Jakarta) — automatic asset-router end-to-end test
+
+- Parent head `25cc798f81700d0f0f9937fa1c4b0dc7bd11b5cb`; PR #90 open/unmerged on one active branch.
+- Parent Engine Tests `48676271312` (PR) and `48676264118` (push) SUCCESS; Python 313, Node/Bridge 91, Kotlin/JVM/instrumentation compile all passed.
+- Emulator parent run `48676271217` and older run `48675273503` still in instrumentation at last query; no JUnit result claimed.
+- Updated local-provider Chat UI test calls `resolve-assets` for all three Chat-created scenes instead of setting the same sample clip on scenes 1 and 2. It verifies 3 resolved, 0 failed, write-back updated, then runs neural TTS and render start, with FFprobe, Gallery, MediaStore and playback checks. Controlled sample-download/manual assignment coverage remains in separate acquisition tests.
+- Scene keyword extraction filters generic story-beat labels from generated stock queries; direct Python regression covers this.
+- This batch awaits CI/runtime proof. Remaining: live external zero-cost provider, physical ARM64, YouTube extraction with non-bot-challenged egress, playback/delete/retry and restart. Phase 0 not accepted; APK release deferred.
+- Keep memory and handoff updated after every durable batch.

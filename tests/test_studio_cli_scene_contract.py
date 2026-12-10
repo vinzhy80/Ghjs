@@ -50,6 +50,7 @@ class StudioCliSceneContractTests(unittest.TestCase):
                 self.assertTrue(scene["visual_goal"])
                 self.assertEqual(scene["prompt"], scene["visual_goal"])
                 self.assertGreater(len(scene["keywords"]), 0)
+                self.assertFalse({"hook", "problem", "solution"} & set(scene["keywords"]))
                 self.assertEqual(scene["style_anchor"], dna["visual_style_anchor"])
                 self.assertIsInstance(scene["seed"], int)
                 self.assertGreaterEqual(scene["seed"], 0)

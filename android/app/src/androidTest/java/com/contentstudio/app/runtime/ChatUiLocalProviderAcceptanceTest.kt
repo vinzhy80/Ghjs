@@ -125,10 +125,8 @@ class ChatUiLocalProviderAcceptanceTest {
                                         .put("script").put("set").put("--project").put(qaWorkspace).put("--text").put(qaScript)))
                                     .put(toolCall(2, "call_split_scenes", JSONArray()
                                         .put("script").put("split-scenes").put("--project").put(qaWorkspace)))
-                                    .put(toolCall(3, "call_media_assign", JSONArray()
-                                        .put("media").put("assign").put("--project").put(qaWorkspace)
-                                        .put("--scene").put("0").put("--url")
-                                        .put("https://media.w3.org/2010/05/sintel/trailer.mp4")))
+                                    .put(toolCall(3, "call_resolve_assets", JSONArray()
+                                        .put("resolve-assets").put("--project").put(qaWorkspace)))
                                 val event = JSONObject()
                                     .put("id", "chatcmpl-qa-tools-1")
                                     .put("model", "qa-model")
@@ -136,32 +134,28 @@ class ChatUiLocalProviderAcceptanceTest {
                                         .put("index", 0)
                                         .put("delta", JSONObject().put("tool_calls", calls))
                                         .put("finish_reason", "tool_calls")))
-                                "data: ${event}\n\ndata: [DONE]\n\n"
+                                "data: ${event}\\n\\ndata: [DONE]\\n\\n"
                             }
                             1 -> {
                                 val firstTurnMessages = JSONObject(requestBodies[1]).optJSONArray("messages")
                                     ?: throw AssertionError("Second provider request omitted first tool results")
-                                val mediaResult = (0 until firstTurnMessages.length())
+                                val firstToolMessages = (0 until firstTurnMessages.length())
                                     .mapNotNull { firstTurnMessages.optJSONObject(it) }
-                                    .firstOrNull {
-                                        it.optString("role") == "tool" &&
-                                            it.optString("content").contains("scene_index")
-                                    } ?: throw AssertionError("First tool batch omitted media assign result")
-                                val visual = JSONObject(mediaResult.optString("content")).optString("visual")
-                                if (!visual.startsWith("assets/")) {
-                                    throw AssertionError("Media assign returned an invalid scene asset path: $visual")
+                                    .filter { it.optString("role") == "tool" }
+                                val resolvedAssets = firstToolMessages
+                                    .mapNotNull { runCatching { JSONObject(it.optString("content")) }.getOrNull() }
+                                    .firstOrNull { it.has("resolved") && it.has("failed") }
+                                    ?: throw AssertionError("First tool batch omitted resolve-assets report")
+                                if (resolvedAssets.optString("status") != "ok" ||
+                                    resolvedAssets.optInt("resolved") != 3 ||
+                                    resolvedAssets.optInt("failed") != 0) {
+                                    throw AssertionError("Automatic stock asset resolution failed: $resolvedAssets")
                                 }
                                 val calls = JSONArray()
-                                    .put(toolCall(0, "call_scene_visual_1", JSONArray()
-                                        .put("scene").put("set-visual").put("--project").put(qaWorkspace)
-                                        .put("--index").put("1").put("--file").put(visual)))
-                                    .put(toolCall(1, "call_scene_visual_2", JSONArray()
-                                        .put("scene").put("set-visual").put("--project").put(qaWorkspace)
-                                        .put("--index").put("2").put("--file").put(visual)))
-                                    .put(toolCall(2, "call_voice_generate", JSONArray()
+                                    .put(toolCall(0, "call_voice_generate", JSONArray()
                                         .put("voice").put("generate").put("--project").put(qaWorkspace)
                                         .put("--voice").put("en-US-BrianMultilingualNeural")))
-                                    .put(toolCall(3, "call_render_start", JSONArray()
+                                    .put(toolCall(1, "call_render_start", JSONArray()
                                         .put("render").put("start").put("--project").put(qaWorkspace)))
                                 val event = JSONObject()
                                     .put("id", "chatcmpl-qa-tools-2")
@@ -170,7 +164,7 @@ class ChatUiLocalProviderAcceptanceTest {
                                         .put("index", 0)
                                         .put("delta", JSONObject().put("tool_calls", calls))
                                         .put("finish_reason", "tool_calls")))
-                                "data: ${event}\n\ndata: [DONE]\n\n"
+                                "data: ${event}\\n\\ndata: [DONE]\\n\\n"
                             }
                             else -> {
                                 val event = JSONObject()
@@ -241,9 +235,7 @@ class ChatUiLocalProviderAcceptanceTest {
                 "Use run_studio_cli in this exact order: project create --name $qaWorkspace --ratio 9:16; " +
                     "script set --project $qaWorkspace --text <the supplied three-paragraph QA script>; " +
                     "script split-scenes --project $qaWorkspace; " +
-                    "media assign --project $qaWorkspace --scene 0 --url https://media.w3.org/2010/05/sintel/trailer.mp4; " +
-                    "read the returned visual path, then scene set-visual --project $qaWorkspace --index 1 --file <that exact visual path>; " +
-                    "scene set-visual --project $qaWorkspace --index 2 --file <that exact visual path>; " +
+                    "resolve-assets --project $qaWorkspace; " +
                     "voice generate --project $qaWorkspace --voice en-US-BrianMultilingualNeural; " +
                     "render start --project $qaWorkspace. Do not skip any command. After the render job starts, reply exactly QA_REPLY_OK."
             )
@@ -301,13 +293,21 @@ class ChatUiLocalProviderAcceptanceTest {
                 "Scene split tool result was not returned to the model",
                 firstToolMessages.any { it.optString("content").contains("scenes_count") && it.optString("content").contains("3") },
             )
+            val assetReport = firstToolMessages
+                .mapNotNull { runCatching { JSONObject(it.optString("content")) }.getOrNull() }
+                .firstOrNull { it.has("resolved") && it.has("failed") }
+                ?: throw AssertionError("Asset router report was not returned to the model")
+            assertEquals("Asset router did not resolve all three scenes", 3, assetReport.optInt("resolved"))
+            assertEquals("Asset router reported failed scenes", 0, assetReport.optInt("failed"))
+            assertEquals("Asset router write-back was not verified", "updated", assetReport.optJSONObject("write_back")?.optString("status"))
             val thirdMessages = JSONObject(requestBodies[2]).optJSONArray("messages")
                 ?: throw AssertionError("Third provider request omitted second-turn tool history")
             val toolMessages = (0 until thirdMessages.length())
                 .mapNotNull { thirdMessages.optJSONObject(it) }
                 .filter { it.optString("role") == "tool" }
-            assertEquals("Chat agent did not execute all eight Master CLI operations", 8, toolMessages.size)
+            assertEquals("Chat agent did not execute all six Master CLI operations", 6, toolMessages.size)
             assertTrue("TTS result was not returned to the Chat model", toolMessages.any { it.optString("content").contains("vo_file") })
+            assertTrue("Asset router result was not returned to the Chat model", toolMessages.any { it.optString("content").contains("resolved") && it.optString("content").contains("write_back") })
             assertTrue("Render result was not returned to the Chat model", toolMessages.any { it.optString("content").contains("job_id") })
 
             compose.waitUntil(900_000) {

@@ -488,6 +488,7 @@ _SCENE_KEYWORD_STOPWORDS = frozenset({
     "are", "was", "were", "been", "being", "is", "its", "their", "they", "them",
     "you", "your", "our", "ours", "can", "could", "would", "should", "will",
     "not", "but", "than", "then", "when", "where", "what", "which", "who",
+    "hook", "problem", "solution", "insight", "climax", "call", "action", "beat", "cta",
 })
 
 
