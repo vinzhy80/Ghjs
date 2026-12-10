@@ -4,8 +4,11 @@ import android.content.Context
 import android.os.Build
 import android.system.Os
 import android.util.Log
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.util.zip.ZipInputStream
 
 /**
@@ -80,6 +83,49 @@ internal fun rewriteBootstrapShebang(content: String, prefix: String): String {
     }
 
     return patchedLine + rest
+}
+
+/**
+ * Identifies a shebang using at most two bytes. Large ELF executables must never
+ * be loaded into a byte array just to decide whether their first line is a script.
+ */
+internal fun hasBootstrapShebang(input: InputStream): Boolean {
+    val first = input.read()
+    if (first != '#'.code) return false
+    return input.read() == '!'.code
+}
+
+/**
+ * Rewrites only a bounded first line, then streams the rest of the file through
+ * unchanged. Returns false without writing output when no safe rewrite is needed.
+ */
+internal fun rewriteBootstrapShebangStream(
+    input: InputStream,
+    output: OutputStream,
+    prefix: String,
+): Boolean {
+    val firstLine = ByteArrayOutputStream(128)
+    var foundNewline = false
+    while (true) {
+        val next = input.read()
+        if (next < 0) break
+        if (next == '\n'.code) {
+            foundNewline = true
+            break
+        }
+        if (firstLine.size() >= 8192) return false
+        firstLine.write(next)
+    }
+
+    val originalLine = firstLine.toString(Charsets.UTF_8.name())
+    if (!originalLine.startsWith("#!")) return false
+    val rewrittenLine = rewriteBootstrapShebang(originalLine, prefix)
+    if (rewrittenLine == originalLine) return false
+
+    output.write(rewrittenLine.toByteArray(Charsets.UTF_8))
+    if (foundNewline) output.write('\n'.code)
+    input.copyTo(output)
+    return true
 }
 
 internal fun rewriteTermuxPrefixSymlinkTarget(

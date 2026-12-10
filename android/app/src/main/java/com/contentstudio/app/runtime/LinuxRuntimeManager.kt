@@ -593,21 +593,36 @@ object LinuxRuntimeManager {
                     return@forEach
                 }
 
-                val bytes = file.readBytes()
-                if (bytes.size >= 4 &&
-                    bytes[0] == 0x7f.toByte() &&
-                    bytes[1] == 'E'.code.toByte() &&
-                    bytes[2] == 'L'.code.toByte() &&
-                    bytes[3] == 'F'.code.toByte()
-                ) {
-                    return@forEach
+                // Check only the two-byte script marker first. Termux bin also
+                // contains very large ELF payloads (notably FFmpeg); readBytes()
+                // on every entry can request hundreds of MiB and crash Android.
+                val isShebang = file.inputStream().use { input ->
+                    hasBootstrapShebang(input)
                 }
+                if (!isShebang) return@forEach
 
-                val content = String(bytes, Charsets.UTF_8)
-                val patched = rewriteBootstrapShebang(content, prefixDir)
-                if (patched != content) {
-                    file.writeText(patched, Charsets.UTF_8)
-                    Os.chmod(file.absolutePath, 0b111_000_000)
+                val temp = File.createTempFile(".${file.name}.shebang-", ".tmp", binDir)
+                var published = false
+                try {
+                    val changed = file.inputStream().buffered().use { input ->
+                        FileOutputStream(temp).use { output ->
+                            rewriteBootstrapShebangStream(input, output, prefixDir).also { didChange ->
+                                if (didChange) {
+                                    output.flush()
+                                    output.fd.sync()
+                                }
+                            }
+                        }
+                    }
+                    if (changed) {
+                        // Keep the original executable permissions before the
+                        // same-directory atomic replacement.
+                        Os.chmod(temp.absolutePath, st.st_mode and 0b111_111_111)
+                        Os.rename(temp.absolutePath, file.absolutePath)
+                        published = true
+                    }
+                } finally {
+                    if (!published && temp.exists()) temp.delete()
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Gagal patch shebang ${file.name}: ${e.message}")
