@@ -21,7 +21,7 @@ const PORT = parseInt(process.env.PORT || '18950', 10);
 const HOST = '127.0.0.1';
 const { BRIDGE_AUTH_TOKEN, isBridgeRequestAuthorized } = require('./bridge-auth');
 const { resolveSafeMediaPath: resolveCanonicalMediaPath, hasSymlinkComponent, openContainedMediaFile, unlinkContainedMediaFile } = require('./media-path');
-const { createTrackedRenderJob, recoverRenderJobs } = require('./render-job-store');
+const { createTrackedRenderJob, updateRenderJobInMemory, recoverRenderJobs } = require('./render-job-store');
 
 const HOME_DIR = process.env.HOME || '/tmp';
 const PREFIX_DIR = process.env.PREFIX || '/usr';
@@ -4357,9 +4357,39 @@ const server = http.createServer(async (req, res) => {
     renderJobs.set(cleanName, job);
 
     executeRenderPipeline(cleanName, proj, body, job).catch((err) => {
-      job.status = 'error';
-      job.error = err.message || 'Render error';
-      job.step = 'Gagal: ' + (err.message || 'Render error');
+      const cancelled = Boolean(job.cancel_requested) || err.code === 'RENDER_CANCELLED';
+      const status = cancelled ? 'cancelled' : 'error';
+      const message = err.message || 'Render error';
+      const updates = {
+        status,
+        error: message,
+        step: (cancelled ? 'Render dibatalkan: ' : 'Gagal: ') + message,
+      };
+      try {
+        job.status = updates.status;
+        job.error = updates.error;
+        job.step = updates.step;
+      } catch (persistError) {
+        // The durable manifest may be unwritable (for example, ENOSPC).
+        // Keep the failure visible to the running client without pretending
+        // this fallback state survived a Bridge restart.
+        try {
+          updateRenderJobInMemory(job, {
+            ...updates,
+            error: message + ' (status render tidak dapat disimpan)',
+            persistence_error: true,
+          });
+        } catch (stateError) {
+          console.error('[RENDER_JOB_STATE_FAILED]', {
+            job_id: job.id,
+            code: stateError && stateError.code ? stateError.code : 'UNKNOWN',
+          });
+        }
+        console.error('[RENDER_JOB_PERSIST_FAILED]', {
+          job_id: job.id,
+          code: persistError && persistError.code ? persistError.code : 'UNKNOWN',
+        });
+      }
     });
 
     return sendJson(res, 200, { status: 'ok', job_id: job.id, message: 'Render job started' });
