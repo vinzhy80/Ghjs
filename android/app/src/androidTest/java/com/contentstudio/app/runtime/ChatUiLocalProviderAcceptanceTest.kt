@@ -281,7 +281,7 @@ class ChatUiLocalProviderAcceptanceTest {
             assertTrue(
                 "Provider request did not contain the Home prompt",
                 (0 until messages.length()).any { index ->
-                    messages.optJSONObject(index)?.optString("content")?.contains("project and three-scene script") == true
+                    messages.optJSONObject(index)?.optString("content")?.contains("Use run_studio_cli in this exact order") == true
                 },
             )
             val tools = firstRequest.optJSONArray("tools") ?: throw AssertionError("Chat agent omitted its tool schema")
@@ -334,7 +334,7 @@ class ChatUiLocalProviderAcceptanceTest {
                 ?: throw AssertionError("Persisted session did not contain its message history")
             assertTrue("Persisted history omitted the Home prompt", (0 until persistedMessages.length()).any { index ->
                 val item = persistedMessages.optJSONObject(index)
-                item?.optString("role") == "user" && item.optString("content").contains("three-scene script")
+                item?.optString("role") == "user" && item.optString("content").contains("Use run_studio_cli in this exact order")
             })
             assertTrue("Persisted history omitted the streamed assistant response", (0 until persistedMessages.length()).any { index ->
                 val item = persistedMessages.optJSONObject(index)
