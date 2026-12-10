@@ -196,9 +196,11 @@ class ChatUiLocalProviderAcceptanceTest {
                     }
                 }
             }
-            if (sessionId.isNotBlank()) {
-                runCatching { LinuxRuntimeManager.deleteSession(sessionId) }
+            val cleanupSessionId = sessionId.ifBlank { ChatController.activeSessionId.value }
+            if (cleanupSessionId.isNotBlank() && !cleanupSessionId.startsWith("local_")) {
+                runCatching { LinuxRuntimeManager.deleteSession(cleanupSessionId) }
             }
+            backup.delete()
             runBlocking { StudioRepository.refreshModels() }
         }
 
