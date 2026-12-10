@@ -1,5 +1,6 @@
 package com.contentstudio.app.runtime
 
+import android.Manifest
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -15,6 +16,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import org.junit.rules.RuleChain
+import androidx.test.rule.GrantPermissionRule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
@@ -34,13 +37,28 @@ import java.util.concurrent.atomic.AtomicReference
  */
 @RunWith(AndroidJUnit4::class)
 class ChatUiLocalProviderAcceptanceTest {
+    private val compose = createAndroidComposeRule<MainActivity>()
+
     @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
+    val permissionAndCompose = RuleChain
+        .outerRule(GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS))
+        .around(compose)
 
     @Test
     fun homePromptStreamsFromConfiguredLocalProviderAndPersistsSession() {
         val context = compose.activity
-        compose.waitUntil(35 * 60 * 1000L) { LinuxRuntimeManager.isReady.value }
+        compose.waitUntil(35 * 60 * 1000L) {
+            LinuxRuntimeManager.isReady.value || LinuxRuntimeManager.setupError.value != null
+        }
+        LinuxRuntimeManager.setupError.value?.let { error ->
+            throw AssertionError(
+                "Runtime setup failed: $error\n${LinuxRuntimeManager.logs.value.takeLast(40).joinToString("\n")}",
+            )
+        }
+        assertTrue(
+            "Runtime setup timed out before readiness. Latest logs:\n${LinuxRuntimeManager.logs.value.takeLast(40).joinToString("\n")}",
+            LinuxRuntimeManager.isReady.value,
+        )
         assertTrue("Bridge health check failed after runtime setup", LinuxRuntimeManager.refreshHealth() != null)
 
         val previousSessionId = ChatController.activeSessionId.value
