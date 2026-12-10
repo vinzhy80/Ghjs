@@ -14,6 +14,8 @@ import threading
 import time
 import urllib.parse
 
+from engine.public_network import resolve_public_http_target
+
 
 _MAX_REQUEST_LINE = 16 * 1024
 _MAX_HEADER_BYTES = 64 * 1024
@@ -30,10 +32,8 @@ class _ProxyBlocked(Exception):
 
 
 def _resolve_public_target(url: str):
-    from engine.fetch import _resolve_public_http_target
-
     try:
-        return _resolve_public_http_target(url)
+        return resolve_public_http_target(url)
     except (OSError, ValueError) as exc:
         raise _ProxyBlocked("Destination tidak diizinkan") from exc
 
