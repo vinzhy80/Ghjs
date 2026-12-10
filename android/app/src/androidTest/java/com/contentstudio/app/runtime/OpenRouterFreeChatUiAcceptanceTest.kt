@@ -47,6 +47,9 @@ class OpenRouterFreeChatUiAcceptanceTest {
         val previousSessionId = ChatController.activeSessionId.value
         val previousWorkspace = LinuxRuntimeManager.activeWorkspace.value
         val paths = BootstrapInstaller.getPaths(context)
+        val qaWorkspace = "qa_openrouter_live_${System.currentTimeMillis()}"
+        val qaProjectDir = File(paths.homeDir, "ContentStudio/workspaces/$qaWorkspace")
+        val qaScript = "Hook: Back up your photos before your phone is lost.\\n\\nProblem: A broken phone can erase irreplaceable memories.\\n\\nSolution: Keep an encrypted copy in a separate location."
         val providerConfig = File(paths.homeDir, "ContentStudio/config/providers.json")
         val backup = File(context.cacheDir, "providers-before-openrouter-ui-qa.json")
         val hadProviderConfig = providerConfig.isFile
@@ -83,7 +86,14 @@ class OpenRouterFreeChatUiAcceptanceTest {
             ChatController.setHubQuotaStatus("ok")
             LinuxRuntimeManager.setActiveWorkspace("")
 
-            val prompt = "Reply exactly with CONTENTSTUDIO_OPENROUTER_UI_OK and no other text. Do not call tools."
+            val prompt = """
+                Use the run_studio_cli tool to execute these three operations in order:
+                1. project create --name $qaWorkspace --ratio 9:16
+                2. script set --project $qaWorkspace --text "$qaScript"
+                3. script split-scenes --project $qaWorkspace
+                Do not claim completion until all three tool results confirm success.
+                Afterward reply exactly CONTENTSTUDIO_OPENROUTER_UI_OK.
+            """.trimIndent()
             compose.onNodeWithTag("home_prompt_input").assertIsDisplayed().performTextInput(prompt)
             compose.onNodeWithTag("home_prompt_send").assertIsDisplayed().performClick()
 
@@ -99,6 +109,23 @@ class OpenRouterFreeChatUiAcceptanceTest {
 
             sessionId = ChatController.activeSessionId.value
             assertTrue("Live Chat UI did not resolve a persistent Bridge session ID", sessionId.isNotBlank())
+            assertTrue("Live provider did not execute Master CLI project creation", qaProjectDir.isDirectory)
+            val scriptFile = File(qaProjectDir, "scripts/main.txt")
+            assertTrue("Live provider did not persist the generated project script", scriptFile.isFile)
+            assertEquals("Live provider persisted an incorrect project script", qaScript, scriptFile.readText())
+            val projectMetadata = JSONObject(File(qaProjectDir, "project.json").readText())
+            assertEquals("Live provider did not preserve the requested project ratio", "9:16", projectMetadata.optString("aspect_ratio"))
+            assertEquals("Live provider did not advance the project to visual stage", "visual", projectMetadata.optString("stage"))
+            val scenes = projectMetadata.optJSONArray("scenes")
+                ?: throw AssertionError("Live provider's script split produced no scenes")
+            val expectedParagraphs = qaScript.split("\\n\\n")
+            assertEquals("Live provider did not split the script into three scenes", 3, scenes.length())
+            assertTrue(
+                "Live provider scene narration does not match the script",
+                (0 until scenes.length()).all { index ->
+                    scenes.optJSONObject(index)?.optString("narration") == expectedParagraphs[index]
+                },
+            )
             assertTrue("Live Chat UI reused the pre-existing user session", sessionId != previousSessionId)
 
             val sessions = LinuxRuntimeManager.listSessions()
@@ -166,6 +193,9 @@ class OpenRouterFreeChatUiAcceptanceTest {
                 !cleanupSessionId.startsWith("local_")
             ) {
                 runCatching { LinuxRuntimeManager.deleteSession(cleanupSessionId) }
+            }
+            if (qaProjectDir.exists()) {
+                runCatching { StudioRepository.deleteWorkspace(qaWorkspace) }
             }
             if (previousSessionId.isNotBlank() && !previousSessionId.startsWith("local_")) {
                 runCatching { ChatController.loadSession(previousSessionId) }
