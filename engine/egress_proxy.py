@@ -11,6 +11,7 @@ import select
 import socket
 import socketserver
 import threading
+import time
 import urllib.parse
 
 
@@ -20,6 +21,7 @@ _MAX_HEADER_COUNT = 100
 _RELAY_BUFFER = 64 * 1024
 _CONNECT_TIMEOUT = 20
 _IDLE_TIMEOUT = 120
+_RELAY_POLL_INTERVAL = 1.0
 _ALLOWED_TARGET_PORTS = {"http": 80, "https": 443}
 
 
@@ -203,15 +205,31 @@ class _ProxyHandler(socketserver.StreamRequestHandler):
             self.server.unregister_socket(upstream)
             upstream.close()
 
-    @staticmethod
-    def _relay(client, upstream):
+    def _relay(self, client, upstream):
         client.settimeout(None)
         upstream.settimeout(None)
         readers = {client, upstream}
+        last_activity = time.monotonic()
         while readers:
-            readable, _, exceptional = select.select(list(readers), [], list(readers), _IDLE_TIMEOUT)
-            if exceptional or not readable:
+            if self.server._shutdown_event.is_set():
                 return
+            remaining = _IDLE_TIMEOUT - (time.monotonic() - last_activity)
+            if remaining <= 0:
+                return
+            try:
+                readable, _, exceptional = select.select(
+                    list(readers),
+                    [],
+                    list(readers),
+                    min(_RELAY_POLL_INTERVAL, remaining),
+                )
+            except (OSError, ValueError):
+                # The context manager may close a socket from another thread.
+                return
+            if self.server._shutdown_event.is_set() or exceptional:
+                return
+            if not readable:
+                continue
             for source in readable:
                 destination = upstream if source is client else client
                 try:
@@ -229,6 +247,7 @@ class _ProxyHandler(socketserver.StreamRequestHandler):
                     destination.sendall(data)
                 except OSError:
                     return
+                last_activity = time.monotonic()
 
 
 class _ThreadingProxyServer(socketserver.ThreadingTCPServer):
@@ -243,6 +262,7 @@ class _ThreadingProxyServer(socketserver.ThreadingTCPServer):
     def __init__(self, *args, **kwargs):
         self._active_socket_lock = threading.Lock()
         self._active_sockets = set()
+        self._shutdown_event = threading.Event()
         super().__init__(*args, **kwargs)
 
     def register_socket(self, connection):
@@ -261,6 +281,7 @@ class _ThreadingProxyServer(socketserver.ThreadingTCPServer):
             self.unregister_socket(request)
 
     def close_active_connections(self):
+        self._shutdown_event.set()
         with self._active_socket_lock:
             active = tuple(self._active_sockets)
         for connection in active:
