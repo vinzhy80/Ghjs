@@ -284,13 +284,12 @@ class _ThreadingProxyServer(socketserver.ThreadingTCPServer):
         self._shutdown_event.set()
         with self._active_socket_lock:
             active = tuple(self._active_sockets)
+        # Signal active handlers, but leave final close() to the handler that
+        # owns each socket. Closing a socket from this coordinator races the
+        # handler's socket.makefile()/relay teardown on Android's Python runtime.
         for connection in active:
             try:
                 connection.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-            try:
-                connection.close()
             except OSError:
                 pass
 

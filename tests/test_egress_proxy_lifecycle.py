@@ -12,7 +12,7 @@ class EgressProxyLifecycleTests(unittest.TestCase):
         self.assertFalse(_ThreadingProxyServer.daemon_threads)
         self.assertTrue(_ThreadingProxyServer.block_on_close)
 
-    def test_shutdown_closes_registered_client_and_upstream_sockets(self):
+    def test_shutdown_signals_registered_sockets_without_cross_thread_close(self):
         server = _ThreadingProxyServer(("127.0.0.1", 0), _ProxyHandler)
         client = Mock()
         upstream = Mock()
@@ -22,9 +22,12 @@ class EgressProxyLifecycleTests(unittest.TestCase):
             server.close_active_connections()
             client.shutdown.assert_called_once_with(socket.SHUT_RDWR)
             upstream.shutdown.assert_called_once_with(socket.SHUT_RDWR)
-            client.close.assert_called_once()
-            upstream.close.assert_called_once()
+            # Socket-owning request handlers perform their own final close().
+            client.close.assert_not_called()
+            upstream.close.assert_not_called()
         finally:
+            server.unregister_socket(client)
+            server.unregister_socket(upstream)
             server.server_close()
 
     def test_context_exit_terminates_idle_connect_relay_threads(self):
