@@ -1,19 +1,20 @@
 # Branch Guide — Content Studio
 
-Diperbarui: 9 Desember 2026
-Baseline produk: main
+Diperbarui: 10 Desember 2026
+Baseline produk: `main@cf49ce60088f1a51779977d253939fca0102af23`
 Fase aktif: Fase 0 — IN PROGRESS / NOT ACCEPTED
 
-## Snapshot terkini (menggantikan inventaris historis di bawah)
+## Snapshot terkini
 
-- Last product-source merge: PR #78, `0cdf14e6f444caaba49cd32bf9d40b256b89222b`; subsequent main commits in this checkpoint are documentation-only.
-- PR #69–#78 sudah merged; pencarian PR terkini menunjukkan 0 PR terbuka.
-- Branch refs: 90; PR historis: 78 (47 merged, 31 closed-unmerged). Branch remediation hasil merge tetap arsip sampai rekonsiliasi patch unik membuktikan aman dihapus. Two one-shot QA trigger branches are temporary evidence runners, not product baselines.
-- PR #74–#78 merged. PR #75 Gallery/MediaStore + device acceptance source CI SUCCESS; PR #76 live provider workflow and PR #77 bootstrap validation post-merge CI SUCCESS; PR #78 provider generation ID exact-head CI SUCCESS.
-- Physical run `48252981548` and provider live run `48253172692` both stopped at preflight because required repository credentials are absent.
-- Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 belum diotorisasi. APK release/build bukan prioritas.
-- Penilaian numerik progres, kelengkapan audit, dan kesiapan produk dihentikan. Status hanya ditentukan berdasarkan acceptance gate dan bukti uji.
-
+- PR #82 merged sebagai `60deb6f9ede7f873eec10eb5934cebe5a483548e`; menyatukan hardening bootstrap/CA private prefix, fail-closed package extraction, symlink manifest `./`, dan Gallery response compatibility. Post-merge Engine Tests `48438322817` SUCCESS.
+- PR #83 merged sebagai `cf49ce60088f1a51779977d253939fca0102af23`; memperbaiki render manifest persistence ordering dan recovery saat storage write gagal. Exact-head push/PR Engine Tests `48439033387` dan `48439390932` SUCCESS pada `716173fb479b601a97da6dbbcd951defb3dc2332`. Post-merge Engine Tests `48439674485` harus diperiksa sebelum status CI pascamerge dinyatakan selesai.
+- Pencarian GitHub setelah PR #83: tidak ada PR terbuka.
+- Branch utama produk tetap hanya `main`. Branch audit, QA, dan remediasi lama adalah referensi/arsip; jangan merge atau menghapus secara massal. Kandidat patch yang diperiksa terhadap baseline terkini sudah terwakili pada `main`; audit delta unik sebelum keputusan prune.
+- Fase 0 tetap IN PROGRESS / NOT ACCEPTED. Fase 1 belum diotorisasi. Tidak ada APK rilis dibangun.
+- Acceptance fisik Android belum lulus ulang setelah perubahan Gallery/CA: percobaan Test Lab terbaru terhenti sebelum device allocation karena `TEST_QUOTA_EXCEEDED`.
+- Instrumentasi saat ini membuktikan jalur bootstrap, FFmpeg/FFprobe, render Bridge langsung dari fixture proyek QA, Gallery/MediaStore, playback/delete, dan app/Bridge restart ketika dapat dieksekusi. Instrumentasi itu belum menutupi seluruh user journey Chat UI→AI live→script/scenes/assets→TTS→render→Gallery.
+- Satu request OpenRouter gratis run `48310129918` terbukti menghasilkan respons dengan actual usage cost `0` dan quota tidak berubah; ini provider smoke test, bukan bukti full UI workflow.
+- Progress, audit completion, dan readiness scorecards numerik dihentikan. Status hanya berdasarkan perubahan, tes, dan acceptance evidence.
 
 ## Snapshot repository (historical; superseded by Snapshot terkini above)
 
