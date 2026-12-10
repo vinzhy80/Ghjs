@@ -4650,7 +4650,7 @@ Pada `LinuxRuntimeManager.copyAssetToHome()`, file script Bridge disalin langsun
 
 ### Validasi
 - Exact-head push runs `48449912214` dan `48449894983`: SUCCESS. Python **285/285**, Node/Bridge **91/91**, Android Kotlin production compile, JVM unit tests, dan instrumentation-source compile lulus.
-- Post-merge Engine Tests run `48450347383` masih queued pada checkpoint ini.
+- Post-merge Engine Tests run `48450347383` pada merge SHA `7e30be117aa277507a2a000bdf20fdb959d42351`: SUCCESS untuk Python/unit, Node/Bridge 91/91, Android production Kotlin compile, JVM tests, dan instrumentation-source compile.
 - Validasi source/CI tidak membuktikan layanan Edge TTS dapat dijangkau atau suara berhasil dihasilkan pada Android fisik; itu tetap diuji oleh AUD-151 di perangkat.
 
 ### Status
