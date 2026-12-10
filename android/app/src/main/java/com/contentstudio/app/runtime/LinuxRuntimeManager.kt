@@ -585,16 +585,13 @@ object LinuxRuntimeManager {
 
     private fun patchShebangs(binDir: File, prefixDir: String) {
         if (!binDir.isDirectory) return
-        val termuxBin = "/data/data/com.termux/files/usr/bin/"
-        val newBin = "$prefixDir/bin/"
         binDir.listFiles()?.forEach { file ->
             try {
-                // Jangan pernah memodifikasi target file lewat symlink di bin/
+                // Never follow or modify a bootstrap symlink target.
                 val st = Os.lstat(file.absolutePath)
-                if (OsConstants.S_ISLNK(st.st_mode)) {
+                if (OsConstants.S_ISLNK(st.st_mode) || !file.isFile) {
                     return@forEach
                 }
-                if (!file.isFile) return@forEach
 
                 val bytes = file.readBytes()
                 if (bytes.size >= 4 &&
@@ -605,23 +602,11 @@ object LinuxRuntimeManager {
                 ) {
                     return@forEach
                 }
-                if (bytes.size >= 2 && bytes[0] == '#'.code.toByte() && bytes[1] == '!'.code.toByte()) {
-                    val content = String(bytes, Charsets.UTF_8)
-                    val firstNewline = content.indexOf('\n')
-                    val firstLine = if (firstNewline >= 0) content.substring(0, firstNewline) else content
-                    val rest = if (firstNewline >= 0) content.substring(firstNewline) else ""
-                    var patchedLine = firstLine
-                    if (patchedLine.contains(termuxBin)) {
-                        patchedLine = patchedLine.replace(termuxBin, newBin)
-                    }
-                    if (patchedLine.startsWith("#!/usr/bin/env ")) {
-                        patchedLine = patchedLine.replaceFirst("#!/usr/bin/env ", "#!$prefixDir/bin/env ")
-                    } else if (patchedLine.startsWith("#!/usr/bin/")) {
-                        patchedLine = patchedLine.replaceFirst("#!/usr/bin/", "#!$prefixDir/bin/")
-                    }
-                    if (patchedLine != firstLine) {
-                        file.writeText(patchedLine + rest, Charsets.UTF_8)
-                    }
+
+                val content = String(bytes, Charsets.UTF_8)
+                val patched = rewriteBootstrapShebang(content, prefixDir)
+                if (patched != content) {
+                    file.writeText(patched, Charsets.UTF_8)
                     Os.chmod(file.absolutePath, 0b111_000_000)
                 }
             } catch (e: Exception) {
@@ -652,6 +637,8 @@ object LinuxRuntimeManager {
                         _setupMessage.value = msg
                         appendLog("[1/4] $msg")
                     }
+                    // APT calls apt-key immediately; fix the bootstrap shebang before the first apt-get.
+                    patchShebangs(File(paths.prefixDir, "bin"), paths.prefixDir)
                     copyAssetToHome(context, "bionic-compat.js", "${paths.homeDir}/bionic-compat.js")
                     copyAssetToHome(context, "studio-bridge.js", "${paths.homeDir}/studio-bridge.js")
                     copyAssetToHome(context, "pty-bridge.py", "${paths.homeDir}/pty-bridge.py")
@@ -676,44 +663,59 @@ object LinuxRuntimeManager {
                 _setupStage.value = 2
                 val npmCliFile = File(prefix, "lib/node_modules/npm/bin/npm-cli.js")
                 val pythonExists = File(prefix, "bin/python3").exists() || File(prefix, "bin/python").exists()
+                val pythonPipAvailable = pythonExists &&
+                    runInPrefix(context, "python3 -m pip --version >/dev/null 2>&1") == 0
                 val nodeExecOk = verifyNodeExec(context)
                 val npmValid = isValidJsScript(npmCliFile)
 
-                if (!nodeExecOk || !npmValid || !pythonExists) {
-                    _setupMessage.value = "Mengunduh & memperbarui libc++, Node.js, dan Python..."
-                    appendLog("[2/4] Verifikasi awal: nodeOk=$nodeExecOk, npmValid=$npmValid, python=$pythonExists. Memasang paket...")
+                if (!nodeExecOk || !npmValid || !pythonExists || !pythonPipAvailable) {
+                    _setupMessage.value = "Mengunduh & memperbarui libc++, Node.js, Python, dan pip..."
+                    appendLog("[2/4] Verifikasi awal: nodeOk=$nodeExecOk, npmValid=$npmValid, python=$pythonExists, pip=$pythonPipAvailable. Memasang paket...")
                     val termuxPrefix = "/data/data/com.termux/files/usr"
+                    val packageSymlinkRelocation = buildTermuxPrefixSymlinkRelocationCommand(prefix, termuxPrefix)
                     val installPkgsCmd = """
                         cd "$prefix/tmp" &&
                         rm -rf _stage *.deb "$prefix/var/cache/apt/archives/"*.deb 2>/dev/null || true &&
                         rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true &&
-                        apt-get update --allow-insecure-repositories 2>&1;
-                        apt-get install -y --no-install-recommends --download-only --reinstall --allow-unauthenticated libc++ nodejs-lts npm python ca-certificates 2>&1 || true;
-                        apt-get download --allow-unauthenticated libc++ c-ares libicu libsqlite openssl ca-certificates nodejs-lts npm python libexpat gdbm libffi zlib readline ncurses bzip2 xz-utils 2>&1 || true;
+                        apt-get update 2>&1 || exit $?;
+                        apt-get install -y --no-install-recommends --download-only --reinstall libc++ nodejs-lts npm python python-pip python-ensurepip-wheels ca-certificates 2>&1 || exit $?;
                         mkdir -p _stage &&
+                        found_deb=0 &&
                         for deb in "$prefix/var/cache/apt/archives/"*.deb "$prefix/tmp/"*.deb; do
-                            [ -f "${'$'}deb" ] && echo "Mengekstrak ${'$'}(basename "${'$'}deb")..." && dpkg-deb -x "${'$'}deb" _stage/ 2>&1
+                            if [ -f "${'$'}deb" ]; then
+                                echo "Mengekstrak ${'$'}(basename "${'$'}deb")..."
+                                dpkg-deb -x "${'$'}deb" _stage/ 2>&1 || exit ${'$'}?
+                                found_deb=1
+                            fi
                         done &&
+                        [ "${'$'}found_deb" -eq 1 ] || {
+                            echo "Tidak ada paket .deb yang berhasil diunduh untuk Node.js/Python."
+                            exit 1
+                        } &&
                         if [ -d "_stage$termuxPrefix" ]; then
                             if [ -f "_stage$termuxPrefix/lib/libc++_shared.so" ]; then
                                 rm -f "$prefix/lib/libc++_shared.so" 2>/dev/null || true
                             fi &&
                             rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true &&
-                            cp -af _stage$termuxPrefix/* "$prefix/" 2>&1
+                            cp -af "_stage$termuxPrefix/." "$prefix/" 2>&1
                         elif [ -d "_stage/usr" ]; then
                             if [ -f "_stage/usr/lib/libc++_shared.so" ]; then
                                 rm -f "$prefix/lib/libc++_shared.so" 2>/dev/null || true
                             fi &&
                             rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true &&
-                            cp -af _stage/usr/* "$prefix/" 2>&1
+                            cp -af "_stage/usr/." "$prefix/" 2>&1
+                        else
+                            echo "Struktur paket Termux tidak dikenali untuk Node.js/Python." >&2
+                            exit 1
                         fi &&
-                        chmod 755 "$prefix/lib/libc++_shared.so" 2>/dev/null || true;
+                        $packageSymlinkRelocation || exit $?;
+                        chmod 755 "$prefix/lib/libc++_shared.so" 2>/dev/null || true
                         rm -rf _stage *.deb "$prefix/var/cache/apt/archives/"*.deb 2>/dev/null || true
                     """.trimIndent()
                     val code = runInPrefix(context, installPkgsCmd)
                     patchShebangs(File(prefix, "bin"), prefix)
                     if (code != 0) {
-                        appendLog("[2/4] Perintah apt/extract selesai dengan exit=$code")
+                        throw RuntimeException("Instalasi paket Node.js/Python/pip gagal (exit=$code)")
                     }
                     if (!verifyNodeExec(context)) {
                         throw RuntimeException("Gagal menjalankan binary node (cek detail log di bawah)")
@@ -721,52 +723,70 @@ object LinuxRuntimeManager {
                     if (!isValidJsScript(npmCliFile)) {
                         throw RuntimeException("File npm-cli.js tidak valid atau hilang setelah ekstraksi (cek detail log di bawah)")
                     }
+                    val pipVerifyCode = runInPrefix(context, "python3 -m pip --version")
+                    if (pipVerifyCode != 0) {
+                        throw RuntimeException("Python pip tidak tersedia setelah instalasi (exit=$pipVerifyCode)")
+                    }
                 } else {
-                    appendLog("[2/4] Node.js, npm-cli.js, dan Python terverifikasi.")
+                    appendLog("[2/4] Node.js, npm-cli.js, Python, dan pip terverifikasi.")
                 }
 
                 ensureNodeAndNpmWrappers(paths)
                 patchShebangs(File(prefix, "bin"), prefix)
 
-                // Pastikan binary ffmpeg tersedia untuk engine rendering video & VO
+                // FFmpeg/FFprobe payloads are extracted from verified APT downloads.
+                // Avoid dpkg's normal unpack path until its Termux helper lookup is repaired.
                 val ffmpegBin = File(prefix, "bin/ffmpeg")
-                if (!ffmpegBin.exists()) {
-                    appendLog("[2/4] Memeriksa ffmpeg: belum terpasang. Mengunduh ffmpeg...")
-                    try {
-                        val installFfmpegCmd = """
-                            cd "$prefix/tmp" &&
-                            apt-get update --allow-insecure-repositories 2>&1 || true;
-                            apt-get install -y --no-install-recommends ffmpeg 2>&1 || apt-get download ffmpeg 2>&1 || true;
-                            for deb in "$prefix/var/cache/apt/archives/"*ffmpeg*.deb "$prefix/tmp/"*ffmpeg*.deb; do
-                                [ -f "${'$'}deb" ] && dpkg-deb -x "${'$'}deb" "$prefix/" 2>&1 || true
-                            done;
-                            chmod 755 "$prefix/bin/ffmpeg" 2>/dev/null || true;
-                            rm -f "$prefix/tmp/"*.deb 2>/dev/null || true
-                        """.trimIndent()
-                        runInPrefix(context, installFfmpegCmd)
-                        if (ffmpegBin.exists()) {
-                            appendLog("[2/4] ffmpeg berhasil dipasang di $prefix/bin/ffmpeg")
-                        } else {
-                            appendLog("[2/4] Peringatan: ffmpeg belum terpasang, proses setup tetap dilanjutkan.")
-                        }
-                    } catch (e: Exception) {
-                        appendLog("[2/4] Peringatan saat memasang ffmpeg: ${e.message}")
+                val ffprobeBin = File(prefix, "bin/ffprobe")
+                if (!ffmpegBin.isFile || !ffprobeBin.isFile) {
+                    appendLog("[2/4] Memasang FFmpeg/FFprobe beserta seluruh dependensi terverifikasi...")
+                    val installFfmpegCmd = buildTermuxPackageExtractionCommand(
+                        prefix = prefix,
+                        packageNames = "ffmpeg",
+                        stageName = "_ffmpeg_stage",
+                        executables = listOf("ffmpeg", "ffprobe"),
+                    )
+                    val ffmpegInstallCode = runInPrefix(context, installFfmpegCmd)
+                    if (ffmpegInstallCode != 0) {
+                        throw RuntimeException("Instalasi payload FFmpeg/FFprobe gagal (exit=$ffmpegInstallCode)")
                     }
-                } else {
-                    appendLog("[2/4] ffmpeg ($prefix/bin/ffmpeg) terverifikasi dan siap.")
                 }
+                val ffmpegVerifyCode = runInPrefix(
+                    context,
+                    "test -x \"$prefix/bin/ffmpeg\" && test -x \"$prefix/bin/ffprobe\" && " +
+                        "\"$prefix/bin/ffmpeg\" -version >/dev/null 2>&1 && " +
+                        "\"$prefix/bin/ffprobe\" -version >/dev/null 2>&1",
+                )
+                if (ffmpegVerifyCode != 0) {
+                    throw RuntimeException("FFmpeg/FFprobe tidak dapat dijalankan dari prefix privat (exit=$ffmpegVerifyCode)")
+                }
+                appendLog("[2/4] FFmpeg dan FFprobe terverifikasi: $prefix/bin/ffmpeg, $prefix/bin/ffprobe")
 
-                // Pastikan edge-tts terpasang untuk fitur TTS AI
+                // edge-tts is an optional TTS integration; report its real state.
                 appendLog("[2/4] Memeriksa modul edge-tts...")
                 try {
-                    val installEdgeTtsCmd = """
-                        python3 -m pip --version >/dev/null 2>&1 || python3 -m ensurepip >/dev/null 2>&1 || true;
-                        python3 -c "import edge_tts" >/dev/null 2>&1 || python3 -m pip install --no-cache-dir --break-system-packages edge-tts 2>&1 || python3 -m pip install --no-cache-dir edge-tts 2>&1 || true
-                    """.trimIndent()
-                    runInPrefix(context, installEdgeTtsCmd)
-                    appendLog("[2/4] edge-tts terverifikasi.")
+                    val edgeTtsCheck = runInPrefix(context, "python3 -c \"import edge_tts\"")
+                    if (edgeTtsCheck == 0) {
+                        appendLog("[2/4] edge-tts terverifikasi.")
+                    } else {
+                        val edgeTtsInstall = runInPrefix(
+                            context,
+                            "python3 -m pip install --no-cache-dir --break-system-packages edge-tts 2>&1 || " +
+                                "python3 -m pip install --no-cache-dir edge-tts 2>&1",
+                        )
+                        val edgeTtsVerify = if (edgeTtsInstall == 0) {
+                            runInPrefix(context, "python3 -c \"import edge_tts\"")
+                        } else {
+                            edgeTtsInstall
+                        }
+                        if (edgeTtsVerify == 0) {
+                            appendLog("[2/4] edge-tts berhasil dipasang dan diverifikasi.")
+                        } else {
+                            appendLog("[2/4] edge-tts belum tersedia (exit=$edgeTtsVerify); fitur TTS berbasis edge-tts dinonaktifkan.")
+                        }
+                    }
                 } catch (e: Exception) {
-                    appendLog("[2/4] Catatan instalasi edge-tts: ${e.message}")
+                    appendLog("[2/4] edge-tts belum tersedia: ${e.message}")
                 }
 
                 // TAHAP 3: Unduh Antigravity CLI (ARM64)
@@ -3027,7 +3047,8 @@ object LinuxRuntimeManager {
                 val txt = conn.inputStream.bufferedReader().use { it.readText() }
                 val root = JSONObject(txt)
                 if (!root.has("projects") || root.optJSONArray("projects") == null ||
-                    !root.has("general") || root.optJSONObject("general") == null
+                    !root.has("general") ||
+                    (root.optJSONArray("general") == null && root.optJSONObject("general") == null)
                 ) {
                     throw java.io.IOException("Struktur respons Gallery dari Bridge tidak valid")
                 }
@@ -3091,35 +3112,39 @@ object LinuxRuntimeManager {
                     }
                 }
                 val genObj = root.optJSONObject("general")
+                val genArr = root.optJSONArray("general")
+                val genItemsArray = genArr ?: genObj?.optJSONArray("items")
                 val genItemsList = mutableListOf<GalleryFileItem>()
-                if (genObj != null) {
-                    val gArr = genObj.optJSONArray("items")
-                    if (gArr != null) {
-                        for (k in 0 until gArr.length()) {
-                            val gi = gArr.optJSONObject(k) ?: continue
-                            genItemsList.add(
-                                GalleryFileItem(
-                                    id = gi.optString("id"),
-                                    name = gi.optString("name"),
-                                    path = gi.optString("path"),
-                                    fullPath = gi.optString("fullPath"),
-                                    type = gi.optString("type", "video"),
-                                    size = gi.optLong("size", 0L),
-                                    modifiedAt = gi.optLong("modifiedAt", 0L),
-                                    streamUrl = gi.optString("streamUrl"),
-                                    thumbUrl = gi.optString("thumbUrl")
-                                )
+                if (genItemsArray != null) {
+                    for (k in 0 until genItemsArray.length()) {
+                        val gi = genItemsArray.optJSONObject(k) ?: continue
+                        genItemsList.add(
+                            GalleryFileItem(
+                                id = gi.optString("id"),
+                                name = gi.optString("name"),
+                                path = gi.optString("path"),
+                                fullPath = gi.optString("fullPath"),
+                                type = gi.optString("type", "video"),
+                                size = gi.optLong("size", 0L),
+                                modifiedAt = gi.optLong("modifiedAt", 0L),
+                                streamUrl = gi.optString("streamUrl"),
+                                thumbUrl = gi.optString("thumbUrl")
                             )
-                        }
+                        )
                     }
+                }
+                val generalPayload: GalleryGeneralResponsePayload = if (genArr != null) {
+                    GalleryGeneralResponsePayload.ArrayItems(genItemsList)
+                } else {
+                    GalleryGeneralResponsePayload.ObjectEnvelope(
+                        name = genObj?.optString("name", "Koleksi Umum"),
+                        count = genObj?.let { if (it.has("count")) it.optInt("count") else null },
+                        items = genItemsList,
+                    )
                 }
                 GalleryTreeResult(
                     projects = projectsList,
-                    general = GalleryGeneralFolder(
-                        name = genObj?.optString("name", "Koleksi Umum") ?: "Koleksi Umum",
-                        count = genObj?.optInt("count", genItemsList.size) ?: genItemsList.size,
-                        items = genItemsList
-                    )
+                    general = GalleryGeneralResponseContract.parse(generalPayload),
                 )
             } else {
                 throw java.io.IOException("Bridge Gallery merespons HTTP ${conn.responseCode}")

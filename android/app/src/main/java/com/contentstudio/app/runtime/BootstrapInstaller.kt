@@ -52,10 +52,163 @@ internal fun buildBootstrapAptConfig(prefix: String): String =
     Dir::Bin::dpkg "$prefix/bin/dpkg";
     Dir::Bin::Methods "$prefix/lib/apt/methods/";
     Dir::Bin::apt-key "$prefix/bin/apt-key";
+    Acquire::https::CAInfo "$prefix/etc/tls/cert.pem";
+    Acquire::https::Verify-Peer "true";
+    Acquire::https::Verify-Host "true";
     Dpkg::Options:: "--force-configure-any";
     Dpkg::Options:: "--force-bad-path";
     Dpkg::Options:: "--instdir=$prefix";
     """.trimIndent() + "\n"
+
+internal fun rewriteBootstrapShebang(content: String, prefix: String): String {
+    if (!content.startsWith("#!")) return content
+
+    val firstNewline = content.indexOf('\n')
+    val firstLine = if (firstNewline >= 0) content.substring(0, firstNewline) else content
+    val rest = if (firstNewline >= 0) content.substring(firstNewline) else ""
+    val termuxBin = "/data/data/com.termux/files/usr/bin/"
+    val newBin = "$prefix/bin/"
+    var patchedLine = firstLine
+
+    if (patchedLine.contains(termuxBin)) {
+        patchedLine = patchedLine.replace(termuxBin, newBin)
+    }
+    if (patchedLine.startsWith("#!/usr/bin/env ")) {
+        patchedLine = patchedLine.replaceFirst("#!/usr/bin/env ", "#!$prefix/bin/env ")
+    } else if (patchedLine.startsWith("#!/usr/bin/")) {
+        patchedLine = patchedLine.replaceFirst("#!/usr/bin/", "#!$prefix/bin/")
+    }
+
+    return patchedLine + rest
+}
+
+internal fun rewriteTermuxPrefixSymlinkTarget(
+    target: String,
+    termuxPrefix: String,
+    appPrefix: String,
+): String? {
+    val oldPrefix = termuxPrefix.trimEnd('/')
+    val newPrefix = appPrefix.trimEnd('/')
+    require(oldPrefix.startsWith("/") && newPrefix.startsWith("/")) {
+        "Prefix symlink harus berupa path absolut"
+    }
+    val suffix = when {
+        target == oldPrefix -> ""
+        target.startsWith("$oldPrefix/") -> target.removePrefix(oldPrefix)
+        else -> return null
+    }
+    require(suffix.split('/').none { it == ".." }) {
+        "Target symlink paket berisi parent traversal"
+    }
+    return newPrefix + suffix
+}
+
+internal fun buildTermuxPrefixSymlinkRelocationCommand(
+    prefix: String,
+    termuxPrefix: String = "/data/data/com.termux/files/usr",
+): String {
+    require(prefix.startsWith("/") && prefix.none {
+        it == '"' || it.code == 0 || it.code == 10 || it.code == 13 ||
+            it.code == 36 || it.code == 39 || it.code == 92 || it.code == 96
+    }) { "App prefix symlink tidak valid" }
+    require(termuxPrefix.startsWith("/") && termuxPrefix.none {
+        it == '"' || it.code == 0 || it.code == 10 || it.code == 13 ||
+            it.code == 36 || it.code == 39 || it.code == 92 || it.code == 96
+    }) { "Termux prefix symlink tidak valid" }
+
+    return """
+        find "$prefix" -type l -exec sh -c '
+            termux_prefix="${'$'}1"
+            app_prefix="${'$'}2"
+            shift 2
+            for link do
+                target="$(readlink "${'$'}link")" || exit 1
+                case "${'$'}target" in
+                    "${'$'}termux_prefix") suffix="" ;;
+                    "${'$'}termux_prefix"/*) suffix="${'$'}{target#"${'$'}termux_prefix"}" ;;
+                    *) continue ;;
+                esac
+                case "/${'$'}{suffix#/}/" in
+                    *"/../"*)
+                        echo "Target symlink package parent traversal keluar dari prefix: ${'$'}link -> ${'$'}target" >&2
+                        exit 1
+                        ;;
+                esac
+                ln -sfn "${'$'}app_prefix${'$'}suffix" "${'$'}link" || exit 1
+            done
+        ' sh "$termuxPrefix" "$prefix" {} +
+    """.trimIndent()
+}
+internal fun buildTermuxPackageExtractionCommand(
+    prefix: String,
+    packageNames: String,
+    stageName: String,
+    executables: List<String>,
+): String {
+    require(prefix.startsWith("/") && prefix.none { it == '"' || it == '\n' || it == '\r' || it.code == 96 || it == '$' }) {
+        "Prefix paket Termux tidak valid"
+    }
+    val packages = packageNames.trim().split(Regex("\\s+"))
+    require(packages.isNotEmpty() && packages.all { it.matches(Regex("[a-z0-9+.-]+")) }) {
+        "Nama paket Termux tidak valid"
+    }
+    require(stageName.matches(Regex("[A-Za-z0-9_-]+"))) {
+        "Nama direktori staging paket tidak valid"
+    }
+    require(executables.isNotEmpty() && executables.all { it.matches(Regex("[A-Za-z0-9_.+-]+")) }) {
+        "Nama executable paket tidak valid"
+    }
+
+    val termuxPrefix = "/data/data/com.termux/files/usr"
+    val relocatePackageSymlinks = buildTermuxPrefixSymlinkRelocationCommand(prefix, termuxPrefix)
+    val verifyExecutables = executables.joinToString("\n") { executable ->
+        """
+        chmod 755 "$prefix/bin/$executable"
+        test -x "$prefix/bin/$executable" || {
+            echo "Executable paket tidak ditemukan: $prefix/bin/$executable"
+            exit 1
+        }
+        "$prefix/bin/$executable" -version >/dev/null 2>&1 || {
+            echo "Verifikasi executable gagal: $prefix/bin/$executable"
+            exit 1
+        }
+        """.trimIndent()
+    }
+
+    return """
+        set -eu
+        cd "$prefix/tmp"
+        rm -rf "$stageName"
+        rm -f "$prefix/var/cache/apt/archives/"*.deb "$prefix/tmp/"*.deb
+        apt-get update 2>&1
+        apt-get install -y --no-install-recommends --download-only --reinstall ${packages.joinToString(" ")} 2>&1
+        mkdir -p "$stageName"
+        found_deb=0
+        for deb in "$prefix/var/cache/apt/archives/"*.deb "$prefix/tmp/"*.deb; do
+            if [ -f "${'$'}deb" ]; then
+                echo "Mengekstrak ${'$'}(basename "${'$'}deb")..."
+                dpkg-deb -x "${'$'}deb" "$stageName/" 2>&1
+                found_deb=1
+            fi
+        done
+        [ "${'$'}found_deb" -eq 1 ] || {
+            echo "Tidak ada paket .deb yang berhasil diunduh untuk ${packages.joinToString(", ")}."
+            exit 1
+        }
+        if [ -d "$stageName$termuxPrefix" ]; then
+            cp -af "$stageName$termuxPrefix/." "$prefix/"
+        elif [ -d "$stageName/usr" ]; then
+            cp -af "$stageName/usr/." "$prefix/"
+        else
+            echo "Struktur paket Termux tidak dikenali di $stageName."
+            exit 1
+        fi
+        $relocatePackageSymlinks
+        $verifyExecutables
+        rm -rf "$stageName"
+        rm -f "$prefix/tmp/"*.deb "$prefix/var/cache/apt/archives/"*.deb
+    """.trimIndent()
+}
 
 internal fun rewriteBootstrapAptSources(content: String): String {
     val rewritten = content.replace("com.termux", "com.contentstudio.app")
@@ -96,8 +249,12 @@ object BootstrapInstaller {
     }
 
     /**
-     * Resolve an archive member without allowing absolute paths, traversal, or
-     * canonical-path escape from the fresh staging directory.
+     * Resolve an archive member without allowing absolute paths, parent traversal,
+     * or canonical-path escape from the fresh staging directory.
+     *
+     * Termux SYMLINKS.txt commonly prefixes relative link paths with "./".
+     * A current-directory segment is harmless and canonicalizes within staging;
+     * ".." is always rejected before canonicalization to prevent extraction escape.
      */
     internal fun resolveArchiveEntryPath(stagingRoot: File, entryName: String): File {
         require(entryName.isNotBlank()) { "Nama entry bootstrap kosong" }
@@ -110,8 +267,8 @@ object BootstrapInstaller {
         require(!entryName.any { it.code == 0 } && !entryName.contains("\\")) {
             "Path entry bootstrap mengandung karakter tidak valid"
         }
-        require(entryName.split('/').none { it == ".." || it == "." }) {
-            "Segmen traversal ditolak dalam arsip bootstrap: $entryName"
+        require(entryName.split('/').none { it == ".." }) {
+            "Segmen parent traversal ditolak dalam arsip bootstrap: $entryName"
         }
 
         val root = stagingRoot.canonicalFile
