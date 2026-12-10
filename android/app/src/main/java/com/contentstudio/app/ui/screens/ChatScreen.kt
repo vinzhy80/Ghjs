@@ -319,7 +319,7 @@ fun ChatScreen(
 
     LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length, isStreaming) {
         if (messages.isNotEmpty() && isNearBottom) {
-            listState.animateScrollToItem(messages.lastIndex)
+            listState.animateScrollToItem(messages.lastIndex + 1)
         }
     }
 
@@ -536,7 +536,7 @@ fun ChatScreen(
                     .clickable {
                         scope.launch {
                             val idx = messages.indexOfFirst { it.id == firstPinned.id }
-                            if (idx != -1) listState.animateScrollToItem(idx)
+                            if (idx != -1) listState.animateScrollToItem(idx + 1)
                         }
                     }
                     .padding(horizontal = 16.dp, vertical = 7.dp),
@@ -590,20 +590,24 @@ fun ChatScreen(
                 .weight(1f)
                 .fillMaxWidth()
         ) {
-            if (messages.isEmpty() && !isStreaming) {
-                GuidedEmptyState(
-                    onSelectAction = { prompt ->
-                        ChatController.sendMessage(prompt, activeWorkspace)
-                    }
-                )
-            } else {
-                LazyColumn(
+            LazyColumn(
                     state = listState,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    if (messages.isEmpty() && !isStreaming) {
+                        item(key = "guided_empty_state") {
+                            Box(modifier = Modifier.fillParentMaxSize()) {
+                                GuidedEmptyState(
+                                    onSelectAction = { prompt ->
+                                        ChatController.sendMessage(prompt, activeWorkspace)
+                                    }
+                                )
+                            }
+                        }
+                    } else {
                     item { Spacer(modifier = Modifier.height(8.dp)) }
 
                     itemsIndexed(
@@ -701,9 +705,8 @@ fun ChatScreen(
                     }
 
                     item { Spacer(modifier = Modifier.height(16.dp)) }
+                    }
                 }
-            }
-
             // Floating Jump-to-Bottom Button
             androidx.compose.animation.AnimatedVisibility(
                 visible = messages.isNotEmpty() && !isNearBottom,
@@ -721,7 +724,7 @@ fun ChatScreen(
                         .clickable {
                             scope.launch {
                                 if (messages.isNotEmpty()) {
-                                    listState.animateScrollToItem(messages.lastIndex)
+                                    listState.animateScrollToItem(messages.lastIndex + 1)
                                 }
                             }
                         },
