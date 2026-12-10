@@ -187,6 +187,7 @@ class ChatUiLocalProviderAcceptanceTest {
             assertFalse("Local QA must never fall back to an external provider", activeModels.autoFallback)
             ChatController.applyHubSnapshot(activeModels.activeProvider, activeModels.activeModel, activeModels.effort)
             ChatController.setHubQuotaStatus("ok")
+            ChatController.clearError()
             LinuxRuntimeManager.setActiveWorkspace("")
 
             compose.onNodeWithTag("home_prompt_input").assertIsDisplayed().performTextInput(
@@ -194,9 +195,28 @@ class ChatUiLocalProviderAcceptanceTest {
             )
             compose.onNodeWithTag("home_prompt_send").assertIsDisplayed().performClick()
 
+            compose.waitUntil(10_000) { ChatController.draftPrompt.value.isBlank() }
+            compose.onNodeWithTag("chat_message_input").assertIsDisplayed()
+            compose.waitUntil(10_000) {
+                ChatController.messages.value.any {
+                    it.isUser && it.text.contains("Create a QA project and three-scene script")
+                } || !ChatController.lastError.value.isNullOrBlank()
+            }
+            val promptAccepted = ChatController.messages.value.any {
+                it.isUser && it.text.contains("Create a QA project and three-scene script")
+            }
             assertTrue(
-                "The Home prompt never reached the local OpenAI-compatible endpoint",
-                requestReceived.await(60, TimeUnit.SECONDS),
+                "Home prompt was not accepted by ChatController. provider=${ChatController.hubProvider.value}, " +
+                    "model=${ChatController.hubModel.value}, quota=${ChatController.hubQuotaStatus.value}, " +
+                    "session=${ChatController.activeSessionId.value}, lastError=${ChatController.lastError.value}, " +
+                    "draftPrompt=${ChatController.draftPrompt.value}, messages=${ChatController.messages.value.map { it.text.take(100) }}",
+                promptAccepted,
+            )
+            assertTrue(
+                "The Home prompt never reached the local OpenAI-compatible endpoint. provider=${ChatController.hubProvider.value}, " +
+                    "model=${ChatController.hubModel.value}, lastError=${ChatController.lastError.value}, " +
+                    "messages=${ChatController.messages.value.map { it.text.take(100) }}",
+                requestReceived.await(30, TimeUnit.SECONDS),
             )
             serverFailure.get()?.let { throw AssertionError("Local provider server failed", it) }
             assertEquals("Chat agent did not complete its tool round-trip", 2, requestBodies.size)

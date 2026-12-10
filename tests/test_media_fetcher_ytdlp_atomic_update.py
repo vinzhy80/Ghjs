@@ -115,14 +115,15 @@ class YtDlpAtomicUpdateTests(unittest.TestCase):
             def read(self):
                 return json.dumps(payload).encode("utf-8")
 
-        with patch("engine.media_fetcher.urllib.request.urlopen", return_value=Response()):
+        with patch("engine.fetch._safe_urlopen", return_value=Response()) as safe_open:
             url, actual_digest, size = media_fetcher._get_ytdlp_release_asset()
+            safe_open.assert_called_once()
         self.assertTrue(url.startswith("https://github.com/yt-dlp/yt-dlp/releases/download/"))
         self.assertEqual(actual_digest, digest)
         self.assertEqual(size, 3000000)
 
         payload["assets"][0]["digest"] = ""
-        with patch("engine.media_fetcher.urllib.request.urlopen", return_value=Response()):
+        with patch("engine.fetch._safe_urlopen", return_value=Response()):
             with self.assertRaisesRegex(RuntimeError, "SHA-256 digest"):
                 media_fetcher._get_ytdlp_release_asset()
 

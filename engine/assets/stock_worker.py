@@ -111,7 +111,11 @@ def _search(query: str, orientation: str, limit: int = 8) -> List[Dict[str, Any]
                 filtered = _filter_orientation(results, orientation)
                 return (filtered or results)[:limit]
         except Exception as exc:
-            _emit_think("Sumber %s belum bisa dipakai untuk kata kunci ini." % provider)
+            detail = " ".join(str(exc).split())[:180]
+            _emit_think(
+                "Sumber %s gagal (%s): %s" %
+                (provider, type(exc).__name__, detail or "tanpa detail")
+            )
             continue
     return []
 

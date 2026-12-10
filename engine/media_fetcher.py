@@ -22,7 +22,6 @@ if _root_dir not in sys.path:
     sys.path.append(_root_dir)
 
 import json
-import hashlib
 import subprocess
 import shutil
 import argparse
@@ -78,17 +77,24 @@ def _ensure_cache_bin() -> Path:
 def _download_file(url: str, dest: Path, timeout: int = 30,
                    max_bytes: int = 64 * 1024 * 1024) -> None:
     """Bounded streaming download. Caller owns the staging path and publication."""
+    from engine.fetch import _safe_urlopen
+
     _log_step(f"Downloading {url} → {dest}")
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": "ContentStudio/3.6 (media acquisition)"},
+    )
     total = 0
-    with urllib.request.urlopen(url, timeout=timeout) as resp, open(dest, "wb") as out:
-        raw_length = resp.headers.get("Content-Length") if getattr(resp, "headers", None) else None
-        if raw_length:
+    with _safe_urlopen(request, timeout=timeout) as resp, open(dest, "wb") as out:
+        headers = getattr(resp, "headers", None)
+        raw_length = headers.get("Content-Length") if headers is not None else None
+        if raw_length not in (None, ""):
             try:
-                if int(raw_length) > max_bytes:
-                    raise ValueError("Download exceeds configured size limit")
-            except ValueError as exc:
-                if "size limit" in str(exc):
-                    raise
+                declared_length = int(raw_length)
+            except (TypeError, ValueError) as exc:
+                raise RuntimeError("Download Content-Length is invalid") from exc
+            if declared_length < 0 or declared_length > max_bytes:
+                raise ValueError("Download exceeds configured size limit")
         while True:
             chunk = resp.read(1024 * 1024)
             if not chunk:
@@ -110,14 +116,16 @@ def _download_file(url: str, dest: Path, timeout: int = 30,
 def _get_ytdlp_release_asset() -> tuple[str, str, int]:
     """Resolve the official release asset and GitHub-published SHA-256 digest."""
     api_url = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
+    from engine.fetch import _safe_urlopen
+
     request = urllib.request.Request(
         api_url,
         headers={
             "Accept": "application/vnd.github+json",
-            "User-Agent": "ContentStudio",
+            "User-Agent": "ContentStudio/3.6 (yt-dlp update metadata)",
         },
     )
-    with urllib.request.urlopen(request, timeout=20) as response:
+    with _safe_urlopen(request, timeout=20) as response:
         release = json.loads(response.read().decode("utf-8"))
     if not isinstance(release, dict) or not isinstance(release.get("assets"), list):
         raise RuntimeError("GitHub yt-dlp release metadata is invalid")
@@ -143,6 +151,24 @@ def _get_ytdlp_release_asset() -> tuple[str, str, int]:
     return url, digest.split(":", 1)[1].lower(), size
 
 
+def _sha256_file(path: Path) -> str:
+    """Use Termux coreutils instead of loading OpenSSL libcrypto into Android Python."""
+    result = subprocess.run(
+        ["sha256sum", str(path)],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or "sha256sum failed").strip()[:240]
+        raise RuntimeError(f"Unable to verify yt-dlp SHA-256: {detail}")
+    digest = (result.stdout or "").strip().split(maxsplit=1)[0].lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise RuntimeError("sha256sum returned an invalid SHA-256 digest")
+    return digest
+
+
 def update_ytdlp() -> None:
     cache_bin = _ensure_cache_bin()
     ytdlp_path = cache_bin / "yt-dlp"
@@ -155,11 +181,7 @@ def update_ytdlp() -> None:
         actual_size = staged.stat().st_size
         if actual_size != expected_size:
             raise RuntimeError("yt-dlp artifact size does not match official release metadata")
-        digest = hashlib.sha256()
-        with staged.open("rb") as downloaded:
-            for chunk in iter(lambda: downloaded.read(1024 * 1024), b""):
-                digest.update(chunk)
-        if digest.hexdigest() != expected_digest:
+        if _sha256_file(staged) != expected_digest:
             raise RuntimeError("yt-dlp SHA-256 checksum does not match official release metadata")
         with staged.open("rb") as stream:
             header = stream.read(128)
@@ -224,9 +246,15 @@ def _search_wikimedia(query: str, limit: int):
         "iiprop": "url|size|metadata",
         "iiurlwidth": 400,
     }
+    params["gsrnamespace"] = 6
     url = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode(params)
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": "ContentStudio/3.6 (Wikimedia Commons media search)"},
+    )
     _log_step(f"Wikimedia search: {query}")
-    with urllib.request.urlopen(url, timeout=15) as resp:
+    from engine.fetch import _safe_urlopen
+    with _safe_urlopen(request, timeout=15) as resp:
         data = json.load(resp)
     results = []
     for page in data.get("query", {}).get("pages", {}).values():
@@ -247,9 +275,16 @@ def _search_wikimedia(query: str, limit: int):
 
 def _search_pexels(query: str, limit: int, key: str):
     url = f"https://api.pexels.com/v1/search?query={urllib.parse.quote(query)}&per_page={limit}"
-    req = urllib.request.Request(url, headers={"Authorization": key})
+    req = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": key,
+            "User-Agent": "ContentStudio/3.6 (Pexels stock search)",
+        },
+    )
     _log_step("Pexels search")
-    with urllib.request.urlopen(req, timeout=15) as resp:
+    from engine.fetch import _safe_urlopen
+    with _safe_urlopen(req, timeout=15) as resp:
         data = json.load(resp)
     results = []
     for photo in data.get("photos", []):
@@ -270,8 +305,13 @@ def _search_pexels(query: str, limit: int, key: str):
 def _search_pixabay(query: str, limit: int, key: str):
     params = {"key": key, "q": query, "per_page": limit, "image_type": "photo"}
     url = "https://pixabay.com/api/?" + urllib.parse.urlencode(params)
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": "ContentStudio/3.6 (Pixabay stock search)"},
+    )
     _log_step("Pixabay search")
-    with urllib.request.urlopen(url, timeout=15) as resp:
+    from engine.fetch import _safe_urlopen
+    with _safe_urlopen(request, timeout=15) as resp:
         data = json.load(resp)
     results = []
     for hit in data.get("hits", []):
