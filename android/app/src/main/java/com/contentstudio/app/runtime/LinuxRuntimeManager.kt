@@ -942,51 +942,68 @@ object LinuxRuntimeManager {
 
     private fun extractStudioCore(context: Context, targetDir: String) {
         val dest = File(targetDir)
-        dest.mkdirs()
-        File(dest, "workspaces").mkdirs()
-
-        try {
-            val assetList = context.assets.list("") ?: emptyArray()
-            if (assetList.contains("studio-core.zip")) {
-                context.assets.open("studio-core.zip").use { input ->
-                    ZipInputStream(input).use { zis ->
-                        var entry = zis.nextEntry
-                        while (entry != null) {
-                            if (entry.name.startsWith("workspaces/") || entry.name.startsWith("library/") || entry.name.startsWith("config/")) {
-                                zis.closeEntry()
-                                entry = zis.nextEntry
-                                continue
-                            }
-                            val outFile = safeZipEntryTarget(dest, entry.name)
-                            if (entry.isDirectory) {
-                                if (!outFile.mkdirs() && !outFile.isDirectory) {
-                                    throw java.io.IOException("Tidak dapat membuat direktori ZIP: ${entry.name}")
-                                }
-                                // Re-resolve after directory creation to reject an existing
-                                // symlink component that redirects extraction outside root.
-                                safeZipEntryTarget(dest, entry.name)
-                            } else {
-                                outFile.parentFile?.mkdirs()
-                                val verifiedOutFile = safeZipEntryTarget(dest, entry.name)
-                                FileOutputStream(verifiedOutFile).use { output ->
-                                    zis.copyTo(output)
-                                }
-                                if (entry.name.endsWith(".py") || entry.name.endsWith(".sh")) {
-                                    verifiedOutFile.setExecutable(true)
-                                }
-                            }
-                            zis.closeEntry()
-                            entry = zis.nextEntry
-                        }
-                    }
-                }
-                appendLog("[1/4] Dapur produksi studio-core berhasil disiapkan di $targetDir")
-            }
-        } catch (e: Exception) {
-            appendLog("[1/4] Peringatan ekstrak studio-core.zip: ${e.message}")
+        if (!dest.isDirectory && !dest.mkdirs()) {
+            throw IllegalStateException("Tidak dapat membuat direktori ContentStudio: $targetDir")
         }
-    }
+        val workspaceDir = File(dest, "workspaces")
+        if (!workspaceDir.isDirectory && !workspaceDir.mkdirs()) {
+            throw IllegalStateException("Tidak dapat membuat direktori workspace: ${workspaceDir.absolutePath}")
+        }
 
+        val assetList = context.assets.list("")
+            ?: throw IllegalStateException("Tidak dapat membaca daftar Android assets.")
+        check(assetList.contains("studio-core.zip")) {
+            "studio-core.zip tidak ditemukan di APK assets; paket aplikasi tidak lengkap."
+        }
+
+        val extractedFiles = mutableSetOf<String>()
+        context.assets.open("studio-core.zip").use { input ->
+            ZipInputStream(input).use { zis ->
+                var entry = zis.nextEntry
+                while (entry != null) {
+                    if (entry.name.startsWith("workspaces/") ||
+                        entry.name.startsWith("library/") ||
+                        entry.name.startsWith("config/")
+                    ) {
+                        zis.closeEntry()
+                        entry = zis.nextEntry
+                        continue
+                    }
+
+                    val outFile = safeZipEntryTarget(dest, entry.name)
+                    if (entry.isDirectory) {
+                        if (!outFile.mkdirs() && !outFile.isDirectory) {
+                            throw java.io.IOException("Tidak dapat membuat direktori ZIP: ${entry.name}")
+                        }
+                        safeZipEntryTarget(dest, entry.name)
+                    } else {
+                        val parent = outFile.parentFile
+                        if (parent != null && !parent.isDirectory && !parent.mkdirs()) {
+                            throw java.io.IOException("Tidak dapat membuat direktori induk ZIP: ${entry.name}")
+                        }
+                        val verifiedOutFile = safeZipEntryTarget(dest, entry.name)
+                        FileOutputStream(verifiedOutFile).use { output ->
+                            zis.copyTo(output)
+                        }
+                        if (entry.name.endsWith(".py") || entry.name.endsWith(".sh")) {
+                            verifiedOutFile.setExecutable(true)
+                        }
+                        extractedFiles += entry.name
+                    }
+                    zis.closeEntry()
+                    entry = zis.nextEntry
+                }
+            }
+        }
+
+        val missingFromArchive = REQUIRED_STUDIO_CORE_FILES.filterNot { it in extractedFiles }
+        val missingOnDisk = missingStudioCoreFiles(dest)
+        check(missingFromArchive.isEmpty() && missingOnDisk.isEmpty()) {
+            "studio-core.zip tidak lengkap. Tidak diekstrak: ${missingFromArchive.joinToString()}; " +
+                "hilang/kosong di disk: ${missingOnDisk.joinToString()}"
+        }
+        appendLog("[1/4] Studio core diverifikasi dan berhasil disiapkan di $targetDir (${extractedFiles.size} file).")
+    }
     private fun ensureNodeAndNpmWrappers(paths: BootstrapInstaller.Paths) {
         val prefix = paths.prefixDir
         val nodeBin = File(prefix, "bin/node")
