@@ -42,6 +42,7 @@ class ChatUiLocalProviderAcceptanceTest {
         assertTrue("Bridge health check failed after runtime setup", LinuxRuntimeManager.refreshHealth() != null)
 
         val previousSessionId = ChatController.activeSessionId.value
+        val previousWorkspace = LinuxRuntimeManager.activeWorkspace.value
         val paths = BootstrapInstaller.getPaths(context)
         val providerConfig = File(paths.homeDir, "ContentStudio/config/providers.json")
         val backup = File(context.cacheDir, "providers-before-chat-ui-qa.json")
@@ -168,6 +169,7 @@ class ChatUiLocalProviderAcceptanceTest {
 
             sessionId = ChatController.activeSessionId.value
             assertTrue("Chat UI did not resolve a persistent Bridge session ID", sessionId.isNotBlank())
+            assertTrue("Home prompt reused the pre-existing user session", sessionId != previousSessionId)
             val sessions = LinuxRuntimeManager.listSessions()
             assertEquals("Bridge session listing failed after UI response", "ok", sessions.optString("status"))
             val stored = sessions.optJSONArray("sessions") ?: throw AssertionError("Bridge returned no session list")
@@ -219,6 +221,10 @@ class ChatUiLocalProviderAcceptanceTest {
             if (cleanupSessionId.isNotBlank() && cleanupSessionId != previousSessionId && !cleanupSessionId.startsWith("local_")) {
                 runCatching { LinuxRuntimeManager.deleteSession(cleanupSessionId) }
             }
+            if (previousSessionId.isNotBlank() && !previousSessionId.startsWith("local_")) {
+                ChatController.loadSession(previousSessionId)
+            }
+            LinuxRuntimeManager.setActiveWorkspace(previousWorkspace)
             backup.delete()
             runBlocking { StudioRepository.refreshModels() }
         }
