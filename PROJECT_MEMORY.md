@@ -1118,3 +1118,21 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - One OpenRouter free request `48310129918` remains evidence for a single successful zero-cost provider smoke test only; actual usage cost was 0, response non-empty, free quota unchanged.
 - Phase 0 remains IN PROGRESS / NOT ACCEPTED. Phase 1 is unauthorized. APK release remains deferred. Numeric progress/readiness scores remain retired.
 - Next work: add a deterministic Chat UI-to-Bridge/engine acceptance test using an isolated local OpenAI-compatible mock endpoint, then run/inspect physical-device acceptance when a real ARM64 device or Test Lab quota is available. Keep mock-flow evidence separate from live zero-cost provider and physical-device evidence.
+
+
+## Verified checkpoint — 10 December 2026 (PR #82–#85 integrated)
+
+- Product source baseline: `main@fdf42fd38b2fdc7a0d4de143983613d34c476726`. PR #82–#85 merged. PR #86 is an open test-isolation follow-up; its exact-head Python suite passed, Android compile was still running at this checkpoint.
+- PR #82 (`60deb6f9ede7f873eec10eb5934cebe5a483548e)): Termux bootstrap/CA hardening, private-prefix package symlink relocation, fail-closed package extraction, and current/legacy Gallery response compatibility. Post-merge Engine Tests `48438322817`: SUCCESS.
+- PR #83 (`cf49ce60088f1a51779977d253939fca0102af23)): render job persistence and interrupted-state recovery when manifest writes fail. Exact-head runs `48439033387` / `48439390932` and post-merge run `48439674485`: SUCCESS.
+- PR #84 / AUD-149 (`3eb51fc600014ccd663871d01c16d4b82d943f29)): strict no-follow JSON reads and atomic persistence for Channel DNA, Living Patterns, global/project Memory; persistence failures are surfaced rather than reported as success. Exact-head runs `48441781072` / `48441790946` and post-merge run `48442216146`: SUCCESS; Python 285/285, Node/Bridge 89/89, Android Kotlin/JVM/instrumentation compile passed.
+- PR #85 / AUD-150 (`fdf42fd38b2fdc7a0d4de143983613d34c476726)): adds Compose instrumentation for Home prompt → Chat UI → ChatController → Bridge → engine through an isolated loopback OpenAI-compatible SSE endpoint. It disables provider fallback, verifies streamed assistant output in UI and reloads Bridge session to assert persisted user/assistant history. No external provider request, API credential, or provider cost is used.
+- PR #85 exact-head PR Engine Tests run `48446744629`: SUCCESS. Post-merge main Engine Tests run `48447135519`: SUCCESS on exact merge SHA; Python/unit and Android Kotlin production compile, JVM unit tests, instrumentation-source compile passed. This does not mean the instrumentation test was executed on a physical device.
+- PR #86 (`91ba98e0d8c80cef4f5596ae4ffa4d0baac8f5ed)) protects pre-existing user data during the new test: captures/restores active workspace and previous session, asserts a new QA session was created, and deletes only that QA session. Exact-head Python suite SUCCESS; Android compile pending at checkpoint.
+- No release APK was built or packaged. CI's Kotlin and instrumentation-source compile is QA validation only.
+- Physical Android acceptance remains OPEN: prior Firebase Test Lab attempts `48394353849` and `48395932272` were rejected before device allocation with `TEST_QUOTA_EXCEEDED`. No post-fix PIP CA, Gallery/MediaStore, playback/delete, app/Bridge restart, or Chat UI instrumentation execution is claimed.
+- The new local mock test proves the UI/Bridge/engine route deterministically when executed; it is not a substitute for a separate live zero-cost provider acceptance or the complete script/scenes/assets/TTS/render/Gallery production flow.
+- One OpenRouter free request `48310129918` remains evidence for a single successful zero-cost provider smoke test only.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED. Phase 1 remains unauthorized. APK release remains deferred. Numeric progress/readiness scores remain retired.
+- Next: finish PR #86 exact-head CI and merge; then execute the full instrumentation suite on ARM64 when Firebase Test Lab quota or a local QA device is available. Separately run the live free-provider and complete production content-to-video workflow, then inspect JUnit/logcat/artifacts before closing Phase 0.
+
