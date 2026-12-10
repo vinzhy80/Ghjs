@@ -648,20 +648,28 @@ object LinuxRuntimeManager {
                 if (!RuntimeSetupGate.runAfterConfirmedShutdown(::shutdownServerCleanly) {
                     // Bootstrap, scripts, and the production core are mutable runtime state.
                     // Never replace them while an older Bridge process may still read them.
+                    appendLog("[setup-trace] Bootstrap install/check starting.")
                     BootstrapInstaller.install(context) { msg ->
                         _setupMessage.value = msg
                         appendLog("[1/4] $msg")
                     }
+                    appendLog("[setup-trace] Bootstrap install/check completed.")
                     // APT calls apt-key immediately; fix the bootstrap shebang before the first apt-get.
+                    appendLog("[setup-trace] Bootstrap shebang scan starting.")
                     patchShebangs(File(paths.prefixDir, "bin"), paths.prefixDir)
+                    appendLog("[setup-trace] Bootstrap shebang scan completed.")
+                    appendLog("[setup-trace] Bridge asset copy starting.")
                     copyAssetToHome(context, "bionic-compat.js", "${paths.homeDir}/bionic-compat.js")
                     copyAssetToHome(context, "studio-bridge.js", "${paths.homeDir}/studio-bridge.js")
                     copyAssetToHome(context, "pty-bridge.py", "${paths.homeDir}/pty-bridge.py")
+                    appendLog("[setup-trace] Bridge asset copy completed.")
                     val ptyBridge = File("${paths.homeDir}/pty-bridge.py")
                     if (!ptyBridge.setExecutable(true, true) && !ptyBridge.canExecute()) {
                         throw IllegalStateException("Tidak dapat mengaktifkan executable PTY bridge.")
                     }
+                    appendLog("[setup-trace] Studio core extraction starting.")
                     extractStudioCore(context, "${paths.homeDir}/ContentStudio")
+                    appendLog("[setup-trace] Studio core extraction completed.")
                     File("${paths.homeDir}/ContentStudio/workspaces").mkdirs()
                 }) {
                     throw RuntimeException("Bridge lama belum dipastikan berhenti; setup ulang dibatalkan.")
