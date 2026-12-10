@@ -41,6 +41,7 @@ class ChatUiLocalProviderAcceptanceTest {
         compose.waitUntil(35 * 60 * 1000L) { LinuxRuntimeManager.isReady.value }
         assertTrue("Bridge health check failed after runtime setup", LinuxRuntimeManager.refreshHealth() != null)
 
+        val previousSessionId = ChatController.activeSessionId.value
         val paths = BootstrapInstaller.getPaths(context)
         val providerConfig = File(paths.homeDir, "ContentStudio/config/providers.json")
         val backup = File(context.cacheDir, "providers-before-chat-ui-qa.json")
@@ -211,8 +212,10 @@ class ChatUiLocalProviderAcceptanceTest {
                     ChatController.setHubSelection("auto", "smart-auto", "medium")
                 }
             }
-            val cleanupSessionId = sessionId.ifBlank { ChatController.activeSessionId.value }
-            if (cleanupSessionId.isNotBlank() && !cleanupSessionId.startsWith("local_")) {
+            val cleanupSessionId = sessionId.ifBlank {
+                ChatController.activeSessionId.value.takeIf { it != previousSessionId }.orEmpty()
+            }
+            if (cleanupSessionId.isNotBlank() && cleanupSessionId != previousSessionId && !cleanupSessionId.startsWith("local_")) {
                 runCatching { LinuxRuntimeManager.deleteSession(cleanupSessionId) }
             }
             backup.delete()
