@@ -46,3 +46,11 @@ main adalah satu-satunya baseline produk. Jangan merge branch lama secara wholes
 APK bukan metrik kesiapan dan bukan prioritas selama blocker Fase 0 masih terbuka. Debug APK hanya boleh dipakai sebagai input workflow QA perangkat yang diotorisasi; jangan membuat release APK untuk menyamarkan kegagalan alur produk. Fase 1 tetap belum diotorisasi sampai Fase 0 diterima dan pengguna mengonfirmasi.
 
 Status proyek ditetapkan berdasarkan acceptance gate dan bukti eksekusi, bukan skor numerik.
+
+## Update penerimaan terbaru — 10 Desember 2026 (PR #90)
+
+- PR #90 masih terbuka dan belum terintegrasi ke `main`; source/test yang diverifikasi berada pada `33d5dbe0f87114d0f4b32f8d1c5e62f8e05f45d4`.
+- Engine Tests run `48509102673` lulus: Python 299/299, Node/Bridge 91/91, Android production Kotlin compile, JVM tests, dan instrumentation-source compile.
+- Android Emulator Acceptance run `48509102499` lulus dengan JUnit 7/7 pada Android API 35 x86_64. Mencakup Chat UI dengan provider lokal, bootstrap, FFmpeg/FFprobe, Gallery, restart app/Bridge, Edge TTS, dan media acquisition.
+- Batas verifikasi: YouTube search tidak terverifikasi karena bot/sign-in challenge; sample W3C terkontrol dan Wikimedia stock berhasil. OpenRouter live test dilewati, dan ini bukan perangkat ARM64 fisik.
+- Gate masih terbuka: Firebase Test Lab ARM64 + real OpenRouter Chat UI/Master CLI; lalu full prompt-to-video production flow dalam satu perjalanan pengguna. Phase 0 tetap IN PROGRESS / NOT ACCEPTED. APK release tidak diprioritaskan.

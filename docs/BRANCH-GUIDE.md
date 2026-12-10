@@ -368,3 +368,12 @@ Tidak ada branch refs yang dihapus. Koneksi GitHub yang tersedia tidak memiliki 
 - Post-merge Engine Tests run `48248616653` pada exact merge SHA `503e40fd308f4730082e83ff92713624356de010`: **SUCCESS 2/2**; Python 265, Node 78, Android Kotlin compile, JVM unit tests, instrumentation-source compile PASS.
 - Inventory setelah PR #72: **82 branch refs**, **72 PR historis** (41 merged, 31 closed-unmerged), **0 open**. Branch hasil PR #69–#72 disimpan sebagai arsip; tidak ada branch ref yang dihapus.
 - Tidak ada crash injection pada Android nyata, physical-device acceptance, live-provider, UI end-to-end, atau APK packaging dari PR ini. Perbaikan launch diagnostics bukan bukti akar crash telah teratasi.
+
+## Addendum status branch — 10 Desember 2026 (PR #90, run #51)
+
+- Satu-satunya PR terbuka yang diverifikasi: #90, branch `test/phase0-live-provider-ui-acceptance-20261210`, head `33d5dbe0f87114d0f4b32f8d1c5e62f8e05f45d4`, base `main@ce067d4e411948d68f4706f663eed83d253958a3`. Jangan buat branch remediation paralel.
+- Engine Tests run `48509102673`: SUCCESS; Python 299/299, Node/Bridge 91/91, Kotlin/JVM/instrumentation-source build lulus.
+- Android Emulator Acceptance run `48509102499`: SUCCESS; JUnit 7/7, 0 failure/error/skip, Android 35 x86_64. Lulus local-provider Chat UI, bootstrap + FFmpeg/FFprobe, Gallery, app/Bridge restart, Edge TTS mux, serta sample media/Wikimedia stock acquisition.
+- YouTube extractor search tetap NOT-VERIFIED karena public CI egress mendapat bot challenge. OpenRouter live test dilewati. Tidak ada uji ARM64 fisik pada run ini.
+- PR #90 belum memenuhi acceptance boundary-nya: physical ARM64 Firebase + real OpenRouter Chat UI/Master CLI dan full production content-to-video journey masih wajib dibuktikan. Fase 0 IN PROGRESS / NOT ACCEPTED; APK deferred.
+
