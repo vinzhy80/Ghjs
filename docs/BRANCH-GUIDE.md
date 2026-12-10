@@ -1,19 +1,20 @@
 # Branch Guide — Content Studio
 
 Diperbarui: 10 Desember 2026
-Baseline produk: `main@3eb51fc600014ccd663871d01c16d4b82d943f29`
+Baseline produk: `main@fdf42fd38b2fdc7a0d4de143983613d34c476726`
 Fase aktif: Fase 0 — IN PROGRESS / NOT ACCEPTED
 
 ## Snapshot terkini
 
 - PR #82 merged sebagai `60deb6f9ede7f873eec10eb5934cebe5a483548e`; post-merge Engine Tests `48438322817` SUCCESS. Integrasi mencakup bootstrap Termux, CA/private-prefix symlink relocation, fail-closed package extraction, dan Gallery response compatibility.
 - PR #83 merged sebagai `cf49ce60088f1a51779977d253939fca0102af23`; exact-head runs `48439033387` / `48439390932` dan post-merge run `48439674485` SUCCESS. Perbaikan mencakup durable render state transition dan recovery ketika manifest tidak dapat ditulis.
-- PR #84 (AUD-149) merged sebagai `3eb51fc600014ccd663871d01c16d4b82d943f29`; exact-head runs `48441781072` / `48441790946` dan post-merge run `48442216146` SUCCESS. Channel DNA, Living Patterns, serta global/project Memory kini memakai pembacaan ketat dan atomic persistence; error tidak disamarkan sebagai keberhasilan.
-- Hasil post-merge PR #84: Python 285/285; Node/Bridge 89/89; Android Kotlin production compile, JVM unit tests, dan instrumentation-source compile SUCCESS. Tidak ada release APK packaging.
-- Pemeriksaan PR terbuka terakhir: 0. Branch audit, QA, dan remediation lama tetap arsip; jangan merge atau hapus massal. Lakukan rekonsiliasi patch unik sebelum pruning.
-- Acceptance Android fisik sesudah perbaikan PR #82 belum berhasil diulang: dua percobaan Test Lab terakhir ditolak sebelum alokasi perangkat dengan `TEST_QUOTA_EXCEEDED`. Tidak ada klaim PIP CA, Gallery/MediaStore, playback/delete, atau restart lulus pasca-fix.
-- Suite instrumentation yang ada menjalankan bootstrap, FFmpeg/FFprobe, render Bridge dari fixture QA, Gallery/MediaStore, playback/delete, serta app/Bridge restart. Itu belum membuktikan seluruh alur pengguna Chat UI → provider AI live → script/scenes/assets → TTS → render → Gallery.
-- OpenRouter free run `48310129918` membuktikan satu request aktual dengan cost 0 dan kuota tidak berubah; bukan bukti seluruh UI workflow atau semua kondisi fallback/kuota.
+- PR #84 (AUD-149) merged sebagai `3eb51fc600014ccd663871d01c16d4b82d943f29`; exact-head runs `48441781072` / `48441790946` dan post-merge run `48442216146` SUCCESS. Channel DNA, Living Patterns, serta global/project Memory memakai strict no-follow reads dan atomic persistence.
+- PR #85 (AUD-150) merged sebagai `fdf42fd38b2fdc7a0d4de143983613d34c476726`; exact-head PR run `48446744629` dan post-merge Engine Tests `48447135519` SUCCESS. Ditambahkan Compose instrumentation untuk Home → Chat UI → ChatController → Bridge → engine menggunakan loopback OpenAI-compatible SSE; fallback provider dinonaktifkan; respons stream dan konten riwayat sesi diverifikasi.
+- PR #85 post-merge run `48447135519`: Python syntax/unit dan Android Kotlin production compile, JVM unit tests, instrumentation-source compile seluruhnya SUCCESS. Ini tetap compile-only, bukan eksekusi test pada perangkat.
+- PR #86 (`91ba98e0d8c80cef4f5596ae4ffa4d0baac8f5ed`) adalah follow-up test isolation agar workspace dan sesi pengguna sebelumnya dipulihkan, serta hanya sesi QA yang dihapus. Exact-head Python tests SUCCESS; Android compile masih berjalan pada checkpoint ini.
+- PR terbuka terakhir: #86 saja. Branch audit/QA/remediation lama tetap arsip; jangan merge atau hapus massal. Rekonsiliasi patch unik sebelum pruning.
+- Acceptance ARM64 fisik sesudah PR #82 belum berhasil diulang; dua percobaan Test Lab terakhir ditolak sebelum alokasi perangkat dengan `TEST_QUOTA_EXCEEDED`. Test Chat UI baru juga belum dieksekusi di perangkat.
+- Satu OpenRouter free run `48310129918` membuktikan satu request aktual dengan cost 0 dan kuota tidak berubah; bukan bukti seluruh UI workflow atau semua kondisi fallback/kuota.
 - Fase 0 IN PROGRESS / NOT ACCEPTED; Fase 1 belum diotorisasi. APK release/build bukan prioritas sebelum core acceptance lulus. Tidak menggunakan progress/readiness scorecard numerik.
 
 
