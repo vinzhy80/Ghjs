@@ -377,3 +377,11 @@ Tidak ada branch refs yang dihapus. Koneksi GitHub yang tersedia tidak memiliki 
 - YouTube extractor search tetap NOT-VERIFIED karena public CI egress mendapat bot challenge. OpenRouter live test dilewati. Tidak ada uji ARM64 fisik pada run ini.
 - PR #90 belum memenuhi acceptance boundary-nya: physical ARM64 Firebase + real OpenRouter Chat UI/Master CLI dan full production content-to-video journey masih wajib dibuktikan. Fase 0 IN PROGRESS / NOT ACCEPTED; APK deferred.
 
+## Addendum PR #90 — media assignment, proxy cleanup, dan TTS CLI
+
+- `29bed47d3b692f65dd1cb76dedbcfcb0fb918c19`: Master CLI media assign diperbaiki untuk membaca `projectFile`, memeriksa index sebelum download, dan membatasi path output di workspace. Empat regresi baru lulus.
+- `6c06d64a9f0bbe593c2fb702988d669a2a36b02a`: local/live Chat UI acceptance diperluas dengan tool media assign dan pemeriksaan scene visual.
+- `8d329bd90f39d3945802569ee443055b64676ec2`: proxy coordinator hanya mengirim shutdown event; handler memiliki socket teardown sendiri. Python 303/303 dan Node 91/91, Kotlin/JVM/instrumentation-source compile lulus. Scudo fix belum dianggap runtime-accepted sebelum emulator run terminal dan logcat diperiksa.
+- Emulator run `48574412163` gagal dengan Scudo corruption/SIGABRT setelah yt-dlp YouTube bot challenge. Jangan menurunkan fatal signal menjadi environment skip.
+- CLI `voice generate` masih bypass Bridge TTS pinned version contract; remediasi berikutnya wajib sebelum TTS CLI dianggap konsisten.
+- Phase 0 IN PROGRESS / NOT ACCEPTED; physical ARM64 + live provider + full production flow tetap wajib. No APK release packaging.

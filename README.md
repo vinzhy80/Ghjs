@@ -54,3 +54,11 @@ Status proyek ditetapkan berdasarkan acceptance gate dan bukti eksekusi, bukan s
 - Android Emulator Acceptance run `48509102499` lulus dengan JUnit 7/7 pada Android API 35 x86_64. Mencakup Chat UI dengan provider lokal, bootstrap, FFmpeg/FFprobe, Gallery, restart app/Bridge, Edge TTS, dan media acquisition.
 - Batas verifikasi: YouTube search tidak terverifikasi karena bot/sign-in challenge; sample W3C terkontrol dan Wikimedia stock berhasil. OpenRouter live test dilewati, dan ini bukan perangkat ARM64 fisik.
 - Gate masih terbuka: Firebase Test Lab ARM64 + real OpenRouter Chat UI/Master CLI; lalu full prompt-to-video production flow dalam satu perjalanan pengguna. Phase 0 tetap IN PROGRESS / NOT ACCEPTED. APK release tidak diprioritaskan.
+
+## Checkpoint teknis — 10 Desember 2026 (PR #90)
+
+- Master CLI `media assign` diperbaiki untuk memakai response aktual `projectFile`, memvalidasi scene sebelum download, membatasi hasil unduhan ke canonical workspace, serta menguji ulang metadata sebelum menyimpan visual. Empat regresi Python baru lulus.
+- Chat UI acceptance diperluas agar local-provider dan live-provider test meminta tool keempat untuk mengunduh sample W3C dan menautkannya ke scene.
+- Engine Tests pada head `8d329bd90f39d3945802569ee443055b64676ec2`: Python 303/303, Node/Bridge 91/91, Android Kotlin production compile, JVM tests, dan instrumentation-source compile lulus.
+- Ada kegagalan emulator sebelumnya: Python/yt-dlp Scudo heap corruption + SIGABRT setelah YouTube bot challenge. Perbaikan proxy pada `8d329bd` menghapus socket shutdown lintas-thread; hasil emulator ulang masih wajib diperiksa sebelum dinyatakan selesai.
+- Ditemukan gap lain: Master CLI TTS masih memanggil `edge_tts` langsung dan belum memakai instalasi/verifikasi Bridge yang dipin ke `7.4.2`. Fase 0 tetap IN PROGRESS / NOT ACCEPTED; APK release tetap ditunda.
