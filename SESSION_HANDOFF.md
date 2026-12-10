@@ -1475,3 +1475,16 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - PR #90's explicit acceptance boundary still requires physical ARM64 JUnit/log proof and live free-provider Chat UI + tool round-trip. Therefore keep PR OPEN; do not merge or mark PR #90/Fase 0 accepted yet. This PR's test scope also does not alone prove the complete real user workflow from AI-generated scenes through asset assignment, TTS, final render and Gallery.
 - No release APK built. Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 remains unauthorized.
 - Next: launch the manual physical ARM64 + live OpenRouter workflow; inspect uploaded JUnit/logcat, repair any genuine device/provider failure, then rerun exact-head checks and only then consider squash-merging PR #90.
+ 
+ 
+## Continuation checkpoint — 10 December 2026 (PR #90 emulator regression repair)
+ 
+- Product baseline: `main@ce067d4e411948d68f4706f663eed83d253958a3`. Branch: `test/phase0-live-provider-ui-acceptance-20261210`. PR #90 remains open and unmerged. Exact code head: `40a36eaf0f4981977626eb5be11ccb615e3f60bc`.
+- Inspected PR #90 Android emulator run `48503590287`, artifact `16382186388`. Five `DeviceAcceptanceTest` methods passed on x86_64/API 35. Chat UI test crashed the app with Compose LazyList `measure is called on a deactivated node`. Media acquisition test failed because the Python 3.14 process running `engine/media_fetcher.py search` hit Scudo `corrupted chunk header` → SIGABRT / exit 134 after the YouTube bot-challenge response. This was not a normal network skip.
+- Code remediation:
+  - Commit `f5b0cc51d6e77c9e551e5096f2491456d278c18c`: Chat `LazyColumn` remains mounted when the conversation is empty; guided empty state moves into a full-parent lazy item; message scroll indices include the leading spacer offset.
+  - Commit `40a36eaf0f4981977626eb5be11ccb615e3f60bc`: proxy shutdown signals active sockets but leaves their final close to owning handler threads; lifecycle unit test asserts no cross-thread close.
+- Test status at checkpoint: exact-head Engine Tests push `48505987387` and PR `48505995180` have Python syntax/unit + Node/Bridge jobs SUCCESS; Android compile job still IN PROGRESS. Exact-head Android Emulator Acceptance run `48505995134` still IN PROGRESS. No terminal pass is claimed yet.
+- Not run/proven: live OpenRouter Chat UI path (standard PR workflow skips manual opt-in); physical ARM64 Test Lab acceptance; complete live prompt → AI script/scenes → stock/generation assets and scene assignment → TTS/audio → FFmpeg/FFprobe → Gallery/MediaStore workflow. No APK release packaging.
+- Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 unauthorized. APK packaging deferred. Numeric progress and readiness metrics retired.
+- Next: inspect terminal exact-head run results and artifact for `40a36eaf0f4981977626eb5be11ccb615e3f60bc`; continue from the resulting evidence, not from prior status. Keep this PR as the single active acceptance/remediation stream; do not create overlapping branches.
