@@ -28,6 +28,7 @@ import shutil
 import tempfile
 import stat
 import argparse
+import hashlib
 import subprocess
 import urllib.request
 import urllib.parse
@@ -478,7 +479,42 @@ def cmd_script_set(project: str, text: Optional[str] = None, file_path: Optional
     emit_ui_sync("project", clean_p)
     return {"status": "ok", "project": clean_p, "chars": len(content.strip())}
 
+_SCENE_KEYWORD_STOPWORDS = frozenset({
+    "yang", "dan", "atau", "untuk", "dengan", "dari", "pada", "dalam", "agar",
+    "adalah", "ini", "itu", "akan", "bisa", "dapat", "saat", "ketika", "sebagai",
+    "setiap", "tetap", "sebuah", "oleh", "karena", "tidak", "lebih", "juga",
+    "tentang", "mereka", "kita", "anda", "kami", "para", "secara", "hingga",
+    "the", "and", "for", "with", "from", "into", "that", "this", "these", "those",
+    "are", "was", "were", "been", "being", "is", "its", "their", "they", "them",
+    "you", "your", "our", "ours", "can", "could", "would", "should", "will",
+    "not", "but", "than", "then", "when", "where", "what", "which", "who",
+})
+
+
+def _scene_search_keywords(narration: str, limit: int = 6) -> List[str]:
+    """Ekstrak kata pencarian deterministik dari naskah, tanpa klasifikasi niche."""
+    tokens = re.findall(r"[^\W_]{3,}", str(narration or "").casefold(), flags=re.UNICODE)
+    keywords: List[str] = []
+    seen = set()
+    for token in tokens:
+        if token in _SCENE_KEYWORD_STOPWORDS or not any(char.isalpha() for char in token):
+            continue
+        if token in seen:
+            continue
+        seen.add(token)
+        keywords.append(token)
+        if len(keywords) >= limit:
+            break
+    if not keywords:
+        fallback = " ".join(str(narration or "").split())[:100].strip()
+        if fallback:
+            keywords.append(fallback)
+    return keywords
+
+
 def cmd_script_split_scenes(project: str) -> Dict[str, Any]:
+    from engine.reference_dna import SOURCE_TYPES, load_reference_dna
+
     clean_p = validate_workspace_name(project)
     emit_step(f"Memecah naskah proyek '{clean_p}' menjadi rangkaian adegan dinamis...")
     ws_dir = get_workspace_dir(clean_p)
@@ -488,28 +524,53 @@ def cmd_script_split_scenes(project: str) -> Dict[str, Any]:
 
     with open(sc_file, "r", encoding="utf-8") as f:
         raw = f.read().strip()
+    if not raw:
+        return {"status": "error", "message": "Naskah kosong; adegan tidak dibuat"}
 
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n|\r\n\s*\r\n", raw) if p.strip()]
     if len(paragraphs) <= 1:
-        # Jika satu paragraf utuh, pecah berdasarkan batas kalimat
+        # Jika satu paragraf utuh, pecah berdasarkan batas kalimat.
         sentences = re.split(r"(?<=[.!?])\s+", raw)
         paragraphs = [s.strip() for s in sentences if s.strip()]
 
     pj = read_project_json(clean_p)
+    dna = load_reference_dna(clean_p)
+    priorities = dna.get("sources_priority")
+    if not isinstance(priorities, list):
+        priorities = ["stock", "generate", "clip", "graphic", "local"]
+    source_type = next(
+        (str(item).strip().lower() for item in priorities
+         if str(item).strip().lower() in SOURCE_TYPES),
+        "stock",
+    )
+    style_anchor = str(dna.get("visual_style_anchor") or "").strip()
+    format_scale = str(dna.get("format_scale") or "short").strip().lower()
+    pacing = dna.get("pacing_profile") if isinstance(dna.get("pacing_profile"), dict) else {}
+    chapter_structure = bool(pacing.get("chapter_structure"))
+
     scenes = []
     roles = ["Hook", "Problem", "Insight", "Climax", "Call To Action"]
-
     for idx, p in enumerate(paragraphs):
         role = roles[idx] if idx < len(roles) else f"Beat {idx + 1}"
         word_count = len(p.split())
         dur = max(2.5, round(word_count * 0.35, 1))
+        visual_goal = f"Cinematic shot illustrating {p[:160]}"
+        chapter = f"Bab {idx // 5 + 1}" if format_scale == "long" and chapter_structure else None
+        seed_input = f"{clean_p}\0{idx}\0{p}".encode("utf-8")
+        seed = int(hashlib.sha256(seed_input).hexdigest()[:8], 16) % 2_000_000_000
         scenes.append({
             "id": f"scene_{idx + 1}",
             "title": f"Scene {idx + 1} - {role}",
             "beat_role": role,
             "duration": dur,
             "narration": p,
-            "prompt": f"Cinematic shot illustrating {p[:60]}",
+            "source_type": source_type,
+            "visual_goal": visual_goal,
+            "keywords": _scene_search_keywords(p),
+            "style_anchor": style_anchor,
+            "seed": seed,
+            "chapter": chapter,
+            "prompt": visual_goal,
             "visual": None,
             "transition": "none"
         })

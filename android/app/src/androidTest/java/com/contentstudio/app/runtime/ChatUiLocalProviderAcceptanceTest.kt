@@ -362,6 +362,14 @@ class ChatUiLocalProviderAcceptanceTest {
                     scenes.optJSONObject(index)?.optString("narration") == expectedParagraphs[index]
                 },
             )
+            for (index in 0 until scenes.length()) {
+                val scene = scenes.getJSONObject(index)
+                assertEquals("Scene source did not default to free stock", "stock", scene.optString("source_type"))
+                assertTrue("Scene visual_goal is missing", scene.optString("visual_goal").isNotBlank())
+                assertTrue("Scene search keywords are missing", (scene.optJSONArray("keywords")?.length() ?: 0) > 0)
+                assertTrue("Scene style_anchor field is missing", scene.has("style_anchor"))
+                assertTrue("Scene deterministic seed is missing", scene.optInt("seed", -1) >= 0)
+            }
             val assignedVisuals = (0 until scenes.length()).map { index ->
                 scenes.optJSONObject(index)?.optString("visual").orEmpty()
             }
