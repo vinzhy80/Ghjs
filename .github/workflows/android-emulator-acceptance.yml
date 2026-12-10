@@ -108,7 +108,7 @@ jobs:
             test "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" = "x86_64"
             test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 35
 
-            ./gradlew --no-daemon --stacktrace \
+            ./android/gradlew --no-daemon --stacktrace \
               -PcontentStudioEnableX86_64EmulatorAbi=true \
               -Pandroid.testInstrumentationRunnerArguments.EXPECTED_TERMUX_ARCH=x86_64 \
               -Pandroid.testInstrumentationRunnerArguments.notClass=com.contentstudio.app.runtime.OpenRouterFreeChatUiAcceptanceTest \
@@ -117,7 +117,7 @@ jobs:
             if [ "$RUN_LIVE_PROVIDER" = "true" ]; then
               test -n "$OPENROUTER_API_KEY"
               test -n "$OPENROUTER_FREE_MODEL"
-              ./gradlew --no-daemon --stacktrace \
+              ./android/gradlew --no-daemon --stacktrace \
                 -PcontentStudioEnableX86_64EmulatorAbi=true \
                 -Pandroid.testInstrumentationRunnerArguments.EXPECTED_TERMUX_ARCH=x86_64 \
                 -Pandroid.testInstrumentationRunnerArguments.class=com.contentstudio.app.runtime.OpenRouterFreeChatUiAcceptanceTest \
