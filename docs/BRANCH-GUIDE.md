@@ -1,7 +1,7 @@
 # Branch Guide — Content Studio
 
 Diperbarui: 10 Desember 2026
-Baseline produk: `main@7e30be117aa277507a2a000bdf20fdb959d42351`
+Baseline produk: `main@35804bc4236236661de77fddc7106bd82edc3aab`
 Fase aktif: Fase 0 — IN PROGRESS / NOT ACCEPTED
 
 ## Snapshot terkini
@@ -12,9 +12,10 @@ Fase aktif: Fase 0 — IN PROGRESS / NOT ACCEPTED
 - PR #85 (AUD-150) merged sebagai `fdf42fd38b2fdc7a0d4de143983613d34c476726`; exact-head PR run `48446744629` dan post-merge Engine Tests `48447135519` SUCCESS. Compose instrumentation menguji Home → Chat UI → ChatController → Bridge → engine melalui loopback OpenAI-compatible SSE; fallback provider dimatikan.
 - PR #86 merged sebagai `7ddcc126ecb65c751bbf6c8d7d08733cab521426`; exact-head PR run `48447268158` dan post-merge run `48447928987` SUCCESS. Test menjaga sesi/workspace lama, membuat sesi QA terpisah, dan menghapus hanya sesi QA.
 - PR #87 (AUD-151) merged sebagai `654b7eda6fba0c82d6c428f8dc7dc414f53b4ec7`; exact-head PR run `48448948955` dan post-merge run `48449296374` SUCCESS. Instrumentation menguji Edge neural TTS gratis → FFprobe → render FFmpeg dengan visual lokal → audio non-silent → Gallery.
-- PR #88 (AUD-152) merged sebagai `7e30be117aa277507a2a000bdf20fdb959d42351`; exact-head push runs `48449912214` / `48449894983` dan post-merge run `48450347383` SUCCESS. Edge TTS dipin ke 7.4.2, versi runtime diverifikasi, dan kegagalan instalasi ditangani fail-closed dengan HTTP 503; Python 285/285, Node 91/91, Kotlin production compile, JVM tests, instrumentation-source compile lulus.
+- PR #88 (AUD-152) merged sebagai `7e30be117aa277507a2a000bdf20fdb959d42351`; exact-head push runs `48449912214` / `48449894983` dan post-merge run `48450347383` SUCCESS. Edge TTS dipin ke 7.4.2, versi runtime diverifikasi, dan kegagalan instalasi ditangani fail-closed dengan HTTP 503.
+- PR #89 (AUD-153) merged sebagai `35804bc4236236661de77fddc7106bd82edc3aab`; exact-head PR run `48451206333` dan push run `48451147979` SUCCESS. Chat UI test memaksa tiga Master CLI tool calls (project create, script set, split-scenes), memverifikasi tool results dan artefak proyek/script/scenes. Post-merge run `48451567941` masih queued pada checkpoint ini.
 - PR terbuka terakhir: 0. Branch audit/QA/remediation lama tetap arsip; jangan merge atau hapus massal. Rekonsiliasi patch unik sebelum pruning.
-- Seluruh test baru (#85/#87) baru dikompilasi CI; belum dieksekusi pada perangkat. Physical ARM64 acceptance sesudah PR #82 belum berhasil diulang; dua percobaan Test Lab terakhir ditolak sebelum alokasi perangkat dengan `TEST_QUOTA_EXCEEDED`.
+- Seluruh test baru (#85/#87/#89) baru dikompilasi CI; belum dieksekusi pada perangkat. Physical ARM64 acceptance sesudah PR #82 belum berhasil diulang; dua percobaan Test Lab terakhir ditolak sebelum alokasi perangkat dengan `TEST_QUOTA_EXCEEDED`.
 - Edge TTS memerlukan internet; tidak memakai API key/provider berbayar, tetapi bukan TTS offline dan bergantung pada layanan pihak ketiga.
 - Satu OpenRouter free run `48310129918` membuktikan satu request aktual dengan cost 0 dan kuota tidak berubah; bukan bukti seluruh UI workflow atau semua kondisi fallback/kuota.
 - Fase 0 IN PROGRESS / NOT ACCEPTED; Fase 1 belum diotorisasi. APK release/build bukan prioritas sebelum core acceptance lulus. Tidak menggunakan progress/readiness scorecard numerik.
