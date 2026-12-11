@@ -9,7 +9,7 @@ import org.junit.Test
 class BootstrapAptSecurityTest {
 
     @Test
-    fun androidRuntimeUsesTermuxRunpathAndKeepsExecShimWithoutOverridingLoaderSearch() {
+    fun androidRuntimeResolvesRelocatedTermuxLibrariesFromAppPrivatePrefix() {
         val filesDir = "/data/user/0/com.contentstudio.app/files"
         val prefix = "$filesDir/usr"
         val paths = BootstrapInstaller.Paths(
@@ -21,7 +21,7 @@ class BootstrapAptSecurityTest {
 
         val environment = LinuxRuntimeManager.buildEnvironment(paths, context = null)
 
-        assertFalse(environment.containsKey("LD_LIBRARY_PATH"))
+        assertEquals("$prefix/lib", environment["LD_LIBRARY_PATH"])
         assertEquals("$prefix/lib/libtermux-exec.so", environment["LD_PRELOAD"])
     }
     @Test

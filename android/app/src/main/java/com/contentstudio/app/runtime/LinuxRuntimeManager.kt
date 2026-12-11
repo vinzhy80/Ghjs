@@ -463,8 +463,10 @@ object LinuxRuntimeManager {
             "PREFIX" to paths.prefixDir,
             "HOME" to paths.homeDir,
             "PATH" to "${paths.prefixDir}/bin:${paths.prefixDir}/bin/applets:/system/bin",
-            // Termux packages for Android 7+ resolve private libraries through DT_RUNPATH.
-            // Keep LD_LIBRARY_PATH unset so it cannot override package-specific loader paths.
+            // Bootstrap ELF files retain the official absolute RUNPATH
+            // (/data/data/com.termux/files/usr/lib), but this app relocates the prefix
+            // under filesDir. Resolve private shared libraries from the app prefix.
+            "LD_LIBRARY_PATH" to "${paths.prefixDir}/lib",
             "LD_PRELOAD" to "${paths.prefixDir}/lib/libtermux-exec.so",
             "TERMUX_PREFIX" to paths.prefixDir,
             "TERMUX__PREFIX" to paths.prefixDir,
