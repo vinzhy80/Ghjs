@@ -25,32 +25,22 @@ class WikimediaSearchTests(unittest.TestCase):
             }
         }
 
-        class Response:
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *_args):
-                return False
-
-            def read(self):
-                return json.dumps(payload).encode("utf-8")
-
         captured = {}
 
-        def fake_open(request, timeout):
-            captured["request"] = request
-            captured["timeout"] = timeout
-            return Response()
+        def fake_request(url, **kwargs):
+            captured["url"] = url
+            captured.update(kwargs)
+            return json.dumps(payload).encode("utf-8")
 
-        with patch("engine.fetch._safe_urlopen", side_effect=fake_open):
+        with patch.object(media_fetcher, "_curl_request", side_effect=fake_request):
             results = media_fetcher._search_wikimedia("nature landscape", 4)
 
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["provider"], "wikimedia")
         self.assertEqual(results[0]["downloadUrl"], "https://upload.wikimedia.org/landscape.jpg")
         self.assertEqual(captured["timeout"], 15)
-        self.assertIn("ContentStudio", captured["request"].get_header("User-agent"))
-        query = urllib.parse.parse_qs(urllib.parse.urlsplit(captured["request"].full_url).query)
+        self.assertEqual(captured["headers"]["User-Agent"], "ContentStudio/3.6 (Wikimedia Commons media search)")
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(captured["url"]).query)
         self.assertEqual(query["gsrnamespace"], ["6"])
         self.assertEqual(query["gsrsearch"], ["nature landscape"])
 

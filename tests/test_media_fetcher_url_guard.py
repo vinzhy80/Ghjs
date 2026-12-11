@@ -11,12 +11,12 @@ class MediaDownloadUrlGuardTests(unittest.TestCase):
 
     def test_accepts_https_url_with_public_dns_and_preserves_input(self):
         url = "https://media.example.org/video.mp4?token=opaque"
-        with patch("engine.fetch.socket.getaddrinfo", side_effect=self.public_dns):
+        with patch("engine.public_network.socket.getaddrinfo", side_effect=self.public_dns):
             self.assertEqual(media_fetcher._validate_media_download_url(url), url)
 
     def test_accepts_public_ip_literal_without_dns_lookup(self):
         url = "https://93.184.216.34/video.mp4"
-        with patch("engine.fetch.socket.getaddrinfo") as resolver:
+        with patch("engine.public_network.socket.getaddrinfo") as resolver:
             self.assertEqual(media_fetcher._validate_media_download_url(url), url)
             resolver.assert_not_called()
 
@@ -40,12 +40,12 @@ class MediaDownloadUrlGuardTests(unittest.TestCase):
             (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443)),
             (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.7", 443)),
         ]
-        with patch("engine.fetch.socket.getaddrinfo", return_value=mixed):
+        with patch("engine.public_network.socket.getaddrinfo", return_value=mixed):
             with self.assertRaisesRegex(ValueError, "non-publik"):
                 media_fetcher._validate_media_download_url("https://mixed.example.org/media")
 
     def test_dns_failure_fails_closed(self):
-        with patch("engine.fetch.socket.getaddrinfo", side_effect=OSError("DNS unavailable")):
+        with patch("engine.public_network.socket.getaddrinfo", side_effect=OSError("DNS unavailable")):
             with self.assertRaisesRegex(ValueError, "tidak dapat di-resolve"):
                 media_fetcher._validate_media_download_url("https://missing.example.org/media")
 

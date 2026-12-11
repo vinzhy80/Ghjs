@@ -105,25 +105,24 @@ class YtDlpAtomicUpdateTests(unittest.TestCase):
             }]
         }
 
-        class Response:
-            def __enter__(self):
-                return self
+        captured = {}
 
-            def __exit__(self, *_args):
-                return False
+        def fake_request(url, **kwargs):
+            captured["url"] = url
+            captured.update(kwargs)
+            return json.dumps(payload).encode("utf-8")
 
-            def read(self):
-                return json.dumps(payload).encode("utf-8")
-
-        with patch("engine.fetch._safe_urlopen", return_value=Response()) as safe_open:
+        with patch.object(media_fetcher, "_curl_request", side_effect=fake_request) as curl_request:
             url, actual_digest, size = media_fetcher._get_ytdlp_release_asset()
-            safe_open.assert_called_once()
+            curl_request.assert_called_once()
         self.assertTrue(url.startswith("https://github.com/yt-dlp/yt-dlp/releases/download/"))
         self.assertEqual(actual_digest, digest)
         self.assertEqual(size, 3000000)
+        self.assertEqual(captured["timeout"], 20)
+        self.assertEqual(captured["headers"]["Accept"], "application/vnd.github+json")
 
         payload["assets"][0]["digest"] = ""
-        with patch("engine.fetch._safe_urlopen", return_value=Response()):
+        with patch.object(media_fetcher, "_curl_request", return_value=json.dumps(payload).encode("utf-8")):
             with self.assertRaisesRegex(RuntimeError, "SHA-256 digest"):
                 media_fetcher._get_ytdlp_release_asset()
 

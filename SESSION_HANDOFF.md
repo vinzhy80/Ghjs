@@ -1602,3 +1602,13 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Parent `25cc798f` Engine tests: PR and push both SUCCESS; Python 313, Node 91, Kotlin/JVM/instrumentation source compile pass.
 - Remaining blockers: live external free-provider Chat UI, physical ARM64, YouTube extraction, automatic router run proof, playback/delete/retry and app/Bridge restart in one uninterrupted generated-project flow. Phase 0 not accepted; release APK deferred.
 - Update this handoff and project memory with each durable test/source batch.
+
+
+## LOG checkpoint — 11 December 2026 — Python TLS native crash remediation
+
+- PR #90 current parent: `f2e4e86829e3229e602ea48619052d10d105edb1`; baseline main `ce067d4e411948d68f4706f663eed83d253958a3`; branch `test/phase0-live-provider-ui-acceptance-20261210`; open/unmerged.
+- Failed emulator run `48676065764` (head `562a0a`), artifact `16470635705`: JUnit 5 passed / 2 failed. Chat assertion was stale. Two separate Python 3.14 media acquisition paths aborted with Scudo corrupted chunk/SIGABRT 134 in libcrypto/libssl/_ssl.
+- New source patch removes direct Python urllib/_ssl use from media_fetcher and stock_worker, including the hidden TLS import through URL validation. Network calls now use curl via the public-IP-pinning proxy; initial URL and redirects are checked, API redirects disabled, downloads size-capped and atomically staged, yt-dlp SHA-256 verification preserved.
+- Regression updates/addition: curl transport policy, updater metadata, Wikimedia, stock worker and URL validator tests. Current exact-head execution pending.
+- Next: run Engine Tests and emulator acceptance on new commit, confirm Termux curl exists, read JUnit + full logcat. Scudo is not closed until the updated device test demonstrates no recurrence.
+- Previous emulator pass 7/7 at head `3667a648` is valid for that older test head only. Automatic stock-router change at `1600227b` still awaits its own emulator evidence. Phase 0 NOT ACCEPTED, no APK release.

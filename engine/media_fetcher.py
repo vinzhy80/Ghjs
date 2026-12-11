@@ -68,6 +68,105 @@ def _log_step(message: str) -> None:
     sys.stderr.write(f"[STEP] {message}\n")
     sys.stderr.flush()
 
+
+
+def _curl_env(proxy_url: str) -> dict:
+    env = os.environ.copy()
+    for key in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+        env[key] = proxy_url
+    env["NO_PROXY"] = ""
+    env["no_proxy"] = ""
+    return env
+
+
+def _curl_args(curl_bin: str, proxy_url: str, timeout: float, headers: Optional[dict] = None) -> list:
+    duration = max(1.0, float(timeout))
+    args = [
+        curl_bin, "-q", "--silent", "--show-error", "--fail",
+        "--connect-timeout", str(min(15.0, duration)),
+        "--max-time", str(duration),
+        "--proxy", proxy_url, "--noproxy", "",
+        "--proto", "=http,https",
+    ]
+    for name, value in (headers or {}).items():
+        args.extend(["--header", f"{name}: {value}"])
+    return args
+
+
+def _curl_request(url: str, *, headers: Optional[dict] = None,
+                  timeout: float = 15, max_bytes: int = 8 * 1024 * 1024) -> bytes:
+    """Fetch bounded public HTTP metadata without loading Python TLS/OpenSSL."""
+    if not isinstance(max_bytes, int) or max_bytes < 1:
+        raise ValueError("Batas ukuran respons HTTP tidak valid")
+    from engine.public_network import resolve_public_http_target
+    resolve_public_http_target(url)
+    curl_bin = shutil.which("curl")
+    if not curl_bin:
+        raise RuntimeError("curl tidak tersedia pada runtime Termux; instal paket curl")
+    with PublicEgressProxy() as proxy:
+        args = _curl_args(curl_bin, proxy.proxy_url, timeout, headers)
+        args.extend(["--max-filesize", str(max_bytes), "--output", "-", url])
+        result = subprocess.run(
+            args, capture_output=True, text=False,
+            timeout=float(timeout) + 10.0, env=_curl_env(proxy.proxy_url), check=False,
+        )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or b"curl request failed").decode("utf-8", errors="replace").strip()[:300]
+        raise RuntimeError(f"HTTP request gagal (curl exit {result.returncode}): {detail}")
+    body = result.stdout or b""
+    if not body:
+        raise RuntimeError("Respons HTTP kosong")
+    if len(body) > max_bytes:
+        raise RuntimeError("Respons HTTP melampaui batas ukuran")
+    return body
+
+
+def _curl_download(url: str, destination: Path, *, headers: Optional[dict] = None,
+                   timeout: float = 60, max_bytes: int = 64 * 1024 * 1024) -> int:
+    """Download through the public-IP-pinning proxy and atomically publish."""
+    if not isinstance(max_bytes, int) or max_bytes < 1:
+        raise ValueError("Batas ukuran unduhan tidak valid")
+    from engine.public_network import resolve_public_http_target
+    resolve_public_http_target(url)
+    curl_bin = shutil.which("curl")
+    if not curl_bin:
+        raise RuntimeError("curl tidak tersedia pada runtime Termux; instal paket curl")
+    target = Path(destination)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(prefix="." + target.name + ".curl-", suffix=".part", dir=str(target.parent))
+    os.close(fd)
+    staged = Path(temp_name)
+    try:
+        with PublicEgressProxy() as proxy:
+            args = _curl_args(curl_bin, proxy.proxy_url, timeout, headers)
+            args.extend([
+                "--location", "--max-redirs", "8", "--proto-redir", "=http,https",
+                "--max-filesize", str(max_bytes), "--output", str(staged), url,
+            ])
+            result = subprocess.run(
+                args, capture_output=True, text=False,
+                timeout=float(timeout) + 15.0, env=_curl_env(proxy.proxy_url), check=False,
+            )
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout or b"curl download failed").decode("utf-8", errors="replace").strip()[:300]
+            raise RuntimeError(f"Unduhan HTTP gagal (curl exit {result.returncode}): {detail}")
+        size = staged.stat().st_size if staged.exists() else 0
+        if size <= 0:
+            raise RuntimeError("Unduhan HTTP menghasilkan file kosong")
+        if size > max_bytes:
+            raise RuntimeError("Unduhan HTTP melampaui batas ukuran")
+        with staged.open("rb+") as stream:
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(str(staged), str(target))
+        return size
+    finally:
+        try:
+            staged.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def _ensure_cache_bin() -> Path:
     cache_dir = Path(os.getenv("HOME", "~")) / ".cache" / "bin"
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -75,66 +174,37 @@ def _ensure_cache_bin() -> Path:
 
 def _download_file(url: str, dest: Path, timeout: int = 30,
                    max_bytes: int = 64 * 1024 * 1024) -> None:
-    """Bounded streaming download. Caller owns the staging path and publication."""
-    import urllib.request
-    from engine.fetch import _safe_urlopen
-
+    """Bounded HTTPS download through curl and PublicEgressProxy."""
     _log_step(f"Downloading {url} → {dest}")
-    request = urllib.request.Request(
-        url,
+    size = _curl_download(
+        url, Path(dest),
         headers={"User-Agent": "ContentStudio/3.6 (media acquisition)"},
+        timeout=timeout, max_bytes=max_bytes,
     )
-    total = 0
-    with _safe_urlopen(request, timeout=timeout) as resp, open(dest, "wb") as out:
-        headers = getattr(resp, "headers", None)
-        raw_length = headers.get("Content-Length") if headers is not None else None
-        if raw_length not in (None, ""):
-            try:
-                declared_length = int(raw_length)
-            except (TypeError, ValueError) as exc:
-                raise RuntimeError("Download Content-Length is invalid") from exc
-            if declared_length < 0 or declared_length > max_bytes:
-                raise ValueError("Download exceeds configured size limit")
-        while True:
-            chunk = resp.read(1024 * 1024)
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > max_bytes:
-                raise ValueError("Download exceeds configured size limit")
-            out.write(chunk)
-        out.flush()
-        os.fsync(out.fileno())
-    if total <= 0:
-        raise RuntimeError("Download returned an empty artifact")
-    _log_step(f"Saved {dest.name} ({total} bytes)")
+    _log_step(f"Saved {Path(dest).name} ({size} bytes)")
+
 
 # ---------------------------------------------------------------------------
 # yt‑dlp setup
 # ---------------------------------------------------------------------------
 
 def _get_ytdlp_release_asset() -> tuple[str, str, int]:
-    """Resolve the official release asset and GitHub-published SHA-256 digest."""
-    import urllib.request
+    """Resolve official release asset and GitHub-published SHA-256 digest."""
     api_url = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
-    from engine.fetch import _safe_urlopen
-
-    request = urllib.request.Request(
+    raw = _curl_request(
         api_url,
-        headers={
-            "Accept": "application/vnd.github+json",
-            "User-Agent": "ContentStudio/3.6 (yt-dlp update metadata)",
-        },
+        headers={"Accept": "application/vnd.github+json",
+                 "User-Agent": "ContentStudio/3.6 (yt-dlp update metadata)"},
+        timeout=20, max_bytes=4 * 1024 * 1024,
     )
-    with _safe_urlopen(request, timeout=20) as response:
-        release = json.loads(response.read().decode("utf-8"))
+    try:
+        release = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("GitHub yt-dlp release metadata is not valid JSON") from exc
     if not isinstance(release, dict) or not isinstance(release.get("assets"), list):
         raise RuntimeError("GitHub yt-dlp release metadata is invalid")
-    asset = next(
-        (item for item in release["assets"]
-         if isinstance(item, dict) and item.get("name") == "yt-dlp"),
-        None,
-    )
+    asset = next((item for item in release["assets"]
+                  if isinstance(item, dict) and item.get("name") == "yt-dlp"), None)
     if not asset:
         raise RuntimeError("Official yt-dlp release asset is missing")
     url = str(asset.get("browser_download_url") or "")
@@ -148,9 +218,8 @@ def _get_ytdlp_release_asset() -> tuple[str, str, int]:
     if not re.fullmatch(r"sha256:[0-9a-fA-F]{64}", digest):
         raise RuntimeError("GitHub release does not provide a valid SHA-256 digest")
     if size < 100 * 1024 or size > 64 * 1024 * 1024:
-        raise RuntimeError("Official yt-dlp asset size is outside the allowed range")
+        raise RuntimeError("Official yt-dlp release asset size is outside the allowed range")
     return url, digest.split(":", 1)[1].lower(), size
-
 
 def _sha256_file(path: Path) -> str:
     """Use Termux coreutils instead of loading OpenSSL libcrypto into Android Python."""
@@ -237,230 +306,67 @@ def update_ytdlp() -> None:
 # ---------------------------------------------------------------------------
 
 def _search_wikimedia(query: str, limit: int):
-    import urllib.request
     params = {
-        "action": "query",
-        "format": "json",
-        "generator": "search",
-        "gsrsearch": query,
-        "gsrlimit": limit,
-        "prop": "imageinfo",
-        "iiprop": "url|size|metadata",
-        "iiurlwidth": 400,
+        "action": "query", "format": "json", "generator": "search",
+        "gsrsearch": query, "gsrlimit": limit, "prop": "imageinfo",
+        "iiprop": "url|size|metadata", "iiurlwidth": 400, "gsrnamespace": 6,
     }
-    params["gsrnamespace"] = 6
     url = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode(params)
-    request = urllib.request.Request(
-        url,
-        headers={"User-Agent": "ContentStudio/3.6 (Wikimedia Commons media search)"},
-    )
     _log_step(f"Wikimedia search: {query}")
-    from engine.fetch import _safe_urlopen
-    with _safe_urlopen(request, timeout=15) as resp:
-        data = json.load(resp)
+    raw = _curl_request(
+        url, headers={"User-Agent": "ContentStudio/3.6 (Wikimedia Commons media search)"},
+        timeout=15, max_bytes=4 * 1024 * 1024,
+    )
+    data = json.loads(raw.decode("utf-8"))
     results = []
     for page in data.get("query", {}).get("pages", {}).values():
         img = page.get("imageinfo", [{}])[0]
         results.append({
-            "id": str(page.get("pageid")),
-            "provider": "wikimedia",
-            "type": "photo",
-            "title": page.get("title", ""),
-            "thumbnailUrl": img.get("thumburl", ""),
-            "downloadUrl": img.get("url", ""),
-            "width": img.get("width", 0),
-            "height": img.get("height", 0),
-            "durationSec": 0,
-            "author": "",
+            "id": str(page.get("pageid")), "provider": "wikimedia", "type": "photo",
+            "title": page.get("title", ""), "thumbnailUrl": img.get("thumburl", ""),
+            "downloadUrl": img.get("url", ""), "width": img.get("width", 0),
+            "height": img.get("height", 0), "durationSec": 0, "author": "",
         })
     return results[:limit]
 
+
 def _search_pexels(query: str, limit: int, key: str):
-    import urllib.request
     url = f"https://api.pexels.com/v1/search?query={urllib.parse.quote(query)}&per_page={limit}"
-    req = urllib.request.Request(
-        url,
-        headers={
-            "Authorization": key,
-            "User-Agent": "ContentStudio/3.6 (Pexels stock search)",
-        },
-    )
     _log_step("Pexels search")
-    from engine.fetch import _safe_urlopen
-    with _safe_urlopen(req, timeout=15) as resp:
-        data = json.load(resp)
+    raw = _curl_request(
+        url, headers={"Authorization": key, "User-Agent": "ContentStudio/3.6 (Pexels stock search)"},
+        timeout=15, max_bytes=4 * 1024 * 1024,
+    )
+    data = json.loads(raw.decode("utf-8"))
     results = []
     for photo in data.get("photos", []):
         results.append({
-            "id": str(photo.get("id")),
-            "provider": "pexels",
-            "type": "photo",
-            "title": photo.get("url", ""),
-            "thumbnailUrl": photo.get("src", {}).get("medium", ""),
-            "downloadUrl": photo.get("src", {}).get("original", ""),
-            "width": photo.get("width", 0),
-            "height": photo.get("height", 0),
-            "durationSec": 0,
-            "author": photo.get("photographer", ""),
+            "id": str(photo.get("id")), "provider": "pexels", "type": "photo",
+            "title": photo.get("url", ""), "thumbnailUrl": photo.get("src", {}).get("medium", ""),
+            "downloadUrl": photo.get("src", {}).get("original", ""), "width": photo.get("width", 0),
+            "height": photo.get("height", 0), "durationSec": 0, "author": photo.get("photographer", ""),
         })
     return results[:limit]
 
+
 def _search_pixabay(query: str, limit: int, key: str):
-    import urllib.request
     params = {"key": key, "q": query, "per_page": limit, "image_type": "photo"}
     url = "https://pixabay.com/api/?" + urllib.parse.urlencode(params)
-    request = urllib.request.Request(
-        url,
-        headers={"User-Agent": "ContentStudio/3.6 (Pixabay stock search)"},
-    )
     _log_step("Pixabay search")
-    from engine.fetch import _safe_urlopen
-    with _safe_urlopen(request, timeout=15) as resp:
-        data = json.load(resp)
+    raw = _curl_request(
+        url, headers={"User-Agent": "ContentStudio/3.6 (Pixabay stock search)"},
+        timeout=15, max_bytes=4 * 1024 * 1024,
+    )
+    data = json.loads(raw.decode("utf-8"))
     results = []
     for hit in data.get("hits", []):
         results.append({
-            "id": str(hit.get("id")),
-            "provider": "pixabay",
-            "type": "photo",
-            "title": hit.get("tags", ""),
-            "thumbnailUrl": hit.get("previewURL", ""),
-            "downloadUrl": hit.get("largeImageURL", ""),
-            "width": hit.get("imageWidth", 0),
-            "height": hit.get("imageHeight", 0),
-            "durationSec": 0,
-            "author": hit.get("user", ""),
+            "id": str(hit.get("id")), "provider": "pixabay", "type": "photo",
+            "title": hit.get("tags", ""), "thumbnailUrl": hit.get("previewURL", ""),
+            "downloadUrl": hit.get("largeImageURL", ""), "width": hit.get("imageWidth", 0),
+            "height": hit.get("imageHeight", 0), "durationSec": 0, "author": hit.get("user", ""),
         })
     return results[:limit]
-
-def _search_ytdlp(query: str, limit: int):
-    """Search YouTube through the same isolated public-egress boundary as downloads."""
-    cache_bin = _ensure_cache_bin()
-    ytdlp = cache_bin / "yt-dlp"
-    if not ytdlp.exists():
-        _log_step("yt‑dlp not found – running update‑ytdlp first")
-        update_ytdlp()
-
-    child_env = os.environ.copy()
-    safe_args = [
-        str(ytdlp),
-        "--ignore-config",
-        "--socket-timeout", "20",
-        "--retries", "1",
-        "--extractor-retries", "1",
-        f"ytsearch{limit}:{query}",
-        "--dump-json",
-        "--skip-download",
-        "--no-warnings",
-    ]
-    try:
-        with PublicEgressProxy() as proxy:
-            child_env["HTTP_PROXY"] = proxy.proxy_url
-            child_env["HTTPS_PROXY"] = proxy.proxy_url
-            child_env["ALL_PROXY"] = proxy.proxy_url
-            child_env["http_proxy"] = proxy.proxy_url
-            child_env["https_proxy"] = proxy.proxy_url
-            child_env["all_proxy"] = proxy.proxy_url
-            child_env["NO_PROXY"] = ""
-            child_env["no_proxy"] = ""
-            cmd = safe_args[:1] + ["--proxy", proxy.proxy_url] + safe_args[1:]
-            _log_step(f"yt‑dlp search command: {' '.join(cmd)}")
-            proc = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=120,
-                check=False,
-                env=child_env,
-            )
-    except subprocess.TimeoutExpired as exc:
-        raise RuntimeError("Pencarian yt-dlp melewati batas waktu 120 detik") from exc
-
-    if proc.returncode != 0:
-        detail = (proc.stderr or proc.stdout or "unknown error").strip()[:240]
-        raise RuntimeError("Pencarian yt-dlp gagal: " + detail)
-
-    results = []
-    for line in proc.stdout.splitlines():
-        try:
-            entry = json.loads(line)
-            if not isinstance(entry, dict) or not entry.get("id"):
-                continue
-            results.append({
-                "id": entry.get("id", ""),
-                "provider": "yt-dlp",
-                "type": "video",
-                "title": entry.get("title", ""),
-                "thumbnailUrl": entry.get("thumbnail", ""),
-                "downloadUrl": f"https://www.youtube.com/watch?v={entry.get('id')}",
-                "width": 0,
-                "height": 0,
-                "durationSec": entry.get("duration", 0),
-                "author": entry.get("uploader", ""),
-            })
-        except (TypeError, ValueError):
-            continue
-    return results[:limit]
-
-def search(args):
-    parser = argparse.ArgumentParser(prog="media_fetcher.py search")
-    parser.add_argument("--query", required=True)
-    parser.add_argument("--source", default="auto", choices=["auto", "ytdlp", "wikimedia", "pexels", "pixabay"])
-    parser.add_argument("--type", default="photo", choices=["video", "photo", "audio"])
-    parser.add_argument("--orientation", default="all", choices=["portrait", "landscape", "all"])
-    parser.add_argument("--limit", type=int, default=8)
-    opts = parser.parse_args(args)
-
-    pexels_key, pixabay_key = _load_stock_keys()
-    
-    results = []
-    sources = []
-    if opts.source == "auto":
-        sources = ["ytdlp", "wikimedia", "pexels", "pixabay"]
-    else:
-        sources = [opts.source]
-
-    for src in sources:
-        try:
-            if src == "wikimedia" and opts.type == "photo":
-                results.extend(_search_wikimedia(opts.query, opts.limit))
-            elif src == "pexels" and pexels_key and opts.type == "photo":
-                results.extend(_search_pexels(opts.query, opts.limit, pexels_key))
-            elif src == "pixabay" and pixabay_key and opts.type == "photo":
-                results.extend(_search_pixabay(opts.query, opts.limit, pixabay_key))
-            elif src == "ytdlp" and opts.type == "video":
-                results.extend(_search_ytdlp(opts.query, opts.limit))
-        except Exception as e:
-            _log_step(f"Error during {src} search: {e}")
-
-    # Trim to limit overall
-    results = results[: opts.limit]
-    json.dump(results, sys.stdout, ensure_ascii=False, indent=2)
-    sys.stdout.flush()
-
-def _stock_media_keys_path() -> Path:
-    """Resolve the shared Bridge/Python stock-media key file.
-
-    The explicit Bridge path wins. Standalone engine use prefers the
-    ContentStudio canonical path, then reads the legacy ~/.cache file only
-    when no canonical file exists, preserving existing user installations.
-    """
-    home = Path(os.getenv("HOME", "~")).expanduser()
-    explicit = str(os.getenv("CONTENTSTUDIO_MEDIA_KEYS_FILE") or "").strip()
-    if explicit:
-        preferred = Path(explicit).expanduser()
-        if preferred.is_file():
-            return preferred
-        legacy = home / ".cache" / "media_keys.json"
-        return legacy if legacy.is_file() else preferred
-
-    root = str(os.getenv("CONTENTSTUDIO_ROOT") or "").strip()
-    content_root = Path(root).expanduser() if root else home / "ContentStudio"
-    canonical = content_root / ".cache" / "media_keys.json"
-    legacy = home / ".cache" / "media_keys.json"
-    if canonical.is_file() or not legacy.is_file():
-        return canonical
-    return legacy
 
 
 def _load_stock_keys() -> tuple:
@@ -656,8 +562,8 @@ def _validate_media_download_url(raw_url: str) -> str:
     if (not url or url != raw_url or len(url) > 4096
             or any(ord(char) < 32 or ord(char) == 127 for char in url)):
         raise ValueError("URL unduhan kosong, terlalu panjang, atau mengandung karakter kontrol")
-    from engine.fetch import _resolve_public_http_target
-    parsed, _pinned_ip = _resolve_public_http_target(url)
+    from engine.public_network import resolve_public_http_target
+    parsed, _pinned_ip = resolve_public_http_target(url)
     default_port = 443 if parsed.scheme == "https" else 80
     port = parsed.port if parsed.port is not None else default_port
     if port != default_port:

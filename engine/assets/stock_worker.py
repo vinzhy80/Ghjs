@@ -28,7 +28,6 @@ import json
 import shutil
 import subprocess
 import tempfile
-import urllib.request
 from typing import Any, Dict, List, Optional
 
 from engine.runtime import get_ffmpeg_bin
@@ -144,56 +143,21 @@ MAX_STOCK_ASSET_BYTES = 512 * 1024 * 1024
 
 def _download(url: str, dest: str, timeout: int = 90,
               max_bytes: int = MAX_STOCK_ASSET_BYTES) -> None:
-    """Stream public stock media into a same-directory temp file before publish.
-
-    Python-owned requests use the pinned-IP transport, validating every
-    redirect and refusing proxy-environment overrides.
-    """
-    from engine.fetch import _safe_urlopen
-
+    """Download public stock media with shared curl + pinned egress proxy."""
     if not isinstance(max_bytes, int) or max_bytes < 1024:
         raise ValueError("Batas ukuran unduhan media tidak valid")
-    req = urllib.request.Request(url, headers={"User-Agent": "ContentStudio/3.6"})
-    target = os.path.abspath(dest)
-    parent = os.path.dirname(target) or "."
-    os.makedirs(parent, exist_ok=True)
-    fd, staged = tempfile.mkstemp(prefix=".stock-download-", suffix=".part", dir=parent)
+    from engine.media_fetcher import _download_file
+    _download_file(url, Path(dest), timeout=timeout, max_bytes=max_bytes)
     try:
-        total = 0
-        with _safe_urlopen(req, timeout=timeout) as resp:
-            headers = getattr(resp, "headers", None)
-            raw_length = headers.get("Content-Length") if headers is not None else None
-            if raw_length not in (None, ""):
-                try:
-                    declared_length = int(raw_length)
-                except (TypeError, ValueError) as exc:
-                    raise RuntimeError("Content-Length unduhan media tidak valid") from exc
-                if declared_length < 0 or declared_length > max_bytes:
-                    raise RuntimeError("Unduhan media melampaui batas ukuran")
-            output = os.fdopen(fd, "wb")
-            fd = -1
-            with output as stream:
-                while True:
-                    chunk = resp.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    total += len(chunk)
-                    if total > max_bytes:
-                        raise RuntimeError("Unduhan media melampaui batas ukuran")
-                    stream.write(chunk)
-                stream.flush()
-                os.fsync(stream.fileno())
-        if total < 1024:
-            raise RuntimeError("Ukuran unduhan terlalu kecil")
-        os.replace(staged, target)
-    finally:
-        if fd >= 0:
-            os.close(fd)
-        try:
-            if os.path.exists(staged):
-                os.unlink(staged)
-        except OSError:
-            pass
+        total = os.path.getsize(dest)
+    except OSError as exc:
+        raise RuntimeError("File hasil unduhan stok tidak dapat dibaca") from exc
+    if total < 1024:
+        raise RuntimeError("Ukuran unduhan terlalu kecil")
+    if total > max_bytes:
+        raise RuntimeError("Unduhan media melampaui batas ukuran")
+
+
 
 
 def _normalize_image(file_path: str, aspect_ratio: str) -> None:

@@ -1354,3 +1354,15 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Still open: automatic `resolve-assets` in same Chat UI journey (new run pending); external live zero-cost provider UI/Master CLI; physical Android ARM64 acceptance; YouTube extraction under a non-bot-challenged network; playback/delete/retry in the same flow. App and Bridge restarts are currently validated in separate instrumentation tests, not yet the same generated-project journey.
 - Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; release APK deferred; no numeric readiness score.
 - Keep working on this same PR branch. Continue updating this file and `SESSION_HANDOFF.md` after each durable batch.
+
+
+## Native crash remediation — LOG checkpoint, 11 December 2026 (Jakarta)
+
+- Baseline: main `ce067d4e411948d68f4706f663eed83d253958a3`. PR #90 remains OPEN / UNMERGED. Single branch: `test/phase0-live-provider-ui-acceptance-20261210`. Source parent: `f2e4e86829e3229e602ea48619052d10d105edb1`.
+- Evidence: emulator run `48676065764` at older head `562a0a473f3462b3b86f337ab9a29bac087a61ca`, artifact `16470635705`, JUnit 7 total / 5 pass / 2 fail. One failure was a stale Chat test response assertion. The media updater and download produced genuine Python 3.14 native Scudo SIGABRT 134, corrupted chunk header, stack in `libcrypto.so.3` / `libssl.so.3` / `_ssl.cpython-314-x86_64-linux-android.so`.
+- Source patch prepared in the new commit: remove every direct `engine.fetch`, `urllib.request`, and `_safe_urlopen` reference from `engine/media_fetcher.py` and `engine/assets/stock_worker.py`. URL validation uses the TLS-free `engine.public_network.resolve_public_http_target`.
+- HTTPS metadata/search and asset downloads now use external `curl` through `PublicEgressProxy`, keeping public-address validation and proxy destination/redirect validation. API calls do not follow redirects so Authorization headers cannot leak to another host. File downloads allow HTTP(S) redirects only, enforce byte limits, stage in the destination directory, fsync and atomically replace. yt-dlp official URL, exact size, SHA-256 and executable/version checks remain.
+- New tests: `tests/test_media_fetcher_curl_transport.py`; updated updater metadata, Wikimedia, stock-worker download-security and URL-guard tests. Exact-head tests have not run yet.
+- Prior auto-router CI: head `1600227b` Engine Tests success (run `48676942557`); emulator `48676942465` remained in instrumentation at last query. Docs-head emulator `48677159475` remained in instrumentation; docs-head Engine run `48677159497` success. Do not infer run results from pending status.
+- Required acceptance after this commit: exact-head Engine Tests; emulator updater + controlled W3C download + stock resolve path; inspect complete JUnit/logcat and confirm no Scudo/corrupted chunk/SIGABRT. Also confirm `curl` is actually available in the installed Termux bootstrap. No Python TLS fallback.
+- Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 unauthorized. No release APK. No numeric readiness claim.
