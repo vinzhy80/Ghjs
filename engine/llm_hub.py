@@ -701,7 +701,7 @@ TOOL_SCHEMAS: List[Dict[str, Any]] = [
             "required": ["path"]}}},
     {"type": "function", "function": {
         "name": "run_studio_cli",
-        "description": "Menjalankan Master CLI ContentStudio (project, script, scene, media, render, dna).",
+        "description": "Menjalankan Master CLI ContentStudio untuk project, channel, template, script, scene, voice generate/master, audio/BGM, media assign, render, publish, DNA, dan memory.",
         "parameters": {"type": "object", "properties": {
             "args": {"type": "array", "items": {"type": "string"},
                      "description": "Argumen CLI, contoh: ['project','create','--name','demo']"}},

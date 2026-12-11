@@ -30,6 +30,17 @@ class ExplicitProviderRoutingTests(unittest.TestCase):
         self.assertIn("tidak tersedia", str(caught.exception))
         self.assertEqual(caught.exception.provider, "gemini")
 
+    def test_master_cli_tool_contract_exposes_voice_and_audio_commands(self):
+        tool = next(
+            item["function"]
+            for item in llm_hub.TOOL_SCHEMAS
+            if item.get("function", {}).get("name") == "run_studio_cli"
+        )
+        description = tool["description"].lower()
+        self.assertIn("voice generate/master", description)
+        self.assertIn("audio/bgm", description)
+        self.assertIn("media assign", description)
+
     def test_unconfigured_explicit_provider_falls_back_to_free_router_when_enabled(self):
         fallback = {
             "provider": "gemini",
