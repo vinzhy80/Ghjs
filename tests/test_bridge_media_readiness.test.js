@@ -39,6 +39,8 @@ test('yt-dlp readiness checks the same canonical cache path used by media_fetche
 });
 
 test('Termux bin fallback is accepted only when yt-dlp is an executable regular file', () => {
+  // Start clean so the canonical cache from the preceding test cannot win lookup.
+  fs.rmSync(path.join(home, '.cache'), { recursive: true, force: true });
   const fallback = path.join(prefix, 'bin', 'yt-dlp');
   fs.mkdirSync(path.dirname(fallback), { recursive: true });
   fs.writeFileSync(fallback, Buffer.alloc(12000));
