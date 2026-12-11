@@ -1608,3 +1608,16 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Validasi exact-head sedang berjalan: Engine Tests run `48702741718`; Android Emulator Acceptance run `48702741654` berstatus PENDING. Hasil terminal belum tersedia dan tidak boleh diklaim lulus.
 - Tindakan berikutnya: baca traceback exact-head `48702741718`; jika Python lulus, lanjutkan pemeriksaan Android compile dan emulator acceptance; setelah itu inspeksi hasil YouTube/media nyata. Tetap jangan membangun APK rilis.
 
+
+
+## Checkpoint — 11 Desember 2026 — stabilisasi transisi Chat UI
+
+- Branch tunggal: `test/phase0-live-provider-ui-acceptance-20261210`, PR #90 tetap OPEN / belum merge. Baseline `main` tetap `ce067d4e411948d68f4706f663eed83d253958a3`.
+- Perbaikan fixture bootstrap yt-dlp sebelumnya tervalidasi di Engine Tests run `48702741718`: Python syntax/unit tests SUCCESS, 351 tes. Run `48702808729` juga SUCCESS untuk Engine Tests lengkap, termasuk kompilasi Kotlin, JVM, dan sumber instrumentation pada kode sebelum perbaikan UI terakhir.
+- Bukti crash UI: artifact emulator run `48701066113`, JUnit `TEST-emulator-5554 - 15-_app-.xml`, test `ChatUiLocalProviderAcceptanceTest#homePromptStreamsFromConfiguredLocalProviderAndPersistsSession` crash pada 11 Desember 2026 sekitar 02:57:30 UTC / 09:57:30 WIB. Logcat: `IllegalArgumentException: measure is called on a deactivated node` saat Compose mengukur `LazyColumn`. Kode sebelumnya mengganti item `guided_empty_state` dengan kumpulan item chat tepat saat pesan pertama masuk.
+- Perbaikan kode pada commit `aa24001fe9d139ccf09e35ef1030bb2af6d84c44`: empty-state dipindah ke overlay Box yang terpisah dari LazyColumn; LazyColumn tetap terpasang sepanjang transisi. Spacer atas/bawah diberi key stabil. Ini hipotesis perbaikan berdasarkan stack trace dan diff sumber; belum dianggap lulus sebelum emulator mengulang dan lolos.
+- Validasi exact-head commit `aa24001fe9d139ccf09e35ef1030bb2af6d84c44`: Engine Tests run `48703137419` — Python unit tests SUCCESS; Kotlin/JVM/instrumentation-source compile IN PROGRESS ketika checkpoint dibuat. Android Emulator Acceptance run `48703137525` masih PENDING/queued saat checkpoint dibuat.
+- Media acquisition pada artifact `48701066113`: yt-dlp terpasang dan versi terdeteksi, tetapi YouTube search ditantang bot-protection dari public CI egress; tidak ada video ID terverifikasi, sehingga download YouTube memang tidak dijalankan. Stock scraper dan Gallery tidak mencatat failure terpisah pada test yang sama; keberhasilan itu hanya bukti emulator x86_64, bukan pengganti validasi YouTube.
+- Tidak ada bukti ARM64 fisik baru. Firebase Test Lab/physical acceptance tetap gate terbuka. Fase 0 masih **IN PROGRESS / NOT ACCEPTED**; APK rilis tidak dibangun.
+- Tindakan berikutnya: baca hasil terminal run `48703137419` dan `48703137525`; bila crash UI hilang, tetap periksa semua tes dan artefak. Untuk YouTube, butuh jalur pengujian sah dengan akses/cookie pengguna, tanpa menyamarkan bot challenge sebagai sukses. Lanjutkan validasi full prompt → script/scenes → asset → TTS → render → FFprobe → Gallery.
+
