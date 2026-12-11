@@ -167,7 +167,7 @@ class MediaAcquisitionAcceptanceTest {
                     val download = runInRuntime(
                         context,
                         """cd "${'$'}HOME/ContentStudio" &&
-                           python3 engine/media_fetcher.py download --url '$youtubeUrl' --project '$projectId' > "${downloadJson.absolutePath}""""".trimIndent(),
+                           python3 engine/media_fetcher.py download --url '$youtubeUrl' --project '$projectId' > "${downloadJson.absolutePath}"""".trimIndent(),
                     )
                     try {
                         assertTrue("yt-dlp real YouTube download failed (exit=${download.exitCode}): ${download.output}", download.exitCode == 0)
