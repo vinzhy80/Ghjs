@@ -242,3 +242,15 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 2. Allow the latest SHA emulator run `48690707917` to execute if exact-head confirmation is required.
 3. Execute manual live-provider and ARM64 acceptance when secrets/permissions/quota are configured; do not count skipped jobs as success.
 4. Keep PR #90 as the only integration path; do not merge or create release APK until all Phase 0 gates pass.
+
+
+## 11 Desember 2026 — perbaikan SSE fixture Chat UI lokal (PR #90)
+
+- Repository: `vinzhy80/Ghjs`; baseline `main@ce067d4e411948d68f4706f663eed83d253958a3`; satu branch integrasi `test/phase0-live-provider-ui-acceptance-20261210`; PR #90 tetap OPEN / UNMERGED.
+- Branch head sebelum patch ini: `2de750521fb5c0df9a4509094000d87c44129e62`.
+- Temuan terverifikasi pada `ChatUiLocalProviderAcceptanceTest.kt`: dua frame SSE yang mengirim tool-call memakai escape ganda `\\n`, sehingga payload mengandung karakter backslash+n literal, bukan pemisah baris SSE. Frame respons akhir menggunakan newline sebenarnya. Ketidakkonsistenan ini dapat membuat parser streaming tidak menerima tool-call dan tes tertahan sebelum rangkaian Master CLI.
+- Perbaikan pada commit `df0efc3f074eca5c6cdea14d06bd3f502b4efdd0`: satu helper `eventStream` membangun ketiga respons menggunakan karakter newline aktual; helper ditempatkan di luar `when` agar berlaku pada seluruh giliran provider. Hanya fixture tes Android yang berubah; tidak ada klaim perubahan perilaku produksi dari patch ini.
+- Verifikasi source setelah push: tiga jalur respons memakai helper yang sama; source file SHA `83b7f9e00424cf8b3e2db00e5a5a4ddc03daf632`.
+- Hasil tes saat checkpoint: belum ada hasil kompilasi/instrumentasi exact-head `df0efc3`. Engine run `48691653698` berjalan pada head sebelumnya `2de7505`; job Python SUCCESS, job Kotlin compile sudah menyelesaikan step kompilasi tetapi run belum terminal pada query terakhir. Emulator run `48690477872` pada `c20c3b8` masih di instrumentation; emulator run `48691653704` pada `2de7505` masih pending. Hasil-hasil tersebut tidak membuktikan patch `df0efc3`.
+- Gate tetap terbuka: exact-head Engine/Kotlin/JVM, hasil JUnit/logcat emulator x86_64, live OpenRouter `:free` melalui Chat UI, dan Firebase Test Lab ARM64 fisik. Emulator x86_64 tidak menggantikan ARM64. Fase 0 tetap IN PROGRESS / NOT ACCEPTED; Fase 1 belum diotorisasi; APK rilis tetap ditunda.
+- Langkah berikut: verifikasi workflow exact-head setelah checkpoint commit, baca JUnit/logcat lengkap, lalu perbaiki hanya kegagalan yang punya bukti. Jalankan workflow fisik hanya melalui dispatch manual yang memiliki kredensial dan kuota Firebase/OpenRouter yang sesuai.
