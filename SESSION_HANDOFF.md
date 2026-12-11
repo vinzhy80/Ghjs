@@ -1800,3 +1800,13 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 2. Require the emulator test to show both a verified YouTube search result and a download using that same video ID; a bot challenge remains a failure, never a skip/pass.
 3. Run live provider and physical ARM64 only through their explicit opt-in/credentialed workflows; report unavailable credentials/quota as blockers.
 4. Continue only in PR #90. Do not merge, build a release APK, or claim Phase 0 complete before all gates pass.
+
+
+## 11 December 2026 — keep emulator runtime jobs alive across checkpoint commits
+
+- Root cause of a fresh wasted emulator run: every checkpoint commit changes the PR head and re-triggers PR workflows because the PR already contains Android/engine/test changes. Emulator concurrency was configured with `cancel-in-progress: true`, so a documentation checkpoint commit cancelled the active emulator job while it was still building QA APKs. Run `48690369711` at code head `fe1c964` ended CANCELLED before instrumentation; it is not runtime evidence.
+- Corrective commit prepared from `c20c3b87af5a3cbabe09a325388521b86fb08e8c`: set the emulator workflow concurrency to one group per PR with `cancel-in-progress: false`. This preserves an active emulator run while the latest revision is queued. Regression assertion updated in `tests/test_android_emulator_workflow.py`.
+- This change is bundled with this checkpoint commit to avoid creating a separate log-only push immediately afterward. The next emulator run must complete against the new PR head; do not claim pass from the cancelled run.
+- Engine workflow already limits push-triggered runs to `main`; feature PR checks remain on `pull_request`, avoiding duplicate Engine runs.
+- Current code changes remain: YouTube acceptance downloads the exact video ID returned from yt-dlp search; 333 Python tests passed on `7b8621f`; Kotlin source compile fix is in `176ee0c`. Current-head code is `fe1c964`; Engine PR Python job passed, Kotlin compile was still in progress at last check.
+- Next: inspect exact-head Engine and Emulator runs after this combined commit; confirm emulator runtime progresses beyond APK build through instrumentation and uploads JUnit/logcat. Continue on PR #90 only.

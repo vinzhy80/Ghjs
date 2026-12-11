@@ -19,10 +19,10 @@ permissions:
   contents: read
 
 concurrency:
-  # One current x86_64 QA run per PR; do not retain stale emulator runs for old commits.
-  # workflow_dispatch uses github.ref, separate from the PR-number group.
+  # Keep a running emulator session alive when a checkpoint/docs-only commit advances the PR.
+  # One run per PR is queued; workflow_dispatch uses github.ref as its own group.
   group: android-emulator-acceptance-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   android-emulator-acceptance:

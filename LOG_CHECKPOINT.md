@@ -215,3 +215,13 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 - CI exact head fe1c: Engine PR `48690369685`, Emulator PR `48690369711`, keduanya IN_PROGRESS saat checkpoint. Python/unit dan compile Kotlin belum terminal; emulator masih setup. Run emulator 7b `48690207236` CANCELLED karena tersupersesi.
 - Gate terbuka: emulator x86_64 runtime + JUnit/logcat exact head; YouTube real search/download same ID tanpa bot challenge; live OpenRouter :free Chat UI/tool execution (manual opt-in); ARM64 Firebase Test Lab; alur media → scene → TTS/master → FFmpeg/FFprobe → Gallery/MediaStore → playback/delete → restart/recovery.
 - Fase 0 **IN PROGRESS / NOT ACCEPTED**. Fase 1 belum diotorisasi. APK rilis ditunda. Tidak menggunakan skor persen.
+
+
+## Checkpoint — 11 Desember 2026 (Asia/Jakarta), emulator run cancellation fix
+
+- Ditemukan sebab pembatalan emulator yang tidak valid: checkpoint commit memperbarui SHA PR, lalu `cancel-in-progress: true` membatalkan emulator aktif sebelum instrumentation. Run `48690369711` pada code head `fe1c964` CANCELLED saat tahap build QA APK; bukan bukti runtime.
+- Koreksi: concurrency tetap satu group per PR, tetapi `cancel-in-progress: false` agar run aktif diselesaikan dan update berikutnya menunggu antrean. Tes kontrak workflow disesuaikan. Kode + test + checkpoint digabung satu commit.
+- Engine workflow push hanya untuk main; seluruh pull_request checks tetap aktif, menghilangkan duplikasi push + PR untuk branch fitur.
+- Kode media: tes sekarang mengunduh video ID YouTube yang sama dengan hasil yt-dlp search, bukan sample MP4 pihak ketiga. 333 Python tests PASS pada commit `7b8621f`; delimiter Kotlin diperbaiki di `176ee0c`.
+- Kotlin compile code head `fe1c964` masih berjalan ketika dicek; Python/unit lulus. Jalankan ulang/lanjutkan exact-head CI setelah commit gabungan ini.
+- Fase 0 tetap NOT ACCEPTED; APK rilis ditunda.

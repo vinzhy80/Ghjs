@@ -1515,3 +1515,10 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - `fe1c964`: Engine Tests workflow now runs push-triggered checks only on `main`; PR branches continue to run the full unchanged `pull_request` checks. Regression is `tests/test_engine_workflow_scope.py`. This removes duplicate Engine runs on PR branches.
 - Current exact-head runs: Engine PR `48690369685`, Emulator PR `48690369711`, both IN_PROGRESS when logged. No success claim for current head yet. Prior 7b emulator run `48690207236` was cancelled as superseded.
 - Still open: exact-head Android runtime evidence; live YouTube access may be upstream-bot-challenged; opt-in OpenRouter :free Chat UI tool use; physical ARM64 Firebase Test Lab; complete stock-to-render/Gallery/playback/delete/restart test. Phase 0 NOT ACCEPTED; release APK deferred.
+
+
+## 11 December 2026 — emulator workflow cancellation fix
+
+- Checkpoint-only PR commits were cancelling Android emulator runs because workflow concurrency used `cancel-in-progress: true`; observed run `48690369711` stopped before instrumentation. Therefore no Android runtime pass can be claimed from it.
+- Workflow is being corrected to keep one active run per PR and queue subsequent updates (`cancel-in-progress: false`); workflow regression test updated accordingly. The log update is bundled with this workflow change.
+- The Engine workflow now triggers push checks only on main; feature PR checks remain intact on pull_request. Current single PR #90 / branch `test/phase0-live-provider-ui-acceptance-20261210` remains OPEN / UNMERGED.
