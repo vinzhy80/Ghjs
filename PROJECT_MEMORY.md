@@ -1405,3 +1405,8 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 
 - Follow-up to commit 5078bad3: corrected the new Kotlin command-builder test so it asserts the generated command captures and prints executable failure diagnostics, rather than looking for the runtime-only loader word `CANNOT` in the command text itself.
 - This is a test assertion correction only; no product behavior changed. Exact-head CI will validate the corrected test and FFmpeg diagnostics path.
+
+
+## 11 December 2026 — Kotlin shell-command assertion corrected
+
+- Follow-up to commit 35cafe03: the generated verifier stores the diagnostic path in shell variable `verify_log`; its `cat` command therefore references `"$verify_log"`, not the expanded prefix path. The unit assertion now checks the actual generated shell command. Product logic unchanged.
