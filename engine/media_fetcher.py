@@ -372,6 +372,136 @@ def _search_pixabay(query: str, limit: int, key: str):
     return results[:limit]
 
 
+def _search_ytdlp(query: str, limit: int):
+    """Search YouTube through the same isolated public-egress boundary as downloads."""
+    cache_bin = _ensure_cache_bin()
+    ytdlp = cache_bin / "yt-dlp"
+    if not ytdlp.exists():
+        _log_step("yt‑dlp not found – running update‑ytdlp first")
+        update_ytdlp()
+
+    child_env = os.environ.copy()
+    safe_args = [
+        str(ytdlp),
+        "--ignore-config",
+        "--socket-timeout", "20",
+        "--retries", "1",
+        "--extractor-retries", "1",
+        f"ytsearch{limit}:{query}",
+        "--dump-json",
+        "--skip-download",
+        "--no-warnings",
+    ]
+    try:
+        with PublicEgressProxy() as proxy:
+            child_env["HTTP_PROXY"] = proxy.proxy_url
+            child_env["HTTPS_PROXY"] = proxy.proxy_url
+            child_env["ALL_PROXY"] = proxy.proxy_url
+            child_env["http_proxy"] = proxy.proxy_url
+            child_env["https_proxy"] = proxy.proxy_url
+            child_env["all_proxy"] = proxy.proxy_url
+            child_env["NO_PROXY"] = ""
+            child_env["no_proxy"] = ""
+            cmd = safe_args[:1] + ["--proxy", proxy.proxy_url] + safe_args[1:]
+            _log_step(f"yt‑dlp search command: {' '.join(cmd)}")
+            proc = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+                env=child_env,
+            )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("Pencarian yt-dlp melewati batas waktu 120 detik") from exc
+
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "unknown error").strip()[:240]
+        raise RuntimeError("Pencarian yt-dlp gagal: " + detail)
+
+    results = []
+    for line in proc.stdout.splitlines():
+        try:
+            entry = json.loads(line)
+            if not isinstance(entry, dict) or not entry.get("id"):
+                continue
+            results.append({
+                "id": entry.get("id", ""),
+                "provider": "yt-dlp",
+                "type": "video",
+                "title": entry.get("title", ""),
+                "thumbnailUrl": entry.get("thumbnail", ""),
+                "downloadUrl": f"https://www.youtube.com/watch?v={entry.get('id')}",
+                "width": 0,
+                "height": 0,
+                "durationSec": entry.get("duration", 0),
+                "author": entry.get("uploader", ""),
+            })
+        except (TypeError, ValueError):
+            continue
+    return results[:limit]
+
+def search(args):
+    parser = argparse.ArgumentParser(prog="media_fetcher.py search")
+    parser.add_argument("--query", required=True)
+    parser.add_argument("--source", default="auto", choices=["auto", "ytdlp", "wikimedia", "pexels", "pixabay"])
+    parser.add_argument("--type", default="photo", choices=["video", "photo", "audio"])
+    parser.add_argument("--orientation", default="all", choices=["portrait", "landscape", "all"])
+    parser.add_argument("--limit", type=int, default=8)
+    opts = parser.parse_args(args)
+
+    pexels_key, pixabay_key = _load_stock_keys()
+    
+    results = []
+    sources = []
+    if opts.source == "auto":
+        sources = ["ytdlp", "wikimedia", "pexels", "pixabay"]
+    else:
+        sources = [opts.source]
+
+    for src in sources:
+        try:
+            if src == "wikimedia" and opts.type == "photo":
+                results.extend(_search_wikimedia(opts.query, opts.limit))
+            elif src == "pexels" and pexels_key and opts.type == "photo":
+                results.extend(_search_pexels(opts.query, opts.limit, pexels_key))
+            elif src == "pixabay" and pixabay_key and opts.type == "photo":
+                results.extend(_search_pixabay(opts.query, opts.limit, pixabay_key))
+            elif src == "ytdlp" and opts.type == "video":
+                results.extend(_search_ytdlp(opts.query, opts.limit))
+        except Exception as e:
+            _log_step(f"Error during {src} search: {e}")
+
+    # Trim to limit overall
+    results = results[: opts.limit]
+    json.dump(results, sys.stdout, ensure_ascii=False, indent=2)
+    sys.stdout.flush()
+
+def _stock_media_keys_path() -> Path:
+    """Resolve the shared Bridge/Python stock-media key file.
+
+    The explicit Bridge path wins. Standalone engine use prefers the
+    ContentStudio canonical path, then reads the legacy ~/.cache file only
+    when no canonical file exists, preserving existing user installations.
+    """
+    home = Path(os.getenv("HOME", "~")).expanduser()
+    explicit = str(os.getenv("CONTENTSTUDIO_MEDIA_KEYS_FILE") or "").strip()
+    if explicit:
+        preferred = Path(explicit).expanduser()
+        if preferred.is_file():
+            return preferred
+        legacy = home / ".cache" / "media_keys.json"
+        return legacy if legacy.is_file() else preferred
+
+    root = str(os.getenv("CONTENTSTUDIO_ROOT") or "").strip()
+    content_root = Path(root).expanduser() if root else home / "ContentStudio"
+    canonical = content_root / ".cache" / "media_keys.json"
+    legacy = home / ".cache" / "media_keys.json"
+    if canonical.is_file() or not legacy.is_file():
+        return canonical
+    return legacy
+
+
 def _load_stock_keys() -> tuple:
     """Load Pexels/Pixabay keys without exposing them in logs or output."""
     key_path = _stock_media_keys_path()
@@ -420,6 +550,7 @@ def search_media(query: str, media_type: str = "video", limit: int = 6,
         except Exception as exc:
             _log_step(f"Pencarian {src} gagal: {exc}")
     return results[:limit]
+
 
 
 # ---------------------------------------------------------------------------

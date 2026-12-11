@@ -148,7 +148,7 @@ def _download(url: str, dest: str, timeout: int = 90,
         raise ValueError("Batas ukuran unduhan media tidak valid")
     from engine.media_fetcher import _download_file
     _download_file(
-        url, Path(dest), timeout=timeout,
+        url, dest, timeout=timeout,
         max_bytes=max_bytes, min_bytes=1024,
     )
 

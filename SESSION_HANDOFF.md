@@ -1619,3 +1619,10 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Stock-worker now forwards min_bytes=1024 into the shared curl staging transport. The minimum-size check occurs before os.replace, so short media cannot overwrite a previous valid file.
 - New regressions verify max_bytes/min_bytes propagation and that a too-short staged download is removed while the previous target is preserved.
 - This corrective patch awaits exact-head Engine and emulator verification. See LOG_CHECKPOINT.md for this batch's current gate.
+
+## CI failure diagnosis and repair — 11 December 2026
+
+- Push Engine run 48679822163 for commit 83a6c3fa: Android Kotlin/JVM/instrumentation-source compile SUCCESS; Python suite ran 317 tests with 11 errors.
+- Traceback established the source replacement range had accidentally removed existing _search_ytdlp, CLI search, _stock_media_keys_path and search_media along with the intended provider function replacement. This caused stock-key loader and yt-dlp proxy-search errors. Those original non-TLS functions are restored from parent f2e4e868; the new curl-backed Wikimedia/Pexels/Pixabay functions remain.
+- Stock worker passed Path(dest) without importing pathlib.Path; delegation now passes the string path to media_fetcher. The min_bytes=1024 check still runs before atomic publication.
+- Exact-head retest pending; 11-error run is a FAIL and is not counted as pass.
