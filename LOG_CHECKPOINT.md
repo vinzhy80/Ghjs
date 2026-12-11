@@ -254,3 +254,16 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 - Hasil tes saat checkpoint: belum ada hasil kompilasi/instrumentasi exact-head `df0efc3`. Engine run `48691653698` berjalan pada head sebelumnya `2de7505`; job Python SUCCESS, job Kotlin compile sudah menyelesaikan step kompilasi tetapi run belum terminal pada query terakhir. Emulator run `48690477872` pada `c20c3b8` masih di instrumentation; emulator run `48691653704` pada `2de7505` masih pending. Hasil-hasil tersebut tidak membuktikan patch `df0efc3`.
 - Gate tetap terbuka: exact-head Engine/Kotlin/JVM, hasil JUnit/logcat emulator x86_64, live OpenRouter `:free` melalui Chat UI, dan Firebase Test Lab ARM64 fisik. Emulator x86_64 tidak menggantikan ARM64. Fase 0 tetap IN PROGRESS / NOT ACCEPTED; Fase 1 belum diotorisasi; APK rilis tetap ditunda.
 - Langkah berikut: verifikasi workflow exact-head setelah checkpoint commit, baca JUnit/logcat lengkap, lalu perbaiki hanya kegagalan yang punya bukti. Jalankan workflow fisik hanya melalui dispatch manual yang memiliki kredensial dan kuota Firebase/OpenRouter yang sesuai.
+
+
+## 11 Desember 2026 — exact-head CI membuktikan perbaikan SSE fixture (PR #90)
+
+- Perbaikan source tes pada `df0efc3f074eca5c6cdea14d06bd3f502b4efdd0` telah mencapai hasil terminal **Engine Tests SUCCESS** melalui run `48692083512`.
+- Job Python `149669781846`: **334 Python tests PASS**, compileall/shell contract checks dan Node/Bridge **91/91 PASS**.
+- Job Android `149669781437`: **SUCCESS**; log Gradle menunjukkan `BUILD SUCCESSFUL` untuk Android production Kotlin, JVM tests dan Android instrumentation-source compilation. Build ini bukan APK rilis dan tidak mengklaim pengujian perangkat.
+- Patch fixture yang diuji mengubah ketiga balasan provider lokal agar memakai `eventStream(event)`, dengan newline aktual pada tiap frame SSE. Root cause dan source SHA tetap dijelaskan pada checkpoint sebelumnya.
+- Head branch berikutnya `50d95fae38eeba49939a0621c40e8a6b204b28dd` hanya menambahkan checkpoint dokumentasi di atas source code `df0efc3`. Pada head dokumentasi itu, Python job `149670095750` juga **SUCCESS** dengan 334 tests; Kotlin job `149670096174` masih IN_PROGRESS pada query terakhir. Tidak ada kegagalan source Kotlin yang dilaporkan.
+- Android Emulator run `48690477872` pada source lama `c20c3b87af5a3cbabe09a325388521b86fb08e8c` masih IN_PROGRESS di instrumentation; JUnit/logcat belum tersedia. Run tersebut tidak memuat perbaikan SSE dan tidak boleh dipakai untuk memvalidasi commit baru.
+- Emulator run pada head `50d95fa` (workflow `48692173965`) masih PENDING di belakang run lama. Run emulator pada intermediate heads `5a0f9d9` dan `df0efc3` dibatalkan karena antrean PR digeser oleh head yang lebih baru; status CANCELLED bukan hasil tes.
+- Sisa acceptance tidak berubah: emulator x86_64 JUnit/logcat exact head, live OpenRouter `:free` melalui Home → Chat UI → Master CLI, real YouTube search/download tanpa bot challenge, physical ARM64 Firebase Test Lab, dan end-to-end stok aset → scene → TTS/master → FFmpeg/FFprobe → Gallery/MediaStore → playback/delete → restart/recovery.
+- Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi; APK rilis tetap ditunda. Satu branch integrasi PR #90 dipertahankan.
