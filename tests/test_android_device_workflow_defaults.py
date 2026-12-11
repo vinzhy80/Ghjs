@@ -1,3 +1,5 @@
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -11,18 +13,55 @@ class AndroidDeviceWorkflowDefaultsTests(unittest.TestCase):
         self.assertIn("OS_VERSION: ${{ inputs.os_version || '35' }}", workflow)
         self.assertIn('test -n "$DEVICE_MODEL" && test -n "$OS_VERSION"', workflow)
 
-    def test_physical_acceptance_requires_live_zero_cost_provider_before_device_run(self):
+    def test_openrouter_rate_limit_does_not_block_arm64_runtime_or_media_suite(self):
         workflow = Path(".github/workflows/android-device-acceptance.yml").read_text(
             encoding="utf-8"
         )
-        verification = workflow.index("scripts/verify_openrouter_free_live.py")
-        device_run = workflow.index("gcloud firebase test android run")
-        self.assertLess(verification, device_run)
-        self.assertIn("OPENROUTER_API_KEY", workflow)
-        self.assertIn("OPENROUTER_FREE_MODEL", workflow)
-        self.assertIn("--environment-variables", workflow)
+        self.assertIn("non-blocking for physical runtime", workflow)
+        self.assertIn('echo "available=false" >> "$GITHUB_OUTPUT"', workflow)
+        self.assertIn('PROVIDER_STATUS="RATE_LIMITED"', workflow)
+        self.assertIn('LIVE_PROVIDER_AVAILABLE: ${{ steps.live-provider.outputs.available || \'false\' }}', workflow)
+        self.assertIn('if [ "$LIVE_PROVIDER_AVAILABLE" = "true" ]; then', workflow)
         self.assertIn("EXPECTED_TERMUX_ARCH=aarch64", workflow)
         self.assertIn("artifacts/openrouter-free-live.json", workflow)
+        self.assertNotIn('test -n "$OPENROUTER_API_KEY" || {', workflow)
+
+    def test_live_provider_instrumentation_skips_when_credentials_are_not_verified(self):
+        source = Path(
+            "android/app/src/androidTest/java/com/contentstudio/app/runtime/"
+            "OpenRouterFreeChatUiAcceptanceTest.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("assumeTrue(", source)
+        self.assertIn('model.endsWith(":free")', source)
+
+    def test_local_physical_runner_is_a_real_arm64_device_lane(self):
+        script = Path("android/scripts/run-physical-device-acceptance.sh")
+        source = script.read_text(encoding="utf-8")
+        self.assertIn('adb devices', source)
+        self.assertIn('ro.product.cpu.abilist', source)
+        self.assertIn('ro.kernel.qemu', source)
+        self.assertIn('arm64-v8a', source)
+        self.assertIn('EXPECTED_TERMUX_ARCH=aarch64', source)
+        self.assertIn(':app:connectedDebugAndroidTest', source)
+        self.assertNotIn('assembleRelease', source)
+        self.assertNotIn('bundleRelease', source)
+        if shutil.which("bash"):
+            result = subprocess.run(
+                ["bash", "-n", str(script)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_firebase_runner_keeps_physical_suite_without_openrouter_key(self):
+        script = Path("android/scripts/run-physical-device-acceptance.sh")
+        self.assertTrue(script.is_file(), "No-cost USB physical-device fallback is missing")
+        workflow = Path(".github/workflows/android-device-acceptance.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("gcloud firebase test android run", workflow)
+        self.assertIn("LIVE_PROVIDER_AVAILABLE", workflow)
 
 
 if __name__ == "__main__":
