@@ -203,3 +203,15 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 2. Periksa hanya emulator run pada SHA `dfe7cb0` setelah concurrency group terbaru berjalan; simpan JUnit/logcat, perbaiki kegagalan nyata.
 3. Jalankan live provider dan ARM64 hanya dengan key, izin Firebase dan kuota yang tersedia; jangan melewati gate tanpa bukti.
 4. Tetap pada PR #90; jangan merge atau membuat APK rilis sebelum semua gate Fase 0 terbukti.
+
+
+## Checkpoint — 11 Desember 2026 (Asia/Jakarta), YouTube download and CI queue
+
+- PR tunggal #90, branch `test/phase0-live-provider-ui-acceptance-20261210`, OPEN / UNMERGED. Main `ce067d4e411948d68f4706f663eed83d253958a3`. Head: `fe1c9640986bbf27095444831f06133bacaaaa0f`.
+- `7b8621f`: tes media memakai video ID hasil yt-dlp search yang tervalidasi (11 karakter), lalu download URL YouTube video yang sama. Cek FFprobe QA, copy ke project/assets, dan copy ke library. URL MP4 pihak ketiga dihapus dari gate tersebut. Tes URL guard YouTube ditambah.
+- Python Engine pada SHA 7b: **333 tes PASS** (push `48690200707`, PR `48690207333`). Kotlin compile SHA 7b masih berjalan; jangan klaim lulus.
+- `176ee0c`: koreksi delimiter raw triple-quoted Kotlin untuk command download.
+- `fe1c964`: Engine workflow push hanya pada branch `main`; pull_request tetap menjalankan seluruh checks tanpa perubahan. Menghindari duplikasi Engine test pada branch PR. Regresi `tests/test_engine_workflow_scope.py`.
+- CI exact head fe1c: Engine PR `48690369685`, Emulator PR `48690369711`, keduanya IN_PROGRESS saat checkpoint. Python/unit dan compile Kotlin belum terminal; emulator masih setup. Run emulator 7b `48690207236` CANCELLED karena tersupersesi.
+- Gate terbuka: emulator x86_64 runtime + JUnit/logcat exact head; YouTube real search/download same ID tanpa bot challenge; live OpenRouter :free Chat UI/tool execution (manual opt-in); ARM64 Firebase Test Lab; alur media → scene → TTS/master → FFmpeg/FFprobe → Gallery/MediaStore → playback/delete → restart/recovery.
+- Fase 0 **IN PROGRESS / NOT ACCEPTED**. Fase 1 belum diotorisasi. APK rilis ditunda. Tidak menggunakan skor persen.

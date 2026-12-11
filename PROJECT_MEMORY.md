@@ -1505,3 +1505,13 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Emulator workflow now shares one concurrency group per PR and cancels obsolete runs (`dfe7cb0`). Current-head CI runs: Engine push `48689066040`, Engine PR `48689073392`, Emulator PR `48689073448`, all queued at checkpoint time.
 - Ordinary PR emulator jobs do not run the actual OpenRouter live test; manual opt-in is required to protect the :free quota. Physical ARM64 Firebase Test Lab is also manual and not yet evidenced. Both remain acceptance gates.
 - Other acceptance gaps: current-head emulator runtime/JUnit/logcat, real YouTube search without a bot-challenge skip, complete stock acquisition → TTS/mastering → FFmpeg/FFprobe → Gallery/MediaStore → playback/delete → restart/recovery. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; release APK deferred; no percentage score.
+
+
+## 11 December 2026 — PR #90 queue and YouTube verification update
+
+- User requested that the stalled PR #90 work progress concretely and that checkpoints remain updated. Current single integration branch: `test/phase0-live-provider-ui-acceptance-20261210`; PR OPEN / UNMERGED; main baseline `ce067d4e411948d68f4706f663eed83d253958a3`; head `fe1c9640986bbf27095444831f06133bacaaaa0f`.
+- `7b8621f`: media acceptance now downloads the same actual YouTube video ID obtained from yt-dlp search, validates its ID shape, and checks download QA + project/library copies. It no longer uses a third-party sample MP4 for the claimed YouTube-download gate. Unit suite: 333 tests PASS on Python job in runs `48690200707` / `48690207333`; Android Kotlin compile at that SHA was still in progress.
+- `176ee0c`: corrected the Kotlin raw triple-quoted downloader command delimiter before accepting Android compilation.
+- `fe1c964`: Engine Tests workflow now runs push-triggered checks only on `main`; PR branches continue to run the full unchanged `pull_request` checks. Regression is `tests/test_engine_workflow_scope.py`. This removes duplicate Engine runs on PR branches.
+- Current exact-head runs: Engine PR `48690369685`, Emulator PR `48690369711`, both IN_PROGRESS when logged. No success claim for current head yet. Prior 7b emulator run `48690207236` was cancelled as superseded.
+- Still open: exact-head Android runtime evidence; live YouTube access may be upstream-bot-challenged; opt-in OpenRouter :free Chat UI tool use; physical ARM64 Firebase Test Lab; complete stock-to-render/Gallery/playback/delete/restart test. Phase 0 NOT ACCEPTED; release APK deferred.

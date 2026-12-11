@@ -1779,3 +1779,24 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 2. Inspect only the emulator run for `dfe7cb0` after the latest concurrency group starts; capture JUnit/logcat and diagnose any real failures. Do not rely on older SHAs.
 3. Run live OpenRouter Chat UI and physical ARM64 workflows only when their explicit credentials/permissions/quota are available; report blockers rather than waiving them.
 4. Keep all work in PR #90. Do not merge or create a release APK until every Phase 0 gate is proven.
+
+
+## 11 December 2026 — remove redundant CI and validate real YouTube download
+
+- User explicitly flagged PR #90 as stalled and asked that checkpoint/log updates be maintained instead of repeating audits. Work in this continuation is limited to concrete blockers, test evidence, and same-branch checkpointing.
+- Single integration path: PR #90, branch `test/phase0-live-provider-ui-acceptance-20261210`, OPEN / UNMERGED / mergeable. Main baseline `ce067d4e411948d68f4706f663eed83d253958a3`. Head at checkpoint: `fe1c9640986bbf27095444831f06133bacaaaa0f`.
+- Commit `7b8621fd33d831d6d25617a449c80c974d9ab078` closes a test-quality gap in media acceptance: the test now captures the validated YouTube ID from yt-dlp search, enforces the 11-character YouTube ID format, then downloads `https://www.youtube.com/watch?v=<id>` and checks FFprobe QA, project-assets copy and media-library copy. It no longer downloads an unrelated media.w3.org MP4 while claiming YouTube extraction success. A deterministic URL-guard test for YouTube watch URLs was added.
+- Exact 7b Engine Python run output: 333 tests passed, including `test_accepts_youtube_watch_url_with_public_dns`; push run `48690200707` and PR run `48690207333` both have Python/unit SUCCESS. Kotlin compile was still running when this checkpoint was prepared; do not claim Android compile success for 7b from this status.
+- Commit `176ee0cab2174ca7ccea53f4fde86f548d9ed5f2` fixes the Kotlin triple-quoted shell command delimiter in the new YouTube download test. It follows the 7b source change; its compile evidence is covered by the newer head, not the 7b run.
+- Commit `fe1c9640986bbf27095444831f06133bacaaaa0f` limits `engine-tests.yml` push-triggered runs to `main`. PR branches remain covered by the unchanged `pull_request` trigger. This removes the duplicate push + pull_request Engine suite that was consuming runner capacity for every PR commit. Regression test: `tests/test_engine_workflow_scope.py`.
+- Current-head CI on fe1c: Engine PR run `48690369685` and Emulator PR run `48690369711`; both IN_PROGRESS at checkpoint. Engine Python test step and Kotlin compile were running; emulator was in environment setup. No current-head pass is claimed yet. The old 7b emulator run `48690207236` was cancelled when a newer PR revision superseded it.
+- Prior confirmed results retained: stock-ledger Engine tests passed on e3c44ad (runs `48687809339`, `48687816490`); non-stream + streaming 9-round tool-loop tests passed on 99644d0 (Engine runs `48688887861`, `48688891386`); local-provider and OpenRouter test changes compile only when exact-head Kotlin/Android CI proves them. Do not mix results across SHAs.
+- Remaining acceptance gates: exact-head Kotlin/JVM/instrumentation-source compile and x86_64 runtime JUnit/logcat; real YouTube search + same-video download without bot-challenge/unverified state; real live OpenRouter `:free` Chat UI tool execution (manual opt-in, quota-protected); physical ARM64 Firebase Test Lab; complete real media → scene assignment → TTS/mastering → FFmpeg/FFprobe render → Gallery/MediaStore → playback/delete → process restart/recovery.
+- The emulator workflow is supplemental x86_64 only. Physical ARM64 is not proven. Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Phase 1 is not authorized. Release APK remains deferred. No numeric progress score is used.
+
+## Next action
+
+1. Read the exact-head results for Engine run `48690369685` and emulator run `48690369711`; repair only a concrete failing step.
+2. Require the emulator test to show both a verified YouTube search result and a download using that same video ID; a bot challenge remains a failure, never a skip/pass.
+3. Run live provider and physical ARM64 only through their explicit opt-in/credentialed workflows; report unavailable credentials/quota as blockers.
+4. Continue only in PR #90. Do not merge, build a release APK, or claim Phase 0 complete before all gates pass.
