@@ -140,7 +140,7 @@ class MediaFetcherCurlTransportTests(unittest.TestCase):
                 0,
                 stdout=(
                     response_body
-                    + b"\\n__CONTENTSTUDIO_EFFECTIVE_URL__"
+                    + b"\n__CONTENTSTUDIO_EFFECTIVE_URL__"
                     + effective_url.encode("ascii")
                 ),
                 stderr=b"",
@@ -168,14 +168,14 @@ class MediaFetcherCurlTransportTests(unittest.TestCase):
         self.assertEqual(args[args.index("--proto-redir") + 1], "=https")
         self.assertEqual(
             args[args.index("--write-out") + 1],
-            r"\\n__CONTENTSTUDIO_EFFECTIVE_URL__%{url_effective}",
+            r"\n__CONTENTSTUDIO_EFFECTIVE_URL__%{url_effective}",
         )
         self.assertEqual(captured["kwargs"]["env"]["NO_PROXY"], "")
 
     def test_release_metadata_redirect_rejects_unapproved_final_host(self):
         output = (
             b"checksum"
-            + b"\\n__CONTENTSTUDIO_EFFECTIVE_URL__"
+            + b"\n__CONTENTSTUDIO_EFFECTIVE_URL__"
             + b"https://evil.example/checksums"
         )
         with patch(

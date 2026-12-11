@@ -583,3 +583,9 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 - Chat UI live saat itu gagal timeout 900 detik. Perbaikan lanjutan pada head saat ini: terminal error ditampilkan langsung dalam assertion, SSE heartbeat OpenRouter diteruskan sebagai progress, SSE mid-stream error diubah menjadi HubError (429 tetap retryable), dan `reasoning_effort` hanya dikirim bila katalog model membuktikan kapabilitasnya. Engine Tests terbaru di head `9d6b867` lulus; emulator masih berjalan.
 - Workflow ARM64 fisik sebelumnya tidak terpicu oleh perubahan `engine/llm_hub.py`/provider karena path filter hanya meliputi runtime/media. Path filter kini diperluas ke streaming/provider + tes live Chat UI sehingga perubahan AI ini menjalankan acceptance pada perangkat ARM64 dan mengeksekusi live OpenRouter UI yang sudah tersedia bila preflight kembali PASS.
 - Ditambahkan tes parser metadata redirect: memastikan write-out marker diparse, redirect wajib HTTPS, dan host akhir hanya domain resmi yang diizinkan. SHA-256, ukuran bounded, URL kanonis GitHub, dan atomic replace tetap wajib.
+
+
+## Checkpoint — 11 Desember 2026 — newline keluaran curl pada tes redirect
+
+- Validasi source setelah commit `ae87926` menemukan fixture curl yang mengembalikan dua karakter backslash+n, bukan newline aktual yang dihasilkan opsi curl `--write-out \\n`. Assertion format juga membandingkan dua backslash, bukan satu escape curl.
+- Perbaikan hanya pada fixture/assertion: bytes hasil simulasi memakai newline aktual, sedangkan argumen format yang diteruskan ke curl tetap berisi escape satu backslash+n. Kode runtime tidak berubah.
