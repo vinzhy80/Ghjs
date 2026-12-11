@@ -71,6 +71,62 @@ class StudioCliTtsBridgeTests(unittest.TestCase):
             self.assertEqual(sum(s["duration"] for s in saved[-1]["scenes"]), 12.5)
             ui_sync.assert_called_once_with("project", "demo")
 
+    def test_voice_master_uses_persisted_unique_tts_file_and_keeps_original_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = self._workspace(tmp)
+            source = workspace / "audio" / "tts_123.mp3"
+            source.write_bytes(b"generated-voice")
+            project = {"audio": {"vo_file": "audio/tts_123.mp3"}, "scenes": []}
+            saved = []
+
+            def save_project(name, payload):
+                saved.append(json.loads(json.dumps(payload)))
+                return True
+
+            def fake_ffmpeg(command, **_kwargs):
+                Path(command[-1]).write_bytes(b"mastered-audio")
+                return studio_cli.subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+
+            with patch.object(studio_cli, "get_workspace_dir", return_value=str(workspace)), \
+                 patch.object(studio_cli, "read_project_json", return_value=project), \
+                 patch.object(studio_cli, "write_project_json", side_effect=save_project), \
+                 patch.object(studio_cli, "get_ffmpeg_bin", return_value="/usr/bin/ffmpeg"), \
+                 patch.object(studio_cli.subprocess, "run", side_effect=fake_ffmpeg) as run, \
+                 patch.object(studio_cli, "probe_audio_duration", return_value=9.5), \
+                 patch.object(studio_cli, "emit_step"), \
+                 patch.object(studio_cli, "emit_ui_sync") as ui_sync:
+                result = studio_cli.cmd_voice_master("demo", "podcast")
+
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(run.call_args.args[0][run.call_args.args[0].index("-i") + 1], str(source))
+            self.assertEqual(result["mastered_file"], "audio/vo_master_podcast.mp3")
+            self.assertEqual(result["source_file"], "audio/tts_123.mp3")
+            self.assertEqual(saved[-1]["audio"]["vo_source_file"], "audio/tts_123.mp3")
+            self.assertEqual(saved[-1]["audio"]["vo_file"], "audio/vo_master_podcast.mp3")
+            self.assertTrue((workspace / "audio" / "vo_master_podcast.mp3").is_file())
+            ui_sync.assert_called_once_with("project", "demo")
+
+    def test_voice_master_rejects_unconfined_input_and_unknown_preset(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = self._workspace(tmp)
+            outside = Path(tmp) / "outside.mp3"
+            outside.write_bytes(b"external-audio")
+            (workspace / "audio" / "tts_link.mp3").symlink_to(outside)
+            project = {"audio": {"vo_file": "audio/tts_link.mp3"}, "scenes": []}
+
+            with patch.object(studio_cli, "get_workspace_dir", return_value=str(workspace)), \
+                 patch.object(studio_cli, "read_project_json", return_value=project), \
+                 patch.object(studio_cli.subprocess, "run") as run, \
+                 patch.object(studio_cli, "emit_step"):
+                unsafe = studio_cli.cmd_voice_master("demo", "podcast")
+                invalid_preset = studio_cli.cmd_voice_master("demo", "../outside")
+
+            self.assertEqual(unsafe["status"], "error")
+            self.assertIn("reguler", unsafe["message"])
+            self.assertEqual(invalid_preset["status"], "error")
+            self.assertIn("Preset", invalid_preset["message"])
+            run.assert_not_called()
+
     def test_legacy_indonesian_voice_name_uses_the_same_bridge_fallback(self):
         self.assertEqual(
             studio_cli.normalize_bridge_tts_voice("id-ID-ArdiNeural"),

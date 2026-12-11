@@ -815,31 +815,95 @@ def cmd_voice_generate(
 
 def cmd_voice_master(project: str, preset: str = "podcast") -> Dict[str, Any]:
     clean_p = validate_workspace_name(project)
-    emit_step(f"Melakukan Audio Mastering (preset: {preset}) untuk proyek '{clean_p}'...")
-    ws_dir = get_workspace_dir(clean_p)
-    in_vo = os.path.join(ws_dir, "audio", "vo.mp3")
-    out_master = os.path.join(ws_dir, "audio", f"vo_master_{preset}.mp3")
-
-    if not os.path.exists(in_vo):
-        return {"status": "error", "message": f"File VO belum tersedia di {in_vo}"}
-
+    selected_preset = str(preset or "podcast").strip().lower()
     filters = {
         "podcast": "loudnorm=I=-16:TP=-1.5:LRA=11,afftdn=nf=-25",
         "cinematic": "loudnorm=I=-14:TP=-1.0:LRA=7,bass=g=3:f=110",
-        "clean": "afftdn=nf=-30,highpass=f=80,lowpass=f=12000"
+        "clean": "afftdn=nf=-30,highpass=f=80,lowpass=f=12000",
     }
-    af = filters.get(preset, filters["podcast"])
+    if selected_preset not in filters:
+        return {"status": "error", "message": "Preset mastering tidak dikenal"}
 
-    ffmpeg_bin = get_ffmpeg_bin()
-    cmd = [ffmpeg_bin, "-y", "-i", in_vo, "-af", af, out_master]
-    res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
-    if res.returncode == 0 and os.path.exists(out_master):
-        pj = read_project_json(clean_p)
-        pj.setdefault("audio", {})["vo_file"] = os.path.relpath(out_master, ws_dir)
+    emit_step(f"Melakukan Audio Mastering (preset: {selected_preset}) untuk proyek '{clean_p}'...")
+    ws_dir = os.path.realpath(get_workspace_dir(clean_p))
+    audio_dir = os.path.join(ws_dir, "audio")
+    if os.path.islink(audio_dir) or not os.path.isdir(audio_dir):
+        return {"status": "error", "message": "Direktori audio proyek tidak valid"}
+    audio_dir_real = os.path.realpath(audio_dir)
+    try:
+        if os.path.commonpath((ws_dir, audio_dir_real)) != ws_dir or os.path.dirname(audio_dir_real) != ws_dir:
+            return {"status": "error", "message": "Direktori audio berada di luar workspace proyek"}
+    except ValueError:
+        return {"status": "error", "message": "Direktori audio berada di luar workspace proyek"}
+
+    pj = read_project_json(clean_p)
+    if not isinstance(pj, dict):
+        return {"status": "error", "message": "Metadata proyek tidak valid"}
+    audio = pj.get("audio")
+    if not isinstance(audio, dict):
+        return {"status": "error", "message": "Metadata audio proyek tidak valid"}
+
+    # TTS now writes unique audio/tts_<timestamp>.mp3 files. Prefer the
+    # persisted source path; keep audio/vo.mp3 as a legacy-project fallback.
+    source_rel = audio.get("vo_source_file") or audio.get("vo_file") or "audio/vo.mp3"
+    if (
+        not isinstance(source_rel, str)
+        or not source_rel.startswith("audio/")
+        or os.path.dirname(source_rel) != "audio"
+        or os.path.basename(source_rel) in ("", ".", "..")
+        or any(ord(ch) < 32 or ord(ch) == 127 for ch in source_rel)
+    ):
+        return {"status": "error", "message": "Path voiceover pada metadata proyek tidak valid"}
+
+    source_name = os.path.basename(source_rel)
+    in_vo = os.path.join(audio_dir_real, source_name)
+    try:
+        source_stat = os.lstat(in_vo)
+    except OSError:
+        return {"status": "error", "message": f"File VO belum tersedia: {source_rel}"}
+    if not stat.S_ISREG(source_stat.st_mode) or source_stat.st_size <= 0:
+        return {"status": "error", "message": f"File VO bukan file reguler atau kosong: {source_rel}"}
+
+    out_name = f"vo_master_{selected_preset}.mp3"
+    out_master = os.path.join(audio_dir_real, out_name)
+    fd, temp_name = tempfile.mkstemp(
+        prefix=f".vo_master_{selected_preset}_",
+        suffix=".tmp.mp3",
+        dir=audio_dir_real,
+    )
+    os.close(fd)
+    try:
+        ffmpeg_bin = get_ffmpeg_bin()
+        cmd = [ffmpeg_bin, "-y", "-i", in_vo, "-af", filters[selected_preset], temp_name]
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            return {"status": "error", "message": "Mastering audio melewati batas waktu 60 detik"}
+        if res.returncode != 0 or not os.path.isfile(temp_name) or os.path.getsize(temp_name) <= 0:
+            detail = (res.stderr or "").strip()[:300]
+            return {"status": "error", "message": f"Mastering gagal: {detail or 'output audio tidak valid'}"}
+
+        probe_audio_duration(temp_name)
+        os.replace(temp_name, out_master)
+        audio.setdefault("vo_source_file", source_rel)
+        audio["vo_file"] = f"audio/{out_name}"
+        pj["audio"] = audio
         write_project_json(clean_p, pj)
         emit_ui_sync("project", clean_p)
-        return {"status": "ok", "project": clean_p, "mastered_file": pj["audio"]["vo_file"]}
-    return {"status": "error", "message": f"Mastering gagal: {res.stderr}"}
+        return {
+            "status": "ok",
+            "project": clean_p,
+            "mastered_file": audio["vo_file"],
+            "source_file": audio["vo_source_file"],
+        }
+    except Exception as exc:
+        return {"status": "error", "message": f"Mastering gagal: {exc}"}
+    finally:
+        try:
+            if os.path.exists(temp_name):
+                os.unlink(temp_name)
+        except OSError:
+            pass
 
 def cmd_audio_set_bgm(project: str, file_path: str, volume: float = 0.18) -> Dict[str, Any]:
     clean_p = validate_workspace_name(project)
