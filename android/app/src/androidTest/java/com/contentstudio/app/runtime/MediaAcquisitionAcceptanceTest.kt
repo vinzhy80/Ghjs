@@ -254,8 +254,11 @@ class MediaAcquisitionAcceptanceTest {
                 System.err.println("[ACCEPTANCE] Checks not verified: ${environmentSkips.joinToString(" | ")}")
             }
             assertTrue(
-                "Android media-acquisition acceptance failures:\n${failures.joinToString("\n")}",
-                failures.isEmpty(),
+                "Android media-acquisition acceptance is incomplete. Failures:\n" +
+                    failures.joinToString("\n") +
+                    "\nChecks not verified:\n" +
+                    environmentSkips.joinToString("\n"),
+                failures.isEmpty() && environmentSkips.isEmpty(),
             )
         }
     }
