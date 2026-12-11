@@ -9,6 +9,16 @@ from unittest.mock import patch
 from engine import media_fetcher
 
 
+class FakeProxy:
+    proxy_url = "http://127.0.0.1:48123"
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+
 class YtDlpProxyLaunchTests(unittest.TestCase):
     def test_download_forces_child_and_external_downloader_through_loopback_proxy(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -105,7 +115,7 @@ class YtDlpProxyLaunchTests(unittest.TestCase):
                 "pathlib.Path(os.environ['SEARCH_PROXY_CAPTURE']).write_text('|'.join([os.environ.get(k, '') for k in "
                 "('HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','http_proxy','https_proxy','all_proxy','NO_PROXY','no_proxy')]))\n"
                 "pathlib.Path(os.environ['SEARCH_ARGS_CAPTURE']).write_text('\\n'.join(sys.argv[1:]))\n"
-                "print(json.dumps({'id':'qa-video','title':'Sintel QA','thumbnail':'https://i.ytimg.com/qa.jpg','duration':12,'uploader':'QA'}))\n"
+                "print(json.dumps({'id':'abcdefghijk','title':'Sintel QA','thumbnail':'https://i.ytimg.com/qa.jpg','duration':12,'uploader':'QA'}))\n"
             )
             fake.chmod(0o755)
             keys = (
@@ -141,7 +151,7 @@ class YtDlpProxyLaunchTests(unittest.TestCase):
 
             self.assertEqual(len(results), 1)
             self.assertEqual(results[0]["provider"], "yt-dlp")
-            self.assertEqual(results[0]["downloadUrl"], "https://www.youtube.com/watch?v=qa-video")
+            self.assertEqual(results[0]["downloadUrl"], "https://www.youtube.com/watch?v=abcdefghijk")
             values = capture.read_text().split("|")
             self.assertEqual(len(values), 8)
             self.assertTrue(values[0].startswith("http://127.0.0.1:"))

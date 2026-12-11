@@ -623,3 +623,9 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 
 - IndentationError di baris 1298 berasal dari ekor download lama yang tersisip setelah pemanggilan `main()`, diikuti salinan kedua Hybrid Router wrapper dan CLI dispatcher. Sumber lengkap ternyata memiliki dua entry point; ekor pertama adalah kode tidak terjangkau dan menjadi sumber sintaks invalid.
 - File kini dipotong tepat setelah entry point pertama yang sah. Implementasi `download()` utuh dan Hybrid Router wrapper yang mendahuluinya tetap dipertahankan. Tidak ada fungsi aktif yang dihapus.
+
+
+## Checkpoint — 11 Desember 2026 — perbaiki fixture tes client fallback
+
+- Run Engine Tests pada commit d16d4ff: Python compileall lulus; 384 unit tests dijalankan dan menemukan tiga error pada test_ytdlp_proxy_launch. Dua test baru merujuk FakeProxy yang belum didefinisikan; tes search sebelumnya masih memakai ID fixture `qa-video`, kini secara benar ditolak karena ID YouTube harus tepat 11 karakter.
+- Perbaikan: tambahkan FakeProxy deterministik (loopback 127.0.0.1:48123) dan ganti ID fixture/URL menjadi `abcdefghijk`. Validator ID produksi tidak dilonggarkan.
