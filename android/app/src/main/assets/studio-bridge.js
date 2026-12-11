@@ -4001,6 +4001,33 @@ async function handleChat(req, res) {
 
 // ── Media Engine & Stock Operations ─────────────────────────────────────────
 
+function isExecutableFile(filePath, minimumBytes = 1) {
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile() || stat.size < minimumBytes) return false;
+    fs.accessSync(filePath, fs.constants.X_OK);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function findExecutableYtDlpPath() {
+  const candidates = [
+    path.join(HOME_DIR, '.cache', 'bin', 'yt-dlp'),
+    path.join(PREFIX_DIR, 'bin', 'yt-dlp'),
+  ];
+  return candidates.find((candidate) => isExecutableFile(candidate, 10000)) || null;
+}
+
+function parseYtDlpVersionOutput(output) {
+  const version = String(output || '').trim();
+  if (!/^\\d{4}\\.\\d{2}\\.\\d{2}(?:\\.\\d+)?$/.test(version)) {
+    throw new Error('Executable yt-dlp tidak mengembalikan versi yang valid');
+  }
+  return version;
+}
+
 function getMediaConfig() {
   let keys = { pexelsKey: '', pixabayKey: '' };
   try {
@@ -4009,10 +4036,7 @@ function getMediaConfig() {
     }
   } catch (_) {}
 
-  const binDir = path.join(CONTENT_STUDIO_DIR, '.cache', 'bin');
-  const ytdlpFile = path.join(binDir, 'yt-dlp');
-  const ytdlpReady = (fs.existsSync(ytdlpFile) && fs.statSync(ytdlpFile).size > 10000) ||
-    fs.existsSync(path.join(PREFIX_DIR, 'bin', 'yt-dlp'));
+  const ytdlpReady = Boolean(findExecutableYtDlpPath());
 
   return {
     pexelsConfigured: !!(keys && keys.pexelsKey && keys.pexelsKey.trim()),
@@ -4119,13 +4143,38 @@ async function updateYtdlp() {
   const env = getAntigravityEnv(false);
   env.BRIDGE_PORT = String(PORT);
 
-  const { stdout } = await execFileAsync(pythonBin, [fetcherScript, 'update-ytdlp'], { env, cwd: CONTENT_STUDIO_DIR, timeout: 90000 });
-  const cleanOut = stripAnsi(stdout).trim();
-  try {
-    return JSON.parse(cleanOut);
-  } catch (e) {
-    return { status: 'ok', raw: cleanOut };
+  const updater = await execFileAsync(
+    pythonBin,
+    [fetcherScript, 'update-ytdlp'],
+    { env, cwd: CONTENT_STUDIO_DIR, timeout: 90000 },
+  );
+  const updaterOutput = stripAnsi([updater.stdout, updater.stderr].filter(Boolean).join('\\n')).trim();
+  const installed = updaterOutput.match(/yt-dlp (\\d{4}\\.\\d{2}\\.\\d{2}(?:\\.\\d+)?) atomically installed/);
+  if (!installed) {
+    throw new Error('Updater tidak mengonfirmasi instalasi yt-dlp yang terverifikasi');
   }
+
+  // Execute the candidate only after the updater's Python process has exited.
+  // This keeps nested Python interpreters out of the multi-threaded updater.
+  const ytdlpPath = path.join(HOME_DIR, '.cache', 'bin', 'yt-dlp');
+  if (!isExecutableFile(ytdlpPath, 10000)) {
+    throw new Error('Binary yt-dlp hasil update tidak ada atau tidak executable');
+  }
+  const verified = await execFileAsync(
+    ytdlpPath,
+    ['--version'],
+    { env, cwd: CONTENT_STUDIO_DIR, timeout: 20000 },
+  );
+  const version = parseYtDlpVersionOutput(verified.stdout);
+  if (version !== installed[1]) {
+    throw new Error('Versi yt-dlp yang dijalankan tidak cocok dengan release yang diverifikasi');
+  }
+  return {
+    status: 'ok',
+    version,
+    path: path.relative(HOME_DIR, ytdlpPath),
+    raw: updaterOutput,
+  };
 }
 
 function listStudioSkills() {
@@ -5208,6 +5257,8 @@ module.exports = {
   listStudioSkills,
   listMcpServers,
   getMediaConfig,
+  findExecutableYtDlpPath,
+  parseYtDlpVersionOutput,
   saveMediaConfig,
   withMediaKeysEnv,
   readJsonBody,
