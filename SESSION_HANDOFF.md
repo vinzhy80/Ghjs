@@ -1721,3 +1721,16 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - TTS mastering defect fixed in `2ee1b77`: Bridge generates timestamped `audio/tts_*.mp3`, while the old CLI mastered hard-coded `audio/vo.mp3`. New code masters from project metadata, retains the original source path in `vo_source_file`, checks path confinement/no symlinks, allowlists presets, verifies temp output and atomically publishes.
 - Exact-head CI for `2ee1b77`: push Engine `48686323518`, PR Engine `48686333446`, PR Emulator `48686333431` are in progress; no result is claimed yet.
 - Physical ARM64, live OpenRouter provider Chat UI/Master CLI and complete production render/gallery acceptance still outstanding. Phase 0 NOT ACCEPTED; no release APK packaging.
+
+
+## 11 December 2026 — checkpoint exact-head stock worker CI and emulator status
+
+- Baseline `main@ce067d4e411948d68f4706f663eed83d253958a3`; satu branch kerja `test/phase0-live-provider-ui-acceptance-20261210`; PR #90 tetap OPEN / UNMERGED.
+- Source fix `4dd08b7b0a073ba0ab9254d6982d903a99e380b9` memperbaiki kontrak `stock_worker._download()` → `media_fetcher._download_file()`: `min_bytes=1024` sekarang diterima helper dan diterapkan sebelum publish atomik. Regresi menguji forwarding parameter dan mempertahankan last-good asset ketika file terlalu kecil.
+- Engine push `48685951845` dan PR `48685958360` pada source head tersebut **SUCCESS**: 319 Python, 91 Node/Bridge, Kotlin production compile, JVM tests, serta instrumentation-source compile lulus.
+- Checkpoint commit `ea2941ed4b760a194d2aecdd0336597531f3b605` hanya memperbarui dokumentasi setelah source fix. Exact-head Engine PR run `48686071733` **SUCCESS**: 319 Python, 91 Node/Bridge, Kotlin production compile, JVM tests, instrumentation-source compile lulus.
+- Exact source emulator run `48685958408` (`4dd08b7`) dan docs-head emulator run `48686071675` (`ea2941e`) masih **IN_PROGRESS** pada langkah instrumentasi x86_64 saat checkpoint ini dibuat. JUnit/logcat belum dapat diambil ketika job berjalan; tidak ada klaim emulator pass/fail untuk kedua run ini.
+- Live OpenRouter step dilewati karena workflow tidak dijalankan dengan opt-in live provider. Tidak ada provider eksternal yang diuji pada batch ini. Tidak ada physical ARM64 Firebase Test Lab result yang diklaim.
+- Run lama `48684762181` memakai `81dab378`, sebelum stock-worker minimum-size fix; hasilnya bukan verifikasi kontrak terbaru.
+- Fase 0 IN PROGRESS / NOT ACCEPTED; Fase 1 unauthorized; release APK packaging deferred.
+- Next: ambil JUnit/logcat setelah kedua emulator run terminal; perbaiki hanya blocker yang terbukti; lanjutkan ARM64 physical + live-provider Chat UI/Master CLI + full production prompt-to-video acceptance. Jangan merge #90 atau menandai Phase 0 accepted dari Engine CI saja.
