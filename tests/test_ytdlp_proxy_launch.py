@@ -51,6 +51,7 @@ class YtDlpProxyLaunchTests(unittest.TestCase):
             try:
                 os.chdir(work)
                 with patch.object(media_fetcher, "_ensure_cache_bin", return_value=binary_dir), \
+                     patch.object(media_fetcher, "_ytdlp_cookie_args", return_value=["--cookies", "/private/home/.config/contentstudio/yt-dlp-cookies.txt"]), \
                      patch.object(media_fetcher, "run_qa", return_value={"passed": True, "issues": []}), \
                      patch.object(media_fetcher, "_log_step"), \
                      open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink):
@@ -73,6 +74,7 @@ class YtDlpProxyLaunchTests(unittest.TestCase):
             self.assertEqual(values[6:], ["", ""])
             args = args_capture.read_text().splitlines()
             self.assertIn("--ignore-config", args)
+            self.assertEqual(args[args.index("--cookies") + 1], "/private/home/.config/contentstudio/yt-dlp-cookies.txt")
             self.assertIn("--hls-prefer-native", args)
             self.assertIn("--format", args)
             safe_format = args[args.index("--format") + 1]
@@ -125,6 +127,7 @@ class YtDlpProxyLaunchTests(unittest.TestCase):
             })
             try:
                 with patch.object(media_fetcher, "_ensure_cache_bin", return_value=binary_dir), \
+                     patch.object(media_fetcher, "_ytdlp_cookie_args", return_value=["--cookies", "/private/home/.config/contentstudio/yt-dlp-cookies.txt"]), \
                      patch.object(media_fetcher, "_log_step"):
                     results = media_fetcher._search_ytdlp("Sintel QA", 1)
             finally:
@@ -144,6 +147,7 @@ class YtDlpProxyLaunchTests(unittest.TestCase):
             self.assertEqual(values[6:], ["", ""])
             args = args_capture.read_text().splitlines()
             self.assertIn("--ignore-config", args)
+            self.assertEqual(args[args.index("--cookies") + 1], "/private/home/.config/contentstudio/yt-dlp-cookies.txt")
             self.assertIn("--proxy", args)
             self.assertEqual(args[args.index("--proxy") + 1], values[0])
             self.assertIn("--socket-timeout", args)

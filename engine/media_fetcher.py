@@ -32,6 +32,7 @@ import tempfile
 import uuid
 from pathlib import Path
 from typing import Optional
+import stat
 
 from engine.egress_proxy import PublicEgressProxy
 from engine.workspace_paths import validate_workspace_name
@@ -168,6 +169,92 @@ def _curl_download(url: str, destination: Path, *, headers: Optional[dict] = Non
             staged.unlink(missing_ok=True)
         except OSError:
             pass
+
+
+
+_YTDLP_COOKIE_MAX_BYTES = 2 * 1024 * 1024
+_YTDLP_COOKIE_RELATIVE_PATH = Path(".config") / "contentstudio" / "yt-dlp-cookies.txt"
+
+
+def _validate_ytdlp_cookie_file_text(content: str) -> int:
+    """Validate a bounded Netscape cookie file without exposing cookie values."""
+    if not isinstance(content, str) or not content or "\x00" in content:
+        raise RuntimeError("File cookies YouTube kosong atau bukan teks Netscape")
+    if len(content.encode("utf-8")) > _YTDLP_COOKIE_MAX_BYTES:
+        raise RuntimeError("File cookies YouTube melebihi batas 2 MiB")
+    lines = content.splitlines()
+    header_ok = any(
+        line.strip() in {"# Netscape HTTP Cookie File", "# HTTP Cookie File"}
+        for line in lines[:8]
+    )
+    if not header_ok:
+        raise RuntimeError("Format cookies harus Netscape HTTP Cookie File")
+
+    count = 0
+    has_youtube_cookie = False
+    for line in lines:
+        if not line or (line.startswith("#") and not line.startswith("#HttpOnly_")):
+            continue
+        fields = line.split("\t")
+        if len(fields) != 7:
+            raise RuntimeError("Baris cookies YouTube tidak valid")
+        domain = fields[0].removeprefix("#HttpOnly_").lstrip(".").lower()
+        if (
+            not domain
+            or not re.fullmatch(r"[a-z0-9.-]+", domain)
+            or fields[1].upper() not in {"TRUE", "FALSE"}
+            or not fields[2].startswith("/")
+            or fields[3].upper() not in {"TRUE", "FALSE"}
+            or not fields[4].isdigit()
+            or not fields[5]
+        ):
+            raise RuntimeError("Atribut cookies YouTube tidak valid")
+        count += 1
+        if domain == "youtube.com" or domain.endswith(".youtube.com"):
+            has_youtube_cookie = True
+    if count == 0 or not has_youtube_cookie:
+        raise RuntimeError("File cookies tidak berisi cookie domain YouTube")
+    return count
+
+
+def _ytdlp_cookie_args() -> list:
+    """Pass an app-private user cookie jar only after path, mode and format checks."""
+    home = Path(os.environ.get("HOME") or str(Path.home()))
+    try:
+        home = home.resolve(strict=True)
+    except OSError as exc:
+        raise RuntimeError("Home runtime untuk cookies YouTube tidak tersedia") from exc
+
+    config_dir = home / ".config"
+    app_config_dir = config_dir / "contentstudio"
+    for directory in (config_dir, app_config_dir):
+        if directory.is_symlink():
+            raise RuntimeError("Direktori cookies YouTube tidak boleh berupa symlink")
+        if directory.exists() and not directory.is_dir():
+            raise RuntimeError("Direktori cookies YouTube tidak valid")
+    cookie_file = app_config_dir / "yt-dlp-cookies.txt"
+    try:
+        metadata = cookie_file.lstat()
+    except FileNotFoundError:
+        return []
+    except OSError as exc:
+        raise RuntimeError("File cookies YouTube tidak dapat diperiksa") from exc
+
+    if stat.S_ISLNK(metadata.st_mode) or not stat.S_ISREG(metadata.st_mode):
+        raise RuntimeError("File cookies YouTube harus berupa file reguler privat")
+    if metadata.st_size <= 0 or metadata.st_size > _YTDLP_COOKIE_MAX_BYTES:
+        raise RuntimeError("Ukuran file cookies YouTube tidak valid")
+    if stat.S_IMODE(metadata.st_mode) & 0o077:
+        raise RuntimeError("Izin file cookies YouTube harus privat (0600)")
+    try:
+        resolved = cookie_file.resolve(strict=True)
+        if resolved.parent != app_config_dir.resolve(strict=True):
+            raise RuntimeError("Path cookies YouTube keluar dari direktori privat aplikasi")
+        content = cookie_file.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        raise RuntimeError("File cookies YouTube tidak dapat dibaca") from exc
+    _validate_ytdlp_cookie_file_text(content)
+    return ["--cookies", str(resolved)]
 
 
 def _ensure_cache_bin() -> Path:
@@ -401,6 +488,7 @@ def _search_ytdlp(query: str, limit: int):
     safe_args = [
         str(ytdlp),
         "--ignore-config",
+        *_ytdlp_cookie_args(),
         "--socket-timeout", "20",
         "--retries", "1",
         "--extractor-retries", "1",
@@ -805,6 +893,7 @@ def download(args):
                 cmd = [
                     str(ytdlp),
                     "--ignore-config",
+                    *_ytdlp_cookie_args(),
                     "--hls-prefer-native",
                     "--format", safe_format,
                     "--proxy", proxy.proxy_url,
