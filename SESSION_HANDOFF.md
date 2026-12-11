@@ -1881,3 +1881,17 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Commit `8c0c968` menambahkan `_ensure_agent_ytdlp_ready()`: memeriksa binary lokal; bila belum ada, mengambil token satu-kali melalui reader yang sama di modul `__main__` operator, lalu POST ke `127.0.0.1:<BRIDGE_PORT>/media/update-ytdlp` memakai header Bearer. Bridge menjalankan updater di proses terpisah, memverifikasi versi, dan menyimpan executable. Token tetap di pipe/cache modul, bukan environment, argv, log atau yt-dlp.
 - Commit `e3a4431` memperbaiki regex validasi versi setelah uji mengungkap escape berlebih. Tes selanjutnya mengungkap fixture sukses Bridge harus mensimulasikan pemasangan file executable; pemeriksaan runtime yang menolak sukses tanpa binary tetap dipertahankan.
 - Fase 0 masih **IN PROGRESS / NOT ACCEPTED**. YouTube search/download tetap belum lulus karena CI egress menerima bot challenge; opsi cookie pengguna masih harus diuji pada exact-head emulator.
+
+
+## Checkpoint — 11 Desember 2026 — perbaikan fixture Bridge yt-dlp
+
+- Baseline integrasi: `main@ce067d4e411948d68f4706f663eed83d253958a3`.
+- Branch kerja tetap satu: `test/phase0-live-provider-ui-acceptance-20261210`; PR #90 tetap OPEN. Tidak membuat branch paralel.
+- Commit perbaikan: `1d7ad9ba7c03c079405f5c6cc5a1fd73c68e058f` (`test(agent): capture Bridge bootstrap connection timeout in fixture`).
+- Diagnosis terverifikasi dari Engine Tests run `48702395539`, commit sebelumnya `a83fe1b8`: dari 351 unit tests, satu gagal pada `tests/test_llm_hub_bridge_media_bootstrap.py:82`. Implementasi memanggil factory dengan `timeout=100`, tetapi fixture mengembalikan `FakeConnection` yang dibuat terpisah dengan nilai default `timeout=0`; mock mengabaikan parameter yang sedang diuji.
+- Perbaikan hanya pada fixture test: factory sekarang membuat `FakeConnection(host, port, timeout=timeout)`, koneksi yang benar-benar diterima diperiksa, dan executable stub ditulis sebagai skrip shell dengan newline sungguhan. Tidak ada perubahan perilaku produksi pada batch koreksi ini.
+- Validasi exact-head commit `1d7ad9ba7c03c079405f5c6cc5a1fd73c68e058f`: Engine Tests run `48702573397` sudah checkout dan compile engine modules SUCCESS; job Python unit tests dan Android Kotlin/JVM/instrumentation-source compile masih IN PROGRESS saat checkpoint dicatat. Android Emulator Acceptance run `48702573405` masih PENDING. Jangan klaim keduanya lulus sebelum status terminal dan log diperiksa.
+- Uji langsung perangkat ARM64/Firebase Test Lab masih merupakan gate terpisah; run emulator x86_64 tidak menggantikannya. Tidak ada APK rilis yang dibangun.
+- Status Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**.
+- Tindakan berikutnya: periksa hasil run `48702573397` dan `48702573405` pada exact head; perbaiki hanya kegagalan yang ditunjukkan log; setelah itu lanjutkan validasi YouTube/yt-dlp, media nyata, serta flow produksi prompt → script/scenes → asset → TTS → render → Gallery.
+
