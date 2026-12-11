@@ -385,3 +385,11 @@ Tidak ada branch refs yang dihapus. Koneksi GitHub yang tersedia tidak memiliki 
 - Emulator run `48574412163` gagal dengan Scudo corruption/SIGABRT setelah yt-dlp YouTube bot challenge. Jangan menurunkan fatal signal menjadi environment skip.
 - CLI `voice generate` masih bypass Bridge TTS pinned version contract; remediasi berikutnya wajib sebelum TTS CLI dianggap konsisten.
 - Phase 0 IN PROGRESS / NOT ACCEPTED; physical ARM64 + live provider + full production flow tetap wajib. No APK release packaging.
+
+## Addendum — FFmpeg/libcurl Android runtime blocker (11 December 2026)
+
+- PR #90 remains the single active PR; do not create parallel remediation branches.
+- Emulator logcat proves the FFmpeg loader failure is a libcurl/ngtcp2 ABI mismatch: required symbol `ngtcp2_crypto_get_path_challenge_data2_cb` is absent from the installed ngtcp2 library.
+- `f35d7b3d` restores the source structure of `BootstrapInstaller.kt` after the prior malformed duplicated edits. `3a94c1e` removes global `LD_LIBRARY_PATH` and updates the FFmpeg extraction transaction to include libcurl and its linked HTTP/3/SSH/TLS/zlib dependencies in the same APT download.
+- Exact-head CI/device proof for `3a94c1e` remains PENDING at this checkpoint. Prior failed compile and emulator runs stay classified as FAIL; never relabel them PASS.
+- Phase 0 IN PROGRESS / NOT ACCEPTED; physical ARM64, live-provider Chat UI/tool execution, full stock asset → TTS → FFmpeg → Gallery/restart acceptance remain mandatory. No release APK packaging.
