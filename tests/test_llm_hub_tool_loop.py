@@ -50,7 +50,7 @@ class DirectChatToolLoopTests(unittest.TestCase):
                 handoff={"messages": [], "system": "test system"},
                 user_prompt="Run the nine sequential production steps.",
                 tools=True,
-                cfg={},
+                cfg={"test": True},
                 workspace="qa_project",
             )
 
