@@ -141,6 +141,16 @@ class BootstrapAptSecurityTest {
     }
 
     @Test
+    fun rewritesCloudflareTermuxMirrorToOfficialPrimaryHost() {
+        val source = "deb https://packages-cf.termux.dev/apt/termux-main stable main\\n"
+
+        assertEquals(
+            "deb https://packages.termux.dev/apt/termux-main stable main\\n",
+            rewriteBootstrapAptSources(source),
+        )
+    }
+
+    @Test
     fun rejectsPlainHttpDebSources() {
         assertThrows(IllegalArgumentException::class.java) {
             rewriteBootstrapAptSources("deb http://mirror.example/termux stable main\n")

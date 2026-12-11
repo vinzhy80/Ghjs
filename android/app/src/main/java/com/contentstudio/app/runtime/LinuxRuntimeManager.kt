@@ -701,7 +701,7 @@ object LinuxRuntimeManager {
                         rm -rf _stage *.deb "$prefix/var/cache/apt/archives/"*.deb 2>/dev/null || true &&
                         rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true &&
                         apt-get update 2>&1 || exit $?;
-                        apt-get install -y --no-install-recommends --download-only --reinstall libc++ nodejs-lts npm python python-pip python-ensurepip-wheels ca-certificates 2>&1 || exit $?;
+                        apt-get install -y --no-install-recommends --download-only --reinstall libc++ nodejs-lts npm python python-pip python-ensurepip-wheels ca-certificates curl 2>&1 || exit $?;
                         mkdir -p _stage &&
                         found_deb=0 &&
                         for deb in "$prefix/var/cache/apt/archives/"*.deb "$prefix/tmp/"*.deb; do

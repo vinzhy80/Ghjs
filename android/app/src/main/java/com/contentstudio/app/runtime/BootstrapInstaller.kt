@@ -257,7 +257,9 @@ internal fun buildTermuxPackageExtractionCommand(
 }
 
 internal fun rewriteBootstrapAptSources(content: String): String {
-    val rewritten = content.replace("com.termux", "com.contentstudio.app")
+    val rewritten = content
+        .replace("https://packages-cf.termux.dev", "https://packages.termux.dev")
+        .replace("com.termux", "com.contentstudio.app")
     val insecureDeb = Regex("(?im)^\\s*deb(?:-src)?\\s+(?:\\[[^\\r\\n]*\\]\\s+)?http://").containsMatchIn(rewritten)
     val insecureDeb822 = Regex("(?im)^\\s*URIs:\\s*http://").containsMatchIn(rewritten)
     val trustedOverride = Regex("(?i)\\btrusted\\s*=\\s*yes\\b").containsMatchIn(rewritten) ||

@@ -183,6 +183,15 @@ class DeviceAcceptanceTest {
                 0,
                 pipTlsCheck,
             )
+            val curlCheck = LinuxRuntimeManager.runInPrefix(
+                context,
+                "set -eu; command -v curl; curl --version | head -n 1",
+            )
+            assertEquals(
+                "Media acquisition requires the curl transport in the installed Termux runtime",
+                0,
+                curlCheck,
+            )
             val requestedTermuxArch = androidx.test.platform.app.InstrumentationRegistry
                 .getArguments()
                 .getString("EXPECTED_TERMUX_ARCH")

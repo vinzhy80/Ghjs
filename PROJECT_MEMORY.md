@@ -1380,3 +1380,12 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Traceback established the source replacement range had accidentally removed existing _search_ytdlp, CLI search, _stock_media_keys_path and search_media along with the intended provider function replacement. This caused stock-key loader and yt-dlp proxy-search errors. Those original non-TLS functions are restored from parent f2e4e868; the new curl-backed Wikimedia/Pexels/Pixabay functions remain.
 - Stock worker passed Path(dest) without importing pathlib.Path; delegation now passes the string path to media_fetcher. The min_bytes=1024 check still runs before atomic publication.
 - Exact-head retest pending; 11-error run is a FAIL and is not counted as pass.
+
+
+## 11 December 2026 — runtime network and curl dependency checkpoint
+
+- Emulator run 48679830014 on source head 83a6c3fa failed before product acceptance: logcat proves apt DNS resolution failure for packages-cf.termux.dev, then nodejs-lts/npm/python/python-pip/python-ensurepip-wheels could not be located (apt exit 100). Android emulator had no working public DNS for this apt request; this run did not reach Chat UI or the new curl transport.
+- Official Termux mirror documentation identifies packages.termux.dev as the primary package host and packages-cf.termux.dev as its Cloudflare CDN endpoint. The app-private bootstrap source rewrite now replaces the CDN host with the official primary host over HTTPS. Test coverage locks this mapping.
+- Runtime setup now explicitly downloads/extracts the Termux curl package along with Node.js, npm, Python, pip, CA certificates and libc++. Device acceptance asserts `command -v curl` and `curl --version` before media tests.
+- Exact-head Engine Tests at 716295d0: SUCCESS; Python 318/318, Node/Bridge 91/91, Kotlin production/JVM/instrumentation-source compile SUCCESS. Exact-head emulator run 48680386113 remains in instrumentation at last query; do not claim runtime curl or apt mirror succeeds until its device JUnit/logcat is reviewed.
+- Keep Phase 0 IN PROGRESS / NOT ACCEPTED; no release APK. Current active PR #90 branch remains the only work branch.
