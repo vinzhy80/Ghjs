@@ -7,6 +7,24 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class BootstrapAptSecurityTest {
+
+    @Test
+    fun androidRuntimeDoesNotOverridePlatformDynamicLibrarySearchPath() {
+        val filesDir = "/data/user/0/com.contentstudio.app/files"
+        val prefix = "$filesDir/usr"
+        val paths = BootstrapInstaller.Paths(
+            filesDir = filesDir,
+            prefixDir = prefix,
+            homeDir = "$filesDir/home",
+            tmpDir = "$prefix/tmp",
+        )
+
+        val environment = LinuxRuntimeManager.buildEnvironment(paths, context = null)
+
+        assertFalse("Android must not globally prepend Termux libraries to the platform linker",
+            environment.containsKey("LD_LIBRARY_PATH"))
+        assertEquals("$prefix/lib/libtermux-exec.so", environment["LD_PRELOAD"])
+    }
     @Test
     fun generatedAptConfigIsScopedToAppPrefixAndDoesNotEnableInsecureRepositories() {
         val prefix = "/data/user/0/com.contentstudio.app/files/usr"
@@ -55,12 +73,12 @@ class BootstrapAptSecurityTest {
         val prefix = "/data/user/0/com.contentstudio.app/files/usr"
         val command = buildTermuxPackageExtractionCommand(
             prefix = prefix,
-            packageNames = "ffmpeg",
+            packageNames = "ffmpeg libcurl libnghttp2 libnghttp3 libngtcp2 libssh2 openssl zlib",
             stageName = "_ffmpeg_stage",
             executables = listOf("ffmpeg", "ffprobe"),
         )
 
-        assertTrue(command.contains("--download-only --reinstall ffmpeg"))
+        assertTrue(command.contains("--download-only --reinstall ffmpeg libcurl libnghttp2 libnghttp3 libngtcp2 libssh2 openssl zlib"))
         assertTrue(command.contains("dpkg-deb -x"))
         assertTrue(command.contains("cp -af"))
         assertTrue(command.contains("$prefix/bin/ffmpeg"))

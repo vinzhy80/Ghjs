@@ -463,7 +463,7 @@ object LinuxRuntimeManager {
             "PREFIX" to paths.prefixDir,
             "HOME" to paths.homeDir,
             "PATH" to "${paths.prefixDir}/bin:${paths.prefixDir}/bin/applets:/system/bin",
-            "LD_LIBRARY_PATH" to "${paths.prefixDir}/lib",
+            // Preserve Android's platform linker search path; PREFIX/lib can shadow system libraries.
             "LD_PRELOAD" to "${paths.prefixDir}/lib/libtermux-exec.so",
             "TERMUX_PREFIX" to paths.prefixDir,
             "TERMUX__PREFIX" to paths.prefixDir,
@@ -771,7 +771,7 @@ object LinuxRuntimeManager {
                     appendLog("[2/4] Memasang atau memperbaiki FFmpeg/FFprobe beserta seluruh dependensi terverifikasi...")
                     val installFfmpegCmd = buildTermuxPackageExtractionCommand(
                         prefix = prefix,
-                        packageNames = "ffmpeg",
+                        packageNames = "ffmpeg libcurl libnghttp2 libnghttp3 libngtcp2 libssh2 openssl zlib",
                         stageName = "_ffmpeg_stage",
                         executables = listOf("ffmpeg", "ffprobe"),
                     )
