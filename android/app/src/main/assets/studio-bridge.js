@@ -3645,6 +3645,21 @@ function readRawBody(req, limitBytes) {
 
 // ── Unified Agent Hub Chat (V3.7): operator.py → llm_hub.py ────────────────
 
+function bindChatClientDisconnect(req, res, onDisconnect) {
+  let handled = false;
+  const handleDisconnect = () => {
+    if (handled || res.writableEnded) return;
+    handled = true;
+    onDisconnect();
+  };
+  req.once('aborted', handleDisconnect);
+  res.once('close', handleDisconnect);
+  return () => {
+    req.removeListener('aborted', handleDisconnect);
+    res.removeListener('close', handleDisconnect);
+  };
+}
+
 async function handleHubChat(req, res, body, userMsg) {
   const chatMode = String(body.mode || 'director').toLowerCase();
   let provider = String(body.provider || 'auto').toLowerCase();
@@ -3892,20 +3907,19 @@ async function handleHubChat(req, res, body, userMsg) {
     for (const line of lines) handleStderrLine(line);
   });
 
-  function cleanup() {
-    stopTimers();
-    if (activeChatProcs.get(session.id) === proc) activeChatProcs.delete(session.id);
-  }
-  const onClose = () => {
+  const unbindClientDisconnect = bindChatClientDisconnect(req, res, () => {
     stopTimers();
     if (activeChatProcs.get(session.id) === proc) {
       // Keep the process registered until its exit event. Session/workspace
       // deletion must still be able to await this writer after client disconnect.
       killChatProc(proc).catch(() => {});
     }
-  };
-  req.once('close', onClose);
-  res.once('close', onClose);
+  });
+  function cleanup() {
+    stopTimers();
+    unbindClientDisconnect();
+    if (activeChatProcs.get(session.id) === proc) activeChatProcs.delete(session.id);
+  }
 
   proc.on('exit', (code) => {
     finished = true;
@@ -5210,6 +5224,7 @@ module.exports = {
   killChatProc,
   saveSession,
   appendSessionMessage,
+  bindChatClientDisconnect,
   handleHubChat,
   assertWorkspaceNotRendering,
   requestRenderCancellation,

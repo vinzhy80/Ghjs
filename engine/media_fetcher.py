@@ -229,6 +229,23 @@ def _get_ytdlp_release_asset() -> tuple[str, str, int]:
         raise RuntimeError("Official yt-dlp release asset size is outside the allowed range")
     return url, digest.split(":", 1)[1].lower(), size
 
+def _ytdlp_release_version_from_url(url: str) -> str:
+    """Read the release tag from the official, hash-pinned GitHub asset URL."""
+    parsed = urllib.parse.urlsplit(url)
+    prefix = "/yt-dlp/yt-dlp/releases/download/"
+    if parsed.scheme != "https" or parsed.netloc.lower() != "github.com":
+        raise RuntimeError("Official yt-dlp release URL is invalid")
+    if not parsed.path.startswith(prefix):
+        raise RuntimeError("Official yt-dlp release path is invalid")
+    parts = parsed.path[len(prefix):].split("/")
+    if len(parts) != 2 or parts[1] != "yt-dlp":
+        raise RuntimeError("Official yt-dlp release asset path is invalid")
+    version = parts[0]
+    if not re.fullmatch(r"\d{4}\.\d{2}\.\d{2}(?:\.\d+)?", version):
+        raise RuntimeError("Official yt-dlp release version is invalid")
+    return version
+
+
 def _sha256_file(path: Path) -> str:
     """Use Termux coreutils instead of loading OpenSSL libcrypto into Android Python."""
     result = subprocess.run(
@@ -251,6 +268,7 @@ def update_ytdlp() -> None:
     cache_bin = _ensure_cache_bin()
     ytdlp_path = cache_bin / "yt-dlp"
     url, expected_digest, expected_size = _get_ytdlp_release_asset()
+    version = _ytdlp_release_version_from_url(url)
     fd, temp_name = tempfile.mkstemp(prefix=".yt-dlp-", suffix=".tmp", dir=str(cache_bin))
     os.close(fd)
     staged = Path(temp_name)
@@ -266,17 +284,11 @@ def update_ytdlp() -> None:
         if not header.startswith(b"#!") or b"python" not in header.lower():
             raise RuntimeError("Downloaded yt-dlp artifact is not a Python executable script")
         staged.chmod(0o755)
-        check = subprocess.run(
-            [str(staged), "--version"],
-            capture_output=True,
-            text=True,
-            timeout=20,
-            check=False,
-        )
-        version = (check.stdout or "").strip()
-        if check.returncode != 0 or not re.fullmatch(r"\d{4}\.\d{2}\.\d{2}(?:\.\d+)?", version):
-            raise RuntimeError("Downloaded yt-dlp failed executable/version validation")
-        # The previous known-good binary stays in place until the candidate passes validation.
+        # Do not spawn the freshly downloaded Python zipapp from this already
+        # multi-threaded updater process. On Android/Termux that nested
+        # interpreter startup can corrupt the parent Python allocator (Scudo
+        # SIGABRT). The candidate is authenticated by the official release
+        # size + SHA-256 + shebang above; callers validate execution separately.
         os.replace(str(staged), str(ytdlp_path))
         ytdlp_path.chmod(0o755)
         _log_step(f"yt-dlp {version} atomically installed")
