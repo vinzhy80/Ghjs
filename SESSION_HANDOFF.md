@@ -1895,3 +1895,13 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Status Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**.
 - Tindakan berikutnya: periksa hasil run `48702573397` dan `48702573405` pada exact head; perbaiki hanya kegagalan yang ditunjukkan log; setelah itu lanjutkan validasi YouTube/yt-dlp, media nyata, serta flow produksi prompt → script/scenes → asset → TTS → render → Gallery.
 
+
+
+## Follow-up checkpoint — 11 Desember 2026 — isolasi environment fixture
+
+- Run Engine Tests `48702573397` pada commit `1d7ad9ba7c03c079405f5c6cc5a1fd73c68e058f` mengonfirmasi timeout fixture sudah benar, tetapi membuka assertion berikutnya: `patch.dict` memulihkan environment ke keadaan awal sesudah blok `with`, sehingga pemeriksaan token kosong di luar blok membaca `None`.
+- Assertion bahwa `CONTENT_STUDIO_BRIDGE_TOKEN` tetap kosong dipindahkan ke dalam blok `patch.dict`, tepat setelah panggilan helper. Dengan demikian pemeriksaan benar-benar terjadi ketika environment sementara aktif dan membuktikan token tidak diekspor. Tidak ada perubahan pada kode runtime produksi.
+- Commit koreksi: `73d361d85d3f1753fa21b004159bc975b56cd096` (`test(agent): assert Bridge token isolation inside patched environment`).
+- Validasi exact-head sedang berjalan: Engine Tests run `48702741718`; Android Emulator Acceptance run `48702741654` berstatus PENDING. Hasil terminal belum tersedia dan tidak boleh diklaim lulus.
+- Tindakan berikutnya: baca traceback exact-head `48702741718`; jika Python lulus, lanjutkan pemeriksaan Android compile dan emulator acceptance; setelah itu inspeksi hasil YouTube/media nyata. Tetap jangan membangun APK rilis.
+
