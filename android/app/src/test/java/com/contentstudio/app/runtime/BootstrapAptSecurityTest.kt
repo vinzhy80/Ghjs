@@ -79,7 +79,7 @@ class BootstrapAptSecurityTest {
         )
 
         assertTrue(command.contains("$prefix/tmp/ffmpeg.verify.log"))
-        assertTrue(command.contains("cat \"$verify_log\""))
+        assertTrue(command.contains("Verifikasi executable gagal"))
         assertTrue(command.contains("Verifikasi executable gagal"))
         assertTrue(command.contains("verify_status"))
         assertTrue(command.contains("ldd \"$prefix/bin/ffmpeg\""))

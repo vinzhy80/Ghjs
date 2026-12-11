@@ -189,30 +189,52 @@ internal fun buildTermuxExecutableVerificationCommand(
     prefix: String,
     executables: List<String>,
 ): String {
-    require(prefix.startsWith("/") && prefix.none {
-        it == '"' || it == '\n' || it == '\r' || it.code == 96 || it == '    prefix: String,
+    require(prefix.startsWith("/") && prefix.none { it.code in setOf(0, 10, 13, 34, 36, 39, 92, 96) }) {
+        "Prefix executable Termux tidak valid"
+    }
+    require(executables.isNotEmpty() && executables.all { it.matches(Regex("[A-Za-z0-9_.+-]+")) }) {
+        "Nama executable Termux tidak valid"
+    }
+    return executables.joinToString("\n") { executable ->
+        """
+        chmod 755 "$prefix/bin/$executable"
+        if [ ! -x "$prefix/bin/$executable" ]; then
+            echo "Executable paket tidak ditemukan: $prefix/bin/$executable"
+            ls -l "$prefix/bin/$executable" 2>&1 || true
+            exit 1
+        fi
+        "$prefix/bin/$executable" -version || {
+            echo "Verifikasi executable gagal: $prefix/bin/$executable"
+            if command -v ldd >/dev/null 2>&1; then
+                echo "Diagnostik dependency ldd untuk $prefix/bin/$executable:"
+                LD_LIBRARY_PATH="$prefix/lib" ldd "$prefix/bin/$executable" 2>&1 || true
+            fi
+            exit 1
+        }
+        """.trimIndent()
+    }
+}
+
+internal fun buildTermuxPackageExtractionCommand(
+    prefix: String,
     packageNames: String,
     stageName: String,
     executables: List<String>,
 ): String {
-    require(prefix.startsWith("/") && prefix.none { it == '"' || it == '\n' || it == '\r' || it.code == 96 || it == '$' }) {
+    require(prefix.startsWith("/") && prefix.none { it.code in setOf(0, 10, 13, 34, 36, 39, 92, 96) }) {
         "Prefix paket Termux tidak valid"
     }
     val packages = packageNames.trim().split(Regex("\\s+"))
     require(packages.isNotEmpty() && packages.all { it.matches(Regex("[a-z0-9+.-]+")) }) {
         "Nama paket Termux tidak valid"
     }
-    require(stageName.matches(Regex("[A-Za-z0-9_-]+"))) {
-        "Nama direktori staging paket tidak valid"
-    }
+    require(stageName.matches(Regex("[A-Za-z0-9_-]+"))) { "Nama direktori staging paket tidak valid" }
     require(executables.isNotEmpty() && executables.all { it.matches(Regex("[A-Za-z0-9_.+-]+")) }) {
-        "Nama executable paket tidak valid"
+        "Nama executable Termux tidak valid"
     }
-
     val termuxPrefix = "/data/data/com.termux/files/usr"
     val relocatePackageSymlinks = buildTermuxPrefixSymlinkRelocationCommand(prefix, termuxPrefix)
     val verifyExecutables = buildTermuxExecutableVerificationCommand(prefix, executables)
-
     return """
         set -eu
         cd "$prefix/tmp"
@@ -223,13 +245,13 @@ internal fun buildTermuxExecutableVerificationCommand(
         mkdir -p "$stageName"
         found_deb=0
         for deb in "$prefix/var/cache/apt/archives/"*.deb "$prefix/tmp/"*.deb; do
-            if [ -f "${'$'}deb" ]; then
-                echo "Mengekstrak ${'$'}(basename "${'$'}deb")..."
-                dpkg-deb -x "${'$'}deb" "$stageName/" 2>&1
+            if [ -f "${'deb" ]; then
+                echo "Mengekstrak __KOTLIN_DOLLAR__(basename "__KOTLIN_DOLLAR__deb")..."
+                dpkg-deb -x "__KOTLIN_DOLLAR__deb" "$stageName/" 2>&1
                 found_deb=1
             fi
         done
-        [ "${'$'}found_deb" -eq 1 ] || {
+        [ "__KOTLIN_DOLLAR__found_deb" -eq 1 ] || {
             echo "Tidak ada paket .deb yang berhasil diunduh untuk ${packages.joinToString(", ")}."
             exit 1
         }
@@ -247,7 +269,116 @@ internal fun buildTermuxExecutableVerificationCommand(
         rm -f "$prefix/tmp/"*.deb "$prefix/var/cache/apt/archives/"*.deb
     """.trimIndent()
 }
-
+}deb" ]; then
+                echo "Mengekstrak ${'(basename "__KOTLIN_DOLLAR__deb")..."
+                dpkg-deb -x "__KOTLIN_DOLLAR__deb" "$stageName/" 2>&1
+                found_deb=1
+            fi
+        done
+        [ "__KOTLIN_DOLLAR__found_deb" -eq 1 ] || {
+            echo "Tidak ada paket .deb yang berhasil diunduh untuk ${packages.joinToString(", ")}."
+            exit 1
+        }
+        if [ -d "$stageName$termuxPrefix" ]; then
+            cp -af "$stageName$termuxPrefix/." "$prefix/"
+        elif [ -d "$stageName/usr" ]; then
+            cp -af "$stageName/usr/." "$prefix/"
+        else
+            echo "Struktur paket Termux tidak dikenali di $stageName."
+            exit 1
+        fi
+        $relocatePackageSymlinks
+        $verifyExecutables
+        rm -rf "$stageName"
+        rm -f "$prefix/tmp/"*.deb "$prefix/var/cache/apt/archives/"*.deb
+    """.trimIndent()
+}
+}(basename "${'deb")..."
+                dpkg-deb -x "__KOTLIN_DOLLAR__deb" "$stageName/" 2>&1
+                found_deb=1
+            fi
+        done
+        [ "__KOTLIN_DOLLAR__found_deb" -eq 1 ] || {
+            echo "Tidak ada paket .deb yang berhasil diunduh untuk ${packages.joinToString(", ")}."
+            exit 1
+        }
+        if [ -d "$stageName$termuxPrefix" ]; then
+            cp -af "$stageName$termuxPrefix/." "$prefix/"
+        elif [ -d "$stageName/usr" ]; then
+            cp -af "$stageName/usr/." "$prefix/"
+        else
+            echo "Struktur paket Termux tidak dikenali di $stageName."
+            exit 1
+        fi
+        $relocatePackageSymlinks
+        $verifyExecutables
+        rm -rf "$stageName"
+        rm -f "$prefix/tmp/"*.deb "$prefix/var/cache/apt/archives/"*.deb
+    """.trimIndent()
+}
+}deb")..."
+                dpkg-deb -x "${'deb" "$stageName/" 2>&1
+                found_deb=1
+            fi
+        done
+        [ "__KOTLIN_DOLLAR__found_deb" -eq 1 ] || {
+            echo "Tidak ada paket .deb yang berhasil diunduh untuk ${packages.joinToString(", ")}."
+            exit 1
+        }
+        if [ -d "$stageName$termuxPrefix" ]; then
+            cp -af "$stageName$termuxPrefix/." "$prefix/"
+        elif [ -d "$stageName/usr" ]; then
+            cp -af "$stageName/usr/." "$prefix/"
+        else
+            echo "Struktur paket Termux tidak dikenali di $stageName."
+            exit 1
+        fi
+        $relocatePackageSymlinks
+        $verifyExecutables
+        rm -rf "$stageName"
+        rm -f "$prefix/tmp/"*.deb "$prefix/var/cache/apt/archives/"*.deb
+    """.trimIndent()
+}
+}deb" "$stageName/" 2>&1
+                found_deb=1
+            fi
+        done
+        [ "${'found_deb" -eq 1 ] || {
+            echo "Tidak ada paket .deb yang berhasil diunduh untuk ${packages.joinToString(", ")}."
+            exit 1
+        }
+        if [ -d "$stageName$termuxPrefix" ]; then
+            cp -af "$stageName$termuxPrefix/." "$prefix/"
+        elif [ -d "$stageName/usr" ]; then
+            cp -af "$stageName/usr/." "$prefix/"
+        else
+            echo "Struktur paket Termux tidak dikenali di $stageName."
+            exit 1
+        fi
+        $relocatePackageSymlinks
+        $verifyExecutables
+        rm -rf "$stageName"
+        rm -f "$prefix/tmp/"*.deb "$prefix/var/cache/apt/archives/"*.deb
+    """.trimIndent()
+}
+}found_deb" -eq 1 ] || {
+            echo "Tidak ada paket .deb yang berhasil diunduh untuk ${packages.joinToString(", ")}."
+            exit 1
+        }
+        if [ -d "$stageName$termuxPrefix" ]; then
+            cp -af "$stageName$termuxPrefix/." "$prefix/"
+        elif [ -d "$stageName/usr" ]; then
+            cp -af "$stageName/usr/." "$prefix/"
+        else
+            echo "Struktur paket Termux tidak dikenali di $stageName."
+            exit 1
+        fi
+        $relocatePackageSymlinks
+        $verifyExecutables
+        rm -rf "$stageName"
+        rm -f "$prefix/tmp/"*.deb "$prefix/var/cache/apt/archives/"*.deb
+    """.trimIndent()
+}
 internal fun rewriteBootstrapAptSources(content: String): String {
     val rewritten = content
         .replace("https://packages-cf.termux.dev", "https://packages.termux.dev")

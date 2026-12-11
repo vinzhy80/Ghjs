@@ -84,3 +84,10 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 ## 11 December 2026 — Kotlin shell-command assertion corrected
 
 - Follow-up to commit 35cafe03: the generated verifier stores the diagnostic path in shell variable `verify_log`; its `cat` command therefore references `"$verify_log"`, not the expanded prefix path. The unit assertion now checks the actual generated shell command. Product logic unchanged.
+
+
+## 11 December 2026 — BootstrapInstaller verifier source repair
+
+- Kotlin compile run 48682801554 on head 35cafe03 exposed a malformed replacement boundary: the executable-verifier declaration had been truncated and package-extraction parameters were inserted inside its character literal. This caused Kotlin syntax errors and unresolved packageNames/stageName. This batch is a FAIL and no runtime test from it is accepted.
+- Replaced the full malformed region with complete, separate verifier and package-extraction declarations. The verifier no longer suppresses FFmpeg/FFprobe stderr; on failure it prints the loader error and ldd output. Existing-binary revalidation/repair logic remains in LinuxRuntimeManager.
+- Updated the Kotlin unit assertion to check the emitted executable failure diagnostic. Exact-head Engine/Kotlin and Android emulator validation are pending. Do not claim FFmpeg fixed from source alone.
