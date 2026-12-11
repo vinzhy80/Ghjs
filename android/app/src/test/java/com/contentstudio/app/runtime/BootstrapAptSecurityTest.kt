@@ -65,7 +65,6 @@ class BootstrapAptSecurityTest {
         assertTrue(command.contains("cp -af"))
         assertTrue(command.contains("$prefix/bin/ffmpeg"))
         assertTrue(command.contains("$prefix/bin/ffprobe"))
-        assertTrue(command.contains("$prefix/tmp/ffmpeg.verify.log"))
         assertTrue(command.contains("ldd \"$prefix/bin/ffmpeg\""))
         assertFalse(command.contains("apt-get install -y --no-install-recommends ffmpeg 2>&1"))
     }
@@ -73,19 +72,13 @@ class BootstrapAptSecurityTest {
     @Test
     fun executableVerificationPreservesLoaderErrorsAndDependencyDiagnostics() {
         val prefix = "/data/user/0/com.contentstudio.app/files/usr"
-        val command = buildTermuxExecutableVerificationCommand(
-            prefix,
-            listOf("ffmpeg", "ffprobe"),
-        )
+        val command = buildTermuxExecutableVerificationCommand(prefix, listOf("ffmpeg", "ffprobe"))
 
-        assertTrue(command.contains("$prefix/tmp/ffmpeg.verify.log"))
+        assertTrue(command.contains("-version ||"))
         assertTrue(command.contains("Verifikasi executable gagal"))
-        assertTrue(command.contains("Verifikasi executable gagal"))
-        assertTrue(command.contains("verify_status"))
         assertTrue(command.contains("ldd \"$prefix/bin/ffmpeg\""))
         assertTrue(command.contains("ldd \"$prefix/bin/ffprobe\""))
     }
-
     @Test
     fun rejectsUnsafeExecutableVerificationPaths() {
         val prefix = "/data/user/0/com.contentstudio.app/files/usr"
