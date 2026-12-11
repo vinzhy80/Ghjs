@@ -1637,3 +1637,14 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Physical ARM64/Firebase Test Lab masih gate terpisah dan belum dijalankan pada head ini. Emulator x86_64 bukan pengganti perangkat fisik.
 - Status Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Next: periksa hasil terminal kedua run `48704836034` dan `48704836029`; bila emulator berlanjut, pastikan yt-dlp metadata/install lulus, lalu bedakan lagi bot-challenge search dari bootstrap. Setelah itu validasi media nyata, tool-use, pipeline penuh, dan uji perangkat ARM64. Jangan merge PR atau bangun APK rilis sebelum semua gate lulus.
 
+
+
+## 11 Desember 2026 — PR #90: ARM64 acceptance dan fallback tanpa Firebase
+
+- PR #90 tetap satu-satunya branch integrasi, OPEN / UNMERGED; head checkpoint 9f1185f83ead4f9c1491dac1c78a2d8958006bac. Main baseline ce067d4e411948d68f4706f663eed83d253958a3 tidak berubah.
+- Firebase physical workflow tidak lagi bergantung pada keberhasilan live OpenRouter preflight untuk menjalankan ARM64 runtime/media tests. Kunci/provider 429 hanya membuat Chat UI provider test di-skip; statusnya tetap bukan PASS.
+- Python/unit/contract suite exact head run 48712852915: 355 tests SUCCESS, termasuk Bash syntax, workflow contract, Bridge JS/auth checks. Kotlin/JVM compile masih running; emulator pending.
+- Firebase run 48712733775 pada parent dd7d276: credential checks, OpenRouter preflight, SDK setup, Termux aarch64 bootstrap SUCCESS; debug/test APK build sedang berlangsung. Belum ada perangkat dialokasikan/hasil Firebase matrix saat dicatat.
+- No-cost alternative: android/scripts/run-physical-device-acceptance.sh validates a real connected ARM64 device (rejects emulators), installs the aarch64 bootstrap, runs connected instrumentation, captures JUnit/logcat. CI shell syntax/contract checks passed; physical USB execution still requires an attached handset and is not yet evidenced.
+- YouTube still NOT VERIFIED: historical emulator got a bot challenge and did not obtain a video ID, so no real YouTube download was run. App-private Netscape cookie support exists; ARM64 search/download proof remains mandatory.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED; no release APK.

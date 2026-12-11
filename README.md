@@ -10,9 +10,9 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 - Peta semua branch dan keputusan retensi/pembersihan: [docs/BRANCH-GUIDE.md](docs/BRANCH-GUIDE.md).
 - Aturan kerja lintas sesi: PROJECT_MEMORY.md dan SESSION_HANDOFF.md.
 
-## Status terkini — 10 Desember 2026 (PR #82–#89 terintegrasi)
+## Status terkini — 11 Desember 2026 (PR #90 sedang divalidasi)
 
-- Baseline produk: `main@35804bc4236236661de77fddc7106bd82edc3aab`. PR #82–#89 merged. Tidak ada PR terbuka pada pemeriksaan terakhir.
+- Baseline produk: `main@ce067d4e411948d68f4706f663eed83d253958a3`. PR #82–#89 merged. PR #90 OPEN / UNMERGED pada `test/phase0-live-provider-ui-acceptance-20261210`, head `9f1185f83ead4f9c1491dac1c78a2d8958006bac`.
 - PR #82 (`60deb6f9ede7f873eec10eb5934cebe5a483548e`): hardening bootstrap Termux/CA, relokasi symlink paket ke prefix privat, instalasi paket fail-closed, dan kompatibilitas respons Gallery. Post-merge Engine Tests `48438322817` SUCCESS.
 - PR #83 (`cf49ce60088f1a51779977d253939fca0102af23`): persistensi transisi render job dan pemulihan status interrupted saat manifest gagal ditulis. Exact-head runs `48439033387` / `48439390932` dan post-merge run `48439674485` SUCCESS.
 - PR #84 (`3eb51fc600014ccd663871d01c16d4b82d943f29`, AUD-149): strict no-follow JSON reads dan atomic persistence untuk Channel DNA, Living Patterns, serta global/project Memory. Exact-head runs `48441781072` / `48441790946` dan post-merge run `48442216146` SUCCESS.
@@ -33,7 +33,7 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 5. Force-stop/restart aplikasi dan Bridge; pastikan sesi chat, metadata project, render job/output, dan Gallery pulih benar.
 6. Tutup regresi dan tinjau seluruh acceptance criteria Fase 0 berdasarkan artefak JUnit/logcat dan hasil E2E.
 
-Workflow perangkat ada di `.github/workflows/android-device-acceptance.yml`. Workflow ini manual dan memerlukan secret `FIREBASE_SERVICE_ACCOUNT_JSON` serta variable `FIREBASE_PROJECT_ID`. Jangan mengklaim penerimaan perangkat atau provider live sebelum artefak tes tersedia.
+Workflow perangkat ada di `.github/workflows/android-device-acceptance.yml`. Firebase lane memerlukan secret `FIREBASE_SERVICE_ACCOUNT_JSON` dan variable `FIREBASE_PROJECT_ID`; OpenRouter hanya opsional untuk live Chat UI test dan 429 tidak boleh menghentikan physical runtime/media suite. Bila kuota Firebase penuh, alternatif USB lokal tersedia melalui `bash android/scripts/run-physical-device-acceptance.sh` pada workstation dengan perangkat ARM64 fisik terhubung. Jangan mengklaim penerimaan perangkat atau provider live sebelum artefak tes tersedia.
 
 - Egress yt-dlp: PR #66 memaksa jalur HTTP(S) downloader yang didukung melalui proxy loopback dengan validasi/pinning IP publik, port 80/443, native HLS, dan protocol allowlist. Ini bukan OS-level firewall/network namespace; belum membuktikan semua direct-socket code path mustahil, dan belum diuji pada Android nyata.
 - AUD-138: perbaiki pelaporan sukses setelah media disalin ke project (opts.project menggantikan project_name yang tidak didefinisikan); regresi memeriksa file tujuan dan JSON sukses.
@@ -47,7 +47,7 @@ APK bukan metrik kesiapan dan bukan prioritas selama blocker Fase 0 masih terbuk
 
 Status proyek ditetapkan berdasarkan acceptance gate dan bukti eksekusi, bukan skor numerik.
 
-## Update penerimaan terbaru — 10 Desember 2026 (PR #90)
+## Riwayat penerimaan — 10 Desember 2026 (sebelum perubahan ARM64 11 Desember)
 
 - PR #90 masih terbuka dan belum terintegrasi ke `main`; source/test yang diverifikasi berada pada `33d5dbe0f87114d0f4b32f8d1c5e62f8e05f45d4`.
 - Engine Tests run `48509102673` lulus: Python 299/299, Node/Bridge 91/91, Android production Kotlin compile, JVM tests, dan instrumentation-source compile.
@@ -62,3 +62,14 @@ Status proyek ditetapkan berdasarkan acceptance gate dan bukti eksekusi, bukan s
 - Engine Tests pada head `8d329bd90f39d3945802569ee443055b64676ec2`: Python 303/303, Node/Bridge 91/91, Android Kotlin production compile, JVM tests, dan instrumentation-source compile lulus.
 - Ada kegagalan emulator sebelumnya: Python/yt-dlp Scudo heap corruption + SIGABRT setelah YouTube bot challenge. Perbaikan proxy pada `8d329bd` menghapus socket shutdown lintas-thread; hasil emulator ulang masih wajib diperiksa sebelum dinyatakan selesai.
 - Ditemukan gap lain: Master CLI TTS masih memanggil `edge_tts` langsung dan belum memakai instalasi/verifikasi Bridge yang dipin ke `7.4.2`. Fase 0 tetap IN PROGRESS / NOT ACCEPTED; APK release tetap ditunda.
+
+
+## Checkpoint teknis — 11 Desember 2026 (PR #90)
+
+- PR #90 tetap terbuka dan belum terintegrasi ke main. Head checkpoint 9f1185f83ead4f9c1491dac1c78a2d8958006bac.
+- Perbaikan workflow dd7d276 menghilangkan hard dependency OpenRouter pada Firebase ARM64 suite. Jika provider tidak tersedia/429, hanya live Chat UI test yang dilewati; tes runtime, media, FFmpeg, Gallery, dan restart tetap berjalan. Provider skip bukan pass.
+- Python suite exact-head run 48712852915: 355 tests SUCCESS, termasuk shell syntax dan Bridge JavaScript/auth contract. Kotlin/JVM/instrumentation compile masih berjalan saat checkpoint; emulator run menunggu antrean.
+- Firebase run 48712733775 (parent dd7d276) sudah berhasil melewati validasi credential, OpenRouter preflight, SDK, dan unduhan bootstrap Termux aarch64; build debug/instrumentation QA APK masih berjalan. Belum ada alokasi perangkat atau hasil ARM64 fisik.
+- Runner lokal tanpa Firebase: android/scripts/run-physical-device-acceptance.sh. Memvalidasi satu perangkat fisik ARM64 dan menolak emulator; merekam JUnit/logcat. Source shell lolos pemeriksaan sintaks CI, tetapi belum dieksekusi pada handset.
+- YouTube tetap NOT VERIFIED: run lama memperoleh bot challenge, bukan video ID; unduhan YouTube nyata belum berjalan. Cookie Netscape app-private sudah ada, tetapi bukti search/download pada ARM64 tetap wajib.
+- Phase 0 IN PROGRESS / NOT ACCEPTED. Release APK tetap ditunda.

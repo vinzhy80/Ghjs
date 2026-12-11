@@ -1934,3 +1934,14 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Physical ARM64/Firebase Test Lab masih gate terpisah dan belum dijalankan pada head ini. Emulator x86_64 bukan pengganti perangkat fisik.
 - Status Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Next: periksa hasil terminal kedua run `48704836034` dan `48704836029`; bila emulator berlanjut, pastikan yt-dlp metadata/install lulus, lalu bedakan lagi bot-challenge search dari bootstrap. Setelah itu validasi media nyata, tool-use, pipeline penuh, dan uji perangkat ARM64. Jangan merge PR atau bangun APK rilis sebelum semua gate lulus.
 
+
+
+## Handoff — 11 Desember 2026 — lanjutkan ARM64/yt-dlp pada PR #90
+
+- Current branch: test/phase0-live-provider-ui-acceptance-20261210; current head at handoff: 9f1185f83ead4f9c1491dac1c78a2d8958006bac; PR #90 OPEN / UNMERGED. Do not start another branch or merge.
+- New patch dd7d276 makes OpenRouter live preflight non-blocking for physical runtime/media suite; 9f1185f fixes local USB ADB runner contract/portability. Read latest LOG_CHECKPOINT.md before editing.
+- Exact head Engine run 48712852915: Python 355 tests and shell/Bridge checks SUCCESS; Kotlin/JVM/instrumentation compile in progress at last read. Exact-head emulator run 48712852989 pending. Query run/job status and read final logs; do not infer pass from compile.
+- Physical Test Lab run 48712733775 checks Firebase secrets, OpenRouter preflight, Android SDK, and Termux ARM64 bootstrap successfully; debug/test APK build in progress. Continue until Firebase allocation/matrix produces terminal status. If it reports quota/allocation failure, use local no-cost script bash android/scripts/run-physical-device-acceptance.sh on a workstation with one real USB-debug-enabled ARM64 device (API 29+). This session has not executed a real attached phone.
+- Re-test live provider only when the preflight selected a verified zero-priced :free tool-capable model; if 429, record live Chat UI test as SKIPPED/NOT VERIFIED, not pass.
+- YouTube gap: do not treat yt-dlp version/install or stock image scrape as YouTube pass. Need actual search result ID, download same video, ffprobe QA, media library/workspace copy and Gallery visibility. User-selected app-private Netscape cookie file is read by Python for both search/download. Historical CI bot challenge remains not verified.
+- Never create release APK. Debug APK is allowed only as QA input. Phase 0 still IN PROGRESS / NOT ACCEPTED; full production prompt-to-video/restart acceptance also remains open.
