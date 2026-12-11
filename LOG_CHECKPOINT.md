@@ -392,3 +392,22 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 2. Pantau Firebase run `48712733775` hingga terminal; simpan JUnit/logcat/artifact. Jika gagal quota/alokasi, aktifkan runner USB fisik.
 3. Lanjutkan YouTube pada jaringan sah yang tidak terkena challenge: impor cookie Netscape hanya lewat Settings (jangan upload ke repo/chat/log), verifikasi search menghasilkan ID 11 karakter, unduh URL ID yang sama, FFprobe QA, project assets, Library, dan Gallery. Jangan mengubah challenge/skip menjadi PASS.
 4. Setelah ada bukti ARM64, ulangi pengujian akuisisi YouTube di ARM64 fisik; emulator x86_64 tidak menggantikannya.
+
+
+## Checkpoint — 11 Desember 2026 — exact-head CI dan kelanjutan ARM64 fisik
+
+- Branch kerja tunggal PR #90: `test/phase0-live-provider-ui-acceptance-20261210`; PR OPEN / UNMERGED. Baseline main `ce067d4e411948d68f4706f663eed83d253958a3`; exact head `d9dbf3822839187102148da09b3e54de1a64f360`.
+- Engine Tests `48715024146` pada exact head selesai **SUCCESS**: Python **356/356**, Node/Bridge **97/97**, Android production Kotlin compile, JVM unit tests, dan instrumentation-source compile semuanya berhasil.
+- Firebase physical acceptance `48715016647`: validasi kredensial/target, preflight ketersediaan provider zero-cost, Android SDK, dan bootstrap Termux `aarch64` **SUCCESS**. Build debug + instrumentation APK khusus QA masih **IN PROGRESS**. Google auth, gcloud, dan alokasi perangkat fisik belum berjalan; belum ada bukti ARM64.
+- Emulator run `48714542346` masih menjalankan instrumentation x86_64 pada head sebelumnya; live-provider test di-skip karena manual opt-in. Run exact-head `48715024240` masih **PENDING** di antrean. Jangan gabungkan status dua run atau klaim perangkat lulus.
+- YouTube tetap **NOT VERIFIED**: bukti emulator `48712737663` menunjukkan 6/7 tes lulus, tetapi YouTube menolak pencarian dengan bot/sign-in challenge; tidak ada video ID, sehingga unduhan video tidak terjadi. Tes baru mensyaratkan ID valid, unduh ID yang sama, FFprobe QA, workspace/project assets, media library, dan Gallery.
+- UI impor cookie Netscape di Settings sudah terhubung ke storage privat HOME Termux dengan permission owner-only; nilai cookie tidak masuk log/repo/CI. Belum ada cookie pengguna yang tersedia pada run Firebase.
+- Mitigasi Scudo: egress proxy menyerahkan penutupan socket kepada handler pemilik thread dan memiliki regresi lifecycle. CI source lulus; verifikasi runtime Android masih menunggu JUnit/logcat.
+- Fallback gratis Firebase: `android/scripts/run-physical-device-acceptance.sh` pada workstation dengan satu handset fisik ARM64 terotorisasi, Android API >=29. Tidak ada handset ADB yang terpasang pada sesi ini, jadi belum dieksekusi di sini.
+- Fase 0 **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi; PR belum merge; tidak membuat APK rilis.
+
+### Berikutnya
+1. Biarkan run Firebase `48715016647` selesai; periksa hasil terminal serta JUnit/logcat/video. Bila kuota/alokasi gagal, jangan retry berulang; gunakan runner USB ARM64.
+2. Biarkan emulator exact-head `48715024240` berjalan setelah antrean; periksa JUnit/logcat lengkap.
+3. Impor cookie milik pengguna hanya melalui Settings pada handset dengan data aplikasi terjaga; uji YouTube search → download ID yang sama → FFprobe → assets/library/Gallery.
+4. Lanjutkan acceptance alur pengguna Chat UI → Master CLI sequential tools → scenes/assets → TTS mastering → FFmpeg/FFprobe → Gallery/playback/delete → restart recovery. Jangan merge atau build APK rilis sebelum seluruh gate terbukti.

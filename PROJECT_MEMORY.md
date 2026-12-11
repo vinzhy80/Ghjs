@@ -1675,3 +1675,15 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 2. Pantau Firebase run `48712733775` hingga terminal; simpan JUnit/logcat/artifact. Jika gagal quota/alokasi, aktifkan runner USB fisik.
 3. Lanjutkan YouTube pada jaringan sah yang tidak terkena challenge: impor cookie Netscape hanya lewat Settings (jangan upload ke repo/chat/log), verifikasi search menghasilkan ID 11 karakter, unduh URL ID yang sama, FFprobe QA, project assets, Library, dan Gallery. Jangan mengubah challenge/skip menjadi PASS.
 4. Setelah ada bukti ARM64, ulangi pengujian akuisisi YouTube di ARM64 fisik; emulator x86_64 tidak menggantikannya.
+
+
+## 11 December 2026 — current PR #90 checkpoint (exact head d9dbf382)
+
+- Active integration remains PR #90, branch `test/phase0-live-provider-ui-acceptance-20261210`, OPEN / UNMERGED. Baseline product `main@ce067d4e411948d68f4706f663eed83d253958a3`; exact source head `d9dbf3822839187102148da09b3e54de1a64f360`.
+- Engine Tests run `48715024146`: **SUCCESS** — Python 356 tests, Node/Bridge 97/97, Android Kotlin production compile, JVM unit tests and instrumentation-source compile.
+- Firebase physical run `48715016647`: preflight credentials/target, OpenRouter zero-cost availability, Android SDK and Termux aarch64 bootstrap SUCCESS. QA debug/instrumentation build IN PROGRESS; Google auth, gcloud and actual physical-device run not reached yet. No physical ARM64 result and no quota failure confirmed.
+- Emulator run `48714542346` still in progress on an earlier head; exact-head run `48715024240` pending. No exact-head emulator result yet.
+- YouTube actual download remains NOT VERIFIED. Prior x86_64 acceptance `48712737663` passed 6/7 and failed the YouTube leg because of bot/sign-in challenge; no valid ID, so no download. New acceptance requires search result ID → download same ID → FFprobe pass → project assets + library + Gallery. Secure Settings import for user-owned Netscape cookies exists; do not place cookies in repository, CI variables, chat or logs.
+- Proxy socket teardown was hardened after the Termux Scudo abort; handler threads now own teardown. Source regressions pass, but device-level verification remains open.
+- USB no-cost ARM64 fallback: `android/scripts/run-physical-device-acceptance.sh`; needs one real authorized ARM64 device (API 29+) attached to a workstation. No such ADB device is attached to this session.
+- Phase 0 **IN PROGRESS / NOT ACCEPTED**; Phase 1 unauthorized; PR not merged; release APK/signing deferred; no progress percentage.
