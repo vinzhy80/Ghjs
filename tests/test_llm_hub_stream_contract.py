@@ -98,10 +98,10 @@ class ProviderStreamTerminalContractTests(unittest.TestCase):
 
     def test_openrouter_processing_comment_relays_bridge_progress(self):
         response = _FakeSseResponse([
-            b": OPENROUTER PROCESSING\\n",
-            b"\\n",
+            b": OPENROUTER PROCESSING\n",
+            b"\n",
             _data_event({"choices": [{"delta": {"content": "still working"}}]}),
-            b"data: [DONE]\\n",
+            b"data: [DONE]\n",
         ])
         with self._headers_tracker(), self._urlopen(response), \
              patch.object(llm_hub, "_emit_step") as emit_step:
@@ -121,7 +121,7 @@ class ProviderStreamTerminalContractTests(unittest.TestCase):
                 },
                 "choices": [{"delta": {"content": ""}, "finish_reason": "error"}],
             }),
-            b"data: [DONE]\\n",
+            b"data: [DONE]\n",
         ])
         with self._headers_tracker(), self._urlopen(response):
             with self.assertRaises(llm_hub.HubError) as raised:
