@@ -1696,3 +1696,11 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - `81dab378` restores the Termux library search path and keeps the matched FFmpeg/libcurl/HTTP3 dependency refresh. Exact-head workflows are push Engine `48684751255`, PR Engine `48684762494`, PR Emulator `48684762181`. Python tests are complete/pass; Android compile and emulator results are pending.
 - Prior run `48683837608` is a failed bootstrap attempt caused by the missing Termux library search path; it did not test the FFmpeg/ngtcp2 repair. Await the latest emulator's JUnit/logcat before any FFmpeg acceptance statement.
 - Physical ARM64, live provider Chat UI/Master CLI and full production workflow remain outstanding. Phase 0 IN PROGRESS / NOT ACCEPTED; no APK release packaging.
+
+## 11 December 2026 — latest Termux runtime acceptance status
+
+- Source `81dab378fb5fedec0043eb0c832f1b6052e2e6de` is the current code fix: restore required Termux `LD_LIBRARY_PATH=$PREFIX/lib`, retain the matched FFmpeg/libcurl/HTTP3 dependency refresh, and assert the runtime env contract in JVM tests.
+- Push Engine `48684751255` and PR Engine `48684762494` are both **SUCCESS**: Python and Node contracts, Kotlin production compile, JVM suite and instrumentation-source compile all passed.
+- Emulator run `48684255355` for the superseded no-LD-path source `31b5d6e` is **FAIL**, 6/7 tests, all cascading from Node/Python bootstrap install failure before FFmpeg. The missing library evidence is `apt-get`/libandroid-glob and `rm`/libandroid-support; it is not a test of FFmpeg ABI or user flow.
+- Latest emulator run `48684762181` for the corrected source `81dab378` has built the test APKs and reached instrumentation; final JUnit/logcat remains pending. Inspect this result before further FFmpeg claims or edits.
+- Continue from the same PR #90 branch. No physical ARM64 Firebase Test Lab or real OpenRouter provider Chat UI/Master CLI run is claimed. Phase 0 remains IN PROGRESS / NOT ACCEPTED; no release APK packaging.

@@ -407,3 +407,11 @@ Tidak ada branch refs yang dihapus. Koneksi GitHub yang tersedia tidak memiliki 
 - Removing global `LD_LIBRARY_PATH=$PREFIX/lib` was an incorrect broad change: emulator logcat showed Termux `apt-get` missing `libandroid-glob.so` and `rm` missing `libandroid-support.so`. Those failures happen before the FFmpeg runtime check and invalidate that emulator attempt for FFmpeg acceptance.
 - Commit `81dab378` restores the required Termux library search path and preserves the synchronized FFmpeg/libcurl/nghttp2/nghttp3/ngtcp2/libssh2/OpenSSL/zlib package refresh. Latest push Engine `48684751255`, PR Engine `48684762494`, and PR Emulator `48684762181` are the exact-head checks; final results pending at this checkpoint.
 - Do not claim emulator or physical ARM64 acceptance until the latest run passes and JUnit/log evidence is reviewed. Physical ARM64/live-provider Chat UI/Master CLI and complete stock → TTS → FFmpeg → Gallery workflow remain open. Phase 0 NOT ACCEPTED; no release APK packaging.
+
+## Addendum — latest Termux runtime acceptance status (11 December 2026)
+
+- `81dab378` restores the Termux prefix library path and keeps the matched FFmpeg/libcurl dependency refresh.
+- Exact-head push Engine `48684751255` and PR Engine `48684762494` are **SUCCESS**, including Kotlin, JVM and instrumentation-source compilation.
+- Emulator run `48684255355` on superseded source `31b5d6e` without the Termux library path is **FAIL (6/7)**; all affected tests stopped at Node/Python package installation before FFmpeg or product-flow acceptance.
+- Corrected emulator run `48684762181` on `81dab378` reached instrumentation after successful test APK assembly; final result pending.
+- Do not close PR #90 or accept Phase 0 until corrected emulator evidence, physical ARM64 Firebase evidence, live-provider Chat UI/tool execution, and full production prompt-to-video acceptance are complete. No release APK packaging.
