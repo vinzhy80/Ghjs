@@ -83,6 +83,8 @@ def _read_used_unlocked(path: str) -> List[Dict[str, Any]]:
         fd = os.open(path, os.O_RDONLY | no_follow)
     except FileNotFoundError:
         return []
+    except OSError as exc:
+        raise ValueError("Ledger stok rusak/tidak dapat dibaca; data lama dipertahankan") from exc
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise ValueError("Ledger stok harus berupa file reguler")
