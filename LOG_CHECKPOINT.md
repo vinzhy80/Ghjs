@@ -225,3 +225,20 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 - Kode media: tes sekarang mengunduh video ID YouTube yang sama dengan hasil yt-dlp search, bukan sample MP4 pihak ketiga. 333 Python tests PASS pada commit `7b8621f`; delimiter Kotlin diperbaiki di `176ee0c`.
 - Kotlin compile code head `fe1c964` masih berjalan ketika dicek; Python/unit lulus. Jalankan ulang/lanjutkan exact-head CI setelah commit gabungan ini.
 - Fase 0 tetap NOT ACCEPTED; APK rilis ditunda.
+
+
+## Checkpoint — 11 Desember 2026 (Asia/Jakarta), latest exact-head CI
+
+- PR #90 single branch `test/phase0-live-provider-ui-acceptance-20261210`, OPEN / UNMERGED; main baseline `ce067d4e411948d68f4706f663eed83d253958a3`; latest head `f6474f086c903786734f867f85a7402e6c299cbb`.
+- Exact-head Engine PR run `48690707816`: **SUCCESS**. Python/unit job `149665058561`: **334 tests PASS**. Kotlin/JVM/instrumentation-source compile job `149665059672`: **SUCCESS**.
+- Emulator run `48690477872` on code-equivalent `c20c3b8`: setup, x86_64 Termux runtime, QA APK build all PASS; currently **IN PROGRESS** in Android instrumentation. Live provider step skipped (manual opt-in). JUnit/logcat upload pending. No runtime PASS yet.
+- Exact-head emulator check `48690707917` is pending behind the active per-PR concurrency group. Latest workflow uses `cancel-in-progress: false`; this prevents checkpoint commits from cancelling active instrumentation. Do not alter workflow during the active test without a proven fix.
+- YouTube media acceptance uses the ID returned from yt-dlp search and downloads the same YouTube video. Challenge/bot restriction is NOT VERIFIED and remains failure, not PASS.
+- Open gates: current emulator JUnit/logcat; live OpenRouter `:free` Chat UI + tool execution (manual opt-in, secret `OPENROUTER_API_KEY`); physical ARM64 Firebase Test Lab (Firebase account/project + key + quota); end-to-end TTS/master → FFmpeg/FFprobe → Gallery/MediaStore → playback/delete → app/Bridge restart/recovery.
+- Phase 0 **IN PROGRESS / NOT ACCEPTED**. Phase 1 not authorized. Release APK deferred. No numeric progress score.
+
+### Next
+1. Inspect instrumentation JUnit/logcat from `48690477872` and fix only a concrete failure.
+2. Allow the latest SHA emulator run `48690707917` to execute if exact-head confirmation is required.
+3. Execute manual live-provider and ARM64 acceptance when secrets/permissions/quota are configured; do not count skipped jobs as success.
+4. Keep PR #90 as the only integration path; do not merge or create release APK until all Phase 0 gates pass.

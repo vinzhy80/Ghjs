@@ -1810,3 +1810,22 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Engine workflow already limits push-triggered runs to `main`; feature PR checks remain on `pull_request`, avoiding duplicate Engine runs.
 - Current code changes remain: YouTube acceptance downloads the exact video ID returned from yt-dlp search; 333 Python tests passed on `7b8621f`; Kotlin source compile fix is in `176ee0c`. Current-head code is `fe1c964`; Engine PR Python job passed, Kotlin compile was still in progress at last check.
 - Next: inspect exact-head Engine and Emulator runs after this combined commit; confirm emulator runtime progresses beyond APK build through instrumentation and uploads JUnit/logcat. Continue on PR #90 only.
+
+
+## 11 December 2026 — exact-head Engine pass and Android runtime in progress
+
+- User requested direct progress on PR #90 and checkpoint maintenance, not repeated status-only audits. Keep one integration path: PR #90, branch `test/phase0-live-provider-ui-acceptance-20261210`; OPEN / UNMERGED / mergeable. Main baseline remains `ce067d4e411948d68f4706f663eed83d253958a3`. Latest branch head: `f6474f086c903786734f867f85a7402e6c299cbb`.
+- Current-head Engine PR run `48690707816` on `f6474f0` is **SUCCESS**. Python/unit job `149665058561`: **334 tests passed**; compileall, shell checks and Node bridge tests passed. Kotlin/JVM/instrumentation-source compile job `149665059672`: **SUCCESS**. The exact-head commit only changes emulator workflow concurrency plus documentation relative to the preceding functional code; product source under test is the same as `c20c3b8`.
+- Emulator run `48690477872` on `c20c3b87af5a3cbabe09a325388521b86fb08e8c` is **IN PROGRESS** at `Run instrumentation suite on Android Emulator`. It has completed: Java/Python setup, Android SDK, KVM/TCG setup, x86_64 Termux runtime download+verification, and QA debug/instrumentation APK build. Live-provider preflight is skipped by normal PR workflow because it is manual opt-in. JUnit/logcat upload has not happened yet; no instrumentation result is claimed.
+- Current head's emulator check `48690707917` is pending behind the active per-PR emulator concurrency group. This is expected with `cancel-in-progress: false`; do not advance workflow YAML or make code commits while the active runtime test is in progress unless fixing a real blocker. Root cause of earlier wasted runs was `cancel-in-progress: true`; latest commit `f6474f0` correctly keeps the current test alive and queues the successor.
+- YouTube media test now uses the exact 11-character ID returned by yt-dlp search and downloads `https://www.youtube.com/watch?v=<id>`; then checks FFprobe QA and copies into project assets and library. Bot challenge remains an acceptance failure/unverified outcome, never a pass. Python tests cover URL safety and the source change is in the CI-validated history.
+- Live OpenRouter `:free` Chat UI + real Master CLI workflow is still not run: the workflow is manual opt-in to protect the free quota and requires repository secret `OPENROUTER_API_KEY`. Physical ARM64 Firebase Test Lab remains manual and needs `FIREBASE_SERVICE_ACCOUNT_JSON`, `FIREBASE_PROJECT_ID`, OpenRouter secret, device quota. No evidence these have been exercised in this run.
+- Still open after emulator completion: inspect JUnit/logcat; if instrumentation passes, run explicit live-provider Chat UI and physical ARM64 acceptance; verify real YouTube search/download has no environment challenge; verify end-to-end TTS/master/render/Gallery/MediaStore/playback/delete/restart/recovery. Emulator x86_64 is supplemental, not physical ARM64 evidence.
+- Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Phase 1 unauthorized. Release APK remains deferred. No numeric percentage.
+
+### Next actions
+
+1. Read terminal JUnit/logcat from emulator run `48690477872`; repair only the failing test/product behavior proven by its evidence.
+2. Allow queued latest-head emulator check `48690707917` to run only if needed for exact head; avoid new workflow edits until the active run is done.
+3. Run live OpenRouter and physical ARM64 only with explicit workflow dispatch and configured secrets/quota; never infer PASS from skipped jobs.
+4. Keep all functional integration on PR #90; no merge or release APK before Phase 0 gates are evidenced.

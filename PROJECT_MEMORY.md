@@ -1522,3 +1522,13 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Checkpoint-only PR commits were cancelling Android emulator runs because workflow concurrency used `cancel-in-progress: true`; observed run `48690369711` stopped before instrumentation. Therefore no Android runtime pass can be claimed from it.
 - Workflow is being corrected to keep one active run per PR and queue subsequent updates (`cancel-in-progress: false`); workflow regression test updated accordingly. The log update is bundled with this workflow change.
 - The Engine workflow now triggers push checks only on main; feature PR checks remain intact on pull_request. Current single PR #90 / branch `test/phase0-live-provider-ui-acceptance-20261210` remains OPEN / UNMERGED.
+
+
+## 11 December 2026 — latest CI checkpoint
+
+- PR #90 remains the sole integration PR, OPEN / UNMERGED on `test/phase0-live-provider-ui-acceptance-20261210`; main baseline `ce067d4e411948d68f4706f663eed83d253958a3`; latest branch head `f6474f086c903786734f867f85a7402e6c299cbb`.
+- Engine exact-head PR run `48690707816` passed: 334 Python/unit tests and Kotlin/JVM/instrumentation-source compile both SUCCESS.
+- Emulator runtime run `48690477872` on code-equivalent SHA `c20c3b8` has built QA APKs and is at Android instrumentation. JUnit/logcat not uploaded yet. The exact-head emulator run `48690707917` is queued behind it because emulator concurrency now uses `cancel-in-progress: false`.
+- The latest code validates download of the same YouTube video ID returned by yt-dlp search; YouTube challenge remains a failure, not a skip/pass.
+- Live OpenRouter `:free` Chat UI remains unexecuted (manual opt-in + OPENROUTER_API_KEY). Physical ARM64 Firebase Test Lab remains unexecuted (Firebase service account/project, OpenRouter secret and quota required). Complete real production flow through TTS/master, FFmpeg/FFprobe, Gallery/MediaStore, playback/delete and process restart still needs runtime artifacts.
+- Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; release APK deferred; no readiness score.
