@@ -2,6 +2,9 @@ name: Engine Tests
 
 on:
   push:
+    # PR branches are validated by pull_request; avoid running the same suite twice.
+    branches:
+      - main
     paths:
       - "engine/**"
       - "android/**"
