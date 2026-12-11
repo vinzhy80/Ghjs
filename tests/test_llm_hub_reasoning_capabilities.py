@@ -1,3 +1,4 @@
+import time
 import unittest
 
 from engine import llm_hub, provider_config
@@ -43,7 +44,7 @@ class ReasoningCapabilityTests(unittest.TestCase):
                         "source": "openrouter_models_api",
                         "prompt": "0",
                         "completion": "0",
-                        "verified_at": "2026-12-11T00:00:00Z",
+                        "verified_at": time.time(),
                     },
                     "capability_evidence": {
                         "source": "openrouter_models_api",
@@ -69,7 +70,7 @@ class ReasoningCapabilityTests(unittest.TestCase):
                         "source": "openrouter_models_api",
                         "prompt": "0",
                         "completion": "0",
-                        "verified_at": "2026-12-11T00:00:00Z",
+                        "verified_at": time.time(),
                     },
                     "capability_evidence": {
                         "source": "openrouter_models_api",

@@ -569,3 +569,8 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 - Ketidaksesuaian ditemukan pada direct-chat payload: parameter `reasoning_effort` dikirim ke semua provider non-Gemini, walaupun katalog provider menyatakan kemampuan reasoning unknown/false. OpenRouter hanya mencantumkan `reasoning` pada model yang mendukungnya; router `openrouter/free` dan model umum dapat tidak mendukung parameter tersebut.
 - Perbaikan: hanya sertakan `reasoning_effort` bila `pc.get_model(...).capabilities.reasoning == true`. Model OpenRouter memakai bukti `supported_parameters`; endpoint custom default false dan dapat opt-in eksplisit dengan `custom.reasoning=true`. Model Gemini tetap memakai `thinkingConfig` khusus yang telah ada.
 - Tes baru mengunci fail-closed untuk custom/unknown, dan opt-in untuk model custom/OpenRouter yang menyatakan reasoning. Ini mencegah parameter opsional yang tidak didukung mengganggu chat normal.
+
+
+## Checkpoint — 11 Desember 2026 — fixture bukti harga OpenRouter menggunakan timestamp numeric
+
+- Penyesuaian tes reasoning memakai kontrak sebenarnya dari `provider_config`: `pricing_evidence.verified_at` adalah Unix timestamp numeric dengan TTL 24 jam, bukan string ISO. Fixture tes disamakan dengan format runtime agar bukti kapabilitas benar-benar melewati validasi model.
