@@ -1007,8 +1007,8 @@ def _execute_tool(name: str, args: Dict[str, Any], workspace: str = "") -> str:
             lines = [f"Ditemukan {len(items)} media stok untuk '{query}':"]
             for idx, item in enumerate(items, 1):
                 lines.append(f"{idx}. {item.get('title') or item.get('name') or '-'} | "
-                             f"{item.get('credit') or item.get('source') or '-'} | "
-                             f"{item.get('url') or item.get('path') or '-'}")
+                             f"{item.get('credit') or item.get('author') or '-'} | "
+                             f"{item.get('sourcePageUrl') or item.get('source') or item.get('url') or item.get('path') or '-'}")
             _emit_step(f"Stok media ditemukan: {len(items)} hasil")
             return "\n".join(lines)
 

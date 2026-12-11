@@ -612,6 +612,7 @@ def _search_wikimedia_videos(query: str, limit: int):
             "author": user,
             "credit": user or "Wikimedia Commons",
             "source": "https://commons.wikimedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_")),
+            "sourcePageUrl": "https://commons.wikimedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_")),
         })
     return results[:limit]
 
@@ -631,6 +632,9 @@ def _search_pexels(query: str, limit: int, key: str):
             "title": photo.get("url", ""), "thumbnailUrl": photo.get("src", {}).get("medium", ""),
             "downloadUrl": photo.get("src", {}).get("original", ""), "width": photo.get("width", 0),
             "height": photo.get("height", 0), "durationSec": 0, "author": photo.get("photographer", ""),
+            "credit": photo.get("photographer", "Pexels"),
+            "source": photo.get("url", ""),
+            "sourcePageUrl": photo.get("url", ""),
         })
     return results[:limit]
 
@@ -705,6 +709,9 @@ def _search_pixabay(query: str, limit: int, key: str):
             "title": hit.get("tags", ""), "thumbnailUrl": hit.get("previewURL", ""),
             "downloadUrl": hit.get("largeImageURL", ""), "width": hit.get("imageWidth", 0),
             "height": hit.get("imageHeight", 0), "durationSec": 0, "author": hit.get("user", ""),
+            "credit": hit.get("user", "Pixabay"),
+            "source": hit.get("pageURL", ""),
+            "sourcePageUrl": hit.get("pageURL", ""),
         })
     return results[:limit]
 
@@ -889,6 +896,9 @@ def _search_ytdlp(query: str, limit: int):
                         "height": 0,
                         "durationSec": entry.get("duration", 0),
                         "author": entry.get("uploader", ""),
+                        "credit": entry.get("uploader", "YouTube"),
+                        "source": f"https://www.youtube.com/watch?v={video_id}",
+                        "sourcePageUrl": f"https://www.youtube.com/watch?v={video_id}",
                     })
                 except (TypeError, ValueError):
                     continue

@@ -657,3 +657,9 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 
 - Run Engine Tests pada commit 8a8dbef menjalankan 391 tes dan hanya gagal pada assertion test tool Chat yang memeriksa URL Commons. Fixture memuat `source` untuk tampilan atribusi, tetapi tidak memuat `sourcePageUrl`; kontrak provider mengembalikan keduanya.
 - Fixture ditambah `sourcePageUrl` yang sesuai. Implementasi engine/UI tetap tidak berubah.
+
+
+## Checkpoint — 11 Desember 2026 — tampilkan kredit dan halaman sumber pada hasil Chat
+
+- Engine run `48791335219` pada head `aafe0cd` menemukan assertion yang menegaskan bahwa tool Chat harus menampilkan halaman Commons. Sumber memang disimpan pada `source`/`sourcePageUrl`, tetapi formatter tool selalu memilih `credit` untuk kolom kedua dan hanya menampilkan `url`/`path` pada kolom ketiga; karena itu halaman atribusi hilang dari jawaban AI.
+- Formatter kini menampilkan `credit/author` serta `sourcePageUrl/source/url/path`. Hasil YouTube, Pexels dan Pixabay foto juga menambahkan source page + credit agar konsisten dengan hasil video. Link sumber tidak diganti dengan URL file unduhan.
