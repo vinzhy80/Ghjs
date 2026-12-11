@@ -1865,3 +1865,11 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Jalur cookies opsional ditambahkan: pengguna memilih file Netscape dari document picker; Android menyalinnya atomik ke `$HOME/.config/contentstudio/yt-dlp-cookies.txt` dengan mode 0600. Ukuran dibatasi 2 MiB; format dan record domain YouTube divalidasi. File hanya dipakai pada proses lokal yt-dlp search/download, tidak masuk Git/Bridge payload/log dan dapat dihapus dari Settings.
 - Tes Python/Kotlin memeriksa format Netscape, domain YouTube, permission 0600, symlink rejection, anonymous mode tanpa file, serta injeksi argumen `--cookies` untuk search dan download. Exact-head Engine/Kotlin dan emulator wajib selesai sebelum perubahan ini dianggap lulus.
 - Fase 0 **IN PROGRESS / NOT ACCEPTED**. Physical ARM64 Firebase Test Lab dan live OpenRouter `:free` Chat UI/tool run belum terbukti. Fase 1 belum diotorisasi; release APK tetap ditunda.
+
+
+## 11 Desember 2026 — cegah update yt-dlp bersarang dari pencarian/unduhan
+
+- Review lanjutan setelah pemulihan updater menemukan jalur lain: `_search_ytdlp()` dan `download()` masih memanggil `update_ytdlp()` dari proses Python yang sama ketika binary belum ada. Itu berpotensi mengulang masalah nested interpreter pada pemakaian pertama.
+- Perbaikan: Bridge kini memanggil `ensureYtDlpReady()` sebelum endpoint pencarian YouTube atau download; proses installer dijalankan terpisah, Bridge memverifikasi `--version`, lalu Python search/download hanya dapat berjalan dengan binary executable yang sudah tersedia. Python engine menolak binary hilang secara eksplisit dan tidak menjalankan updater sendiri.
+- Tes baru memastikan updater tidak dipanggil dari proses Python search/download, serta Bridge meng-update sekali ketika binary belum ada dan melewati update saat binary sudah tersedia. Tes existing memeriksa argumen cookies tetap dikirim ke search dan download tanpa mengekspos nilai cookie.
+- Status fase tetap IN PROGRESS / NOT ACCEPTED sampai exact-head CI + emulator membuktikan implementasi, dan YouTube search/download tetap wajib menghasilkan video ID serta file nyata tanpa status challenge.

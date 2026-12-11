@@ -4064,6 +4064,17 @@ function saveMediaConfig(data) {
   return getMediaConfig();
 }
 
+async function ensureYtDlpReady(runUpdate = updateYtdlp) {
+  let installedPath = findExecutableYtDlpPath();
+  if (installedPath) return installedPath;
+  await runUpdate();
+  installedPath = findExecutableYtDlpPath();
+  if (!installedPath) {
+    throw new Error('yt-dlp belum tersedia setelah proses pembaruan');
+  }
+  return installedPath;
+}
+
 async function searchMedia(body) {
   const pythonBin = resolvePythonBin();
   const fetcherScript = path.join(CONTENT_STUDIO_DIR, 'engine', 'media_fetcher.py');
@@ -4078,6 +4089,10 @@ async function searchMedia(body) {
   const type = String(body.type || 'video').trim();
   const orientation = String(body.orientation || 'all').trim();
   const limit = Math.max(1, Math.min(20, parseInt(body.limit || '8', 10)));
+
+  if (type === 'video' && (source === 'auto' || source === 'ytdlp')) {
+    await ensureYtDlpReady();
+  }
 
   const args = [
     fetcherScript, 'search',
@@ -4111,6 +4126,7 @@ async function downloadMedia(body) {
   const url = String(body.url || '').trim();
   if (!url) throw new Error('URL unduhan tidak boleh kosong');
 
+  await ensureYtDlpReady();
   const args = [fetcherScript, 'download', '--url', url];
   if (body.filename) args.push('--filename', String(body.filename).trim());
   if (body.project) args.push('--project', path.basename(String(body.project).trim()));
@@ -5258,6 +5274,7 @@ module.exports = {
   getMediaConfig,
   findExecutableYtDlpPath,
   parseYtDlpVersionOutput,
+  ensureYtDlpReady,
   saveMediaConfig,
   withMediaKeysEnv,
   readJsonBody,

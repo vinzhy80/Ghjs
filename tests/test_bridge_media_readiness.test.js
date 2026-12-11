@@ -49,6 +49,40 @@ test('a Termux-prefix yt-dlp binary is not reported ready when the engine does n
   assert.equal(getMediaConfig().ytdlpReady, false);
 });
 
+
+test('Bridge installs yt-dlp in a separate process before first media search or download', async () => {
+  const canonical = path.join(home, '.cache', 'bin', 'yt-dlp');
+  fs.rmSync(path.dirname(canonical), { recursive: true, force: true });
+  let updateCalls = 0;
+  const resolved = await bridge.ensureYtDlpReady(async () => {
+    updateCalls += 1;
+    fs.mkdirSync(path.dirname(canonical), { recursive: true });
+    fs.writeFileSync(canonical, Buffer.alloc(12000));
+    fs.chmodSync(canonical, 0o755);
+  });
+  assert.equal(updateCalls, 1);
+  assert.equal(resolved, canonical);
+});
+
+test('Bridge does not re-run updater when a verified-size executable already exists', async () => {
+  const canonical = path.join(home, '.cache', 'bin', 'yt-dlp');
+  fs.mkdirSync(path.dirname(canonical), { recursive: true });
+  fs.writeFileSync(canonical, Buffer.alloc(12000));
+  fs.chmodSync(canonical, 0o755);
+  let updateCalls = 0;
+  const resolved = await bridge.ensureYtDlpReady(async () => { updateCalls += 1; });
+  assert.equal(updateCalls, 0);
+  assert.equal(resolved, canonical);
+});
+
+test('Bridge fails closed when updater returns without an executable yt-dlp binary', async () => {
+  fs.rmSync(path.join(home, '.cache'), { recursive: true, force: true });
+  await assert.rejects(
+    bridge.ensureYtDlpReady(async () => {}),
+    /belum tersedia setelah proses pembaruan/,
+  );
+});
+
 test('Bridge updater version verification accepts only a single valid yt-dlp version', () => {
   assert.equal(parseYtDlpVersionOutput('2026.12.08\n'), '2026.12.08');
   assert.throws(() => parseYtDlpVersionOutput(''), /versi yang valid/);

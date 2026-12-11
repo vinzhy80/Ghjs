@@ -476,13 +476,20 @@ def _search_pixabay(query: str, limit: int, key: str):
     return results[:limit]
 
 
+
+def _require_installed_ytdlp() -> Path:
+    """Require the Bridge to install/verify yt-dlp in its own process first."""
+    ytdlp = _ensure_cache_bin() / "yt-dlp"
+    if not ytdlp.is_file() or not os.access(ytdlp, os.X_OK):
+        raise RuntimeError(
+            "yt-dlp belum terpasang; jalankan pembaruan melalui Bridge sebelum mencari atau mengunduh."
+        )
+    return ytdlp
+
+
 def _search_ytdlp(query: str, limit: int):
     """Search YouTube through the same isolated public-egress boundary as downloads."""
-    cache_bin = _ensure_cache_bin()
-    ytdlp = cache_bin / "yt-dlp"
-    if not ytdlp.exists():
-        _log_step("yt‑dlp not found – running update‑ytdlp first")
-        update_ytdlp()
+    ytdlp = _require_installed_ytdlp()
 
     child_env = os.environ.copy()
     safe_args = [
@@ -865,10 +872,7 @@ def download(args):
         )
 
     cache_bin = _ensure_cache_bin()
-    ytdlp = cache_bin / "yt-dlp"
-    if not ytdlp.exists():
-        _log_step("yt-dlp not found – updating first")
-        update_ytdlp()
+    ytdlp = _require_installed_ytdlp()
 
     lib_media_dir = Path("library/media")
     lib_media_dir.mkdir(parents=True, exist_ok=True)

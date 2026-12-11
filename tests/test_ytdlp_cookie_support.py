@@ -43,6 +43,23 @@ class YtDlpCookieSupportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {"HOME": temp}):
             self.assertEqual(media_fetcher._ytdlp_cookie_args(), [])
 
+
+    def test_search_does_not_start_the_updater_inside_the_search_process(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.object(media_fetcher, "_ensure_cache_bin", return_value=Path(temp)), \
+                 patch.object(media_fetcher, "update_ytdlp") as updater:
+                with self.assertRaisesRegex(RuntimeError, "melalui Bridge"):
+                    media_fetcher._search_ytdlp("Sintel", 1)
+                updater.assert_not_called()
+
+    def test_download_requires_bridge_verified_binary_instead_of_nested_update(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.object(media_fetcher, "_ensure_cache_bin", return_value=Path(temp)), \
+                 patch.object(media_fetcher, "update_ytdlp") as updater:
+                with self.assertRaisesRegex(RuntimeError, "melalui Bridge"):
+                    media_fetcher.download(["--url", "https://93.184.216.34/video.mp4"])
+                updater.assert_not_called()
+
     def test_valid_private_cookie_file_is_passed_as_a_path_only(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {"HOME": temp}):
             cookie_file = Path(temp) / ".config" / "contentstudio" / "yt-dlp-cookies.txt"
