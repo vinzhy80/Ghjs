@@ -65,7 +65,35 @@ class BootstrapAptSecurityTest {
         assertTrue(command.contains("cp -af"))
         assertTrue(command.contains("$prefix/bin/ffmpeg"))
         assertTrue(command.contains("$prefix/bin/ffprobe"))
+        assertTrue(command.contains("$prefix/tmp/ffmpeg.verify.log"))
+        assertTrue(command.contains("ldd \"$prefix/bin/ffmpeg\""))
         assertFalse(command.contains("apt-get install -y --no-install-recommends ffmpeg 2>&1"))
+    }
+
+    @Test
+    fun executableVerificationPreservesLoaderErrorsAndDependencyDiagnostics() {
+        val prefix = "/data/user/0/com.contentstudio.app/files/usr"
+        val command = buildTermuxExecutableVerificationCommand(
+            prefix,
+            listOf("ffmpeg", "ffprobe"),
+        )
+
+        assertTrue(command.contains("$prefix/tmp/ffmpeg.verify.log"))
+        assertTrue(command.contains("cat \"$prefix/tmp/ffmpeg.verify.log\""))
+        assertTrue(command.contains("CANNOT")) // linker diagnostics are preserved verbatim in the captured stderr
+        assertTrue(command.contains("ldd \"$prefix/bin/ffmpeg\""))
+        assertTrue(command.contains("ldd \"$prefix/bin/ffprobe\""))
+    }
+
+    @Test
+    fun rejectsUnsafeExecutableVerificationPaths() {
+        val prefix = "/data/user/0/com.contentstudio.app/files/usr"
+        assertThrows(IllegalArgumentException::class.java) {
+            buildTermuxExecutableVerificationCommand(prefix, listOf("../ffmpeg"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            buildTermuxExecutableVerificationCommand("/tmp/unsafe;prefix", listOf("ffmpeg"))
+        }
     }
 
     @Test
@@ -118,6 +146,7 @@ class BootstrapAptSecurityTest {
             executables = listOf("ffmpeg", "ffprobe"),
         )
         assertTrue(command.indexOf("find \"$prefix\" -type l") < command.indexOf("Verifikasi executable gagal"))
+        assertTrue(command.contains("Diagnostik dependency ldd"))
     }
 
     @Test

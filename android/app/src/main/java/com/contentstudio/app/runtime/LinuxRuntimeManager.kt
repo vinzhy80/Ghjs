@@ -758,11 +758,17 @@ object LinuxRuntimeManager {
                 patchShebangs(File(prefix, "bin"), prefix)
 
                 // FFmpeg/FFprobe payloads are extracted from verified APT downloads.
-                // Avoid dpkg's normal unpack path until its Termux helper lookup is repaired.
+                // Validate existing files before reuse: an old partial ELF must trigger repair.
                 val ffmpegBin = File(prefix, "bin/ffmpeg")
                 val ffprobeBin = File(prefix, "bin/ffprobe")
-                if (!ffmpegBin.isFile || !ffprobeBin.isFile) {
-                    appendLog("[2/4] Memasang FFmpeg/FFprobe beserta seluruh dependensi terverifikasi...")
+                val ffmpegVerifyCommand = buildTermuxExecutableVerificationCommand(
+                    prefix,
+                    listOf("ffmpeg", "ffprobe"),
+                )
+                val existingFfmpegIsHealthy = ffmpegBin.isFile && ffprobeBin.isFile &&
+                    runInPrefix(context, ffmpegVerifyCommand) == 0
+                if (!existingFfmpegIsHealthy) {
+                    appendLog("[2/4] Memasang atau memperbaiki FFmpeg/FFprobe beserta seluruh dependensi terverifikasi...")
                     val installFfmpegCmd = buildTermuxPackageExtractionCommand(
                         prefix = prefix,
                         packageNames = "ffmpeg",
@@ -771,17 +777,12 @@ object LinuxRuntimeManager {
                     )
                     val ffmpegInstallCode = runInPrefix(context, installFfmpegCmd)
                     if (ffmpegInstallCode != 0) {
-                        throw RuntimeException("Instalasi payload FFmpeg/FFprobe gagal (exit=$ffmpegInstallCode)")
+                        throw RuntimeException("Instalasi/perbaikan payload FFmpeg/FFprobe gagal (exit=$ffmpegInstallCode)")
                     }
                 }
-                val ffmpegVerifyCode = runInPrefix(
-                    context,
-                    "test -x \"$prefix/bin/ffmpeg\" && test -x \"$prefix/bin/ffprobe\" && " +
-                        "\"$prefix/bin/ffmpeg\" -version >/dev/null 2>&1 && " +
-                        "\"$prefix/bin/ffprobe\" -version >/dev/null 2>&1",
-                )
+                val ffmpegVerifyCode = runInPrefix(context, ffmpegVerifyCommand)
                 if (ffmpegVerifyCode != 0) {
-                    throw RuntimeException("FFmpeg/FFprobe tidak dapat dijalankan dari prefix privat (exit=$ffmpegVerifyCode)")
+                    throw RuntimeException("FFmpeg/FFprobe tidak dapat dijalankan dari prefix privat (exit=$ffmpegVerifyCode; lihat stderr dan diagnostik ldd di log)")
                 }
                 appendLog("[2/4] FFmpeg dan FFprobe terverifikasi: $prefix/bin/ffmpeg, $prefix/bin/ffprobe")
 

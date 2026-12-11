@@ -1635,3 +1635,14 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Runtime setup now explicitly downloads/extracts the Termux curl package along with Node.js, npm, Python, pip, CA certificates and libc++. Device acceptance asserts `command -v curl` and `curl --version` before media tests.
 - Exact-head Engine Tests at 716295d0: SUCCESS; Python 318/318, Node/Bridge 91/91, Kotlin production/JVM/instrumentation-source compile SUCCESS. Exact-head emulator run 48680386113 remains in instrumentation at last query; do not claim runtime curl or apt mirror succeeds until its device JUnit/logcat is reviewed.
 - Keep Phase 0 IN PROGRESS / NOT ACCEPTED; no release APK. Current active PR #90 branch remains the only work branch.
+
+
+## 11 December 2026 (Jakarta) — c520e481 exact-head emulator failed at FFmpeg setup
+
+- PR #90 branch head before this batch: c520e481d2e367444459f3689ae32bf2b461ba2b; PR open/unmerged; main baseline ce067d4e411948d68f4706f663eed83d253958a3.
+- Engine PR/push runs 48681485730 and 48681475872: both terminal SUCCESS; Python 318/318, Node/Bridge 91/91, Kotlin/JVM/instrumentation-source compile pass.
+- Android emulator run 48681485632 failed; artifact 16471632773; Android API 35 x86_64. JUnit 7 total, 6 failures, 0 errors, 0 skips. Six failures all stem from bootstrap reporting `Verifikasi executable gagal: .../usr/bin/ffmpeg`; only loopback cleartext-policy test passed. It did not reach the Chat UI/media acquisition workflow.
+- Root diagnostics were hidden by bootstrap's `>/dev/null 2>&1` around `ffmpeg -version`. This source batch adds saved stderr and ldd output and makes existing-but-unusable FFmpeg/FFprobe trigger a repair extraction. New Kotlin unit tests cover diagnostics and safe executable paths. The fix itself must wait for exact-head Android proof.
+- Latest failed emulator logcat: no Scudo corrupted chunk, SIGABRT, SIGSEGV or fatal exception. But the new `SSL_MODULE_LOADED=False` check in MediaAcquisitionAcceptanceTest was not reached because runtime setup failed first; do not claim Python TLS crash resolved on device.
+- Next: inspect exact loader stderr/ldd output, install/fix the missing dependency or bad path, rerun emulator to prove FFmpeg/FFprobe plus actual render/Gallery, then resume integrated stock resolve/TTS/render/delete/retry/restart.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED. APK release deferred.

@@ -1389,3 +1389,13 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Runtime setup now explicitly downloads/extracts the Termux curl package along with Node.js, npm, Python, pip, CA certificates and libc++. Device acceptance asserts `command -v curl` and `curl --version` before media tests.
 - Exact-head Engine Tests at 716295d0: SUCCESS; Python 318/318, Node/Bridge 91/91, Kotlin production/JVM/instrumentation-source compile SUCCESS. Exact-head emulator run 48680386113 remains in instrumentation at last query; do not claim runtime curl or apt mirror succeeds until its device JUnit/logcat is reviewed.
 - Keep Phase 0 IN PROGRESS / NOT ACCEPTED; no release APK. Current active PR #90 branch remains the only work branch.
+
+
+## 11 December 2026 — latest emulator checkpoint at c520e481
+
+- Head c520e481d2e367444459f3689ae32bf2b461ba2b; PR #90 remains open/unmerged. Engine Tests runs 48681485730 and 48681475872 both SUCCESS: Python 318, Node/Bridge 91, Kotlin production/JVM/instrumentation source compile pass.
+- Android Emulator run 48681485632 failed, artifact 16471632773. JUnit 7 total / 6 failed / 0 errors / 0 skipped. Root blocker: app-private Termux FFmpeg payload extracted, but ffmpeg -version returned nonzero. First Chat test failed setup; five later runtime tests cascaded on same unusable FFmpeg/FFprobe; only cleartext loopback passed.
+- Current verifier had suppressed stderr. New batch captures per-binary loader stderr, outputs ldd diagnostics, and makes existing-but-broken binaries trigger reinstall/repair. Unit tests added. This is a diagnostic improvement; actual FFmpeg fix remains PENDING the next emulator artifact.
+- Latest emulator logcat had no Scudo error/corrupted header/SIGABRT/SIGSEGV/fatal exception. The new media-fetcher SSL isolation test did not execute because runtime readiness failed earlier. Therefore the native TLS remediation is not yet device-accepted.
+- Media fetcher + stock worker use curl/public proxy transport with no engine.fetch, urllib.request or _safe_urlopen refs. Exact-head runtime check for curl and media network remains gated by FFmpeg setup.
+- Keep Phase 0 NOT ACCEPTED, no APK release. Next: use new stderr/ldd output to fix FFmpeg dependency/loader; prove both binaries, real render/Gallery, then resume automatic asset resolve, TTS and delete/retry/restart.
