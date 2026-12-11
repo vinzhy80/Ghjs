@@ -51,6 +51,12 @@ def resolve_public_http_target(url: str):
             except (ValueError, IndexError, TypeError):
                 continue
 
-    if not addresses or any(not address.is_global for address in addresses):
+    # DNS answers can include private/special-use records alongside public
+    # records in split-horizon and hosted CI networks. Never connect to those
+    # addresses: discard them and pin only an explicitly global IP. If no
+    # public destination remains, fail closed. The proxy connects to this exact
+    # IP, so DNS cannot rebind the request to a private address after validation.
+    public_addresses = [address for address in addresses if address.is_global]
+    if not public_addresses:
         raise ValueError("URL menuju alamat IP non-publik tidak diizinkan")
-    return parsed, str(addresses[0])
+    return parsed, str(public_addresses[0])

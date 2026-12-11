@@ -116,7 +116,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          emulator-options: -dns-server 8.8.8.8,8.8.4.4 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           working-directory: ./android
           script: bash scripts/run-emulator-acceptance.sh
 
