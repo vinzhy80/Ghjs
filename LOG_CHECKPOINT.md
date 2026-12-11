@@ -610,3 +610,10 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 - Audit commit ea1da94 menemukan duplikasi test helper dan fake executable yang berisi escape newline literal ganda. Ini membuat tes tidak mewakili proses yt-dlp yang sebenarnya dan dapat menghasilkan false failure.
 - Tes pencarian diperbaiki menjadi deterministik: binary dummy executable hanya untuk validasi path, subprocess.run di-mock mengembalikan bot challenge pada default lalu JSON video valid pada client mweb; memeriksa proxy egress, urutan client dan respons video ID 11 karakter. Helper tests disederhanakan menjadi satu definisi masing-masing.
 - Logika produksi tetap unchanged pada koreksi ini; pengujian harus meluluskan sebelum menyatakan fallback berfungsi.
+
+
+## Checkpoint — 11 Desember 2026 — pulihkan fungsi unduhan dan batasi fallback ke YouTube
+
+- Engine CI pada commit ea1da94 menangkap SyntaxError di engine/media_fetcher.py: patch sebelumnya memotong blok download() pada literal safe_protocols. Ini kegagalan produksi; build fisik pada head itu tidak boleh dianggap valid.
+- Fungsi download() dipulihkan sebagai satu blok utuh: percobaan default → fallback hanya untuk URL YouTube tanpa cookies; tiap percobaan memakai staging terpisah; hanya satu file berukuran nonzero yang diterima; FFprobe QA wajib lulus; atomic publish dilakukan sesudah QA; copy ke workspace tetap atomic. URL media biasa tetap satu percobaan default tanpa extractor client override.
+- Tes tambahan menguji urutan challenge default → mweb dengan publikasi file yang lolos QA, plus verifikasi URL non-YouTube tidak menerima fallback client YouTube. Pemeriksaan berikutnya wajib Engine Tests hijau sebelum hasil perangkat dianggap berarti.

@@ -641,6 +641,14 @@ def _is_retryable_ytdlp_client_error(detail: str) -> bool:
     return challenge or format_error
 
 
+def _is_youtube_url(url: str) -> bool:
+    try:
+        host = (urllib.parse.urlsplit(str(url or "")).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return False
+    return host == "youtu.be" or host == "youtube.com" or host.endswith(".youtube.com")
+
+
 def _ytdlp_proxy_environment(proxy_url: str) -> dict:
     env = os.environ.copy()
     for key in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
@@ -1071,9 +1079,6 @@ def download(args):
     opts = parser.parse_args(args)
 
     safe_url = _validate_media_download_url(opts.url)
-
-    # A requested project is a required destination, not an optional hint.
-    # Fail before any network/decoder work rather than silently saving only to Library.
     if opts.project and _resolve_download_project_dir(opts.project) is None:
         raise ValueError(
             f"Workspace project '{opts.project}' tidak ditemukan; unduhan dibatalkan."
@@ -1088,11 +1093,122 @@ def download(args):
     if safe_name in ("", ".", ".."):
         raise ValueError("Nama file unduhan tidak valid")
 
-    # Isolasi setiap percobaan per client. File parsial dari client yang gagal
-    # tidak boleh tercampur dengan hasil client fallback atau file unduhan lain.
+    safe_protocols = r'^(https?|http_dash_segments|m3u8_native)$'
+    safe_format = (
+        'bestvideo[protocol~="' + safe_protocols + '"]+'
+        'bestaudio[protocol~="' + safe_protocols + '"]/'
+        'best[protocol~="' + safe_protocols + '"]'
+    )
+    cookie_args = _ytdlp_cookie_args()
+    attempts = (
+        _ytdlp_player_client_attempts(cookie_args)
+        if _is_youtube_url(safe_url)
+        else [("default", [])]
+    )
+    allowed_exts = {
+        ".mp4", ".mov", ".mkv", ".webm", ".m4v", ".mp3", ".wav",
+        ".aac", ".m4a", ".flac", ".ogg", ".opus", ".jpg", ".jpeg",
+        ".png", ".webp", ".bmp", ".gif",
+    }
+    errors = []
+    final_file = None
+    qa_res = None
+
+    # Separate staging directories prevent partial artifacts from one failed
+    # player client from being accepted as output from another attempt.
     with tempfile.TemporaryDirectory(prefix=".download-", dir=str(lib_media_dir)) as staging:
-        _log_step("Menjalankan yt-dlp melalui proxy egress publik terisolasi")
-        safe_protocols = r'^(https?|http_dash_segments|m3u8_native)
+        for index, (client_name, client_args) in enumerate(attempts):
+            attempt_dir = Path(staging) / f"client-{index}"
+            attempt_dir.mkdir(parents=True, exist_ok=True)
+            out_template = str(attempt_dir / safe_name)
+
+            try:
+                with PublicEgressProxy() as proxy:
+                    cmd = [
+                        str(ytdlp),
+                        "--ignore-config",
+                        *cookie_args,
+                        *client_args,
+                        "--hls-prefer-native",
+                        "--format", safe_format,
+                        "--proxy", proxy.proxy_url,
+                        safe_url,
+                        "--no-playlist",
+                        "-o", out_template,
+                    ]
+                    if opts.audio_only:
+                        cmd.extend(["-x", "--audio-format", "mp3"])
+                    if opts.start and opts.end:
+                        cmd.extend(["--download-sections", f"*{opts.start}-{opts.end}"])
+                    cmd.append(f"--ffmpeg-location={cache_bin}")
+                    _log_step(f"yt-dlp download using {client_name} client")
+                    subprocess.run(
+                        cmd,
+                        check=True,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                        timeout=600,
+                        env=_ytdlp_proxy_environment(proxy.proxy_url),
+                    )
+            except subprocess.CalledProcessError as exc:
+                detail = (exc.stderr or exc.stdout or str(exc)).strip()[:300]
+                errors.append((client_name, detail))
+                has_fallback = index + 1 < len(attempts)
+                if has_fallback and _is_retryable_ytdlp_client_error(detail):
+                    _log_step(
+                        f"YouTube download client {client_name} ditolak; "
+                        f"mencoba fallback {attempts[index + 1][0]}"
+                    )
+                    continue
+                raise RuntimeError("Unduhan yt-dlp gagal: " + detail) from exc
+            except subprocess.TimeoutExpired as exc:
+                raise RuntimeError("Unduhan yt-dlp melewati batas waktu 600 detik") from exc
+
+            artifacts = []
+            for candidate in attempt_dir.rglob("*"):
+                if not candidate.is_file() or candidate.suffix.lower() not in allowed_exts:
+                    continue
+                try:
+                    if candidate.stat().st_size > 0:
+                        artifacts.append(candidate)
+                except OSError:
+                    continue
+
+            if len(artifacts) != 1:
+                detail = "Unduhan tidak menghasilkan tepat satu file media baru yang valid"
+                errors.append((client_name, detail))
+                if index + 1 < len(attempts):
+                    _log_step(
+                        f"YouTube client {client_name} tidak menghasilkan satu file; "
+                        f"mencoba fallback {attempts[index + 1][0]}"
+                    )
+                    continue
+                raise RuntimeError(detail)
+
+            candidate = artifacts[0]
+            qa_res = run_qa(str(candidate))
+            if isinstance(qa_res, dict) and qa_res.get("passed") is True:
+                final_file = lib_media_dir / (
+                    "download-" + uuid.uuid4().hex + candidate.suffix.lower()
+                )
+                os.replace(str(candidate), str(final_file))
+                break
+
+            issues = qa_res.get("issues", []) if isinstance(qa_res, dict) else []
+            detail = "Media hasil unduhan gagal QA: " + "; ".join(map(str, issues))[:300]
+            errors.append((client_name, detail))
+            if index + 1 < len(attempts):
+                _log_step(
+                    f"Media dari client {client_name} gagal QA; "
+                    f"mencoba fallback {attempts[index + 1][0]}"
+                )
+                continue
+            raise RuntimeError(detail)
+
+    if final_file is None:
+        summary = "; ".join(f"{name}: {detail}" for name, detail in errors[-3:])
+        raise RuntimeError("Unduhan YouTube gagal pada semua client: " + (summary or "unknown error"))
 
     project_saved_path = None
     if opts.project:
@@ -1101,7 +1217,8 @@ def download(args):
             raise RuntimeError(
                 f"Workspace project '{opts.project}' tidak tersedia lagi; media tidak dapat disalin ke project."
             )
-        media_folder = "audio" if opts.audio_only or final_file.suffix.lower() in {".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg", ".opus"} else "assets"
+        audio_extensions = {".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg", ".opus"}
+        media_folder = "audio" if opts.audio_only or final_file.suffix.lower() in audio_extensions else "assets"
         target_dir = _ensure_project_media_dir(ws_dir, media_folder)
         dest = target_dir / final_file.name
         tmp_dest = dest.with_name(dest.name + "." + uuid.uuid4().hex + ".part")
@@ -1119,8 +1236,13 @@ def download(args):
                 pass
         _log_step(f"Media disalin ke project '{opts.project}'")
 
-    res_out = {"status": "ok", "file": str(final_file), "projectFile": project_saved_path,
-               "project": opts.project, "qa": qa_res}
+    res_out = {
+        "status": "ok",
+        "file": str(final_file),
+        "projectFile": project_saved_path,
+        "project": opts.project,
+        "qa": qa_res,
+    }
     json.dump(res_out, sys.stdout, indent=2, ensure_ascii=False)
     sys.stdout.write("\n")
     sys.stdout.flush()

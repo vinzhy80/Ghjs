@@ -214,6 +214,64 @@ class YtDlpProxyLaunchTests(unittest.TestCase):
             self.assertEqual(second_kwargs["env"]["NO_PROXY"], "")
             self.assertEqual(second_kwargs["env"]["HTTP_PROXY"], "http://127.0.0.1:48123")
 
+    def test_download_retries_mweb_after_youtube_bot_challenge_and_publishes_qa_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            binary_dir = root / "bin"
+            binary_dir.mkdir()
+            fake = binary_dir / "yt-dlp"
+            fake.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            fake.chmod(0o755)
+            work = root / "work"
+            (work / "library" / "media").mkdir(parents=True)
+
+            calls = []
+
+            def fake_run(args, **kwargs):
+                calls.append((list(args), dict(kwargs)))
+                if len(calls) == 1:
+                    raise subprocess.CalledProcessError(
+                        1,
+                        args,
+                        stderr="ERROR: [youtube] Sign in to confirm you're not a bot",
+                    )
+                output = Path(
+                    args[args.index("-o") + 1]
+                    .replace("%(title)s", "sintel")
+                    .replace("%(ext)s", "mp4")
+                )
+                output.write_bytes(b"valid-media" * 500)
+                return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+
+            previous = os.getcwd()
+            try:
+                os.chdir(work)
+                with patch.object(media_fetcher, "_ensure_cache_bin", return_value=binary_dir), \
+                     patch.object(media_fetcher, "_ytdlp_cookie_args", return_value=[]), \
+                     patch.object(media_fetcher, "PublicEgressProxy", return_value=FakeProxy()), \
+                     patch.object(media_fetcher.subprocess, "run", side_effect=fake_run), \
+                     patch.object(media_fetcher, "run_qa", return_value={"passed": True, "issues": []}), \
+                     patch.object(media_fetcher, "_log_step"), \
+                     contextlib.redirect_stdout(open(os.devnull, "w")):
+                    media_fetcher.download(["--url", "https://www.youtube.com/watch?v=abcdefghijk"])
+            finally:
+                os.chdir(previous)
+
+            self.assertEqual(len(calls), 2)
+            self.assertNotIn("--extractor-args", calls[0][0])
+            self.assertEqual(
+                calls[1][0][calls[1][0].index("--extractor-args") + 1],
+                "youtube:player_client=mweb",
+            )
+            published = list((work / "library" / "media").glob("download-*.mp4"))
+            self.assertEqual(len(published), 1)
+            self.assertGreater(published[0].stat().st_size, 0)
+
+    def test_non_youtube_download_does_not_try_youtube_client_fallbacks(self):
+        self.assertFalse(media_fetcher._is_youtube_url("https://media.w3.org/2010/05/sintel/trailer.mp4"))
+        self.assertTrue(media_fetcher._is_youtube_url("https://youtu.be/abcdefghijk"))
+        self.assertTrue(media_fetcher._is_youtube_url("https://www.youtube.com/watch?v=abcdefghijk"))
+
     def test_ytdlp_uses_current_defaults_then_supported_public_fallbacks(self):
         self.assertEqual(
             media_fetcher._ytdlp_player_client_attempts([]),
