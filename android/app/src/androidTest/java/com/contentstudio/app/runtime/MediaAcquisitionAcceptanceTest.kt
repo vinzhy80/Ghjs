@@ -125,7 +125,17 @@ class MediaAcquisitionAcceptanceTest {
                 // Never expose cookie values or the private cookie path in logs.
                 val cookieProbe = runInRuntime(
                     context,
-                    """cd "${'
+                    """cd "${'$'}HOME/ContentStudio" &&
+                       python3 -c 'from engine.media_fetcher import _ytdlp_cookie_args; print("YTDLP_COOKIES_AVAILABLE=" + ("yes" if _ytdlp_cookie_args() else "no"))'""".trimIndent(),
+                )
+                val youtubeCookiesAvailable =
+                    cookieProbe.exitCode == 0 &&
+                        cookieProbe.output.contains("YTDLP_COOKIES_AVAILABLE=yes")
+                if (cookieProbe.exitCode != 0) {
+                    failures += "Could not inspect app-private YouTube cookie status (exit=${cookieProbe.exitCode}): ${cookieProbe.output.takeLast(500)}"
+                }
+
+                val searchJson = File(paths.tmpDir, "media-search-$projectId.json")
                 searchJson.parentFile?.mkdirs()
                 searchJson.delete()
                 val search = runInRuntime(
