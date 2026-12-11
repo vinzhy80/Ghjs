@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 import json
 import tempfile
 import unittest
@@ -22,12 +23,11 @@ class StockWorkerUsedAssetsPersistenceTests(unittest.TestCase):
         with self._redirect_workspace():
             self.assertEqual(stock_worker.load_used(self.project), [])
             stock_worker.mark_used(self.project, {"id": "asset-1", "file": "scene-1.mp4"})
-
-        ledger = self.workspace / stock_worker.USED_FILENAME
-        payload = json.loads(ledger.read_text(encoding="utf-8"))
-        self.assertEqual(payload["version"], 1)
-        self.assertEqual(payload["used"], [{"id": "asset-1", "file": "scene-1.mp4"}])
-        self.assertEqual(stock_worker.load_used(self.project), payload["used"])
+            ledger = self.workspace / stock_worker.USED_FILENAME
+            payload = json.loads(ledger.read_text(encoding="utf-8"))
+            self.assertEqual(payload["version"], 1)
+            self.assertEqual(payload["used"], [{"id": "asset-1", "file": "scene-1.mp4"}])
+            self.assertEqual(stock_worker.load_used(self.project), payload["used"])
 
     def test_corrupt_ledger_fails_closed_and_is_not_overwritten(self):
         ledger = self.workspace / stock_worker.USED_FILENAME
@@ -61,6 +61,15 @@ class StockWorkerUsedAssetsPersistenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "sudah dipakai"):
                 stock_worker.mark_used(self.project, second)
             self.assertEqual(stock_worker.load_used(self.project), [first])
+
+    def test_concurrent_marks_preserve_distinct_assets_under_lock(self):
+        entries = [{"id": f"asset-{index}", "file": f"scene-{index}.mp4"} for index in range(8)]
+        with self._redirect_workspace():
+            with ThreadPoolExecutor(max_workers=8) as executor:
+                list(executor.map(lambda item: stock_worker.mark_used(self.project, item), entries))
+            persisted = stock_worker.load_used(self.project)
+
+        self.assertEqual({item["id"] for item in persisted}, {item["id"] for item in entries})
 
     def test_atomic_write_failure_preserves_last_good_ledger(self):
         ledger = self.workspace / stock_worker.USED_FILENAME
