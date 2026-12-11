@@ -47,7 +47,7 @@ from engine import usage_tracker as ut
 
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic")
 VIDEO_EXTENSIONS = (".mp4", ".mov", ".mkv", ".webm", ".avi")
-MAX_LOOP = 8
+MAX_LOOP = 12
 MAX_IMAGE_BYTES = 6 * 1024 * 1024
 RESIZE_TARGET_BYTES = 1_500_000
 
@@ -1095,7 +1095,7 @@ def direct_chat(provider: str, model: str, handoff: Dict[str, Any], user_prompt:
                 cfg: Optional[Dict[str, Any]] = None,
                 workspace: str = "",
                 request_timeout: float = 180.0) -> Dict[str, Any]:
-    """Satu panggilan Direct API lengkap dengan loop tool-calling (maks 8)."""
+    """Satu panggilan Direct API lengkap dengan loop tool-calling (maks 12)."""
     cfg = cfg or pc.load_config()
     provider = (provider or "").lower()
     base_messages = list(handoff.get("messages") or [])
