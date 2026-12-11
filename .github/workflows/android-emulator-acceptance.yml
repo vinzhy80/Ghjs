@@ -19,8 +19,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-emulator-acceptance-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  # One current x86_64 QA run per PR; do not retain stale emulator runs for old commits.
+  # workflow_dispatch uses github.ref, separate from the PR-number group.
+  group: android-emulator-acceptance-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   android-emulator-acceptance:
