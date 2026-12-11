@@ -149,3 +149,18 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 - New regression tests cover mastering the unique TTS output, source/master metadata persistence, symlink rejection, and untrusted preset rejection.
 - Exact-head workflows for `2ee1b77`: push Engine `48686323518`, PR Engine `48686333446`, and PR Emulator `48686333431` started; final results pending. Prior min-bytes correction is covered by the previous successful Engine run at `4dd08b7`; the latest commit reruns the full suite including that coverage.
 - Current branch head `2ee1b770644eb2f487512e0e78bef72d21d51d0f`. Do not merge PR #90 or claim end-to-end readiness from CI. Physical ARM64 Firebase Test Lab, opt-in live OpenRouter provider Chat UI/Master CLI, and complete stock asset → TTS → FFmpeg render → Gallery/MediaStore/restart acceptance remain outstanding. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; release APK packaging deferred.
+
+
+## Checkpoint runtime terbaru — 11 Desember 2026 (Asia/Jakarta)
+
+- Baseline produk tetap `main@ce067d4e411948d68f4706f663eed83d253958a3`.
+- Satu-satunya jalur perubahan tetap PR #90 pada `test/phase0-live-provider-ui-acceptance-20261210`; PR masih OPEN / UNMERGED.
+- Source fix terkini untuk kontrak unduhan stock worker adalah `4dd08b7b0a073ba0ab9254d6982d903a99e380b9`. Commit checkpoint dokumentasi terkini saat pemeriksaan adalah `ea2941ed4b760a194d2aecdd0336597531f3b605`; tidak mengubah source produk dari `4dd08b7`.
+- Bug yang sudah diperbaiki: stock worker mengirim `min_bytes=1024` ke helper `_download_file`, sedangkan signature helper sebelumnya tidak menerima argumen tersebut. Helper kini menyediakan `min_bytes=1`, meneruskan nilai ke curl transport, dan menolak file terlalu kecil sebelum atomic replace. File valid lama tetap dipertahankan bila unduhan baru terlalu kecil.
+- Bukti Engine untuk source `4dd08b7`: push run `48685951845` dan PR run `48685958360` **SUCCESS**. Log mengonfirmasi Python **319/319**, Node/Bridge **91/91**, Kotlin production compile, Android JVM tests, dan instrumentation-source compile lulus.
+- Bukti Engine untuk checkpoint head `ea2941e`: PR run `48686071733` **SUCCESS**. Job Python/shell/Node dan job Android Kotlin/JVM/instrumentation-source sama-sama terminal SUCCESS; log mengonfirmasi Python **319/319**, Node/Bridge **91/91**, `:app:compileDebugKotlin`, `:app:testDebugUnitTest`, dan `:app:compileDebugAndroidTestKotlin` SUCCESS. Tidak ada release APK packaging.
+- Emulator source run `48685958408` pada `4dd08b7` dan emulator checkpoint run `48686071675` pada `ea2941e` masih **IN_PROGRESS** pada pemeriksaan terakhir, keduanya berada pada langkah instrumentasi Android x86_64. JUnit/logcat final belum tersedia; jangan klaim FFmpeg, TTS, media acquisition, Chat UI, Gallery/MediaStore atau restart lulus sebelum artefak ditelaah.
+- Emulator run `48684762181` menggunakan source lama `81dab378`, sebelum perbaikan `min_bytes`; jangan gunakan sebagai acceptance source untuk bug tersebut.
+- Live OpenRouter provider step dilewati (manual opt-in tidak diaktifkan). Belum ada bukti provider eksternal live Chat UI/Master CLI pada run ini. Emulator x86_64 hanya bukti tambahan, bukan pengganti perangkat fisik ARM64.
+- Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi; release APK ditunda.
+- Langkah berikut: tunggu status terminal dari `48685958408` dan `48686071675`, ambil artifact JUnit/logcat, tentukan apakah kegagalan menyentuh runtime bootstrap, media acquisition, full local-provider flow atau restart. Setelah itu jalankan acceptance ARM64 fisik dan live-provider yang sah; jangan merge PR #90 sebelum semua gate terpenuhi.
