@@ -1714,3 +1714,25 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Phase 0 **IN PROGRESS / NOT ACCEPTED**. Phase 1 unauthorized. No release APK; no merge.
 
 Next: verify the safe archive upload from physical run `48722531633`; inspect exact physical JUnit/logcat to diagnose crash; check Engine `48722554216` and emulator `48722536816`; correct concrete issues only; then perform private-cookie YouTube E2E on a retained-data physical handset and continue full Chat → tools → project/scenes/assets → TTS → render → Gallery/playback/delete → restart acceptance.
+
+## 11 December 2026 — confirmed physical ARM64 Scudo abort and acceptance gaps
+
+- PR #90 is still OPEN / UNMERGED on the single working branch `test/phase0-live-provider-ui-acceptance-20261210`; no release APK. Main baseline `ce067d4e411948d68f4706f663eed83d253958a3`.
+- Firebase physical run `48722531633` on Pixel 9 / akita Android 15 / ARM64 completed and produced safe GitHub evidence artifact `16491940855`. Evidence archive fix worked: Firebase raw results copy and tar archive both exit 0, artifact upload succeeded. Matrix itself exited 10 due one failing test.
+- JUnit: 8 tests, 1 failure, 1 skipped, 0 errors (six pass). Passing physical slice: Chat UI with configured local provider and persisted session/tool workflow; loopback cleartext policy; ARM64 Termux/bootstrap plus FFmpeg render/FFprobe/Gallery/MediaStore; app restart; Bridge restart; neural TTS muxed into render and Gallery. Live OpenRouter UI test was skipped after real preflight HTTP 429 / RATE_LIMITED.
+- The failing media test is not a simple bot-challenge-only result. Device logcat at 2026-12-10 21:52:20.945 documents Termux parent process `python3` PID 4386 running `engine/media_fetcher.py search --source ytdlp` hit `Scudo ERROR: corrupted chunk header` then fatal SIGABRT (signal 6 / exit 134). Backtrace #06–#11 resolves only to `libpython3.14.so`; Android bionic Scudo is the allocator detecting corrupted memory. The yt-dlp child error output immediately beforehand also contains YouTube's "Sign in to confirm you're not a bot" challenge. These are two observations; do not assert the challenge caused the Scudo corruption without proof.
+- No verified YouTube video ID was returned and no same-ID download happened. Therefore YouTube download, FFprobe of that file, project/library/Gallery copy are unverified. Do not mark YouTube PASS. Stock scraper did not create another JUnit failure in this test.
+- Emulator run `48723294770`: 6/7 pass; sole failure is YouTube bot challenge with no private cookie in CI, no video ID, no download. No Scudo crash was found in emulator logcat.
+- Engine run `48723294749` passed Python/unit/shell/Bridge checks and Android Kotlin/JVM/instrumentation source compile. The archive fix's Python contract passed; prior exact test run reported 357 deterministic Python tests green.
+- OpenRouter external/free provider gate remains open: live preflight returned HTTP 429 and instrumentation was skipped by design. Local mock OpenAI-compatible provider Chat UI acceptance is not a substitute for successful remote OpenRouter testing.
+- Secure cookie support is present: Settings imports a Netscape cookies file into app-private Termux HOME, validates format, applies owner-only permissions; engine receives the same HOME. No cookie contents go into repo/chat/logs/CI. Real test requires retained-data physical ARM64 handset and user-owned cookie import.
+- No ADB-connected local phone is attached in this session. Remote Firebase can test ARM64 but lacks personal cookies; zero-cost local path remains `android/scripts/run-physical-device-acceptance.sh`.
+- Product acceptance still needs the full user-driven production UI regression, not just the smoke flows: provider/settings errors and recovery, uploads/attachments, asset replacement/deletion, render retry/cancel/recovery, playback/export/delete, device restart, multiple Android OEM/API versions, and long renders. Current local-provider workflow proves a useful end-to-end slice (project/script/scenes/stock assets/TTS/render/Gallery), not every production path.
+- Phase 0 **IN PROGRESS / NOT ACCEPTED**; Phase 1 unauthorized; no merge or release APK.
+
+Priority order:
+1. Diagnose/fix the ARM64 Python 3.14/Scudo heap corruption during yt-dlp search. Reproduce/isolate Python parent teardown, proxy handler threads/socket lifecycle and native imports rather than blind retry. Keep upstream challenge separate.
+2. Run exact-head Engine/Kotlin tests, then one evidence-capturing Firebase ARM64 run after an actual code fix; inspect JUnit/tombstone/logcat and verify Python exits normally even on a handled upstream challenge.
+3. On a retained-data ARM64 handset with a private imported cookie file, prove YouTube search → valid ID → download same ID → FFprobe → project asset → media library → Gallery.
+4. Restore live zero-price provider verification after 429; run real OpenRouter Home/Chat/tool-call workflow. Skipped is not pass.
+5. Expand user-driven UI regression across remaining settings/media/render/Gallery/recovery flows and broader device/version coverage before Phase 0 sign-off.
