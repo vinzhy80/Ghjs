@@ -50,7 +50,7 @@ test('Termux bin fallback is accepted only when yt-dlp is an executable regular 
 });
 
 test('Bridge updater version verification accepts only a single valid yt-dlp version', () => {
-  assert.equal(parseYtDlpVersionOutput('2026.12.08\\n'), '2026.12.08');
+  assert.equal(parseYtDlpVersionOutput('2026.12.08\n'), '2026.12.08');
   assert.throws(() => parseYtDlpVersionOutput(''), /versi yang valid/);
   assert.throws(() => parseYtDlpVersionOutput('yt-dlp 2026.12.08'), /versi yang valid/);
   assert.throws(() => parseYtDlpVersionOutput('2026.12.08 extra'), /versi yang valid/);

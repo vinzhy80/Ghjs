@@ -4022,7 +4022,7 @@ function findExecutableYtDlpPath() {
 
 function parseYtDlpVersionOutput(output) {
   const version = String(output || '').trim();
-  if (!/^\\d{4}\\.\\d{2}\\.\\d{2}(?:\\.\\d+)?$/.test(version)) {
+  if (!/^\d{4}\.\d{2}\.\d{2}(?:\.\d+)?$/.test(version)) {
     throw new Error('Executable yt-dlp tidak mengembalikan versi yang valid');
   }
   return version;
@@ -4149,7 +4149,7 @@ async function updateYtdlp() {
     { env, cwd: CONTENT_STUDIO_DIR, timeout: 90000 },
   );
   const updaterOutput = stripAnsi([updater.stdout, updater.stderr].filter(Boolean).join('\\n')).trim();
-  const installed = updaterOutput.match(/yt-dlp (\\d{4}\\.\\d{2}\\.\\d{2}(?:\\.\\d+)?) atomically installed/);
+  const installed = updaterOutput.match(/yt-dlp (\d{4}\.\d{2}\.\d{2}(?:\.\d+)?) atomically installed/);
   if (!installed) {
     throw new Error('Updater tidak mengonfirmasi instalasi yt-dlp yang terverifikasi');
   }
