@@ -651,3 +651,9 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 - Perbaikan tes: validasi key Pixabay melalui query URL, dan ubah tes generic provider failure menjadi explicit source `ytdlp`. Ditambahkan tes auto fallback ketika yt-dlp belum terpasang.
 - Temuan alur penting: `llm_hub._execute_tool(search_stock_media)` dan Bridge `searchMedia()` memanggil updater yt-dlp sebelum pencarian auto, sehingga alternatif Wikimedia/Pexels/Pixabay tidak bisa berjalan saat GitHub rate-limit. Eager install kini dihilangkan untuk Auto; Bridge hanya memperbarui yt-dlp bila pengguna secara eksplisit memilih sumber `ytdlp`. Unduhan langsung/explicit YouTube tetap memerlukan binary terverifikasi.
 - Metadata hasil provider video membawa `credit` dan `source`/sourcePageUrl agar atribusi dapat ditampilkan ke AI/UI; tidak ada API key yang ditulis ke hasil atau log.
+
+
+## Checkpoint — 11 Desember 2026 — koreksi fixture metadata provider video pada tool AI
+
+- Run Engine Tests pada commit 8a8dbef menjalankan 391 tes dan hanya gagal pada assertion test tool Chat yang memeriksa URL Commons. Fixture memuat `source` untuk tampilan atribusi, tetapi tidak memuat `sourcePageUrl`; kontrak provider mengembalikan keduanya.
+- Fixture ditambah `sourcePageUrl` yang sesuai. Implementasi engine/UI tetap tidak berubah.

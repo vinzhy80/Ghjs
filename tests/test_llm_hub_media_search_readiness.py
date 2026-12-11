@@ -13,6 +13,7 @@ class AgentMediaSearchReadinessTests(unittest.TestCase):
             "title": "Commons clip",
             "credit": "Commons creator",
             "source": "https://commons.wikimedia.org/wiki/File:Commons_clip.webm",
+            "sourcePageUrl": "https://commons.wikimedia.org/wiki/File:Commons_clip.webm",
         }]
         with patch("engine.media_fetcher.search_media", return_value=items) as search, \
              patch.object(llm_hub, "_ensure_agent_ytdlp_ready") as ensure_ytdlp, \
