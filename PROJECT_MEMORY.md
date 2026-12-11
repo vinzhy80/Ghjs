@@ -1494,3 +1494,14 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - The current ledger contract is fail-closed: missing ledger is an empty list only when workspace exists; malformed/symlinked ledger is rejected without overwriting; exclusive flock protects read-modify-write; write uses a same-directory temp, file fsync, atomic replace and directory fsync; duplicate asset identity is rejected.
 - Still unaccepted: physical ARM64 behavior, live OpenRouter `:free` Chat UI + real tool execution, complete asset acquisition and scene assignment, TTS/mastering, real FFmpeg/FFprobe output, Gallery/MediaStore, playback/delete and app/Bridge restart. Emulator x86_64 is supplemental only.
 - Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; release APK deferred; numeric readiness scores retired.
+
+
+## 11 December 2026 — live workflow continuation (PR #90)
+
+- Current integration remains single PR #90 / branch `test/phase0-live-provider-ui-acceptance-20261210`; main baseline `ce067d4e411948d68f4706f663eed83d253958a3`; branch head `dfe7cb0c5a7f628e9965d36223bcc0c6cff7b18c`. PR remains OPEN / UNMERGED.
+- Stock ledger open-error fix `48ca4ccd` + workspace-scope/concurrent-write tests `e3c44ad` are validated by Engine runs `48687809339` and `48687816490` (both success, 329 Python tests and Kotlin/JVM/instrumentation-source compile).
+- Media acquisition tests now fail closed on unverified YouTube search environment skips (`4fa7f50`). Live Chat UI tests now include voice generate + voice master + render with source/master file and FFprobe assertions (`8e91ca4`). Direct-model tool schema exposes voice/audio commands (`0775318`).
+- Sequential Chat tool loop was insufficient at 8 rounds for the 9-step production sequence. It is now capped at 12 rounds, still bounded; non-stream 9-round test passed with Engine `e4fb202` (push/PR `48688702307` / `48688708194`, 331 Python tests, Kotlin/JVM/instrumentation source compile success). Streaming nine-round regression was added in `99644d0`; it has not completed CI yet. `ebef75e` supplies a deterministic non-empty config to that test.
+- Emulator workflow now shares one concurrency group per PR and cancels obsolete runs (`dfe7cb0`). Current-head CI runs: Engine push `48689066040`, Engine PR `48689073392`, Emulator PR `48689073448`, all queued at checkpoint time.
+- Ordinary PR emulator jobs do not run the actual OpenRouter live test; manual opt-in is required to protect the :free quota. Physical ARM64 Firebase Test Lab is also manual and not yet evidenced. Both remain acceptance gates.
+- Other acceptance gaps: current-head emulator runtime/JUnit/logcat, real YouTube search without a bot-challenge skip, complete stock acquisition → TTS/mastering → FFmpeg/FFprobe → Gallery/MediaStore → playback/delete → restart/recovery. Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; release APK deferred; no percentage score.

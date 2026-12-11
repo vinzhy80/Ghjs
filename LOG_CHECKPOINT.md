@@ -183,3 +183,23 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 - Emulator `48687473120` masih menjalankan instrumentation pada head lama `1af637f`; tidak boleh dipakai untuk klaim acceptance current head.
 - Acceptance yang masih terbuka: physical ARM64, live provider `:free` melalui Chat UI + Master CLI, stok asset hingga scene assignment, TTS/mastering, FFmpeg/FFprobe, Gallery/MediaStore, playback/delete, restart/recovery. Emulator x86_64 bukan pengganti ARM64.
 - Fase 0: IN PROGRESS / NOT ACCEPTED. Fase 1 belum diotorisasi. APK rilis ditunda. Tidak ada progress score numerik.
+
+
+## Checkpoint — 11 Desember 2026 (Asia/Jakarta), live tool-chain hardening
+
+- Branch tunggal PR #90: `test/phase0-live-provider-ui-acceptance-20261210`; main baseline `ce067d4e411948d68f4706f663eed83d253958a3`; PR OPEN / UNMERGED. Head terbaru: `dfe7cb0c5a7f628e9965d36223bcc0c6cff7b18c`.
+- Ledger: fix `48ca4ccd` + regresi `e3c44ad`; Engine push/PR `48687809339` / `48687816490` PASS, 329 Python tests dan Kotlin/JVM/instrumentation compile PASS.
+- Media acquisition: `4fa7f50` membuat `environmentSkips` (termasuk bot challenge YouTube) menjadi acceptance failure. Engine push/PR `48688157310` / `48688166688` PASS.
+- Live Chat UI: `8e91ca4` menambah langkah `voice master --preset podcast`; validasi file TTS sumber `audio/tts_*`, master `audio/vo_master_*`, dan FFprobe audio. Engine push/PR `48688285021` / `48688291562` PASS; live test tidak dijalankan pada PR normal.
+- Tool schema direct: `0775318` menyebut voice generate/master dan audio/BGM; Engine push/PR `48688477638` / `48688483916` PASS.
+- Tool loop: 8→12 putaran terbatas; tes 9 tool calls non-stream lulus pada Engine `e4fb202` push/PR `48688702307` / `48688708194` (331 Python tests, Kotlin/JVM/instrumentation source compile PASS). Tes jalur streaming ditambahkan di `99644d0`; CI belum selesai. `ebef75e` mengunci konfigurasi test agar deterministik.
+- CI concurrency: `dfe7cb0` membuat satu emulator-run per PR dan membatalkan run lama. Latest-head runs: Engine push `48689066040`, Engine PR `48689073392`, Emulator PR `48689073448`; semuanya QUEUED saat checkpoint.
+- Gate terbuka: streaming loop test pada latest head; emulator x86_64 runtime/JUnit/logcat; live OpenRouter :free Chat UI + tool execution (manual opt-in); physical ARM64 Firebase Test Lab; yt-dlp YouTube search real tanpa environment skip; alur produksi real media sampai TTS/master/render/Gallery/MediaStore/playback/delete/restart.
+- Fase 0: IN PROGRESS / NOT ACCEPTED. Fase 1 belum diotorisasi. APK rilis tetap ditunda. Tidak ada skor progres numerik.
+
+### Lanjutan
+
+1. Periksa Engine run exact head `dfe7cb0`; khususnya tes 9 putaran streaming dan kompilasi Kotlin/JVM.
+2. Periksa hanya emulator run pada SHA `dfe7cb0` setelah concurrency group terbaru berjalan; simpan JUnit/logcat, perbaiki kegagalan nyata.
+3. Jalankan live provider dan ARM64 hanya dengan key, izin Firebase dan kuota yang tersedia; jangan melewati gate tanpa bukti.
+4. Tetap pada PR #90; jangan merge atau membuat APK rilis sebelum semua gate Fase 0 terbukti.
