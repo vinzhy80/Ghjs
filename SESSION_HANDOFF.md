@@ -1992,3 +1992,17 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 2. Allow the queued exact-head emulator run `48715024240` to execute after the prior instrumentation run; inspect the complete JUnit/logcat rather than relying on workflow status alone.
 3. On a retained-data physical test app, import the user's own Netscape cookie file through Settings (never send it to CI or GitHub), then rerun YouTube search → same-ID download → FFprobe → project/library/Gallery. A challenge or missing video ID remains failure.
 4. Continue the end-to-end user flow acceptance across Chat UI, sequential Master CLI calls, scene/assets assignment, TTS mastering, FFmpeg/FFprobe, Gallery, playback/delete, and restart recovery. Do not merge or package a release APK until each remaining gate has evidence.
+
+
+## Handoff — 11 Desember 2026 — Firebase collector c774317
+
+- Current PR #90 branch test/phase0-live-provider-ui-acceptance-20261210, head c774317e3543ff9d7fe1251932e78fcc0ea59e4b; OPEN / UNMERGED. Main unchanged at ce067d4e411948d68f4706f663eed83d253958a3.
+- Commit c774317 fixes the raw Firebase GCS collector: mkdir -p artifacts/firebase-test-lab-results before gcloud storage cp. Python contract asserts ordering.
+- Previous Firebase run 48715016647 allocated a real akita Android 35 and ended 6 pass, 1 fail, 1 skipped (not quota limit). Collector failed due missing destination directory; artifact 16487907162 contains the exact copy error plus Firebase matrix ID matrix-34ozloclftg9j and raw GCS URI.
+- New physical run 48716464778 is running on c774317 and will collect JUnit/raw GCS evidence. At checkpoint, Engine Tests 48716472364 passed; Emulator 48716472375 still running.
+- Emulator run 48714542346 shows 6/7 pass, one media failure. Diagnostic: YTDLP_COOKIES_AVAILABLE=no. YouTube search bot/sign-in challenge, no video ID/download. Wikimedia stock and Gallery pass.
+- Physical acceptance test test01 explicitly checks Android arm64-v8a and Termux uname/dpkg aarch64. Confirm its JUnit result in the new Firebase artifact.
+- For YouTube with user session, use own Netscape cookies through Settings → Akses YouTube (opsional) → IMPOR COOKIES.TXT. Never send cookies through chat/GitHub/logs. Same signing debug install and clearPackageData=false preserve the cookie store.
+- Local free ARM64 path: bash android/scripts/run-physical-device-acceptance.sh. Needs one authorized physical arm64-v8a phone, API >=29, exactly one ADB device, workstation with Java 17/Android SDK. Current session has no adb/attached handset.
+- Firebase Spark allows up to 5 physical executions/day; avoid rerunning Test Lab after c774 unless raw result collection or an actual code fix warrants it. Developer Device Platform is paid and preview, Firebase Test Lab shutdown scheduled 2027-09-30.
+- No release APK, no merge, Fase 0 NOT ACCEPTED. After c774 JUnit, use local USB for cookie-backed YouTube test and verify search → same ID download → FFprobe → workspace/library/Gallery.

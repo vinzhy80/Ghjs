@@ -81,3 +81,13 @@ Status proyek ditetapkan berdasarkan acceptance gate dan bukti eksekusi, bukan s
 - Local no-cost real-device fallback: bash android/scripts/run-physical-device-acceptance.sh. Requires an actual USB-connected ARM64 handset and preserves the private app data; import a Netscape cookies.txt in Settings → Akses YouTube (opsional) before the run. The runner has not been executed in this environment because adb/handset are unavailable.
 - Commit c03329c adds a cookie-availability boolean probe to the media acceptance report without exposing cookie values or paths. Exact-head CI is still validating this patch.
 - Phase 0 remains IN PROGRESS / NOT ACCEPTED. No release APK.
+
+## Checkpoint teknis — 11 Desember 2026 (PR #90)
+
+- PR #90 belum merged. Baseline main tidak berubah. Head integrasi saat catatan c774317.
+- Firebase telah menjalankan perangkat fisik akita Android 35. Run 48715016647: 6 lulus, 1 gagal, 1 dilewati; kegagalan detail belum bisa dibaca karena collector GCS pertama kali tidak membuat direktori tujuan.
+- Commit c774317 memperbaiki pengumpulan bukti dengan membuat direktori terlebih dahulu. Run fisik baru 48716464778 sedang berjalan dan akan mengarsipkan JUnit/logcat.
+- Engine Python + Kotlin/JVM/instrumentation-source checks pada c774317 lulus. Emulator acceptance masih berjalan.
+- Emulator sebelumnya membuktikan YouTube challenge karena tidak ada cookie privat; Wikimedia stock acquisition, FFmpeg/FFprobe, TTS, Gallery dan restart lulus. YouTube download belum terverifikasi.
+- Fallback gratis tanpa Firebase tersedia: android/scripts/run-physical-device-acceptance.sh pada handset ARM64 nyata. Pengujian dengan cookie perlu impor di Settings pada ponsel yang sama.
+- Phase 0 tetap IN PROGRESS / NOT ACCEPTED; tidak ada APK rilis.

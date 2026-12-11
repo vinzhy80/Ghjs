@@ -1687,3 +1687,17 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Proxy socket teardown was hardened after the Termux Scudo abort; handler threads now own teardown. Source regressions pass, but device-level verification remains open.
 - USB no-cost ARM64 fallback: `android/scripts/run-physical-device-acceptance.sh`; needs one real authorized ARM64 device (API 29+) attached to a workstation. No such ADB device is attached to this session.
 - Phase 0 **IN PROGRESS / NOT ACCEPTED**; Phase 1 unauthorized; PR not merged; release APK/signing deferred; no progress percentage.
+
+
+## 11 Desember 2026 — hasil Firebase fisik dan raw-result collector
+
+- Current branch PR #90: test/phase0-live-provider-ui-acceptance-20261210, OPEN / UNMERGED; checkpoint head c774317e3543ff9d7fe1251932e78fcc0ea59e4b. Main baseline ce067d4e411948d68f4706f663eed83d253958a3.
+- Firebase physical run 48715016647 allocated a real akita Android 35 device and finished instrumentation: 6 passed, 1 failed, 1 skipped. It was not a quota exhaustion. Artifact 16487907162 records firebase_test_exit=10, results_copy_exit=1, matrix ID matrix-34ozloclftg9j and raw GCS URI. Raw copy failed only because local destination directory did not exist.
+- Commit c774317 fixes the raw Firebase GCS collector by creating artifacts/firebase-test-lab-results before gcloud storage cp --recursive and adds a Python contract test for ordering. A new run 48716464778 is executing the physical suite on c774317.
+- Engine tests run 48716472364 on c774317: Python and Kotlin/JVM/instrumentation source compile both SUCCESS. Emulator 48716472375 and physical Firebase 48716464778 were in instrumentation/build sequence when checkpoint saved.
+- Emulator run 48714542346 / artifact 16488551315 confirms 6/7 passed, one media acceptance failed because YTDLP_COOKIES_AVAILABLE=no and YouTube returned the bot/sign-in challenge. No YouTube video ID/download. Wikimedia stock scrape + Gallery succeeded.
+- DeviceAcceptanceTest.test01 checks arm64-v8a in Android SUPPORTED_ABIS and Termux uname/dpkg aarch64. Physical Firebase run has executed on akita Android 35; wait for JUnit to attribute the single fail.
+- USB fallback android/scripts/run-physical-device-acceptance.sh remains the no-cost local physical path; current session has no adb/attached phone.
+- Do not upload or store user cookies in repository/GitHub/artifacts/chat. Import Netscape cookies in Settings on the same handset and preserve private app data.
+- Firebase Spark quota may allow up to 5 physical runs/day; Developer Device Platform is the new successor but paid/billing-oriented. Firebase Test Lab shutdown date 2027-09-30. Keep local USB for zero-cost physical testing.
+- Phase 0 remains NOT ACCEPTED; no release APK or merge.
