@@ -1621,3 +1621,19 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Tidak ada bukti ARM64 fisik baru. Firebase Test Lab/physical acceptance tetap gate terbuka. Fase 0 masih **IN PROGRESS / NOT ACCEPTED**; APK rilis tidak dibangun.
 - Tindakan berikutnya: baca hasil terminal run `48703137419` dan `48703137525`; bila crash UI hilang, tetap periksa semua tes dan artefak. Untuk YouTube, butuh jalur pengujian sah dengan akses/cookie pengguna, tanpa menyamarkan bot challenge sebagai sukses. Lanjutkan validasi full prompt → script/scenes → asset → TTS → render → FFprobe → Gallery.
 
+
+
+## Checkpoint — 11 Desember 2026 — hasil Chat UI dan konfigurasi DNS emulator
+
+- Baseline `main`: `ce067d4e411948d68f4706f663eed83d253958a3`. Tetap satu branch kerja `test/phase0-live-provider-ui-acceptance-20261210`; PR #90 masih OPEN. Tidak ada merge atau APK rilis.
+- Engine Tests run `48703288092` pada head `95c2693f3228b295859a333168957a71e8750255` selesai **SUCCESS**: Python syntax/unit suite (351 tests) dan Android Kotlin/JVM/instrumentation-source compile semuanya lulus.
+- Android Emulator Acceptance run `48703288079` pada head yang sama selesai **FAILURE** pada satu test dari tujuh. `ChatUiLocalProviderAcceptanceTest#homePromptStreamsFromConfiguredLocalProviderAndPersistsSession` kini **PASS** (164.018 detik), membuktikan perbaikan LazyColumn/empty-state di commit `aa24001fe9d139ccf09e35ef1030bb2af6d84c44` menutup crash sebelumnya. Tes cleartext policy, bootstrap→render→FFprobe→Gallery, persistensi Gallery setelah app process restart, pemulihan Bridge setelah restart, dan neural TTS→render→Gallery juga **PASS**.
+- Kegagalan tersisa di run `48703288079` adalah `MediaAcquisitionAcceptanceTest#liveYtDlpAndStockScraperAssetsAreVisibleInGallery`. Traceback berhenti sebelum binary yt-dlp terpasang: `_get_ytdlp_release_asset → _curl_request → resolve_public_http_target` menolak jawaban DNS untuk `api.github.com` dengan pesan IP non-publik. Karena installer berhenti di sini, run ini belum menguji YouTube search/download dan tidak boleh dilabeli sebagai bot-challenge YouTube. Run emulator sebelumnya `48701066113` berhasil memasang yt-dlp tetapi pencarian YouTube mendapat bot challenge; tidak ada video ID sehingga unduhan tidak dijalankan.
+- Pemeriksaan membuktikan `engine/public_network.py` memakai kebijakan fail-closed bila *salah satu* jawaban DNS non-global, dan `engine/egress_proxy.py` menggunakan IP publik hasil resolusi yang dipin untuk koneksi. Kebijakan itu dipertahankan; tidak dilonggarkan untuk membuat tes hijau.
+- Perubahan konfigurasi tes pada commit `f3566f0dc6f3f91db5ff47af0cf4b50b62f47e36`: Android emulator runner sekarang dijalankan dengan `-dns-server 8.8.8.8,8.8.4.4`. Tujuannya menghindari resolver bawaan emulator yang menghasilkan jawaban non-publik untuk metadata GitHub, tanpa mengubah kebijakan SSRF aplikasi.
+- Validasi exact-head `f3566f0dc6f3f91db5ff47af0cf4b50b62f47e36` saat checkpoint:
+  - Engine Tests run `48704836034`: Python syntax/unit suite **SUCCESS**; Kotlin/JVM/instrumentation-source compile masih **IN PROGRESS**.
+  - Android Emulator Acceptance run `48704836029`: setup emulator dan unduhan runtime x86_64 sukses; build APK khusus emulator/instrumentation masih **IN PROGRESS**. Belum ada hasil terminal atau bukti bahwa DNS override mengatasi kegagalan.
+- Physical ARM64/Firebase Test Lab masih gate terpisah dan belum dijalankan pada head ini. Emulator x86_64 bukan pengganti perangkat fisik.
+- Status Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Next: periksa hasil terminal kedua run `48704836034` dan `48704836029`; bila emulator berlanjut, pastikan yt-dlp metadata/install lulus, lalu bedakan lagi bot-challenge search dari bootstrap. Setelah itu validasi media nyata, tool-use, pipeline penuh, dan uji perangkat ARM64. Jangan merge PR atau bangun APK rilis sebelum semua gate lulus.
+
