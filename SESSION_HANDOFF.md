@@ -1955,3 +1955,20 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Local no-cost alternative exists: bash android/scripts/run-physical-device-acceptance.sh. Needs one authorized physical arm64-v8a phone, API >=29, exactly one ADB device, workstation with Java 17/Android SDK. It rejects emulator and collects logcat/JUnit. Current session has no adb/attached handset, so it hasn't been run here.
 - To verify YouTube on real hardware, import a Netscape cookies.txt in installed app Settings → Akses YouTube (opsional) → IMPOR COOKIES.TXT. Keep app data when applying debug test update. Never put cookies in repo/log/chat. Then run USB acceptance. Pass requires actual video ID, download of same ID, FFprobe QA and project/library/Gallery verification. If challenge persists even with cookie probe true, treat as upstream rejection, not pass.
 - Release APK remains deferred. Fase 0 IN PROGRESS / NOT ACCEPTED; don't merge until all acceptance gates have evidence.
+
+## 11 Desember 2026 — perbaikan fragmen duplikat pada tes akuisisi YouTube (PR #90)
+
+- Exact-head Engine run `48714009411` pada commit `c03329c89f910b5c924aca30c982df0b5fc7d28e` berakhir FAILURE pada `:app:compileDebugAndroidTestKotlin`; tes Python/Bridge/shell di run yang sama SUCCESS.
+- Diagnostik compiler menunjuk `MediaAcquisitionAcceptanceTest.kt:442-465` dengan `Expecting a top level declaration`. Pemeriksaan sumber membuktikan class sudah tertutup secara valid pada baris 300, tetapi fragmen kedua dari tes yang sama tertempel mulai baris 301 (` }HOME/ContentStudio...`) sampai akhir file. Ini kesalahan struktur sumber, bukan kegagalan YouTube runtime.
+- Commit perbaikan `797e6d4019b7207215a3ca689dbf82563c36bc01` (`fix(test): remove duplicated yt-dlp acceptance fragment`) memangkas file ke satu implementasi lengkap, memverifikasi ulang isi file berakhir pada penutupan class tanpa fragmen yatim; blob baru `84711347986145ac85fd7e3a9440a0ebd6fa6f52`.
+- Exact-head validasi commit `797e6d4`: Engine run `48714381259` IN PROGRESS; Emulator Acceptance run `48714381241` PENDING saat checkpoint dibuat. Jangan klaim lulus sebelum hasil terminal dan log diperiksa.
+- Physical Firebase run `48712733775` masih pada langkah `Run acceptance suite on a physical Android device`; seluruh prasyarat, bootstrap ARM64, build debug/instrumentation APK, autentikasi Google Cloud, dan setup gcloud sudah SUCCESS. Belum tersedia hasil matrix/JUnit/artifact; tidak ada error Firebase quota yang terkonfirmasi. Run ini memakai source workflow `dd7d276`, bukan head PR terbaru.
+- Bukti YouTube aktual masih NOT VERIFIED: emulator lama berhasil memasang yt-dlp, tetapi YouTube menampilkan bot/sign-in challenge dan tidak menghasilkan video ID; karena itu unduhan ID yang sama belum berjalan. Stock scraper, FFmpeg/FFprobe, TTS, Gallery, render, dan restart sudah lulus pada run emulator sebelumnya, namun bukan bukti YouTube PASS atau ARM64 fisik.
+- Firebase fallback tanpa biaya tetap `android/scripts/run-physical-device-acceptance.sh`: satu handset fisik ADB-otorisasi, ABI `arm64-v8a`, bukan emulator, API >=29. Script dan shell contract telah lolos CI; eksekusi handset lokal belum tersedia dari runner sesi ini. Bila Firebase gagal alokasi/kuota, gunakan jalur USB ini pada workstation dengan handset nyata.
+- Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; PR #90 OPEN / UNMERGED; branch kerja tunggal dipertahankan; tidak membuat APK rilis, tidak merge.
+
+### Next actions
+1. Periksa terminal Engine run `48714381259` dan Emulator run `48714381241` untuk exact head `797e6d4`; perbaiki hanya error yang muncul.
+2. Pantau Firebase run `48712733775` hingga terminal; simpan JUnit/logcat/artifact. Jika gagal quota/alokasi, aktifkan runner USB fisik.
+3. Lanjutkan YouTube pada jaringan sah yang tidak terkena challenge: impor cookie Netscape hanya lewat Settings (jangan upload ke repo/chat/log), verifikasi search menghasilkan ID 11 karakter, unduh URL ID yang sama, FFprobe QA, project assets, Library, dan Gallery. Jangan mengubah challenge/skip menjadi PASS.
+4. Setelah ada bukti ARM64, ulangi pengujian akuisisi YouTube di ARM64 fisik; emulator x86_64 tidak menggantikannya.
