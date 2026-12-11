@@ -258,13 +258,34 @@ jobs:
               | tee artifacts/firebase-results-download.log
           fi
 
-          printf 'firebase_test_exit=%s\nresults_copy_exit=%s\n' \
-            "$TEST_LAB_EXIT" "$RESULTS_COPY_EXIT" > artifacts/firebase-results-summary.txt
+          # GitHub artifact paths reject colon characters, while Firebase's
+          # generated timestamp directory includes them (HH:MM:SS). Package the
+          # complete raw tree into one safe-named archive before upload-artifact.
+          RESULTS_ARCHIVE_EXIT=0
+          if [ -d artifacts/firebase-test-lab-results ]; then
+            set +e
+            tar -czf artifacts/firebase-test-lab-results.tar.gz \
+              -C artifacts firebase-test-lab-results \
+              2>&1 | tee artifacts/firebase-results-archive.log
+            RESULTS_ARCHIVE_EXIT=${PIPESTATUS[0]}
+            set -e
+            if [ "$RESULTS_ARCHIVE_EXIT" -eq 0 ]; then
+              echo "Raw Firebase Test Lab evidence packaged for GitHub artifact upload."
+            else
+              echo "::error::Could not package raw Firebase Test Lab evidence (exit=$RESULTS_ARCHIVE_EXIT)."
+            fi
+          fi
+
+          printf 'firebase_test_exit=%s\nresults_copy_exit=%s\nresults_archive_exit=%s\n' \
+            "$TEST_LAB_EXIT" "$RESULTS_COPY_EXIT" "$RESULTS_ARCHIVE_EXIT" > artifacts/firebase-results-summary.txt
           if [ "$TEST_LAB_EXIT" -ne 0 ]; then
             exit "$TEST_LAB_EXIT"
           fi
           if [ "$RESULTS_COPY_EXIT" -ne 0 ]; then
             exit "$RESULTS_COPY_EXIT"
+          fi
+          if [ "$RESULTS_ARCHIVE_EXIT" -ne 0 ]; then
+            exit "$RESULTS_ARCHIVE_EXIT"
           fi
 
       - name: Upload device acceptance evidence and debug test artifacts
@@ -277,7 +298,8 @@ jobs:
             artifacts/firebase-results-download.log
             artifacts/firebase-results-uri.txt
             artifacts/firebase-results-summary.txt
-            artifacts/firebase-test-lab-results/**
+            artifacts/firebase-results-archive.log
+            artifacts/firebase-test-lab-results.tar.gz
             artifacts/openrouter-free-live.json
             artifacts/openrouter-free-live.stderr
             android/app/build/outputs/apk/debug/app-debug.apk
