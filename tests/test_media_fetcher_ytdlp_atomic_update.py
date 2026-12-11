@@ -77,7 +77,7 @@ class YtDlpAtomicUpdateTests(unittest.TestCase):
             destination.write_bytes(payload)
 
         release = (
-            "https://github.com/yt-dlp/yt-dlp/releases/download/test/yt-dlp",
+            "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.08/yt-dlp",
             "0" * 64,
             len(payload),
         )
