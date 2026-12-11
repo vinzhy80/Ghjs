@@ -422,3 +422,10 @@ Tidak ada branch refs yang dihapus. Koneksi GitHub yang tersedia tidak memiliki 
 - Commit `4dd08b7` adds `min_bytes` to the wrapper and forwards it to `_curl_download`; adds a regression test for the wrapper's timeout/max/min forwarding.
 - Exact-head push Engine `48685951845`, PR Engine `48685958360`, PR Emulator `48685958408` are running; no validation result claimed yet.
 - Keep PR #90 open. Phase 0 remains NOT ACCEPTED until corrected emulator, physical ARM64, live provider and full production workflow acceptance pass. No release APK packaging.
+
+## Addendum — stock media and TTS mastering fixes (11 December 2026)
+
+- `4dd08b7` fixes a real stock download TypeError by adding `min_bytes` to `media_fetcher._download_file` and forwarding it to the bounded curl transport. Exact-head push and PR Engine runs `48685951845` / `48685958360` are **SUCCESS**.
+- `2ee1b77` fixes TTS → mastering handoff: the Bridge's timestamped `audio/tts_*.mp3` is now read from `project.audio.vo_file`, source path preserved in `audio.vo_source_file`, input constrained to a regular file under audio/, preset paths allowlisted, temp render verified and atomically published.
+- Exact-head runs `48686323518` (push Engine), `48686333446` (PR Engine) and `48686333431` (PR Emulator) are pending.
+- Keep PR #90 open pending exact-head runtime, physical ARM64, live-provider Chat UI/tool execution and full prompt-to-video acceptance. Phase 0 remains NOT ACCEPTED; no release APK packaging.

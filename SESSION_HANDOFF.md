@@ -1713,3 +1713,11 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Exact-head CI launched: push Engine `48685951845`, PR Engine `48685958360`, PR Emulator `48685958408`; results pending. Do not repeat or cherry-pick the fix.
 - Previous emulator run `48684762181` tests the source before this stock-worker fix. Continue from latest head and inspect JUnit/logcat of the new run.
 - Phase 0 remains IN PROGRESS / NOT ACCEPTED. No physical ARM64 run, live OpenRouter acceptance, or complete production prompt-to-video pass is claimed. No release APK packaging.
+
+## 11 December 2026 — stock-media and TTS mastering follow-up
+
+- Current source head: `2ee1b770644eb2f487512e0e78bef72d21d51d0f` on the existing PR #90 branch.
+- Stock download wrapper defect fixed in `4dd08b7`: `stock_worker._download()` passed `min_bytes=1024` but `media_fetcher._download_file` omitted the parameter; the helper now forwards it to atomic curl transport. Exact-head push Engine `48685951845` and PR Engine `48685958360` both **SUCCESS**.
+- TTS mastering defect fixed in `2ee1b77`: Bridge generates timestamped `audio/tts_*.mp3`, while the old CLI mastered hard-coded `audio/vo.mp3`. New code masters from project metadata, retains the original source path in `vo_source_file`, checks path confinement/no symlinks, allowlists presets, verifies temp output and atomically publishes.
+- Exact-head CI for `2ee1b77`: push Engine `48686323518`, PR Engine `48686333446`, PR Emulator `48686333431` are in progress; no result is claimed yet.
+- Physical ARM64, live OpenRouter provider Chat UI/Master CLI and complete production render/gallery acceptance still outstanding. Phase 0 NOT ACCEPTED; no release APK packaging.
