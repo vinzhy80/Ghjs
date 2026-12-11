@@ -1704,3 +1704,12 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Emulator run `48684255355` for the superseded no-LD-path source `31b5d6e` is **FAIL**, 6/7 tests, all cascading from Node/Python bootstrap install failure before FFmpeg. The missing library evidence is `apt-get`/libandroid-glob and `rm`/libandroid-support; it is not a test of FFmpeg ABI or user flow.
 - Latest emulator run `48684762181` for the corrected source `81dab378` has built the test APKs and reached instrumentation; final JUnit/logcat remains pending. Inspect this result before further FFmpeg claims or edits.
 - Continue from the same PR #90 branch. No physical ARM64 Firebase Test Lab or real OpenRouter provider Chat UI/Master CLI run is claimed. Phase 0 remains IN PROGRESS / NOT ACCEPTED; no release APK packaging.
+
+## 11 December 2026 — stock worker download-contract correction
+
+- Current source head `4dd08b7b0a073ba0ab9254d6982d903a99e380b9` on the existing PR #90 branch.
+- Confirmed production bug: stock worker passed `min_bytes=1024` into `media_fetcher._download_file`, whose signature omitted that argument. Real stock asset downloads failed with `TypeError`; prior mocked tests accepted arbitrary kwargs and missed it.
+- Fix adds `min_bytes=1` to the helper API and forwards the value to atomic curl transport. Added a regression test covering all wrapper argument forwarding.
+- Exact-head CI launched: push Engine `48685951845`, PR Engine `48685958360`, PR Emulator `48685958408`; results pending. Do not repeat or cherry-pick the fix.
+- Previous emulator run `48684762181` tests the source before this stock-worker fix. Continue from latest head and inspect JUnit/logcat of the new run.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED. No physical ARM64 run, live OpenRouter acceptance, or complete production prompt-to-video pass is claimed. No release APK packaging.

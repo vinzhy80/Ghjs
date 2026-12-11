@@ -415,3 +415,10 @@ Tidak ada branch refs yang dihapus. Koneksi GitHub yang tersedia tidak memiliki 
 - Emulator run `48684255355` on superseded source `31b5d6e` without the Termux library path is **FAIL (6/7)**; all affected tests stopped at Node/Python package installation before FFmpeg or product-flow acceptance.
 - Corrected emulator run `48684762181` on `81dab378` reached instrumentation after successful test APK assembly; final result pending.
 - Do not close PR #90 or accept Phase 0 until corrected emulator evidence, physical ARM64 Firebase evidence, live-provider Chat UI/tool execution, and full production prompt-to-video acceptance are complete. No release APK packaging.
+
+## Addendum — stock-worker min_bytes contract bug (11 December 2026)
+
+- PR #90 source review found `stock_worker._download()` passed `min_bytes=1024` to `media_fetcher._download_file()`, but the helper signature omitted the parameter. The mocked stock test used `**kwargs` and failed to exercise the real signature.
+- Commit `4dd08b7` adds `min_bytes` to the wrapper and forwards it to `_curl_download`; adds a regression test for the wrapper's timeout/max/min forwarding.
+- Exact-head push Engine `48685951845`, PR Engine `48685958360`, PR Emulator `48685958408` are running; no validation result claimed yet.
+- Keep PR #90 open. Phase 0 remains NOT ACCEPTED until corrected emulator, physical ARM64, live provider and full production workflow acceptance pass. No release APK packaging.
