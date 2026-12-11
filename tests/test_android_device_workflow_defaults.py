@@ -69,6 +69,11 @@ class AndroidDeviceWorkflowDefaultsTests(unittest.TestCase):
         )
         self.assertIn("TEST_LAB_EXIT=${PIPESTATUS[0]}", workflow)
         self.assertIn("gcloud storage cp --recursive", workflow)
+        self.assertIn("mkdir -p artifacts/firebase-test-lab-results", workflow)
+        self.assertLess(
+            workflow.index("mkdir -p artifacts/firebase-test-lab-results"),
+            workflow.index("gcloud storage cp --recursive"),
+        )
         self.assertIn("artifacts/firebase-test-lab-results/", workflow)
         self.assertIn("firebase-results-summary.txt", workflow)
         self.assertIn('exit "$TEST_LAB_EXIT"', workflow)

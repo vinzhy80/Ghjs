@@ -241,6 +241,7 @@ jobs:
           )"
           RESULTS_COPY_EXIT=127
           if [ -n "$RESULTS_GCS_URI" ]; then
+            mkdir -p artifacts/firebase-test-lab-results
             printf '%s\n' "$RESULTS_GCS_URI" > artifacts/firebase-results-uri.txt
             set +e
             gcloud storage cp --recursive "$RESULTS_GCS_URI" artifacts/firebase-test-lab-results/ \
