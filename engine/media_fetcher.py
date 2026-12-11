@@ -354,7 +354,7 @@ def _ytdlp_version_from_latest_release_page(url: str) -> str:
     ):
         raise RuntimeError("GitHub yt-dlp latest page did not resolve to an official release tag")
     version = parsed.path[len(prefix):]
-    if not re.fullmatch(r"\\d{4}\\.\\d{2}\\.\\d{2}(?:\\.\\d+)?", version):
+    if not re.fullmatch(r"[0-9]{4}[.][0-9]{2}[.][0-9]{2}([.][0-9]+)?", version):
         raise RuntimeError("GitHub yt-dlp latest release tag is invalid")
     return version
 
@@ -376,7 +376,7 @@ def _get_ytdlp_release_asset_from_page() -> tuple[str, str, Optional[int]]:
     )
     digest = ""
     for line in checksums.decode("utf-8", errors="strict").splitlines():
-        match = re.fullmatch(r"\\s*([0-9a-fA-F]{64})\\s+\\*?yt-dlp\\s*", line)
+        match = re.fullmatch(r"[ ]*([0-9a-fA-F]{64})[ ]+[*]?yt-dlp[ ]*", line)
         if match:
             digest = match.group(1).lower()
             break
@@ -398,7 +398,7 @@ def _get_ytdlp_release_asset() -> tuple[str, str, Optional[int]]:
             timeout=20, max_bytes=4 * 1024 * 1024,
         )
     except RuntimeError as exc:
-        if not re.search(r"\\b(?:403|429)\\b", str(exc)):
+        if not re.search(r"(^|[^0-9])(403|429)([^0-9]|$)", str(exc)):
             raise
         return _get_ytdlp_release_asset_from_page()
     try:

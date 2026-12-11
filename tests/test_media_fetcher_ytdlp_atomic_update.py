@@ -142,7 +142,7 @@ class YtDlpAtomicUpdateTests(unittest.TestCase):
                 )
             if url == checksums_url:
                 return (
-                    f"{digest}  yt-dlp\\n{('b' * 64)}  yt-dlp.exe\\n".encode(),
+                    f"{digest}  yt-dlp\n{('b' * 64)}  yt-dlp.exe\n".encode(),
                     "https://release-assets.githubusercontent.com/signed",
                 )
             raise AssertionError(f"Unexpected URL: {url}")
@@ -201,7 +201,7 @@ class YtDlpAtomicUpdateTests(unittest.TestCase):
                     "https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.06",
                 ),
                 (
-                    b"\\n".join([
+                    b"\n".join([
                         b"b" * 64 + b"  yt-dlp.exe",
                         b"c" * 64 + b"  yt-dlp.tar.gz",
                     ]),
@@ -224,7 +224,7 @@ class YtDlpAtomicUpdateTests(unittest.TestCase):
         def sha256_only(args, **_kwargs):
             self.assertEqual(args[0], "sha256sum")
             return __import__("subprocess").CompletedProcess(
-                args, 0, stdout=f"{digest} {args[1]}\\n", stderr=""
+                args, 0, stdout=f"{digest} {args[1]}\n", stderr=""
             )
 
         with (

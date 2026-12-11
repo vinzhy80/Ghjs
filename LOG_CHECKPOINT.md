@@ -536,3 +536,9 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 - Perbaikan: API tetap jalur utama. Hanya pada HTTP 403/429, updater mengambil redirect akhir `github.com/yt-dlp/yt-dlp/releases/latest` dan menerima tag rilis hanya dari URL kanonis HTTPS `/releases/tag/YYYY.MM.DD`. SHA-256 diambil dari file resmi `SHA2-256SUMS` pada tag yang sama; redirect metadata dibatasi HTTPS dan final host GitHub/release-assets yang diizinkan.
 - Download binary tetap URL resmi GitHub, batas maksimum 32 MiB jika ukuran API tak tersedia, minimum 100 KiB, pemeriksaan SHA-256 wajib, shebang Python wajib, lalu atomic replace. Tidak ada checksum hardcoded, mirror pihak ketiga, atau bypass verifikasi. Metadata API normal masih mempertahankan ukuran aset exact dari API.
 - Tes ditambah untuk API 403 fallback, penolakan 404/non-rate-limit, tag URL tidak kanonis, checksum yang hilang, dan ukuran bounded saat metadata API tak tersedia. Perlu CI dan perangkat untuk membuktikan fallback real terhadap GitHub 403.
+
+
+## Checkpoint — 11 Desember 2026 — koreksi escaping parser fallback
+
+- Pemeriksaan diff setelah commit fallback menemukan escaping ganda pada regex versi/checksum/rate-limit dan literal newline pada fixture checksum. Itu akan membuat fallback menolak tag sah atau gagal mem-parsing test fixture.
+- Koreksi: gunakan pola karakter eksplisit tanpa escape ambigu untuk tag/checksum/status, serta newline Python yang sesungguhnya di fixture. Tidak mengubah batas host HTTPS, checksum, batas ukuran, maupun urutan atomic replace.
