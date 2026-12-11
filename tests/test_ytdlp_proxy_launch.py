@@ -75,6 +75,7 @@ class YtDlpProxyLaunchTests(unittest.TestCase):
             args = args_capture.read_text().splitlines()
             self.assertIn("--ignore-config", args)
             self.assertEqual(args[args.index("--cookies") + 1], "/private/home/.config/contentstudio/yt-dlp-cookies.txt")
+            self.assertNotIn("--extractor-args", args)
             self.assertIn("--hls-prefer-native", args)
             self.assertIn("--format", args)
             safe_format = args[args.index("--format") + 1]
@@ -127,7 +128,7 @@ class YtDlpProxyLaunchTests(unittest.TestCase):
             })
             try:
                 with patch.object(media_fetcher, "_ensure_cache_bin", return_value=binary_dir), \
-                     patch.object(media_fetcher, "_ytdlp_cookie_args", return_value=["--cookies", "/private/home/.config/contentstudio/yt-dlp-cookies.txt"]), \
+                     patch.object(media_fetcher, "_ytdlp_cookie_args", return_value=[]), \
                      patch.object(media_fetcher, "_log_step"):
                     results = media_fetcher._search_ytdlp("Sintel QA", 1)
             finally:
@@ -147,13 +148,31 @@ class YtDlpProxyLaunchTests(unittest.TestCase):
             self.assertEqual(values[6:], ["", ""])
             args = args_capture.read_text().splitlines()
             self.assertIn("--ignore-config", args)
-            self.assertEqual(args[args.index("--cookies") + 1], "/private/home/.config/contentstudio/yt-dlp-cookies.txt")
+            self.assertIn("--extractor-args", args)
+            self.assertEqual(
+                args[args.index("--extractor-args") + 1],
+                "youtube:player_client=tv,web_safari",
+            )
+            self.assertNotIn("--cookies", args)
             self.assertIn("--proxy", args)
             self.assertEqual(args[args.index("--proxy") + 1], values[0])
             self.assertIn("--socket-timeout", args)
             self.assertIn("--extractor-retries", args)
             self.assertIn("ytsearch1:Sintel QA", args)
 
+
+
+    def test_youtube_player_client_args_use_public_clients_only_without_cookies(self):
+        self.assertEqual(
+            media_fetcher._ytdlp_player_client_args([]),
+            ["--extractor-args", "youtube:player_client=tv,web_safari"],
+        )
+        self.assertEqual(
+            media_fetcher._ytdlp_player_client_args(
+                ["--cookies", "/private/home/.config/contentstudio/yt-dlp-cookies.txt"]
+            ),
+            [],
+        )
 
 
 if __name__ == "__main__":

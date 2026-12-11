@@ -506,3 +506,11 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 - Bukti crash lama tetap terpisah: run sebelumnya menunjukkan Python 3.14 Scudo SIGABRT setelah respons tantangan bot YouTube. Run pasca-patch tidak mencapai Python/media karena loader gagal lebih awal. Jangan menyatakan Scudo sudah selesai atau YouTube berhasil sampai ada tes fisik baru.
 - OpenRouter live preflight pada run ARM64 terbaru tetap `RATE_LIMITED` / HTTP 429; live Chat UI dilewati, bukan lulus. Alur provider live gratis masih belum terverifikasi.
 - Perubahan berikutnya: pulihkan loader prefix di `LinuxRuntimeManager.buildEnvironment`, perbarui regresi `BootstrapAptSecurityTest`, jalankan ulang engine/Kotlin checks dan satu putaran ARM64 + emulator setelah perbaikan konkret. Tidak membuat branch baru, tidak merge PR, dan tidak build APK rilis.
+
+
+## Checkpoint — 11 Desember 2026 — loader pulih; uji client YouTube tanpa cookie
+
+- Emulator run `48778623392` pada head `ffbae182` menjalankan runtime dengan sukses: bootstrap dan paket apt, FFmpeg/FFprobe 9.1, Chat UI provider lokal, render, Gallery/MediaStore, persistensi setelah restart aplikasi, restart Bridge, dan TTS → render → Gallery semuanya lulus. Tidak ada error linker `libandroid-glob.so` / `libandroid-support.so` maupun Scudo crash pada bukti emulator ini.
+- Satu tes tetap gagal pada tahap YouTube: yt-dlp versi `2026.12.06` menerima tantangan `Sign in to confirm you're not a bot` saat memakai client default tanpa cookie. Unduhan YouTube tidak dieksekusi karena tidak ada video ID yang tervalidasi. Stock scraper dan Gallery untuk aset stok lulus; kegagalan tunggal adalah YouTube yang belum terverifikasi.
+- Patch aktif berikutnya: untuk sesi tanpa cookie, gunakan extractor clients resmi yt-dlp `tv,web_safari` pada pencarian dan unduhan agar client metadata dan media konsisten. Saat cookies Netscape app-private tersedia, tetap gunakan client default + cookie jar dan jangan override extractor args. Ini percobaan kompatibilitas, belum diklaim berhasil sampai Firebase ARM64 mengonfirmasi.
+- Tes Python menambahkan verifikasi argumen proxy, default public-client tanpa cookie, dan tetap menjaga jalur cookie pengguna. Run ARM64 sebelumnya masih dalam proses saat checkpoint ini ditulis; Scudo pasca perbaikan loader belum disimpulkan.

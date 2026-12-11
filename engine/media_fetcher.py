@@ -487,15 +487,31 @@ def _require_installed_ytdlp() -> Path:
     return ytdlp
 
 
+# Default unauthenticated YouTube clients. The current yt-dlp extractor supports
+# both clients; web_safari exposes HLS formats while tv avoids the web-client
+# BotGuard challenge on networks where anonymous web requests are challenged.
+_YTDLP_PUBLIC_PLAYER_CLIENT_ARGS = (
+    "--extractor-args",
+    "youtube:player_client=tv,web_safari",
+)
+
+
+def _ytdlp_player_client_args(cookie_args: list) -> list:
+    """Use public YouTube clients when no private cookie jar is configured."""
+    return [] if cookie_args else list(_YTDLP_PUBLIC_PLAYER_CLIENT_ARGS)
+
+
 def _search_ytdlp(query: str, limit: int):
     """Search YouTube through the same isolated public-egress boundary as downloads."""
     ytdlp = _require_installed_ytdlp()
+    cookie_args = _ytdlp_cookie_args()
 
     child_env = os.environ.copy()
     safe_args = [
         str(ytdlp),
         "--ignore-config",
-        *_ytdlp_cookie_args(),
+        *cookie_args,
+        *_ytdlp_player_client_args(cookie_args),
         "--socket-timeout", "20",
         "--retries", "1",
         "--extractor-retries", "1",
@@ -527,9 +543,9 @@ def _search_ytdlp(query: str, limit: int):
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError("Pencarian yt-dlp melewati batas waktu 120 detik") from exc
 
+    diagnostic = (proc.stderr or proc.stdout or "unknown error").strip()
     if proc.returncode != 0:
-        detail = (proc.stderr or proc.stdout or "unknown error").strip()[:240]
-        raise RuntimeError("Pencarian yt-dlp gagal: " + detail)
+        raise RuntimeError("Pencarian yt-dlp gagal: " + diagnostic[:240])
 
     results = []
     for line in proc.stdout.splitlines():
@@ -551,6 +567,14 @@ def _search_ytdlp(query: str, limit: int):
             })
         except (TypeError, ValueError):
             continue
+
+    if not results and _ytdlp_player_client_args(cookie_args):
+        lowered = diagnostic.lower()
+        if "sign in to confirm" in lowered or "not a bot" in lowered:
+            raise RuntimeError(
+                "YouTube tetap menolak pencarian dengan client publik tv/web_safari; "
+                "gunakan cookies YouTube Netscape yang diimpor melalui Pengaturan."
+            )
     return results[:limit]
 
 def search(args):
@@ -892,12 +916,14 @@ def download(args):
             'bestaudio[protocol~="' + safe_protocols + '"]/'
             'best[protocol~="' + safe_protocols + '"]'
         )
+        cookie_args = _ytdlp_cookie_args()
         try:
             with PublicEgressProxy() as proxy:
                 cmd = [
                     str(ytdlp),
                     "--ignore-config",
-                    *_ytdlp_cookie_args(),
+                    *cookie_args,
+                    *_ytdlp_player_client_args(cookie_args),
                     "--hls-prefer-native",
                     "--format", safe_format,
                     "--proxy", proxy.proxy_url,
