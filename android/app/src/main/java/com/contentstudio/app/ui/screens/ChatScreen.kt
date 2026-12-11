@@ -591,26 +591,17 @@ fun ChatScreen(
                 .fillMaxWidth()
         ) {
             LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    if (messages.isEmpty() && !isStreaming) {
-                        item(key = "guided_empty_state") {
-                            Box(modifier = Modifier.fillParentMaxSize()) {
-                                GuidedEmptyState(
-                                    onSelectAction = { prompt ->
-                                        ChatController.sendMessage(prompt, activeWorkspace)
-                                    }
-                                )
-                            }
-                        }
-                    } else {
-                    item { Spacer(modifier = Modifier.height(8.dp)) }
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                item(key = "chat_top_spacer") {
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
 
-                    itemsIndexed(
+                itemsIndexed(
                         items = messages,
                         key = { index, item -> "${item.id}_$index" }
                     ) { index, msg ->
@@ -704,9 +695,21 @@ fun ChatScreen(
                         }
                     }
 
-                    item { Spacer(modifier = Modifier.height(16.dp)) }
-                    }
+                item(key = "chat_bottom_spacer") {
+                    Spacer(modifier = Modifier.height(16.dp))
                 }
+            }
+
+            if (messages.isEmpty() && !isStreaming) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    GuidedEmptyState(
+                        onSelectAction = { prompt ->
+                            ChatController.sendMessage(prompt, activeWorkspace)
+                        }
+                    )
+                }
+            }
+
             // Floating Jump-to-Bottom Button
             androidx.compose.animation.AnimatedVisibility(
                 visible = messages.isNotEmpty() && !isNearBottom,
