@@ -463,7 +463,9 @@ object LinuxRuntimeManager {
             "PREFIX" to paths.prefixDir,
             "HOME" to paths.homeDir,
             "PATH" to "${paths.prefixDir}/bin:${paths.prefixDir}/bin/applets:/system/bin",
-            // Preserve Android's platform linker search path; PREFIX/lib can shadow system libraries.
+            // Termux executables are linked against app-private shared libraries; keep the prefix search path.
+            // Refresh the matching package family whenever FFmpeg/libcurl is repaired to avoid ABI skew.
+            "LD_LIBRARY_PATH" to "${paths.prefixDir}/lib",
             "LD_PRELOAD" to "${paths.prefixDir}/lib/libtermux-exec.so",
             "TERMUX_PREFIX" to paths.prefixDir,
             "TERMUX__PREFIX" to paths.prefixDir,

@@ -9,7 +9,7 @@ import org.junit.Test
 class BootstrapAptSecurityTest {
 
     @Test
-    fun androidRuntimeDoesNotOverridePlatformDynamicLibrarySearchPath() {
+    fun androidRuntimeProvidesTermuxLibrarySearchPathForPackagedExecutables() {
         val filesDir = "/data/user/0/com.contentstudio.app/files"
         val prefix = "$filesDir/usr"
         val paths = BootstrapInstaller.Paths(
@@ -21,8 +21,7 @@ class BootstrapAptSecurityTest {
 
         val environment = LinuxRuntimeManager.buildEnvironment(paths, context = null)
 
-        assertFalse("Android must not globally prepend Termux libraries to the platform linker",
-            environment.containsKey("LD_LIBRARY_PATH"))
+        assertEquals("$prefix/lib", environment["LD_LIBRARY_PATH"])
         assertEquals("$prefix/lib/libtermux-exec.so", environment["LD_PRELOAD"])
     }
     @Test
