@@ -542,3 +542,10 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 
 - Pemeriksaan diff setelah commit fallback menemukan escaping ganda pada regex versi/checksum/rate-limit dan literal newline pada fixture checksum. Itu akan membuat fallback menolak tag sah atau gagal mem-parsing test fixture.
 - Koreksi: gunakan pola karakter eksplisit tanpa escape ambigu untuk tag/checksum/status, serta newline Python yang sesungguhnya di fixture. Tidak mengubah batas host HTTPS, checksum, batas ukuran, maupun urutan atomic replace.
+
+
+## Checkpoint — 11 Desember 2026 — diagnostik terminal state live Chat UI
+
+- Bukti ARM64 pada head `ffbae182` menunjukkan OpenRouter API preflight sukses dengan model `:free` dan biaya generation `$0.00`, tetapi instrumentasi Chat UI gagal pada predicate yang menunggu token sukses selama 15 menit.
+- Predicate lama menggabungkan `!isStreaming` dan marker sukses. Bila provider sudah mengirim error dan `ChatController` menghentikan stream, tes tetap menunggu penuh tanpa mengungkap error yang sudah tersedia.
+- Perbaikan instrumentasi: konfirmasi prompt Home terkirim dan assistant placeholder streaming muncul; tunggu terminal state atau `errorMessage`; lalu sertakan error, live status, langkah agent, dan delapan pesan terakhir dalam assertion. Tidak mencetak API key. Kriteria keberhasilan produk (marker hasil agent + alur project/render/Gallery/session) tidak dilonggarkan.

@@ -125,12 +125,37 @@ class OpenRouterFreeChatUiAcceptanceTest {
             compose.onNodeWithTag("home_prompt_input").assertIsDisplayed().performTextInput(prompt)
             compose.onNodeWithTag("home_prompt_send").assertIsDisplayed().performClick()
 
-            compose.waitUntil(900_000L) {
-                !ChatController.isStreaming.value &&
-                    ChatController.messages.value.any {
-                        !it.isUser && it.text.contains("CONTENTSTUDIO_OPENROUTER_UI_OK")
-                    }
+            // Confirm Home -> Chat actually submitted this exact prompt and created
+            // the assistant streaming placeholder before waiting for the network.
+            compose.waitUntil(60_000L) {
+                ChatController.messages.value.any { it.isUser && it.text == prompt } &&
+                    ChatController.messages.value.any { !it.isUser && it.isStreaming }
             }
+
+            // Stop waiting as soon as the stream succeeds OR reports an error.
+            // The old predicate waited 15 minutes even when the provider had
+            // already failed, hiding the actionable error behind a timeout.
+            compose.waitUntil(900_000L) {
+                !ChatController.isStreaming.value || ChatController.errorMessage.value != null
+            }
+            val responseSnapshot = buildString {
+                appendLine("activeSessionId=${ChatController.activeSessionId.value}")
+                appendLine("isStreaming=${ChatController.isStreaming.value}")
+                appendLine("error=${ChatController.errorMessage.value.orEmpty()}")
+                appendLine("liveStatus=${ChatController.liveStatus.value}")
+                appendLine("thinkingSteps=${ChatController.thinkingSteps.value.takeLast(12).joinToString(" | ")}")
+                ChatController.messages.value.takeLast(8).forEach { item ->
+                    appendLine("${if (item.isUser) "USER" else "ASSISTANT"}: ${item.text.take(1200)}")
+                }
+            }
+            assertFalse("Live provider UI stream never reached a terminal state. $responseSnapshot", ChatController.isStreaming.value)
+            assertTrue("Live provider ChatController returned an error: $responseSnapshot", ChatController.errorMessage.value.isNullOrBlank())
+            assertTrue(
+                "Live provider completed without the expected tool workflow marker. $responseSnapshot",
+                ChatController.messages.value.any {
+                    !it.isUser && it.text.contains("CONTENTSTUDIO_OPENROUTER_UI_OK")
+                },
+            )
             compose.onNodeWithTag("chat_message_input").assertIsDisplayed()
             compose.onNodeWithTag("chat_message_send").assertIsDisplayed()
             compose.onNodeWithText("CONTENTSTUDIO_OPENROUTER_UI_OK", substring = true).assertIsDisplayed()
