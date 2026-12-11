@@ -60,12 +60,14 @@ class AgentYtDlpBridgeBootstrapTests(unittest.TestCase):
         self.assertEqual(resolved, str(self.path))
 
     def test_missing_binary_requests_authenticated_bridge_update_without_exporting_token(self):
-        connection = FakeConnection("127.0.0.1", 18950)
+        connections = []
 
         def bridge_update(host, port, timeout):
             self.path.parent.mkdir(parents=True)
-            self.path.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+            self.path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             self.path.chmod(0o755)
+            connection = FakeConnection(host, port, timeout=timeout)
+            connections.append(connection)
             return connection
 
         with patch.dict(
@@ -77,6 +79,8 @@ class AgentYtDlpBridgeBootstrapTests(unittest.TestCase):
                 connection_factory=bridge_update,
             )
         self.assertEqual(resolved, str(self.path))
+        self.assertEqual(len(connections), 1)
+        connection = connections[0]
         self.assertEqual(connection.host, "127.0.0.1")
         self.assertEqual(connection.port, 18950)
         self.assertEqual(connection.timeout, 100)
