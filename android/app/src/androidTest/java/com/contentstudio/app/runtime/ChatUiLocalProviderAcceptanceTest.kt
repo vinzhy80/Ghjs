@@ -116,13 +116,13 @@ class ChatUiLocalProviderAcceptanceTest {
                             JSONObject().put("index", index).put("id", id).put("type", "function")
                                 .put("function", JSONObject().put("name", "run_studio_cli")
                                     .put("arguments", JSONObject().put("args", args).toString()))
-                        val events = when (requestIndex) {
-                            0 -> {
                         fun eventStream(event: JSONObject): String = buildString {
                             append("data: ").append(event).append('\n')
                             append('\n')
                             append("data: [DONE]").append('\n').append('\n')
                         }
+                        val events = when (requestIndex) {
+                            0 -> {
                                 val calls = JSONArray()
                                     .put(toolCall(0, "call_project_create", JSONArray()
                                         .put("project").put("create").put("--name").put(qaWorkspace).put("--ratio").put("9:16")))
