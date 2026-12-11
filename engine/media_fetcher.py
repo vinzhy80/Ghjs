@@ -577,6 +577,27 @@ def _search_ytdlp(query: str, limit: int):
             )
     return results[:limit]
 
+def _format_media_search_failure(errors) -> str:
+    """Return safe, actionable diagnostics when every attempted source failed."""
+    messages = []
+    for source, error in (errors or [])[:3]:
+        detail = str(error or "").strip()
+        lowered = detail.lower()
+        if source == "ytdlp" and "sign in to confirm" in lowered and (
+            "not a bot" in lowered
+            or "confirm you're human" in lowered
+            or "confirm you are human" in lowered
+        ):
+            messages.append(
+                "[youtube] Sign in to confirm you're not a bot. "
+                "YouTube membatasi akses anonim; periksa atau impor ulang cookies.txt "
+                "format Netscape melalui Pengaturan > Akses YouTube."
+            )
+        else:
+            messages.append(f"{source}: {detail[:220] or type(error).__name__}")
+    return "Pencarian media gagal: " + " | ".join(messages)
+
+
 def search(args):
     parser = argparse.ArgumentParser(prog="media_fetcher.py search")
     parser.add_argument("--query", required=True)
@@ -589,6 +610,7 @@ def search(args):
     pexels_key, pixabay_key = _load_stock_keys()
     
     results = []
+    errors = []
     sources = []
     if opts.source == "auto":
         sources = ["ytdlp", "wikimedia", "pexels", "pixabay"]
@@ -606,10 +628,15 @@ def search(args):
             elif src == "ytdlp" and opts.type == "video":
                 results.extend(_search_ytdlp(opts.query, opts.limit))
         except Exception as e:
+            errors.append((src, e))
             _log_step(f"Error during {src} search: {e}")
 
-    # Trim to limit overall
+    # An empty result after a provider failure is not a successful search.
+    # Keep the JSON array contract for successful/no-result searches.
     results = results[: opts.limit]
+    if not results and errors:
+        print(_format_media_search_failure(errors), file=sys.stderr, flush=True)
+        raise SystemExit(1)
     json.dump(results, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.flush()
 
@@ -673,6 +700,7 @@ def search_media(query: str, media_type: str = "video", limit: int = 6,
         sources = [source]
 
     results = []
+    errors = []
     for src in sources:
         try:
             if src == "wikimedia" and media_type == "photo":
@@ -684,8 +712,12 @@ def search_media(query: str, media_type: str = "video", limit: int = 6,
             elif src == "ytdlp" and media_type == "video":
                 results.extend(_search_ytdlp(q, limit))
         except Exception as exc:
+            errors.append((src, exc))
             _log_step(f"Pencarian {src} gagal: {exc}")
-    return results[:limit]
+    results = results[:limit]
+    if not results and errors:
+        raise RuntimeError(_format_media_search_failure(errors))
+    return results
 
 
 

@@ -514,3 +514,11 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 - Satu tes tetap gagal pada tahap YouTube: yt-dlp versi `2026.12.06` menerima tantangan `Sign in to confirm you're not a bot` saat memakai client default tanpa cookie. Unduhan YouTube tidak dieksekusi karena tidak ada video ID yang tervalidasi. Stock scraper dan Gallery untuk aset stok lulus; kegagalan tunggal adalah YouTube yang belum terverifikasi.
 - Patch aktif berikutnya: untuk sesi tanpa cookie, gunakan extractor clients resmi yt-dlp `tv,web_safari` pada pencarian dan unduhan agar client metadata dan media konsisten. Saat cookies Netscape app-private tersedia, tetap gunakan client default + cookie jar dan jangan override extractor args. Ini percobaan kompatibilitas, belum diklaim berhasil sampai Firebase ARM64 mengonfirmasi.
 - Tes Python menambahkan verifikasi argumen proxy, default public-client tanpa cookie, dan tetap menjaga jalur cookie pengguna. Run ARM64 sebelumnya masih dalam proses saat checkpoint ini ditulis; Scudo pasca perbaikan loader belum disimpulkan.
+
+
+## Checkpoint — 11 Desember 2026 — kegagalan pencarian media kini sampai ke pengguna
+
+- Menemukan jalur yang diam-diam mengubah kegagalan provider menjadi hasil kosong: `media_fetcher.search()` dan `search_media()` hanya menulis exception ke `stderr`, lalu mengembalikan `[]`; `studio-bridge.js` juga membuang `stderr` dan mengubah JSON invalid menjadi array kosong. Akibatnya, tool AI tidak bisa membedakan YouTube yang memerlukan autentikasi dari pencarian tanpa hasil.
+- Perbaikan: bila semua sumber yang dicoba gagal dan tidak ada hasil, engine mengembalikan error terarah (untuk YouTube: periksa/impor ulang Netscape cookies melalui Pengaturan > Akses YouTube). Bila sebagian sumber berhasil, hasil valid tetap dipertahankan meski sumber lain gagal. Format JSON array pada pencarian yang sukses atau benar-benar tanpa hasil tetap sama.
+- Bridge kini meneruskan diagnostik `[ERROR]` dari proses Python dan menolak respons JSON non-array/invalid; tidak lagi diam-diam mengganti respons rusak dengan `[]`.
+- Tes baru meliputi challenge YouTube actionable, kegagalan provider umum, partial success, error CLI, dan empty-success tanpa exception. Menjaga marker challenge `[youtube]` untuk tetap membedakan batas upstream yang dapat dipulihkan dari native crash seperti Scudo.

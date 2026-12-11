@@ -4107,12 +4107,29 @@ async function searchMedia(body) {
   env.CONTENTSTUDIO_ROOT = CONTENT_STUDIO_DIR;
   env.BRIDGE_PORT = String(PORT);
 
-  const { stdout } = await execFileAsync(pythonBin, args, { env, cwd: CONTENT_STUDIO_DIR, timeout: 45000 });
-  const cleanOut = stripAnsi(stdout).trim();
+  let child;
   try {
-    return JSON.parse(cleanOut);
-  } catch (e) {
-    return [];
+    child = await execFileAsync(pythonBin, args, { env, cwd: CONTENT_STUDIO_DIR, timeout: 45000 });
+  } catch (error) {
+    const diagnostic = stripAnsi(String(error && error.stderr || '')).split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .reverse()
+      .find((line) => line.startsWith('[ERROR]'));
+    throw new Error(
+      diagnostic
+        ? diagnostic.replace(/^\[ERROR\]\s*/, '')
+        : String(error && error.message || 'Pencarian media gagal'),
+    );
+  }
+
+  const cleanOut = stripAnsi(child.stdout || '').trim();
+  try {
+    const parsed = JSON.parse(cleanOut);
+    if (!Array.isArray(parsed)) throw new Error('hasil pencarian bukan array');
+    return parsed;
+  } catch (error) {
+    throw new Error('Respons pencarian media tidak valid: ' + String(error.message || error));
   }
 }
 
