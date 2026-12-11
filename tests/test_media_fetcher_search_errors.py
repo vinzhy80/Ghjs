@@ -64,7 +64,7 @@ class MediaSearchFailureTests(unittest.TestCase):
                 ])
         self.assertEqual(raised.exception.code, 1)
         self.assertEqual(stdout.getvalue(), "")
-        self.assertIn("Impor ulang cookies.txt", stderr.getvalue())
+        self.assertIn("impor ulang cookies.txt", stderr.getvalue().lower())
         self.assertIn("[youtube]", stderr.getvalue())
 
     def test_empty_search_without_errors_still_returns_empty_list(self):

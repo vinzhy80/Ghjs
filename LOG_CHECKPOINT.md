@@ -522,3 +522,9 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 - Perbaikan: bila semua sumber yang dicoba gagal dan tidak ada hasil, engine mengembalikan error terarah (untuk YouTube: periksa/impor ulang Netscape cookies melalui Pengaturan > Akses YouTube). Bila sebagian sumber berhasil, hasil valid tetap dipertahankan meski sumber lain gagal. Format JSON array pada pencarian yang sukses atau benar-benar tanpa hasil tetap sama.
 - Bridge kini meneruskan diagnostik `[ERROR]` dari proses Python dan menolak respons JSON non-array/invalid; tidak lagi diam-diam mengganti respons rusak dengan `[]`.
 - Tes baru meliputi challenge YouTube actionable, kegagalan provider umum, partial success, error CLI, dan empty-success tanpa exception. Menjaga marker challenge `[youtube]` untuk tetap membedakan batas upstream yang dapat dipulihkan dari native crash seperti Scudo.
+
+
+## Checkpoint — 11 Desember 2026 — koreksi assertion diagnostik pencarian
+
+- Run Engine Tests pada commit `81c821d` menjalankan 364 tes dan menemukan satu kegagalan assertion pada tes baru: pencocokan teks `Impor` dilakukan case-sensitive sedangkan pesan yang benar berisi `impor`. Tidak ada kegagalan implementasi yang dilaporkan dalam traceback tersebut.
+- Perbaikan tes: bandingkan pesan setelah `.lower()`; perilaku runtime/API tidak diubah.
