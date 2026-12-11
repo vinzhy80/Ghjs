@@ -549,6 +549,72 @@ def _search_wikimedia(query: str, limit: int):
     return results[:limit]
 
 
+def _search_wikimedia_videos(query: str, limit: int):
+    """Search keyless, freely licensed Wikimedia Commons video files."""
+    params = {
+        "action": "query",
+        "format": "json",
+        "formatversion": 2,
+        "generator": "search",
+        "gsrsearch": f"filetype:video {query}",
+        "gsrlimit": max(1, min(20, int(limit))),
+        "gsrnamespace": 6,
+        "prop": "imageinfo",
+        "iiprop": "url|size|mime|mediatype|user",
+        "iiurlwidth": 400,
+    }
+    url = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode(params)
+    _log_step(f"Wikimedia Commons video search: {query}")
+    raw = _curl_request(
+        url,
+        headers={"User-Agent": "ContentStudio/3.6 (Wikimedia Commons video search)"},
+        timeout=20,
+        max_bytes=4 * 1024 * 1024,
+    )
+    data = json.loads(raw.decode("utf-8"))
+    pages = data.get("query", {}).get("pages", [])
+    if isinstance(pages, dict):
+        pages = list(pages.values())
+    results = []
+    for page in pages:
+        if not isinstance(page, dict):
+            continue
+        imageinfo = page.get("imageinfo") or []
+        if not imageinfo or not isinstance(imageinfo[0], dict):
+            continue
+        info = imageinfo[0]
+        media_url = str(info.get("url") or "")
+        thumbnail = str(info.get("thumburl") or "")
+        mime = str(info.get("mime") or "").lower()
+        media_type = str(info.get("mediatype") or "").upper()
+        parsed = urllib.parse.urlsplit(media_url)
+        extension = Path(parsed.path).suffix.lower()
+        if (
+            parsed.scheme != "https"
+            or parsed.hostname != "upload.wikimedia.org"
+            or media_type != "VIDEO"
+            or not mime.startswith("video/")
+            or extension not in {".webm", ".ogv", ".ogg", ".mp4", ".mkv"}
+        ):
+            continue
+        title = str(page.get("title") or "")
+        user = str(info.get("user") or "")
+        results.append({
+            "id": str(page.get("pageid") or title),
+            "provider": "wikimedia",
+            "type": "video",
+            "title": title.removeprefix("File:"),
+            "thumbnailUrl": thumbnail,
+            "downloadUrl": media_url,
+            "width": int(info.get("width") or 0),
+            "height": int(info.get("height") or 0),
+            "durationSec": 0,
+            "author": user,
+            "sourcePageUrl": "https://commons.wikimedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_")),
+        })
+    return results[:limit]
+
+
 def _search_pexels(query: str, limit: int, key: str):
     url = f"https://api.pexels.com/v1/search?query={urllib.parse.quote(query)}&per_page={limit}"
     _log_step("Pexels search")
@@ -564,6 +630,58 @@ def _search_pexels(query: str, limit: int, key: str):
             "title": photo.get("url", ""), "thumbnailUrl": photo.get("src", {}).get("medium", ""),
             "downloadUrl": photo.get("src", {}).get("original", ""), "width": photo.get("width", 0),
             "height": photo.get("height", 0), "durationSec": 0, "author": photo.get("photographer", ""),
+        })
+    return results[:limit]
+
+
+def _search_pexels_videos(query: str, limit: int, key: str, orientation: str = "all"):
+    """Search the official Pexels video API and select a bounded MP4 rendition."""
+    params = {"query": query, "per_page": max(1, min(80, int(limit)))}
+    if orientation in {"portrait", "landscape", "square"}:
+        params["orientation"] = orientation
+    url = "https://api.pexels.com/v1/videos/search?" + urllib.parse.urlencode(params)
+    _log_step("Pexels video search")
+    raw = _curl_request(
+        url,
+        headers={"Authorization": key, "User-Agent": "ContentStudio/3.6 (Pexels video search)"},
+        timeout=20,
+        max_bytes=4 * 1024 * 1024,
+    )
+    data = json.loads(raw.decode("utf-8"))
+    results = []
+    for video in data.get("videos") or []:
+        if not isinstance(video, dict):
+            continue
+        files = [
+            item for item in (video.get("video_files") or [])
+            if isinstance(item, dict)
+            and str(item.get("file_type") or "").lower() == "video/mp4"
+            and str(item.get("link") or "").startswith("https://")
+            and int(item.get("width") or 0) > 0
+            and int(item.get("height") or 0) > 0
+        ]
+        if not files:
+            continue
+        hd = [
+            item for item in files
+            if int(item.get("width") or 0) * int(item.get("height") or 0) <= 1920 * 1080
+        ]
+        selected = max(
+            hd or files,
+            key=lambda item: int(item.get("width") or 0) * int(item.get("height") or 0),
+        )
+        results.append({
+            "id": str(video.get("id") or ""),
+            "provider": "pexels",
+            "type": "video",
+            "title": str(video.get("url") or f"Pexels video {video.get('id') or ''}"),
+            "thumbnailUrl": str(video.get("image") or ""),
+            "downloadUrl": str(selected.get("link") or ""),
+            "width": int(selected.get("width") or 0),
+            "height": int(selected.get("height") or 0),
+            "durationSec": int(video.get("duration") or 0),
+            "author": str((video.get("user") or {}).get("name") or ""),
+            "sourcePageUrl": str(video.get("url") or ""),
         })
     return results[:limit]
 
@@ -584,6 +702,56 @@ def _search_pixabay(query: str, limit: int, key: str):
             "title": hit.get("tags", ""), "thumbnailUrl": hit.get("previewURL", ""),
             "downloadUrl": hit.get("largeImageURL", ""), "width": hit.get("imageWidth", 0),
             "height": hit.get("imageHeight", 0), "durationSec": 0, "author": hit.get("user", ""),
+        })
+    return results[:limit]
+
+def _search_pixabay_videos(query: str, limit: int, key: str):
+    """Search Pixabay's public video endpoint and prefer its medium MP4 rendition."""
+    params = {
+        "key": key,
+        "q": query,
+        "per_page": max(3, min(200, int(limit))),
+        "safesearch": "true",
+    }
+    url = "https://pixabay.com/api/videos/?" + urllib.parse.urlencode(params)
+    _log_step("Pixabay video search")
+    raw = _curl_request(
+        url,
+        headers={"User-Agent": "ContentStudio/3.6 (Pixabay video search)"},
+        timeout=20,
+        max_bytes=4 * 1024 * 1024,
+    )
+    data = json.loads(raw.decode("utf-8"))
+    results = []
+    for hit in data.get("hits") or []:
+        if not isinstance(hit, dict):
+            continue
+        renditions = hit.get("videos") or {}
+        selected = None
+        for quality in ("medium", "small", "large", "tiny"):
+            candidate = renditions.get(quality) or {}
+            link = str(candidate.get("url") or "")
+            if (
+                link.startswith("https://")
+                and int(candidate.get("width") or 0) > 0
+                and int(candidate.get("height") or 0) > 0
+            ):
+                selected = candidate
+                break
+        if not selected:
+            continue
+        results.append({
+            "id": str(hit.get("id") or ""),
+            "provider": "pixabay",
+            "type": "video",
+            "title": str(hit.get("tags") or ""),
+            "thumbnailUrl": str(selected.get("thumbnail") or ""),
+            "downloadUrl": str(selected.get("url") or ""),
+            "width": int(selected.get("width") or 0),
+            "height": int(selected.get("height") or 0),
+            "durationSec": int(hit.get("duration") or 0),
+            "author": str(hit.get("user") or ""),
+            "sourcePageUrl": str(hit.get("pageURL") or ""),
         })
     return results[:limit]
 
@@ -779,12 +947,25 @@ def search(args):
 
     for src in sources:
         try:
-            if src == "wikimedia" and opts.type == "photo":
-                results.extend(_search_wikimedia(opts.query, opts.limit))
-            elif src == "pexels" and pexels_key and opts.type == "photo":
-                results.extend(_search_pexels(opts.query, opts.limit, pexels_key))
-            elif src == "pixabay" and pixabay_key and opts.type == "photo":
-                results.extend(_search_pixabay(opts.query, opts.limit, pixabay_key))
+            if src == "wikimedia":
+                if opts.type == "photo":
+                    results.extend(_search_wikimedia(opts.query, opts.limit))
+                elif opts.type == "video":
+                    results.extend(_search_wikimedia_videos(opts.query, opts.limit))
+            elif src == "pexels" and pexels_key:
+                if opts.type == "photo":
+                    results.extend(_search_pexels(opts.query, opts.limit, pexels_key))
+                elif opts.type == "video":
+                    results.extend(_search_pexels_videos(opts.query, opts.limit, pexels_key, opts.orientation))
+            elif src == "pixabay" and pixabay_key:
+                if opts.type == "photo":
+                    results.extend(_search_pixabay(opts.query, opts.limit, pixabay_key))
+                elif opts.type == "video":
+                    results.extend(_search_pixabay_videos(opts.query, opts.limit, pixabay_key))
+            elif src == "pexels" and opts.source == "pexels" and opts.type in {"photo", "video"}:
+                raise RuntimeError("API key Pexels belum dikonfigurasi di Pengaturan Media.")
+            elif src == "pixabay" and opts.source == "pixabay" and opts.type in {"photo", "video"}:
+                raise RuntimeError("API key Pixabay belum dikonfigurasi di Pengaturan Media.")
             elif src == "ytdlp" and opts.type == "video":
                 results.extend(_search_ytdlp(opts.query, opts.limit))
         except Exception as e:
@@ -863,12 +1044,25 @@ def search_media(query: str, media_type: str = "video", limit: int = 6,
     errors = []
     for src in sources:
         try:
-            if src == "wikimedia" and media_type == "photo":
-                results.extend(_search_wikimedia(q, limit))
-            elif src == "pexels" and pexels_key and media_type == "photo":
-                results.extend(_search_pexels(q, limit, pexels_key))
-            elif src == "pixabay" and pixabay_key and media_type == "photo":
-                results.extend(_search_pixabay(q, limit, pixabay_key))
+            if src == "wikimedia":
+                if media_type == "photo":
+                    results.extend(_search_wikimedia(q, limit))
+                elif media_type == "video":
+                    results.extend(_search_wikimedia_videos(q, limit))
+            elif src == "pexels" and pexels_key:
+                if media_type == "photo":
+                    results.extend(_search_pexels(q, limit, pexels_key))
+                elif media_type == "video":
+                    results.extend(_search_pexels_videos(q, limit, pexels_key, orientation))
+            elif src == "pixabay" and pixabay_key:
+                if media_type == "photo":
+                    results.extend(_search_pixabay(q, limit, pixabay_key))
+                elif media_type == "video":
+                    results.extend(_search_pixabay_videos(q, limit, pixabay_key))
+            elif src == "pexels" and source == "pexels" and media_type in {"photo", "video"}:
+                raise RuntimeError("API key Pexels belum dikonfigurasi di Pengaturan Media.")
+            elif src == "pixabay" and source == "pixabay" and media_type in {"photo", "video"}:
+                raise RuntimeError("API key Pixabay belum dikonfigurasi di Pengaturan Media.")
             elif src == "ytdlp" and media_type == "video":
                 results.extend(_search_ytdlp(q, limit))
         except Exception as exc:

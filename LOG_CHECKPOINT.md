@@ -635,3 +635,11 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 
 - Run Engine Tests di commit d16d4ff telah melewati compileall dan menjalankan 384 unit tests. Satu tes fallback search error karena fixture lupa impor json; mock juga mengganti seluruh modul subprocess sehingga tipe TimeoutExpired tidak lagi berupa exception class.
 - Perbaikan: import json dan mock hanya fungsi subprocess.run. Exception/result types tetap berasal dari modul subprocess asli. Sink stdout pada tes download juga ditutup dengan context manager agar tidak meninggalkan ResourceWarning.
+
+
+## Checkpoint — 11 Desember 2026 — provider video alternatif YouTube
+
+- Search video sebelumnya hanya mengaktifkan yt-dlp; walaupun Pexels/Pixabay key sudah disimpan dalam `.cache/media_keys.json`, cabang video tidak pernah memanggil endpoint video keduanya dan Wikimedia hanya mendukung foto. Ketika YouTube memblokir akses anonim, tidak ada provider video kedua yang bisa mengembalikan hasil.
+- Penambahan: Wikimedia Commons filetype:video tanpa key; Pexels `/v1/videos/search` dengan pemilihan MP4 maksimum Full HD jika tersedia; Pixabay `/api/videos/` safe-search, prioritas medium MP4. Semua mengembalikan link sumber/atribusi, author, thumbnail, durasi/dimensi bila ada. Engine tetap memakai proxy egress publik/pinning via `_curl_request`; URL media akan melewati validasi download SSRF dan FFprobe QA seperti sebelumnya.
+- Auto video search kini mengurutkan yt-dlp → Wikimedia → Pexels → Pixabay; partial success dipertahankan. Pexels/Pixabay tanpa key dilewati pada Auto dan menjelaskan kebutuhan key bila dipilih secara eksplisit. Tes mencakup metadata filter video Wikimedia/host allowlist, pemilihan rendition MP4 Pexels/Pixabay, dan fallback otomatis dari YouTube challenge.
+- API refs: Pexels video search `https://api.pexels.com/v1/videos/search` dan Pixabay `https://pixabay.com/api/videos/`; Wikimedia Commons memakai CirrusSearch `filetype:video` + MediaWiki imageinfo MIME/mediatype. Hasil perangkat masih diperlukan untuk membuktikan API live dan download/FFprobe di Android.
