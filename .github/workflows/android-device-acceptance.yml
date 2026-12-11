@@ -21,6 +21,8 @@ on:
       - "android/app/src/androidTest/java/com/contentstudio/app/runtime/OpenRouterFreeChatUiAcceptanceTest.kt"
       - "tests/test_llm_hub_stream_contract.py"
       - "tests/test_llm_hub_reasoning_capabilities.py"
+      - "tests/test_media_fetcher_curl_transport.py"
+      - "tests/test_media_fetcher_ytdlp_atomic_update.py"
       - "android/scripts/run-physical-device-acceptance.sh"
   workflow_dispatch:
     inputs:

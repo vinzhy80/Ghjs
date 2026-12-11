@@ -589,3 +589,9 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 
 - Validasi source setelah commit `ae87926` menemukan fixture curl yang mengembalikan dua karakter backslash+n, bukan newline aktual yang dihasilkan opsi curl `--write-out \\n`. Assertion format juga membandingkan dua backslash, bukan satu escape curl.
 - Perbaikan hanya pada fixture/assertion: bytes hasil simulasi memakai newline aktual, sedangkan argumen format yang diteruskan ke curl tetap berisi escape satu backslash+n. Kode runtime tidak berubah.
+
+
+## Checkpoint — 11 Desember 2026 — physical trigger mencakup downloader regression tests
+
+- Run `48787439865` pada commit `ae87926` menjalankan 380 unit tests dan gagal hanya pada dua tes redirect baru: fixture stdout memakai dua byte literal `\\n`, sehingga parser yang menunggu newline aktual tidak menemukan marker. Kode produksi tetap menunggu hasil uji parser yang benar; fixture sudah dikoreksi di commit `32edac3` menjadi newline aktual dan escape curl satu backslash.
+- Physical workflow dipicu pada commit sebelum koreksi fixture karena perubahan path filter. Tambahan ini memasukkan `tests/test_media_fetcher_curl_transport.py` serta `tests/test_media_fetcher_ytdlp_atomic_update.py` ke path filter, agar regresi transport/checksum selalu menjalankan acceptance ARM64 dengan test snapshot terbaru.
