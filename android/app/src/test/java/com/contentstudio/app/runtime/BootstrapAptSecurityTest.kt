@@ -106,6 +106,15 @@ class BootstrapAptSecurityTest {
         assertThrows(IllegalArgumentException::class.java) {
             buildTermuxExecutableVerificationCommand("/tmp/unsafe;prefix", listOf("ffmpeg"))
         }
+        assertThrows(IllegalArgumentException::class.java) {
+            buildTermuxPackageExtractionCommand("/tmp/unsafe;prefix", "ffmpeg", "_stage", listOf("ffmpeg"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            buildTermuxPrefixSymlinkRelocationCommand("/tmp/unsafe;prefix")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            buildTermuxExecutableVerificationCommand("/tmp/../unsafe", listOf("ffmpeg"))
+        }
     }
 
     @Test

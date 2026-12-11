@@ -128,6 +128,11 @@ internal fun rewriteBootstrapShebangStream(
     return true
 }
 
+internal fun isSafeTermuxAbsolutePath(path: String): Boolean {
+    if (!path.startsWith("/") || !path.matches(Regex("/[A-Za-z0-9_./-]+"))) return false
+    return path.split('/').none { it == "." || it == ".." }
+}
+
 internal fun rewriteTermuxPrefixSymlinkTarget(
     target: String,
     termuxPrefix: String,
@@ -135,8 +140,8 @@ internal fun rewriteTermuxPrefixSymlinkTarget(
 ): String? {
     val oldPrefix = termuxPrefix.trimEnd('/')
     val newPrefix = appPrefix.trimEnd('/')
-    require(oldPrefix.startsWith("/") && newPrefix.startsWith("/")) {
-        "Prefix symlink harus berupa path absolut"
+    require(isSafeTermuxAbsolutePath(oldPrefix) && isSafeTermuxAbsolutePath(newPrefix)) {
+        "Prefix symlink harus berupa path absolut yang aman"
     }
     val suffix = when {
         target == oldPrefix -> ""
@@ -153,14 +158,8 @@ internal fun buildTermuxPrefixSymlinkRelocationCommand(
     prefix: String,
     termuxPrefix: String = "/data/data/com.termux/files/usr",
 ): String {
-    require(prefix.startsWith("/") && prefix.none {
-        it == '"' || it.code == 0 || it.code == 10 || it.code == 13 ||
-            it.code == 36 || it.code == 39 || it.code == 92 || it.code == 96
-    }) { "App prefix symlink tidak valid" }
-    require(termuxPrefix.startsWith("/") && termuxPrefix.none {
-        it == '"' || it.code == 0 || it.code == 10 || it.code == 13 ||
-            it.code == 36 || it.code == 39 || it.code == 92 || it.code == 96
-    }) { "Termux prefix symlink tidak valid" }
+    require(isSafeTermuxAbsolutePath(prefix)) { "App prefix symlink tidak valid" }
+    require(isSafeTermuxAbsolutePath(termuxPrefix)) { "Termux prefix symlink tidak valid" }
 
     return """
         find "$prefix" -type l -exec sh -c '
@@ -189,7 +188,7 @@ internal fun buildTermuxExecutableVerificationCommand(
     prefix: String,
     executables: List<String>,
 ): String {
-    require(prefix.startsWith("/") && prefix.none { it.code in setOf(0, 10, 13, 34, 36, 39, 92, 96) }) {
+    require(isSafeTermuxAbsolutePath(prefix)) {
         "Prefix executable Termux tidak valid"
     }
     require(executables.isNotEmpty() && executables.all { it.matches(Regex("[A-Za-z0-9_.+-]+")) }) {
@@ -220,7 +219,7 @@ internal fun buildTermuxPackageExtractionCommand(
     stageName: String,
     executables: List<String>,
 ): String {
-    require(prefix.startsWith("/") && prefix.none { it == '"' || it == '\n' || it == '\r' || it.code == 96 || it == '$' }) {
+    require(isSafeTermuxAbsolutePath(prefix)) {
         "Prefix paket Termux tidak valid"
     }
     val packages = packageNames.trim().split(Regex("\\s+"))
