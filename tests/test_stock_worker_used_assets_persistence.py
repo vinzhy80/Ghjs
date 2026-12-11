@@ -53,6 +53,15 @@ class StockWorkerUsedAssetsPersistenceTests(unittest.TestCase):
         self.assertTrue(ledger.is_symlink())
         self.assertEqual(json.loads(outside.read_text(encoding="utf-8")), {"used": []})
 
+    def test_concurrent_duplicate_selection_is_rejected_under_lock(self):
+        first = {"id": "asset-1", "url": "https://cdn.example.org/one.mp4", "file": "scene-1.mp4"}
+        second = {"id": "asset-1", "url": "https://cdn.example.org/one.mp4", "file": "scene-2.mp4"}
+        with self._redirect_workspace():
+            stock_worker.mark_used(self.project, first)
+            with self.assertRaisesRegex(ValueError, "sudah dipakai"):
+                stock_worker.mark_used(self.project, second)
+            self.assertEqual(stock_worker.load_used(self.project), [first])
+
     def test_atomic_write_failure_preserves_last_good_ledger(self):
         ledger = self.workspace / stock_worker.USED_FILENAME
         original = {"version": 1, "used": [{"id": "last-good"}]}

@@ -122,6 +122,20 @@ def mark_used(project: str, item: Dict[str, Any]) -> None:
     temporary_path = None
     try:
         items = _read_used_unlocked(path)
+        dedup_fields = ("id", "url", "downloadUrl", "file")
+        new_keys = {
+            str(item.get(field) or "").strip()
+            for field in dedup_fields
+            if str(item.get(field) or "").strip()
+        }
+        for existing in items:
+            existing_keys = {
+                str(existing.get(field) or "").strip()
+                for field in dedup_fields
+                if str(existing.get(field) or "").strip()
+            }
+            if new_keys & existing_keys:
+                raise ValueError("Aset stok sudah dipakai oleh proses lain")
         items.append(dict(item))
         fd, temporary_path = tempfile.mkstemp(
             prefix=".used_assets.", suffix=".tmp", dir=directory
