@@ -595,3 +595,11 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 
 - Run `48787439865` pada commit `ae87926` menjalankan 380 unit tests dan gagal hanya pada dua tes redirect baru: fixture stdout memakai dua byte literal `\\n`, sehingga parser yang menunggu newline aktual tidak menemukan marker. Kode produksi tetap menunggu hasil uji parser yang benar; fixture sudah dikoreksi di commit `32edac3` menjadi newline aktual dan escape curl satu backslash.
 - Physical workflow dipicu pada commit sebelum koreksi fixture karena perubahan path filter. Tambahan ini memasukkan `tests/test_media_fetcher_curl_transport.py` serta `tests/test_media_fetcher_ytdlp_atomic_update.py` ke path filter, agar regresi transport/checksum selalu menjalankan acceptance ARM64 dengan test snapshot terbaru.
+
+
+## Checkpoint — 11 Desember 2026 — YouTube default client + bounded public fallback
+
+- Dokumentasi resmi yt-dlp saat ini menunjukkan default player-client berubah dan dipelihara upstream: `tv_samsung,visionos` (atau subset JS-less saat runtime JS tidak tersedia). Memaksa `tv,web_safari` tidak tepat lagi; catatan rilis mengubah default dan client `web_safari` dapat tidak menyediakan format pada beberapa jaringan.
+- Perbaikan: pertama jalankan client default yt-dlp tanpa `--extractor-args`. Jika respons spesifik client menunjukkan sign-in/bot challenge, HTTP 403, format tidak tersedia, atau file hasil gagal QA, coba fallback publik `mweb` lalu `ios_producer`. Client terakhir menggunakan format H.264/MP4; jika berhasil dengan format muxed yang lebih terbatas, tetap lebih baik daripada menganggap hasil kosong sebagai sukses. Jangan pakai `all`.
+- Cookie jar pengguna membatasi ke satu attempt default agar yt-dlp memilih client authenticated berdasarkan kebijakan resminya; tidak ada client override yang menimpa cookie. Search dan download berbagi urutan; tiap attempt download punya direktori staging terpisah sehingga file parsial dari client gagal tidak tercampur.
+- Tes deterministik menutup urutan client, cookie no-override, pencarian fallback dari bot challenge default ke mweb, proxy isolation, serta download path dengan cookie. Perangkat harus membuktikan hasil langsung, karena client publik dapat berubah atau diblokir oleh jaringan.

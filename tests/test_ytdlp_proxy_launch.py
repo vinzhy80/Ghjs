@@ -148,11 +148,7 @@ class YtDlpProxyLaunchTests(unittest.TestCase):
             self.assertEqual(values[6:], ["", ""])
             args = args_capture.read_text().splitlines()
             self.assertIn("--ignore-config", args)
-            self.assertIn("--extractor-args", args)
-            self.assertEqual(
-                args[args.index("--extractor-args") + 1],
-                "youtube:player_client=tv,web_safari",
-            )
+            self.assertNotIn("--extractor-args", args)
             self.assertNotIn("--cookies", args)
             self.assertIn("--proxy", args)
             self.assertEqual(args[args.index("--proxy") + 1], values[0])
@@ -162,16 +158,69 @@ class YtDlpProxyLaunchTests(unittest.TestCase):
 
 
 
-    def test_youtube_player_client_args_use_public_clients_only_without_cookies(self):
+    def test_search_retries_mweb_after_default_client_bot_challenge(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            binary_dir = root / "bin"
+            binary_dir.mkdir()
+            fake = binary_dir / "yt-dlp"
+            attempts = root / "attempts.txt"
+            fake.write_text(
+                "#!/usr/bin/env python3\\n"
+                "import json, pathlib, sys\\n"
+                "args=sys.argv[1:]\\n"
+                "client='default'\\n"
+                "if '--extractor-args' in args: client=args[args.index('--extractor-args')+1].split('=')[-1]\\n"
+                "with pathlib.Path(" + repr(str(attempts)) + ").open('a') as stream: stream.write(client+'\\n')\\n"
+                "if client == 'default':\\n"
+                " print(\"ERROR: [youtube] Sign in to confirm you're not a bot\", file=sys.stderr)\\n"
+                " sys.exit(1)\\n"
+                "print(json.dumps({'id':'abcdefghijk','title':'Sintel QA','thumbnail':'https://i.ytimg.com/qa.jpg','duration':12,'uploader':'QA'}))\\n",
+                encoding="utf-8",
+            )
+            fake.chmod(0o755)
+            with patch.object(media_fetcher, "_ensure_cache_bin", return_value=binary_dir), \\
+                 patch.object(media_fetcher, "_ytdlp_cookie_args", return_value=[]), \\
+                 patch.object(media_fetcher, "PublicEgressProxy", return_value=FakeProxy()), \\
+                 patch.object(media_fetcher, "_log_step"):
+                results = media_fetcher._search_ytdlp("Sintel QA", 1)
+
+            self.assertEqual([row["id"] for row in results], ["abcdefghijk"])
+            self.assertEqual(attempts.read_text().splitlines(), ["default", "mweb"])
+
+
+    def test_ytdlp_uses_current_defaults_then_supported_public_fallbacks(self):
         self.assertEqual(
-            media_fetcher._ytdlp_player_client_args([]),
-            ["--extractor-args", "youtube:player_client=tv,web_safari"],
+            media_fetcher._ytdlp_player_client_attempts([]),
+            [
+                ("default", []),
+                ("mweb", ["--extractor-args", "youtube:player_client=mweb"]),
+                ("ios_producer", ["--extractor-args", "youtube:player_client=ios_producer"]),
+            ],
         )
+
+    def test_ytdlp_keeps_authenticated_cookie_client_selection_under_yt_dlp_control(self):
         self.assertEqual(
-            media_fetcher._ytdlp_player_client_args(
+            media_fetcher._ytdlp_player_client_attempts(
                 ["--cookies", "/private/home/.config/contentstudio/yt-dlp-cookies.txt"]
             ),
-            [],
+            [("default", [])],
+        )
+        self.assertEqual(
+            media_fetcher._ytdlp_player_client_attempts([]),
+            [
+                ("default", []),
+                ("mweb", ["--extractor-args", "youtube:player_client=mweb"]),
+                ("ios_producer", ["--extractor-args", "youtube:player_client=ios_producer"]),
+            ],
+        )
+
+    def test_ytdlp_keeps_authenticated_cookie_client_selection_under_yt_dlp_control(self):
+        self.assertEqual(
+            media_fetcher._ytdlp_player_client_attempts(
+                ["--cookies", "/private/home/.config/contentstudio/yt-dlp-cookies.txt"]
+            ),
+            [("default", [])],
         )
 
 

@@ -599,95 +599,135 @@ def _require_installed_ytdlp() -> Path:
     return ytdlp
 
 
-# Default unauthenticated YouTube clients. The current yt-dlp extractor supports
-# both clients; web_safari exposes HLS formats while tv avoids the web-client
-# BotGuard challenge on networks where anonymous web requests are challenged.
-_YTDLP_PUBLIC_PLAYER_CLIENT_ARGS = (
-    "--extractor-args",
-    "youtube:player_client=tv,web_safari",
-)
+# Keep yt-dlp's maintained client set as the first choice. YouTube changes
+# client availability frequently; only try alternate public clients after a
+# client-specific challenge/format failure. Authenticated cookies select
+# yt-dlp's own authenticated default clients and must never be overridden.
+_YTDLP_PUBLIC_PLAYER_CLIENT_FALLBACKS = ("mweb", "ios_producer")
 
 
-def _ytdlp_player_client_args(cookie_args: list) -> list:
-    """Use public YouTube clients when no private cookie jar is configured."""
-    return [] if cookie_args else list(_YTDLP_PUBLIC_PLAYER_CLIENT_ARGS)
+def _ytdlp_player_client_attempts(cookie_args: list) -> list:
+    attempts = [("default", [])]
+    if cookie_args:
+        return attempts
+    for client in _YTDLP_PUBLIC_PLAYER_CLIENT_FALLBACKS:
+        attempts.append((
+            client,
+            ["--extractor-args", f"youtube:player_client={client}"],
+        ))
+    return attempts
+
+
+def _is_retryable_ytdlp_client_error(detail: str) -> bool:
+    lowered = str(detail or "").lower()
+    challenge = (
+        "sign in to confirm" in lowered
+        and (
+            "not a bot" in lowered
+            or "confirm you're human" in lowered
+            or "confirm you are human" in lowered
+            or "confirm you're a human" in lowered
+            or "confirm you are a human" in lowered
+        )
+    )
+    format_error = any(phrase in lowered for phrase in (
+        "no video formats found",
+        "requested format is not available",
+        "requested format not available",
+        "this video is not available",
+        "http error 403",
+        "http error 410",
+    ))
+    return challenge or format_error
+
+
+def _ytdlp_proxy_environment(proxy_url: str) -> dict:
+    env = os.environ.copy()
+    for key in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+        env[key] = proxy_url
+    env["NO_PROXY"] = ""
+    env["no_proxy"] = ""
+    return env
 
 
 def _search_ytdlp(query: str, limit: int):
-    """Search YouTube through the same isolated public-egress boundary as downloads."""
+    """Search YouTube with current yt-dlp defaults and bounded public-client fallbacks."""
     ytdlp = _require_installed_ytdlp()
     cookie_args = _ytdlp_cookie_args()
+    attempts = _ytdlp_player_client_attempts(cookie_args)
+    errors = []
 
-    child_env = os.environ.copy()
-    safe_args = [
-        str(ytdlp),
-        "--ignore-config",
-        *cookie_args,
-        *_ytdlp_player_client_args(cookie_args),
-        "--socket-timeout", "20",
-        "--retries", "1",
-        "--extractor-retries", "1",
-        f"ytsearch{limit}:{query}",
-        "--dump-json",
-        "--skip-download",
-        "--no-warnings",
-    ]
-    try:
-        with PublicEgressProxy() as proxy:
-            child_env["HTTP_PROXY"] = proxy.proxy_url
-            child_env["HTTPS_PROXY"] = proxy.proxy_url
-            child_env["ALL_PROXY"] = proxy.proxy_url
-            child_env["http_proxy"] = proxy.proxy_url
-            child_env["https_proxy"] = proxy.proxy_url
-            child_env["all_proxy"] = proxy.proxy_url
-            child_env["NO_PROXY"] = ""
-            child_env["no_proxy"] = ""
-            cmd = safe_args[:1] + ["--proxy", proxy.proxy_url] + safe_args[1:]
-            _log_step(f"yt‑dlp search command: {' '.join(cmd)}")
-            proc = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=120,
-                check=False,
-                env=child_env,
-            )
-    except subprocess.TimeoutExpired as exc:
-        raise RuntimeError("Pencarian yt-dlp melewati batas waktu 120 detik") from exc
-
-    diagnostic = (proc.stderr or proc.stdout or "unknown error").strip()
-    if proc.returncode != 0:
-        raise RuntimeError("Pencarian yt-dlp gagal: " + diagnostic[:240])
-
-    results = []
-    for line in proc.stdout.splitlines():
+    for index, (client_name, client_args) in enumerate(attempts):
         try:
-            entry = json.loads(line)
-            if not isinstance(entry, dict) or not entry.get("id"):
-                continue
-            results.append({
-                "id": entry.get("id", ""),
-                "provider": "yt-dlp",
-                "type": "video",
-                "title": entry.get("title", ""),
-                "thumbnailUrl": entry.get("thumbnail", ""),
-                "downloadUrl": f"https://www.youtube.com/watch?v={entry.get('id')}",
-                "width": 0,
-                "height": 0,
-                "durationSec": entry.get("duration", 0),
-                "author": entry.get("uploader", ""),
-            })
-        except (TypeError, ValueError):
-            continue
+            with PublicEgressProxy() as proxy:
+                safe_args = [
+                    str(ytdlp),
+                    "--ignore-config",
+                    *cookie_args,
+                    *client_args,
+                    "--socket-timeout", "20",
+                    "--retries", "1",
+                    "--extractor-retries", "1",
+                    f"ytsearch{limit}:{query}",
+                    "--dump-json",
+                    "--skip-download",
+                    "--no-warnings",
+                ]
+                cmd = safe_args[:1] + ["--proxy", proxy.proxy_url] + safe_args[1:]
+                _log_step(f"yt-dlp search using {client_name} client")
+                proc = subprocess.run(
+                    cmd,
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                    check=False,
+                    env=_ytdlp_proxy_environment(proxy.proxy_url),
+                )
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError("Pencarian yt-dlp melewati batas waktu 120 detik") from exc
 
-    if not results and _ytdlp_player_client_args(cookie_args):
-        lowered = diagnostic.lower()
-        if "sign in to confirm" in lowered or "not a bot" in lowered:
-            raise RuntimeError(
-                "YouTube tetap menolak pencarian dengan client publik tv/web_safari; "
-                "gunakan cookies YouTube Netscape yang diimpor melalui Pengaturan."
-            )
-    return results[:limit]
+        diagnostic = (proc.stderr or proc.stdout or "unknown error").strip()
+        results = []
+        if proc.returncode == 0:
+            for line in (proc.stdout or "").splitlines():
+                try:
+                    entry = json.loads(line)
+                    if not isinstance(entry, dict) or not entry.get("id"):
+                        continue
+                    video_id = str(entry.get("id") or "")
+                    if not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
+                        continue
+                    results.append({
+                        "id": video_id,
+                        "provider": "yt-dlp",
+                        "type": "video",
+                        "title": entry.get("title", ""),
+                        "thumbnailUrl": entry.get("thumbnail", ""),
+                        "downloadUrl": f"https://www.youtube.com/watch?v={video_id}",
+                        "width": 0,
+                        "height": 0,
+                        "durationSec": entry.get("duration", 0),
+                        "author": entry.get("uploader", ""),
+                    })
+                except (TypeError, ValueError):
+                    continue
+            if results:
+                return results[:limit]
+            if not diagnostic:
+                return []
+
+        errors.append((client_name, diagnostic[:240]))
+        has_fallback = index + 1 < len(attempts)
+        if has_fallback and _is_retryable_ytdlp_client_error(diagnostic):
+            _log_step(f"YouTube client {client_name} ditolak; mencoba fallback {attempts[index + 1][0]}")
+            continue
+        break
+
+    attempted = ", ".join(name for name, _ in attempts[:len(errors)])
+    detail = errors[-1][1] if errors else "unknown error"
+    raise RuntimeError(
+        f"Pencarian YouTube gagal setelah client {attempted or 'default'}: {detail[:240]}"
+    )
 
 def _format_media_search_failure(errors) -> str:
     """Return safe, actionable diagnostics when every attempted source failed."""
@@ -1048,77 +1088,181 @@ def download(args):
     if safe_name in ("", ".", ".."):
         raise ValueError("Nama file unduhan tidak valid")
 
-    # Isolasi setiap unduhan: tidak ada snapshot directory bersama atau fallback
-    # ke file dengan mtime terbaru yang mungkin berasal dari job lain.
+    # Isolasi setiap percobaan per client. File parsial dari client yang gagal
+    # tidak boleh tercampur dengan hasil client fallback atau file unduhan lain.
     with tempfile.TemporaryDirectory(prefix=".download-", dir=str(lib_media_dir)) as staging:
-        out_template = str(Path(staging) / safe_name)
         _log_step("Menjalankan yt-dlp melalui proxy egress publik terisolasi")
-        child_env = os.environ.copy()
-        safe_protocols = r'^(https?|http_dash_segments|m3u8_native)$'
+        safe_protocols = r'^(https?|http_dash_segments|m3u8_native)
+
+    project_saved_path = None
+    if opts.project:
+        ws_dir = _resolve_download_project_dir(opts.project)
+        if ws_dir is None:
+            raise RuntimeError(
+                f"Workspace project '{opts.project}' tidak tersedia lagi; media tidak dapat disalin ke project."
+            )
+        media_folder = "audio" if opts.audio_only or final_file.suffix.lower() in {".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg", ".opus"} else "assets"
+        target_dir = _ensure_project_media_dir(ws_dir, media_folder)
+        dest = target_dir / final_file.name
+        tmp_dest = dest.with_name(dest.name + "." + uuid.uuid4().hex + ".part")
+        try:
+            shutil.copy2(final_file, tmp_dest)
+            if not tmp_dest.is_file() or tmp_dest.stat().st_size != final_file.stat().st_size:
+                raise RuntimeError("Salinan media project tidak lengkap")
+            os.replace(str(tmp_dest), str(dest))
+            project_saved_path = str(dest)
+        finally:
+            try:
+                if tmp_dest.exists():
+                    tmp_dest.unlink()
+            except OSError:
+                pass
+        _log_step(f"Media disalin ke project '{opts.project}'")
+
+    res_out = {"status": "ok", "file": str(final_file), "projectFile": project_saved_path,
+               "project": opts.project, "qa": qa_res}
+    json.dump(res_out, sys.stdout, indent=2, ensure_ascii=False)
+    sys.stdout.write("\n")
+    sys.stdout.flush()
+
+# ---------------------------------------------------------------------------
+# Hybrid Router wrapper (kompatibel dengan engine/assets/router.py)
+# ---------------------------------------------------------------------------
+
+def resolve_via_router(project: str, force: bool = False, scene: int = None) -> dict:
+    """Delegasikan resolusi aset seluruh scene ke router hybrid 5 worker."""
+    from engine.assets.router import resolve_assets
+    return resolve_assets(project, force=force, only=scene)
+
+def resolve_assets_cmd(args):
+    parser = argparse.ArgumentParser(prog="media_fetcher.py resolve-assets")
+    parser.add_argument("--project", required=True)
+    parser.add_argument("--force", action="store_true")
+    parser.add_argument("--scene", type=int, default=None)
+    opts = parser.parse_args(args)
+    _log_step(f"Resolving assets via hybrid router for '{opts.project}'")
+    res = resolve_via_router(opts.project, force=opts.force, scene=opts.scene)
+    json.dump(res, sys.stdout, indent=2, ensure_ascii=False)
+    sys.stdout.write("\n")
+    sys.stdout.flush()
+    sys.exit(0 if res.get("status") == "ok" else 1)
+
+# ---------------------------------------------------------------------------
+# CLI dispatcher
+# ---------------------------------------------------------------------------
+
+def main():
+    if len(sys.argv) < 2:
+        sys.stderr.write("Usage: media_fetcher.py <command> [options]\n")
+        sys.exit(1)
+    cmd = sys.argv[1]
+    if cmd == "update-ytdlp":
+        update_ytdlp()
+    elif cmd == "search":
+        search(sys.argv[2:])
+    elif cmd == "download":
+        download(sys.argv[2:])
+    elif cmd == "qa":
+        qa(sys.argv[2:])
+    elif cmd == "resolve-assets":
+        resolve_assets_cmd(sys.argv[2:])
+    else:
+        sys.stderr.write(f"Unknown command: {cmd}\n")
+        sys.exit(2)
+
+if __name__ == "__main__":
+    main()
+
         safe_format = (
             'bestvideo[protocol~="' + safe_protocols + '"]+'
             'bestaudio[protocol~="' + safe_protocols + '"]/'
             'best[protocol~="' + safe_protocols + '"]'
         )
         cookie_args = _ytdlp_cookie_args()
-        try:
-            with PublicEgressProxy() as proxy:
-                cmd = [
-                    str(ytdlp),
-                    "--ignore-config",
-                    *cookie_args,
-                    *_ytdlp_player_client_args(cookie_args),
-                    "--hls-prefer-native",
-                    "--format", safe_format,
-                    "--proxy", proxy.proxy_url,
-                    safe_url,
-                    "--no-playlist",
-                    "-o", out_template,
-                ]
-                if opts.audio_only:
-                    cmd.extend(["-x", "--audio-format", "mp3"])
-                if opts.start and opts.end:
-                    cmd.extend(["--download-sections", f"*{opts.start}-{opts.end}"])
-                cmd.append(f"--ffmpeg-location={cache_bin}")
-                for proxy_key in (
-                    "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
-                    "http_proxy", "https_proxy", "all_proxy",
-                ):
-                    child_env[proxy_key] = proxy.proxy_url
-                child_env["NO_PROXY"] = ""
-                child_env["no_proxy"] = ""
-                subprocess.run(
-                    cmd,
-                    check=True,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    text=True,
-                    timeout=600,
-                    env=child_env,
-                )
-        except subprocess.CalledProcessError as exc:
-            detail = (exc.stderr or str(exc)).strip()[:300]
-            raise RuntimeError("Unduhan yt-dlp gagal: " + detail) from exc
+        attempts = _ytdlp_player_client_attempts(cookie_args)
+        staged_file = None
+        errors = []
 
         allowed_exts = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".mp3", ".wav",
                         ".aac", ".m4a", ".flac", ".ogg", ".opus", ".jpg", ".jpeg",
                         ".png", ".webp", ".bmp", ".gif"}
-        artifacts = []
-        for candidate in Path(staging).rglob("*"):
-            if not candidate.is_file() or candidate.suffix.lower() not in allowed_exts:
-                continue
+
+        for index, (client_name, client_args) in enumerate(attempts):
+            attempt_dir = Path(staging) / f"client-{index}"
+            attempt_dir.mkdir(parents=True, exist_ok=True)
+            out_template = str(attempt_dir / safe_name)
             try:
-                if candidate.stat().st_size > 0:
-                    artifacts.append(candidate)
-            except OSError:
-                continue
-        if len(artifacts) != 1:
-            raise RuntimeError("Unduhan tidak menghasilkan tepat satu file media baru yang valid")
-        staged_file = artifacts[0]
-        qa_res = run_qa(str(staged_file))
-        if not isinstance(qa_res, dict) or qa_res.get("passed") is not True:
+                with PublicEgressProxy() as proxy:
+                    cmd = [
+                        str(ytdlp),
+                        "--ignore-config",
+                        *cookie_args,
+                        *client_args,
+                        "--hls-prefer-native",
+                        "--format", safe_format,
+                        "--proxy", proxy.proxy_url,
+                        safe_url,
+                        "--no-playlist",
+                        "-o", out_template,
+                    ]
+                    if opts.audio_only:
+                        cmd.extend(["-x", "--audio-format", "mp3"])
+                    if opts.start and opts.end:
+                        cmd.extend(["--download-sections", f"*{opts.start}-{opts.end}"])
+                    cmd.append(f"--ffmpeg-location={cache_bin}")
+                    subprocess.run(
+                        cmd,
+                        check=True,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                        timeout=600,
+                        env=_ytdlp_proxy_environment(proxy.proxy_url),
+                    )
+            except subprocess.CalledProcessError as exc:
+                detail = (exc.stderr or str(exc)).strip()[:300]
+                errors.append((client_name, detail))
+                has_fallback = index + 1 < len(attempts)
+                if has_fallback and _is_retryable_ytdlp_client_error(detail):
+                    _log_step(f"YouTube download client {client_name} ditolak; mencoba fallback {attempts[index + 1][0]}")
+                    continue
+                raise RuntimeError("Unduhan yt-dlp gagal: " + detail) from exc
+            except subprocess.TimeoutExpired as exc:
+                raise RuntimeError("Unduhan yt-dlp melewati batas waktu 600 detik") from exc
+
+            artifacts = []
+            for candidate in attempt_dir.rglob("*"):
+                if not candidate.is_file() or candidate.suffix.lower() not in allowed_exts:
+                    continue
+                try:
+                    if candidate.stat().st_size > 0:
+                        artifacts.append(candidate)
+                except OSError:
+                    continue
+            if len(artifacts) != 1:
+                detail = "Unduhan tidak menghasilkan tepat satu file media baru yang valid"
+                errors.append((client_name, detail))
+                if index + 1 < len(attempts):
+                    _log_step(f"YouTube client {client_name} tidak menghasilkan satu file; mencoba fallback {attempts[index + 1][0]}")
+                    continue
+                raise RuntimeError(detail)
+
+            candidate = artifacts[0]
+            qa_res = run_qa(str(candidate))
+            if isinstance(qa_res, dict) and qa_res.get("passed") is True:
+                staged_file = candidate
+                break
             issues = qa_res.get("issues", []) if isinstance(qa_res, dict) else []
-            raise RuntimeError("Media hasil unduhan gagal QA: " + "; ".join(map(str, issues))[:300])
+            detail = "Media hasil unduhan gagal QA: " + "; ".join(map(str, issues))[:300]
+            errors.append((client_name, detail))
+            if index + 1 < len(attempts):
+                _log_step(f"Media dari client {client_name} gagal QA; mencoba fallback {attempts[index + 1][0]}")
+                continue
+            raise RuntimeError(detail)
+
+        if staged_file is None:
+            summary = "; ".join(f"{name}: {detail}" for name, detail in errors[-3:])
+            raise RuntimeError("Unduhan YouTube gagal pada semua client: " + (summary or "unknown error"))
 
         final_file = lib_media_dir / ("download-" + uuid.uuid4().hex + staged_file.suffix.lower())
         os.replace(str(staged_file), str(final_file))
