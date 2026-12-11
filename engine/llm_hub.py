@@ -157,7 +157,7 @@ def _ensure_agent_ytdlp_ready(
     if not isinstance(result, dict) or result.get("status") != "ok":
         raise RuntimeError("Bridge tidak mengonfirmasi pembaruan yt-dlp.")
     version = str(result.get("version") or "")
-    if not re.fullmatch(r"\\d{4}\\.\\d{2}\\.\\d{2}(?:\\.\\d+)?", version):
+    if not re.fullmatch(r"\d{4}\.\d{2}\.\d{2}(?:\.\d+)?", version):
         raise RuntimeError("Bridge tidak mengonfirmasi versi yt-dlp yang valid.")
     if not os.path.isfile(ytdlp_path) or not os.access(ytdlp_path, os.X_OK):
         raise RuntimeError("Binary yt-dlp tidak tersedia setelah pembaruan Bridge.")
