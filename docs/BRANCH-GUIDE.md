@@ -393,3 +393,10 @@ Tidak ada branch refs yang dihapus. Koneksi GitHub yang tersedia tidak memiliki 
 - `f35d7b3d` restores the source structure of `BootstrapInstaller.kt` after the prior malformed duplicated edits. `3a94c1e` removes global `LD_LIBRARY_PATH` and updates the FFmpeg extraction transaction to include libcurl and its linked HTTP/3/SSH/TLS/zlib dependencies in the same APT download.
 - Exact-head CI/device proof for `3a94c1e` remains PENDING at this checkpoint. Prior failed compile and emulator runs stay classified as FAIL; never relabel them PASS.
 - Phase 0 IN PROGRESS / NOT ACCEPTED; physical ARM64, live-provider Chat UI/tool execution, full stock asset → TTS → FFmpeg → Gallery/restart acceptance remain mandatory. No release APK packaging.
+
+## Addendum — path-validation regression follow-up (11 December 2026)
+
+- `3a94c1e`: production Kotlin compile succeeded; JVM suite failed one assertion because `/tmp/unsafe;prefix` was not rejected by the prefix validator.
+- `31b5d6e`: shared safe absolute-path validator added and wired into symlink relocation, executable verification, and package extraction. It rejects shell metacharacters, non-allowlisted path characters, and `.`/`..` path segments.
+- Exact-head PR Engine `48684255382`, PR Emulator `48684255355`, and push Engine `48684249507` were active at checkpoint time. Python deterministic tests had completed; no latest-head Kotlin/JVM or emulator result is claimed yet.
+- Do not close PR #90 or accept Phase 0 from source/compile evidence alone. Physical ARM64 + live-provider Chat UI/tool execution + complete video workflow remain outstanding. No release APK packaging.

@@ -1679,3 +1679,11 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - `BootstrapInstaller.kt` was restored to a single coherent source structure in `f35d7b3d...`; malformed/duplicate attempts were rejected by CI and must not be reused. Source fix `3a94c1e...` removes global `LD_LIBRARY_PATH` and forces a matched libcurl/HTTP3 dependency refresh with FFmpeg.
 - Regressions now cover the exact package transaction and absence of the global linker override. Exact-head CI for `3a94c1e...` was not yet visible when this checkpoint was recorded.
 - Next: verify Engine/Kotlin/JVM/instrumentation compile and x86_64 emulator JUnit/logcat for the latest head; only then proceed to physical ARM64 Firebase Test Lab and the live OpenRouter Chat UI → Master CLI tool workflow. Do not merge PR #90 or accept Phase 0 on source-only evidence. No release APK packaging.
+
+## 11 December 2026 — path-safety CI follow-up
+
+- Current code head: `31b5d6e9947f46c869ec583ab80320d5270c9083` on the existing PR #90 branch.
+- `3a94c1e` compiles production Kotlin, but one of 109 JVM tests failed: `rejectsUnsafeExecutableVerificationPaths` expected a semicolon-containing absolute prefix to be rejected. `31b5d6e` centralizes prefix validation using a safe absolute-path allowlist and rejects `.` and `..` path segments; it applies to symlink relocation, executable verification, and package extraction.
+- New exact-head CI currently running: PR Engine `48684255382`, PR Emulator `48684255355`, push Engine `48684249507`. Python deterministic tests were complete/pass on PR Engine; Kotlin/JVM and emulator result still pending.
+- Previous x86_64 emulator attempt on `3a94c1e` built successfully and started instrumentation; its outcome must be retrieved before claiming the FFmpeg dependency repair worked. No physical ARM64 Firebase evidence is available from this batch.
+- Continue from latest PR head; do not repeat the already confirmed libcurl/ngtcp2 ABI diagnosis. Keep Phase 0 IN PROGRESS / NOT ACCEPTED and release APK deferred.
