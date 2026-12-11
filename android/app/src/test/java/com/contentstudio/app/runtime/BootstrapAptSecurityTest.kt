@@ -80,7 +80,8 @@ class BootstrapAptSecurityTest {
 
         assertTrue(command.contains("$prefix/tmp/ffmpeg.verify.log"))
         assertTrue(command.contains("cat \"$prefix/tmp/ffmpeg.verify.log\""))
-        assertTrue(command.contains("CANNOT")) // linker diagnostics are preserved verbatim in the captured stderr
+        assertTrue(command.contains("Verifikasi executable gagal"))
+        assertTrue(command.contains("verify_status"))
         assertTrue(command.contains("ldd \"$prefix/bin/ffmpeg\""))
         assertTrue(command.contains("ldd \"$prefix/bin/ffprobe\""))
     }

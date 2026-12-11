@@ -73,3 +73,9 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 - Media fetcher current source no longer contains `engine.fetch`, `urllib.request`, or `_safe_urlopen`; it uses `curl` through `PublicEgressProxy`. Stock-worker downloads share that transport. The latest failed emulator logcat has 0 Scudo allocator corruption, 0 SIGABRT, 0 SIGSEGV and 0 fatal exception markers; however media acquisition did not reach its new in-test SSL module isolation check because the runtime setup failed first. Do not yet claim the TLS crash is closed on device.
 - Older emulator run `48676942465` (head `1600227b`) failed only the Chat local-provider test because the Home prompt never reached the local endpoint; its other six tests, including media acquisition, passed. Older docs-head run `48677159475` (head `f2e4e868`) failed Chat UI plus yt-dlp updater HTTP 403 rate-limit using the pre-curl Python urllib path; no Scudo/SIGABRT was recorded in those artifacts. These failures are superseded by the current runtime setup blocker but remain historical evidence.
 - Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; release APK deferred. Next: inspect new stderr/ldd, repair the concrete missing dependency, rerun exact-head emulator, then continue stock resolver → TTS → render/Gallery → delete/retry/restart acceptance.
+
+
+## 11 December 2026 — verifier test assertion correction
+
+- Follow-up to commit 5078bad3: corrected the new Kotlin command-builder test so it asserts the generated command captures and prints executable failure diagnostics, rather than looking for the runtime-only loader word `CANNOT` in the command text itself.
+- This is a test assertion correction only; no product behavior changed. Exact-head CI will validate the corrected test and FFmpeg diagnostics path.

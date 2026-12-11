@@ -1646,3 +1646,9 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Latest failed emulator logcat: no Scudo corrupted chunk, SIGABRT, SIGSEGV or fatal exception. But the new `SSL_MODULE_LOADED=False` check in MediaAcquisitionAcceptanceTest was not reached because runtime setup failed first; do not claim Python TLS crash resolved on device.
 - Next: inspect exact loader stderr/ldd output, install/fix the missing dependency or bad path, rerun emulator to prove FFmpeg/FFprobe plus actual render/Gallery, then resume integrated stock resolve/TTS/render/delete/retry/restart.
 - Phase 0 remains IN PROGRESS / NOT ACCEPTED. APK release deferred.
+
+
+## 11 December 2026 — verifier test assertion correction
+
+- Follow-up to commit 5078bad3: corrected the new Kotlin command-builder test so it asserts the generated command captures and prints executable failure diagnostics, rather than looking for the runtime-only loader word `CANNOT` in the command text itself.
+- This is a test assertion correction only; no product behavior changed. Exact-head CI will validate the corrected test and FFmpeg diagnostics path.

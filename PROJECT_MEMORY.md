@@ -1399,3 +1399,9 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Latest emulator logcat had no Scudo error/corrupted header/SIGABRT/SIGSEGV/fatal exception. The new media-fetcher SSL isolation test did not execute because runtime readiness failed earlier. Therefore the native TLS remediation is not yet device-accepted.
 - Media fetcher + stock worker use curl/public proxy transport with no engine.fetch, urllib.request or _safe_urlopen refs. Exact-head runtime check for curl and media network remains gated by FFmpeg setup.
 - Keep Phase 0 NOT ACCEPTED, no APK release. Next: use new stderr/ldd output to fix FFmpeg dependency/loader; prove both binaries, real render/Gallery, then resume automatic asset resolve, TTS and delete/retry/restart.
+
+
+## 11 December 2026 — verifier test assertion correction
+
+- Follow-up to commit 5078bad3: corrected the new Kotlin command-builder test so it asserts the generated command captures and prints executable failure diagnostics, rather than looking for the runtime-only loader word `CANNOT` in the command text itself.
+- This is a test assertion correction only; no product behavior changed. Exact-head CI will validate the corrected test and FFmpeg diagnostics path.
