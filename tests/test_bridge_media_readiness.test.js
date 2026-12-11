@@ -15,6 +15,7 @@ const {
   getMediaConfig,
   findExecutableYtDlpPath,
   parseYtDlpVersionOutput,
+  ensureYtDlpReady,
 } = require('../android/app/src/main/assets/studio-bridge');
 
 test.after(() => {
@@ -54,7 +55,7 @@ test('Bridge installs yt-dlp in a separate process before first media search or 
   const canonical = path.join(home, '.cache', 'bin', 'yt-dlp');
   fs.rmSync(path.dirname(canonical), { recursive: true, force: true });
   let updateCalls = 0;
-  const resolved = await bridge.ensureYtDlpReady(async () => {
+  const resolved = await ensureYtDlpReady(async () => {
     updateCalls += 1;
     fs.mkdirSync(path.dirname(canonical), { recursive: true });
     fs.writeFileSync(canonical, Buffer.alloc(12000));
@@ -70,7 +71,7 @@ test('Bridge does not re-run updater when a verified-size executable already exi
   fs.writeFileSync(canonical, Buffer.alloc(12000));
   fs.chmodSync(canonical, 0o755);
   let updateCalls = 0;
-  const resolved = await bridge.ensureYtDlpReady(async () => { updateCalls += 1; });
+  const resolved = await ensureYtDlpReady(async () => { updateCalls += 1; });
   assert.equal(updateCalls, 0);
   assert.equal(resolved, canonical);
 });
@@ -78,7 +79,7 @@ test('Bridge does not re-run updater when a verified-size executable already exi
 test('Bridge fails closed when updater returns without an executable yt-dlp binary', async () => {
   fs.rmSync(path.join(home, '.cache'), { recursive: true, force: true });
   await assert.rejects(
-    bridge.ensureYtDlpReady(async () => {}),
+    ensureYtDlpReady(async () => {}),
     /belum tersedia setelah proses pembaruan/,
   );
 });
