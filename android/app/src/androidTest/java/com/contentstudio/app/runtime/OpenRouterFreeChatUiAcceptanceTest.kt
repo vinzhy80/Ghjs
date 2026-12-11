@@ -106,7 +106,7 @@ class OpenRouterFreeChatUiAcceptanceTest {
             LinuxRuntimeManager.setActiveWorkspace("")
 
             val prompt = """
-                Use the run_studio_cli tool to execute these eight operations in order:
+                Use the run_studio_cli tool to execute these nine operations in order:
                 1. project create --name $qaWorkspace --ratio 9:16
                 2. script set --project $qaWorkspace --text "$qaScript"
                 3. script split-scenes --project $qaWorkspace
@@ -114,8 +114,9 @@ class OpenRouterFreeChatUiAcceptanceTest {
                 5. Read the exact visual path returned by step 4; use it for scene set-visual --project $qaWorkspace --index 1 --file <visual path>
                 6. Use the same exact visual path for scene set-visual --project $qaWorkspace --index 2 --file <visual path>
                 7. voice generate --project $qaWorkspace --voice en-US-BrianMultilingualNeural
-                8. render start --project $qaWorkspace
-                Do not skip or reorder operations. Do not claim completion until all eight tool results confirm success and the render job has started.
+                8. voice master --project $qaWorkspace --preset podcast
+                9. render start --project $qaWorkspace
+                Do not skip or reorder operations. Do not claim completion until all nine tool results confirm success and the render job has started.
                 Afterward reply exactly CONTENTSTUDIO_OPENROUTER_UI_OK.
             """.trimIndent()
             compose.onNodeWithTag("home_prompt_input").assertIsDisplayed().performTextInput(prompt)
@@ -142,9 +143,37 @@ class OpenRouterFreeChatUiAcceptanceTest {
             val audioMetadata = projectMetadata.optJSONObject("audio")
                 ?: throw AssertionError("Live provider did not persist project audio metadata")
             val voiceoverPath = audioMetadata.optString("vo_file")
-            assertTrue("Live provider did not persist the generated voiceover reference", voiceoverPath.startsWith("audio/"))
+            assertTrue(
+                "Live provider did not persist the mastered voiceover reference",
+                voiceoverPath.startsWith("audio/vo_master_"),
+            )
+            val sourceVoiceoverPath = audioMetadata.optString("vo_source_file")
+            assertTrue(
+                "Live provider did not preserve the generated TTS source path",
+                sourceVoiceoverPath.startsWith("audio/tts_"),
+            )
             val voiceoverFile = File(qaProjectDir, voiceoverPath)
-            assertTrue("Live provider's TTS voiceover file is missing or empty", voiceoverFile.isFile && voiceoverFile.length() > 0L)
+            val sourceVoiceoverFile = File(qaProjectDir, sourceVoiceoverPath)
+            assertTrue("Mastered voiceover file is missing or empty", voiceoverFile.isFile && voiceoverFile.length() > 0L)
+            assertTrue("Original generated TTS source file is missing or empty", sourceVoiceoverFile.isFile && sourceVoiceoverFile.length() > 0L)
+
+            val masterProbeFile = File(context.cacheDir, "openrouter-ui-qa-master-voice-ffprobe.json")
+            val masterProbeCommand =
+                "ffprobe -v error -show_entries stream=codec_type -of json \"${voiceoverFile.absolutePath}\" > \"${masterProbeFile.absolutePath}\" && test -s \"${masterProbeFile.absolutePath}\""
+            assertEquals(
+                "FFprobe could not inspect the mastered voiceover",
+                0,
+                LinuxRuntimeManager.runInPrefix(context, masterProbeCommand),
+            )
+            val masterStreams = JSONObject(masterProbeFile.readText()).optJSONArray("streams")
+                ?: throw AssertionError("Mastered voiceover FFprobe returned no streams")
+            assertTrue(
+                "Mastered voiceover contains no decodable audio stream",
+                (0 until masterStreams.length()).any {
+                    masterStreams.optJSONObject(it)?.optString("codec_type") == "audio"
+                },
+            )
+            masterProbeFile.delete()
             val scenes = projectMetadata.optJSONArray("scenes")
                 ?: throw AssertionError("Live provider's script split produced no scenes")
             val expectedParagraphs = qaScript.split("\n\n")
