@@ -1658,3 +1658,20 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Firebase physical Test Lab run 48712733775: setup credentials, OpenRouter preflight, SDK, ARM64 bootstrap, debug/test QA APK, Google auth and gcloud all passed. Actual Firebase physical acceptance command remains in progress; no terminal outcome/quota error/artifact at checkpoint time.
 - No-cost USB runner android/scripts/run-physical-device-acceptance.sh verifies one real ARM64 handset (not emulator), installs bootstrap aarch64, runs connectedDebugAndroidTest and captures evidence. This session has no adb/attached device, so local physical runner has not been executed.
 - Phase 0 NOT ACCEPTED. Need exact-head CI, terminal Firebase result or USB test, then import own Netscape cookies into the physical app and prove YouTube search/download/FFprobe/project/library/Gallery. No release APK.
+
+## 11 Desember 2026 — perbaikan fragmen duplikat pada tes akuisisi YouTube (PR #90)
+
+- Exact-head Engine run `48714009411` pada commit `c03329c89f910b5c924aca30c982df0b5fc7d28e` berakhir FAILURE pada `:app:compileDebugAndroidTestKotlin`; tes Python/Bridge/shell di run yang sama SUCCESS.
+- Diagnostik compiler menunjuk `MediaAcquisitionAcceptanceTest.kt:442-465` dengan `Expecting a top level declaration`. Pemeriksaan sumber membuktikan class sudah tertutup secara valid pada baris 300, tetapi fragmen kedua dari tes yang sama tertempel mulai baris 301 (` }HOME/ContentStudio...`) sampai akhir file. Ini kesalahan struktur sumber, bukan kegagalan YouTube runtime.
+- Commit perbaikan `797e6d4019b7207215a3ca689dbf82563c36bc01` (`fix(test): remove duplicated yt-dlp acceptance fragment`) memangkas file ke satu implementasi lengkap, memverifikasi ulang isi file berakhir pada penutupan class tanpa fragmen yatim; blob baru `84711347986145ac85fd7e3a9440a0ebd6fa6f52`.
+- Exact-head validasi commit `797e6d4`: Engine run `48714381259` IN PROGRESS; Emulator Acceptance run `48714381241` PENDING saat checkpoint dibuat. Jangan klaim lulus sebelum hasil terminal dan log diperiksa.
+- Physical Firebase run `48712733775` masih pada langkah `Run acceptance suite on a physical Android device`; seluruh prasyarat, bootstrap ARM64, build debug/instrumentation APK, autentikasi Google Cloud, dan setup gcloud sudah SUCCESS. Belum tersedia hasil matrix/JUnit/artifact; tidak ada error Firebase quota yang terkonfirmasi. Run ini memakai source workflow `dd7d276`, bukan head PR terbaru.
+- Bukti YouTube aktual masih NOT VERIFIED: emulator lama berhasil memasang yt-dlp, tetapi YouTube menampilkan bot/sign-in challenge dan tidak menghasilkan video ID; karena itu unduhan ID yang sama belum berjalan. Stock scraper, FFmpeg/FFprobe, TTS, Gallery, render, dan restart sudah lulus pada run emulator sebelumnya, namun bukan bukti YouTube PASS atau ARM64 fisik.
+- Firebase fallback tanpa biaya tetap `android/scripts/run-physical-device-acceptance.sh`: satu handset fisik ADB-otorisasi, ABI `arm64-v8a`, bukan emulator, API >=29. Script dan shell contract telah lolos CI; eksekusi handset lokal belum tersedia dari runner sesi ini. Bila Firebase gagal alokasi/kuota, gunakan jalur USB ini pada workstation dengan handset nyata.
+- Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; PR #90 OPEN / UNMERGED; branch kerja tunggal dipertahankan; tidak membuat APK rilis, tidak merge.
+
+### Next actions
+1. Periksa terminal Engine run `48714381259` dan Emulator run `48714381241` untuk exact head `797e6d4`; perbaiki hanya error yang muncul.
+2. Pantau Firebase run `48712733775` hingga terminal; simpan JUnit/logcat/artifact. Jika gagal quota/alokasi, aktifkan runner USB fisik.
+3. Lanjutkan YouTube pada jaringan sah yang tidak terkena challenge: impor cookie Netscape hanya lewat Settings (jangan upload ke repo/chat/log), verifikasi search menghasilkan ID 11 karakter, unduh URL ID yang sama, FFprobe QA, project assets, Library, dan Gallery. Jangan mengubah challenge/skip menjadi PASS.
+4. Setelah ada bukti ARM64, ulangi pengujian akuisisi YouTube di ARM64 fisik; emulator x86_64 tidak menggantikannya.
