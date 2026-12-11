@@ -155,7 +155,10 @@ class ChatUiLocalProviderAcceptanceTest {
                                     .put(toolCall(0, "call_voice_generate", JSONArray()
                                         .put("voice").put("generate").put("--project").put(qaWorkspace)
                                         .put("--voice").put("en-US-BrianMultilingualNeural")))
-                                    .put(toolCall(1, "call_render_start", JSONArray()
+                                    .put(toolCall(1, "call_voice_master", JSONArray()
+                                        .put("voice").put("master").put("--project").put(qaWorkspace)
+                                        .put("--preset").put("podcast")))
+                                    .put(toolCall(2, "call_render_start", JSONArray()
                                         .put("render").put("start").put("--project").put(qaWorkspace)))
                                 val event = JSONObject()
                                     .put("id", "chatcmpl-qa-tools-2")
@@ -237,6 +240,7 @@ class ChatUiLocalProviderAcceptanceTest {
                     "script split-scenes --project $qaWorkspace; " +
                     "resolve-assets --project $qaWorkspace; " +
                     "voice generate --project $qaWorkspace --voice en-US-BrianMultilingualNeural; " +
+                    "voice master --project $qaWorkspace --preset podcast; " +
                     "render start --project $qaWorkspace. Do not skip any command. After the render job starts, reply exactly QA_REPLY_OK."
             )
             compose.onNodeWithTag("home_prompt_send").assertIsDisplayed().performClick()
@@ -305,8 +309,13 @@ class ChatUiLocalProviderAcceptanceTest {
             val toolMessages = (0 until thirdMessages.length())
                 .mapNotNull { thirdMessages.optJSONObject(it) }
                 .filter { it.optString("role") == "tool" }
-            assertEquals("Chat agent did not execute all six Master CLI operations", 6, toolMessages.size)
+            assertEquals("Chat agent did not execute all seven Master CLI operations", 7, toolMessages.size)
             assertTrue("TTS result was not returned to the Chat model", toolMessages.any { it.optString("content").contains("vo_file") })
+            val masterResult = toolMessages
+                .mapNotNull { runCatching { JSONObject(it.optString("content")) }.getOrNull() }
+                .firstOrNull { it.has("mastered_file") && it.has("source_file") }
+                ?: throw AssertionError("Voice mastering result was not returned to the Chat model")
+            assertEquals("Voice mastering did not complete successfully", "ok", masterResult.optString("status"))
             assertTrue("Asset router result was not returned to the Chat model", toolMessages.any { it.optString("content").contains("resolved") && it.optString("content").contains("write_back") })
             assertTrue("Render result was not returned to the Chat model", toolMessages.any { it.optString("content").contains("job_id") })
 
@@ -350,9 +359,37 @@ class ChatUiLocalProviderAcceptanceTest {
             val audioMetadata = projectMetadata.optJSONObject("audio")
                 ?: throw AssertionError("Chat agent did not persist project audio metadata")
             val voiceoverPath = audioMetadata.optString("vo_file")
-            assertTrue("Chat agent did not persist the generated voiceover reference", voiceoverPath.startsWith("audio/"))
+            assertTrue(
+                "Chat agent did not persist the mastered voiceover reference",
+                voiceoverPath.startsWith("audio/vo_master_podcast.mp3"),
+            )
+            val sourceVoiceoverPath = audioMetadata.optString("vo_source_file")
+            assertTrue(
+                "Chat agent did not preserve the source TTS path",
+                sourceVoiceoverPath.startsWith("audio/tts_"),
+            )
             val voiceoverFile = File(qaProjectDir, voiceoverPath)
-            assertTrue("Master CLI voice generate did not persist a playable audio file", voiceoverFile.isFile && voiceoverFile.length() > 0L)
+            val sourceVoiceoverFile = File(qaProjectDir, sourceVoiceoverPath)
+            assertTrue("Mastered voiceover file is missing or empty", voiceoverFile.isFile && voiceoverFile.length() > 0L)
+            assertTrue("Original generated TTS file is missing or empty", sourceVoiceoverFile.isFile && sourceVoiceoverFile.length() > 0L)
+
+            val masterProbeFile = File(context.cacheDir, "local-chat-qa-master-voice-ffprobe.json")
+            val masterProbeCommand =
+                "ffprobe -v error -show_entries stream=codec_type -of json \"${voiceoverFile.absolutePath}\" > \"${masterProbeFile.absolutePath}\" && test -s \"${masterProbeFile.absolutePath}\""
+            assertEquals(
+                "FFprobe could not inspect the mastered voiceover",
+                0,
+                LinuxRuntimeManager.runInPrefix(context, masterProbeCommand),
+            )
+            val masterStreams = JSONObject(masterProbeFile.readText()).optJSONArray("streams")
+                ?: throw AssertionError("Mastered voiceover FFprobe returned no streams")
+            assertTrue(
+                "Mastered voiceover contains no decodable audio stream",
+                (0 until masterStreams.length()).any {
+                    masterStreams.optJSONObject(it)?.optString("codec_type") == "audio"
+                },
+            )
+            masterProbeFile.delete()
             val scenes = projectMetadata.optJSONArray("scenes") ?: throw AssertionError("Project script split produced no scenes")
             val expectedParagraphs = qaScript.split("\n\n")
             assertEquals("Chat agent did not split the script into three scenes", expectedParagraphs.size, scenes.length())
