@@ -76,6 +76,7 @@ fun SettingsHomeScreen(
             SettingsModelSection(onOpenAiKeys = onOpenAiKeys)
             SettingsAgentsSection(onOpenExtensions = onOpenExtensions)
             SettingsEngineSection(onOpenRuntime = onOpenRuntime)
+            SettingsYoutubeCookiesSection()
             SettingsAppSection()
         }
     }
