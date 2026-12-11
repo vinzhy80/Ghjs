@@ -97,6 +97,24 @@ class MediaFetcherCurlTransportTests(unittest.TestCase):
             self.assertEqual(target.read_bytes(), b"previous")
             self.assertFalse(list(Path(tmp).glob(".asset.bin.curl-*.part")))
 
+    def test_download_file_forwards_minimum_size_contract(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "asset.mp4"
+            with patch.object(media_fetcher, "_curl_download", return_value=1024) as download:
+                media_fetcher._download_file(
+                    "https://cdn.example.org/asset.mp4",
+                    target,
+                    timeout=45,
+                    max_bytes=4096,
+                    min_bytes=1024,
+                )
+
+            self.assertEqual(download.call_args.args[0], "https://cdn.example.org/asset.mp4")
+            self.assertEqual(download.call_args.args[1], target)
+            self.assertEqual(download.call_args.kwargs["timeout"], 45)
+            self.assertEqual(download.call_args.kwargs["max_bytes"], 4096)
+            self.assertEqual(download.call_args.kwargs["min_bytes"], 1024)
+
     def test_private_ip_rejected_before_curl_runs(self):
         with patch("engine.public_network.resolve_public_http_target", side_effect=ValueError("URL non-publik")), \
              patch.object(media_fetcher.shutil, "which") as which, \

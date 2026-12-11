@@ -175,14 +175,19 @@ def _ensure_cache_bin() -> Path:
     cache_dir.mkdir(parents=True, exist_ok=True)
     return cache_dir
 
-def _download_file(url: str, dest: Path, timeout: int = 30,
-                   max_bytes: int = 64 * 1024 * 1024) -> None:
+def _download_file(
+    url: str,
+    dest: Path,
+    timeout: int = 30,
+    max_bytes: int = 64 * 1024 * 1024,
+    min_bytes: int = 1,
+) -> None:
     """Bounded HTTPS download through curl and PublicEgressProxy."""
     _log_step(f"Downloading {url} → {dest}")
     size = _curl_download(
         url, Path(dest),
         headers={"User-Agent": "ContentStudio/3.6 (media acquisition)"},
-        timeout=timeout, max_bytes=max_bytes,
+        timeout=timeout, max_bytes=max_bytes, min_bytes=min_bytes,
     )
     _log_step(f"Saved {Path(dest).name} ({size} bytes)")
 
