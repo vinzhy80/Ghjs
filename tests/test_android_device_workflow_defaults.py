@@ -26,6 +26,21 @@ class AndroidDeviceWorkflowDefaultsTests(unittest.TestCase):
         self.assertIn("artifacts/openrouter-free-live.json", workflow)
         self.assertNotIn('test -n "$OPENROUTER_API_KEY" || {', workflow)
 
+    def test_firebase_results_archive_uses_a_github_safe_path(self):
+        workflow = Path(".github/workflows/android-device-acceptance.yml").read_text(
+            encoding="utf-8"
+        )
+        archive_command = "tar -czf artifacts/firebase-test-lab-results.tar.gz"
+        self.assertIn(archive_command, workflow)
+        self.assertIn("results_archive_exit=%s", workflow)
+        self.assertIn("artifacts/firebase-results-archive.log", workflow)
+        self.assertIn("artifacts/firebase-test-lab-results.tar.gz", workflow)
+        self.assertNotIn("artifacts/firebase-test-lab-results/**", workflow)
+        self.assertLess(
+            workflow.index(archive_command),
+            workflow.index('if [ "$TEST_LAB_EXIT" -ne 0 ]; then'),
+        )
+
     def test_live_provider_instrumentation_skips_when_credentials_are_not_verified(self):
         source = Path(
             "android/app/src/androidTest/java/com/contentstudio/app/runtime/"
