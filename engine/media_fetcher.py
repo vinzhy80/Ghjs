@@ -122,6 +122,64 @@ def _curl_request(url: str, *, headers: Optional[dict] = None,
     return body
 
 
+def _curl_request_follow_https_redirects(
+    url: str,
+    *,
+    headers: Optional[dict] = None,
+    timeout: float = 15,
+    max_bytes: int = 4 * 1024 * 1024,
+    allowed_final_hosts: tuple[str, ...] = ("github.com",),
+) -> tuple[bytes, str]:
+    """Fetch a bounded HTTPS resource, following HTTPS-only redirects through the pinned proxy."""
+    parsed_url = urllib.parse.urlsplit(url)
+    if parsed_url.scheme != "https" or not parsed_url.hostname:
+        raise ValueError("URL metadata harus menggunakan HTTPS")
+    if not isinstance(max_bytes, int) or max_bytes < 1:
+        raise ValueError("Batas ukuran respons HTTP tidak valid")
+    from engine.public_network import resolve_public_http_target
+    resolve_public_http_target(url)
+    curl_bin = shutil.which("curl")
+    if not curl_bin:
+        raise RuntimeError("curl tidak tersedia pada runtime Termux; instal paket curl")
+    marker = b"\n__CONTENTSTUDIO_EFFECTIVE_URL__"
+    with PublicEgressProxy() as proxy:
+        args = _curl_args(curl_bin, proxy.proxy_url, timeout, headers)
+        args.extend([
+            "--location", "--max-redirs", "5", "--proto-redir", "=https",
+            "--max-filesize", str(max_bytes), "--output", "-",
+            "--write-out", "\\n__CONTENTSTUDIO_EFFECTIVE_URL__%{url_effective}", url,
+        ])
+        result = subprocess.run(
+            args, capture_output=True, text=False,
+            timeout=float(timeout) + 10.0,
+            env=_curl_env(proxy.proxy_url), check=False,
+        )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or b"metadata request failed").decode(
+            "utf-8", errors="replace"
+        ).strip()[:300]
+        raise RuntimeError(f"HTTP metadata gagal (curl exit {result.returncode}): {detail}")
+    output = result.stdout or b""
+    marker_index = output.rfind(marker)
+    if marker_index < 0:
+        raise RuntimeError("curl tidak mengembalikan URL akhir metadata")
+    body = output[:marker_index]
+    effective = output[marker_index + len(marker):].decode("utf-8", errors="replace").strip()
+    final_url = urllib.parse.urlsplit(effective)
+    allowed = {host.lower() for host in allowed_final_hosts}
+    if (
+        final_url.scheme != "https"
+        or not final_url.hostname
+        or final_url.hostname.lower() not in allowed
+        or final_url.username is not None
+        or final_url.password is not None
+    ):
+        raise RuntimeError("Redirect metadata keluar dari host HTTPS resmi yang diizinkan")
+    if not body or len(body) > max_bytes:
+        raise RuntimeError("Respons metadata kosong atau melampaui batas ukuran")
+    return body, effective
+
+
 def _curl_download(url: str, destination: Path, *, headers: Optional[dict] = None,
                    timeout: float = 60, max_bytes: int = 64 * 1024 * 1024,
                    min_bytes: int = 1) -> int:
@@ -283,15 +341,66 @@ def _download_file(
 # yt‑dlp setup
 # ---------------------------------------------------------------------------
 
-def _get_ytdlp_release_asset() -> tuple[str, str, int]:
-    """Resolve official release asset and GitHub-published SHA-256 digest."""
-    api_url = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
-    raw = _curl_request(
-        api_url,
-        headers={"Accept": "application/vnd.github+json",
-                 "User-Agent": "ContentStudio/3.6 (yt-dlp update metadata)"},
-        timeout=20, max_bytes=4 * 1024 * 1024,
+def _ytdlp_version_from_latest_release_page(url: str) -> str:
+    """Accept only the canonical yt-dlp release tag reached from GitHub /releases/latest."""
+    parsed = urllib.parse.urlsplit(url)
+    prefix = "/yt-dlp/yt-dlp/releases/tag/"
+    if (
+        parsed.scheme != "https"
+        or parsed.netloc.lower() != "github.com"
+        or not parsed.path.startswith(prefix)
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise RuntimeError("GitHub yt-dlp latest page did not resolve to an official release tag")
+    version = parsed.path[len(prefix):]
+    if not re.fullmatch(r"\\d{4}\\.\\d{2}\\.\\d{2}(?:\\.\\d+)?", version):
+        raise RuntimeError("GitHub yt-dlp latest release tag is invalid")
+    return version
+
+
+def _get_ytdlp_release_asset_from_page() -> tuple[str, str, Optional[int]]:
+    """Fallback to GitHub's official immutable release page and SHA2-256SUMS asset."""
+    latest_url = "https://github.com/yt-dlp/yt-dlp/releases/latest"
+    _page, final_url = _curl_request_follow_https_redirects(
+        latest_url, timeout=20, max_bytes=4 * 1024 * 1024,
+        allowed_final_hosts=("github.com",),
     )
+    version = _ytdlp_version_from_latest_release_page(final_url)
+    checksums_url = (
+        f"https://github.com/yt-dlp/yt-dlp/releases/download/{version}/SHA2-256SUMS"
+    )
+    checksums, _ = _curl_request_follow_https_redirects(
+        checksums_url, timeout=20, max_bytes=64 * 1024,
+        allowed_final_hosts=("github.com", "release-assets.githubusercontent.com"),
+    )
+    digest = ""
+    for line in checksums.decode("utf-8", errors="strict").splitlines():
+        match = re.fullmatch(r"\\s*([0-9a-fA-F]{64})\\s+\\*?yt-dlp\\s*", line)
+        if match:
+            digest = match.group(1).lower()
+            break
+    if not digest:
+        raise RuntimeError("Official yt-dlp SHA2-256SUMS does not contain the yt-dlp asset digest")
+    asset_url = f"https://github.com/yt-dlp/yt-dlp/releases/download/{version}/yt-dlp"
+    _log_step("GitHub API rate limited; resolved yt-dlp version and SHA-256 via official release assets")
+    return asset_url, digest, None
+
+
+def _get_ytdlp_release_asset() -> tuple[str, str, Optional[int]]:
+    """Resolve the official release asset and SHA-256; use release assets on API 403/429."""
+    api_url = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
+    try:
+        raw = _curl_request(
+            api_url,
+            headers={"Accept": "application/vnd.github+json",
+                     "User-Agent": "ContentStudio/3.6 (yt-dlp update metadata)"},
+            timeout=20, max_bytes=4 * 1024 * 1024,
+        )
+    except RuntimeError as exc:
+        if not re.search(r"\\b(?:403|429)\\b", str(exc)):
+            raise
+        return _get_ytdlp_release_asset_from_page()
     try:
         release = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -360,10 +469,13 @@ def update_ytdlp() -> None:
     os.close(fd)
     staged = Path(temp_name)
     try:
-        _download_file(url, staged, timeout=60, max_bytes=expected_size)
+        download_limit = expected_size if expected_size is not None else 32 * 1024 * 1024
+        _download_file(url, staged, timeout=60, max_bytes=download_limit)
         actual_size = staged.stat().st_size
-        if actual_size != expected_size:
+        if expected_size is not None and actual_size != expected_size:
             raise RuntimeError("yt-dlp artifact size does not match official release metadata")
+        if actual_size < 100 * 1024 or actual_size > download_limit:
+            raise RuntimeError("yt-dlp artifact size is outside the allowed range")
         if _sha256_file(staged) != expected_digest:
             raise RuntimeError("yt-dlp SHA-256 checksum does not match official release metadata")
         with staged.open("rb") as stream:

@@ -126,6 +126,127 @@ class YtDlpAtomicUpdateTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "SHA-256 digest"):
                 media_fetcher._get_ytdlp_release_asset()
 
+    def test_api_rate_limit_falls_back_to_official_latest_page_and_checksum_asset(self):
+        digest = "a" * 64
+        latest_url = "https://github.com/yt-dlp/yt-dlp/releases/latest"
+        checksums_url = (
+            "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/SHA2-256SUMS"
+        )
+        captured = []
+
+        def fallback_request(url, **kwargs):
+            captured.append((url, kwargs))
+            if url == latest_url:
+                return b"official release page", (
+                    "https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.06"
+                )
+            if url == checksums_url:
+                return (
+                    f"{digest}  yt-dlp\\n{('b' * 64)}  yt-dlp.exe\\n".encode(),
+                    "https://release-assets.githubusercontent.com/signed",
+                )
+            raise AssertionError(f"Unexpected URL: {url}")
+
+        with patch.object(
+            media_fetcher, "_curl_request",
+            side_effect=RuntimeError("HTTP request gagal (curl exit 22): HTTP error 403"),
+        ), patch.object(
+            media_fetcher, "_curl_request_follow_https_redirects",
+            side_effect=fallback_request,
+        ):
+            url, actual_digest, size = media_fetcher._get_ytdlp_release_asset()
+
+        self.assertEqual(
+            url,
+            "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp",
+        )
+        self.assertEqual(actual_digest, digest)
+        self.assertIsNone(size)
+        self.assertEqual([item[0] for item in captured], [latest_url, checksums_url])
+        self.assertEqual(captured[0][1]["allowed_final_hosts"], ("github.com",))
+        self.assertEqual(
+            captured[1][1]["allowed_final_hosts"],
+            ("github.com", "release-assets.githubusercontent.com"),
+        )
+
+    def test_api_non_rate_limit_failure_does_not_use_release_page_fallback(self):
+        with patch.object(
+            media_fetcher, "_curl_request",
+            side_effect=RuntimeError("HTTP request gagal (curl exit 22): HTTP error 404"),
+        ), patch.object(media_fetcher, "_curl_request_follow_https_redirects") as fallback:
+            with self.assertRaisesRegex(RuntimeError, "404"):
+                media_fetcher._get_ytdlp_release_asset()
+        fallback.assert_not_called()
+
+    def test_release_page_rejects_noncanonical_or_invalid_tag_url(self):
+        for url in (
+            "http://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.06",
+            "https://evil.example/yt-dlp/yt-dlp/releases/tag/2026.12.06",
+            "https://github.com/yt-dlp/yt-dlp/releases/tag/latest",
+            "https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.06?next=evil",
+        ):
+            with self.subTest(url=url):
+                with self.assertRaises(RuntimeError):
+                    media_fetcher._ytdlp_version_from_latest_release_page(url)
+
+    def test_api_rate_limit_fallback_rejects_missing_yt_dlp_checksum(self):
+        with patch.object(
+            media_fetcher, "_curl_request",
+            side_effect=RuntimeError("HTTP request failed: 403"),
+        ), patch.object(
+            media_fetcher, "_curl_request_follow_https_redirects",
+            side_effect=[
+                (
+                    b"page",
+                    "https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.06",
+                ),
+                (
+                    b"\\n".join([
+                        b"b" * 64 + b"  yt-dlp.exe",
+                        b"c" * 64 + b"  yt-dlp.tar.gz",
+                    ]),
+                    "https://release-assets.githubusercontent.com/signed",
+                ),
+            ],
+        ):
+            with self.assertRaisesRegex(RuntimeError, "does not contain the yt-dlp asset digest"):
+                media_fetcher._get_ytdlp_release_asset()
+
+    def test_update_uses_bounded_size_when_api_fallback_has_no_asset_size(self):
+        payload = self._valid_script()
+        digest = hashlib.sha256(payload).hexdigest()
+        captured = {}
+
+        def fake_download(_url, destination, **kwargs):
+            captured.update(kwargs)
+            destination.write_bytes(payload)
+
+        def sha256_only(args, **_kwargs):
+            self.assertEqual(args[0], "sha256sum")
+            return __import__("subprocess").CompletedProcess(
+                args, 0, stdout=f"{digest} {args[1]}\\n", stderr=""
+            )
+
+        with (
+            patch.object(media_fetcher, "_ensure_cache_bin", return_value=self.cache_bin),
+            patch.object(
+                media_fetcher, "_get_ytdlp_release_asset",
+                return_value=(
+                    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp",
+                    digest,
+                    None,
+                ),
+            ),
+            patch.object(media_fetcher, "_download_file", side_effect=fake_download),
+            patch.object(media_fetcher.shutil, "which", return_value="/usr/bin/ffmpeg"),
+            patch.object(media_fetcher.subprocess, "run", side_effect=sha256_only),
+        ):
+            media_fetcher.update_ytdlp()
+
+        self.assertEqual(captured["max_bytes"], 32 * 1024 * 1024)
+        self.assertTrue(self.binary.is_file())
+        self.assertEqual(self.binary.read_bytes(), payload)
+
     def test_invalid_release_version_is_rejected_before_download(self):
         previous = b"old-known-good"
         self.binary.write_bytes(previous)

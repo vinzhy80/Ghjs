@@ -528,3 +528,11 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 
 - Run Engine Tests pada commit `81c821d` menjalankan 364 tes dan menemukan satu kegagalan assertion pada tes baru: pencocokan teks `Impor` dilakukan case-sensitive sedangkan pesan yang benar berisi `impor`. Tidak ada kegagalan implementasi yang dilaporkan dalam traceback tersebut.
 - Perbaikan tes: bandingkan pesan setelah `.lower()`; perilaku runtime/API tidak diubah.
+
+
+## Checkpoint — 11 Desember 2026 — fallback metadata rilis yt-dlp saat GitHub API 403/429
+
+- Run emulator `48780298629` pada head `5caa839` gagal sebelum pencarian YouTube karena `GET api.github.com/repos/yt-dlp/yt-dlp/releases/latest` mengembalikan HTTP 403 saat update yt-dlp. Run terdahulu berhasil memasang versi yang sama; indikasi ini adalah pembatasan endpoint API sementara, bukan bukti binary atau checksum salah.
+- Perbaikan: API tetap jalur utama. Hanya pada HTTP 403/429, updater mengambil redirect akhir `github.com/yt-dlp/yt-dlp/releases/latest` dan menerima tag rilis hanya dari URL kanonis HTTPS `/releases/tag/YYYY.MM.DD`. SHA-256 diambil dari file resmi `SHA2-256SUMS` pada tag yang sama; redirect metadata dibatasi HTTPS dan final host GitHub/release-assets yang diizinkan.
+- Download binary tetap URL resmi GitHub, batas maksimum 32 MiB jika ukuran API tak tersedia, minimum 100 KiB, pemeriksaan SHA-256 wajib, shebang Python wajib, lalu atomic replace. Tidak ada checksum hardcoded, mirror pihak ketiga, atau bypass verifikasi. Metadata API normal masih mempertahankan ukuran aset exact dari API.
+- Tes ditambah untuk API 403 fallback, penolakan 404/non-rate-limit, tag URL tidak kanonis, checksum yang hilang, dan ukuran bounded saat metadata API tak tersedia. Perlu CI dan perangkat untuk membuktikan fallback real terhadap GitHub 403.
