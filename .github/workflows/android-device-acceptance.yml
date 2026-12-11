@@ -15,6 +15,12 @@ on:
       - "engine/media_fetcher.py"
       - "engine/egress_proxy.py"
       - "engine/public_network.py"
+      - "engine/llm_hub.py"
+      - "engine/provider_config.py"
+      - "engine/task_router.py"
+      - "android/app/src/androidTest/java/com/contentstudio/app/runtime/OpenRouterFreeChatUiAcceptanceTest.kt"
+      - "tests/test_llm_hub_stream_contract.py"
+      - "tests/test_llm_hub_reasoning_capabilities.py"
       - "android/scripts/run-physical-device-acceptance.sh"
   workflow_dispatch:
     inputs:

@@ -574,3 +574,12 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 ## Checkpoint — 11 Desember 2026 — fixture bukti harga OpenRouter menggunakan timestamp numeric
 
 - Penyesuaian tes reasoning memakai kontrak sebenarnya dari `provider_config`: `pricing_evidence.verified_at` adalah Unix timestamp numeric dengan TTL 24 jam, bukan string ISO. Fixture tes disamakan dengan format runtime agar bukti kapabilitas benar-benar melewati validasi model.
+
+
+## Checkpoint — 11 Desember 2026 — acceptance ARM64 untuk live Chat streaming
+
+- Head `9d6b867`: Engine Tests hijau. ARM64 fisik run `48782366547` pada head `69f416` membuktikan bootstrap, apt, FFmpeg 9.1, render, Gallery/MediaStore, restart aplikasi + Bridge, TTS, dan Chat provider lokal lulus; logcat tidak menunjukkan Scudo/allocator abort. YouTube masih menolak sesi anonim dengan bot challenge; tanpa cookies tidak ada video ID terverifikasi dan unduhan sengaja tidak dianggap lulus.
+- OpenRouter live preflight pada run ARM64 tersebut lulus menggunakan model `google/gemma-4-26b-a4b-it:free`; server mengembalikan jawaban, 30 token, `generation_cost_usd=0`, key teridentifikasi free-tier, quota usage tetap 0. Ini membuktikan satu request API benar-benar gratis, bukan sekadar nama model.
+- Chat UI live saat itu gagal timeout 900 detik. Perbaikan lanjutan pada head saat ini: terminal error ditampilkan langsung dalam assertion, SSE heartbeat OpenRouter diteruskan sebagai progress, SSE mid-stream error diubah menjadi HubError (429 tetap retryable), dan `reasoning_effort` hanya dikirim bila katalog model membuktikan kapabilitasnya. Engine Tests terbaru di head `9d6b867` lulus; emulator masih berjalan.
+- Workflow ARM64 fisik sebelumnya tidak terpicu oleh perubahan `engine/llm_hub.py`/provider karena path filter hanya meliputi runtime/media. Path filter kini diperluas ke streaming/provider + tes live Chat UI sehingga perubahan AI ini menjalankan acceptance pada perangkat ARM64 dan mengeksekusi live OpenRouter UI yang sudah tersedia bila preflight kembali PASS.
+- Ditambahkan tes parser metadata redirect: memastikan write-out marker diparse, redirect wajib HTTPS, dan host akhir hanya domain resmi yang diizinkan. SHA-256, ukuran bounded, URL kanonis GitHub, dan atomic replace tetap wajib.

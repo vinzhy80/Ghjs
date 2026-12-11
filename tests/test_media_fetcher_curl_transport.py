@@ -124,6 +124,77 @@ class MediaFetcherCurlTransportTests(unittest.TestCase):
         which.assert_not_called()
         run.assert_not_called()
 
+    def test_release_metadata_redirect_parses_effective_https_url(self):
+        response_body = b"official checksum metadata"
+        effective_url = (
+            "https://release-assets.githubusercontent.com/"
+            "github-production-release-asset/checksums"
+        )
+        captured = {}
+
+        def fake_run(args, **kwargs):
+            captured["args"] = list(args)
+            captured["kwargs"] = kwargs
+            return subprocess.CompletedProcess(
+                args,
+                0,
+                stdout=(
+                    response_body
+                    + b"\\n__CONTENTSTUDIO_EFFECTIVE_URL__"
+                    + effective_url.encode("ascii")
+                ),
+                stderr=b"",
+            )
+
+        with patch(
+            "engine.public_network.resolve_public_http_target",
+            return_value=(urlsplit("https://github.com/yt-dlp/yt-dlp/releases/latest"), "140.82.112.4"),
+        ) as resolve, patch.object(
+            media_fetcher.shutil, "which", return_value="/usr/bin/curl"
+        ), patch.object(
+            media_fetcher, "PublicEgressProxy", return_value=FakeProxy()
+        ), patch.object(
+            media_fetcher.subprocess, "run", side_effect=fake_run
+        ):
+            body, final_url = media_fetcher._curl_request_follow_https_redirects(
+                "https://github.com/yt-dlp/yt-dlp/releases/latest",
+                allowed_final_hosts=("github.com", "release-assets.githubusercontent.com"),
+            )
+
+        self.assertEqual(body, response_body)
+        self.assertEqual(final_url, effective_url)
+        resolve.assert_called_once()
+        args = captured["args"]
+        self.assertEqual(args[args.index("--proto-redir") + 1], "=https")
+        self.assertEqual(
+            args[args.index("--write-out") + 1],
+            r"\\n__CONTENTSTUDIO_EFFECTIVE_URL__%{url_effective}",
+        )
+        self.assertEqual(captured["kwargs"]["env"]["NO_PROXY"], "")
+
+    def test_release_metadata_redirect_rejects_unapproved_final_host(self):
+        output = (
+            b"checksum"
+            + b"\\n__CONTENTSTUDIO_EFFECTIVE_URL__"
+            + b"https://evil.example/checksums"
+        )
+        with patch(
+            "engine.public_network.resolve_public_http_target",
+            return_value=(urlsplit("https://github.com/yt-dlp/yt-dlp/releases/latest"), "140.82.112.4"),
+        ), patch.object(
+            media_fetcher.shutil, "which", return_value="/usr/bin/curl"
+        ), patch.object(
+            media_fetcher, "PublicEgressProxy", return_value=FakeProxy()
+        ), patch.object(
+            media_fetcher.subprocess,
+            "run",
+            return_value=subprocess.CompletedProcess([], 0, stdout=output, stderr=b""),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "host HTTPS resmi"):
+                media_fetcher._curl_request_follow_https_redirects(
+                    "https://github.com/yt-dlp/yt-dlp/releases/latest"
+                )
+
     def test_missing_curl_reports_clear_error(self):
         with patch("engine.public_network.resolve_public_http_target", return_value=(urlsplit("https://example.com"), "93.184.216.34")), \
              patch.object(media_fetcher.shutil, "which", return_value=None):
