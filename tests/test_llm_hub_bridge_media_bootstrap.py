@@ -61,13 +61,20 @@ class AgentYtDlpBridgeBootstrapTests(unittest.TestCase):
 
     def test_missing_binary_requests_authenticated_bridge_update_without_exporting_token(self):
         connection = FakeConnection("127.0.0.1", 18950)
+
+        def bridge_update(host, port, timeout):
+            self.path.parent.mkdir(parents=True)
+            self.path.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+            self.path.chmod(0o755)
+            return connection
+
         with patch.dict(
             os.environ,
             {"HOME": str(self.home), "BRIDGE_PORT": "18950", "CONTENT_STUDIO_BRIDGE_TOKEN": ""},
         ):
             resolved = llm_hub._ensure_agent_ytdlp_ready(
                 token_reader=lambda: TOKEN,
-                connection_factory=lambda host, port, timeout: connection,
+                connection_factory=bridge_update,
             )
         self.assertEqual(resolved, str(self.path))
         self.assertEqual(connection.host, "127.0.0.1")

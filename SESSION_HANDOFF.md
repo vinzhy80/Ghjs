@@ -1873,3 +1873,11 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Perbaikan: Bridge kini memanggil `ensureYtDlpReady()` sebelum endpoint pencarian YouTube atau download; proses installer dijalankan terpisah, Bridge memverifikasi `--version`, lalu Python search/download hanya dapat berjalan dengan binary executable yang sudah tersedia. Python engine menolak binary hilang secara eksplisit dan tidak menjalankan updater sendiri.
 - Tes baru memastikan updater tidak dipanggil dari proses Python search/download, serta Bridge meng-update sekali ketika binary belum ada dan melewati update saat binary sudah tersedia. Tes existing memeriksa argumen cookies tetap dikirim ke search dan download tanpa mengekspos nilai cookie.
 - Status fase tetap IN PROGRESS / NOT ACCEPTED sampai exact-head CI + emulator membuktikan implementasi, dan YouTube search/download tetap wajib menghasilkan video ID serta file nyata tanpa status challenge.
+
+
+## 11 Desember 2026 — agent-tool yt-dlp bootstrap terhubung ke Bridge
+
+- Audit pemanggilan menemukan tool `search_stock_media` di `engine/llm_hub.py` menjalankan `search_media()` langsung dalam proses Agent Hub, tidak melalui endpoint media Bridge UI. Tanpa jembatan tambahan, pencarian video pertama dapat gagal jika yt-dlp belum terpasang.
+- Commit `8c0c968` menambahkan `_ensure_agent_ytdlp_ready()`: memeriksa binary lokal; bila belum ada, mengambil token satu-kali melalui reader yang sama di modul `__main__` operator, lalu POST ke `127.0.0.1:<BRIDGE_PORT>/media/update-ytdlp` memakai header Bearer. Bridge menjalankan updater di proses terpisah, memverifikasi versi, dan menyimpan executable. Token tetap di pipe/cache modul, bukan environment, argv, log atau yt-dlp.
+- Commit `e3a4431` memperbaiki regex validasi versi setelah uji mengungkap escape berlebih. Tes selanjutnya mengungkap fixture sukses Bridge harus mensimulasikan pemasangan file executable; pemeriksaan runtime yang menolak sukses tanpa binary tetap dipertahankan.
+- Fase 0 masih **IN PROGRESS / NOT ACCEPTED**. YouTube search/download tetap belum lulus karena CI egress menerima bot challenge; opsi cookie pengguna masih harus diuji pada exact-head emulator.
