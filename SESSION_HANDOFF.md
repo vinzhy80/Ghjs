@@ -1612,3 +1612,10 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Regression updates/addition: curl transport policy, updater metadata, Wikimedia, stock worker and URL validator tests. Current exact-head execution pending.
 - Next: run Engine Tests and emulator acceptance on new commit, confirm Termux curl exists, read JUnit + full logcat. Scudo is not closed until the updated device test demonstrates no recurrence.
 - Previous emulator pass 7/7 at head `3667a648` is valid for that older test head only. Automatic stock-router change at `1600227b` still awaits its own emulator evidence. Phase 0 NOT ACCEPTED, no APK release.
+
+
+## Checkpoint addendum — minimum-size atomicity
+
+- Stock-worker now forwards min_bytes=1024 into the shared curl staging transport. The minimum-size check occurs before os.replace, so short media cannot overwrite a previous valid file.
+- New regressions verify max_bytes/min_bytes propagation and that a too-short staged download is removed while the previous target is preserved.
+- This corrective patch awaits exact-head Engine and emulator verification. See LOG_CHECKPOINT.md for this batch's current gate.

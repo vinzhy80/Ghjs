@@ -122,10 +122,13 @@ def _curl_request(url: str, *, headers: Optional[dict] = None,
 
 
 def _curl_download(url: str, destination: Path, *, headers: Optional[dict] = None,
-                   timeout: float = 60, max_bytes: int = 64 * 1024 * 1024) -> int:
+                   timeout: float = 60, max_bytes: int = 64 * 1024 * 1024,
+                   min_bytes: int = 1) -> int:
     """Download through the public-IP-pinning proxy and atomically publish."""
     if not isinstance(max_bytes, int) or max_bytes < 1:
         raise ValueError("Batas ukuran unduhan tidak valid")
+    if not isinstance(min_bytes, int) or min_bytes < 1 or min_bytes > max_bytes:
+        raise ValueError("Batas minimum ukuran unduhan tidak valid")
     from engine.public_network import resolve_public_http_target
     resolve_public_http_target(url)
     curl_bin = shutil.which("curl")
@@ -151,8 +154,8 @@ def _curl_download(url: str, destination: Path, *, headers: Optional[dict] = Non
             detail = (result.stderr or result.stdout or b"curl download failed").decode("utf-8", errors="replace").strip()[:300]
             raise RuntimeError(f"Unduhan HTTP gagal (curl exit {result.returncode}): {detail}")
         size = staged.stat().st_size if staged.exists() else 0
-        if size <= 0:
-            raise RuntimeError("Unduhan HTTP menghasilkan file kosong")
+        if size < min_bytes:
+            raise RuntimeError("Ukuran unduhan terlalu kecil")
         if size > max_bytes:
             raise RuntimeError("Unduhan HTTP melampaui batas ukuran")
         with staged.open("rb+") as stream:

@@ -143,19 +143,14 @@ MAX_STOCK_ASSET_BYTES = 512 * 1024 * 1024
 
 def _download(url: str, dest: str, timeout: int = 90,
               max_bytes: int = MAX_STOCK_ASSET_BYTES) -> None:
-    """Download public stock media with shared curl + pinned egress proxy."""
+    """Download public stock media with minimum-size check before atomic publish."""
     if not isinstance(max_bytes, int) or max_bytes < 1024:
         raise ValueError("Batas ukuran unduhan media tidak valid")
     from engine.media_fetcher import _download_file
-    _download_file(url, Path(dest), timeout=timeout, max_bytes=max_bytes)
-    try:
-        total = os.path.getsize(dest)
-    except OSError as exc:
-        raise RuntimeError("File hasil unduhan stok tidak dapat dibaca") from exc
-    if total < 1024:
-        raise RuntimeError("Ukuran unduhan terlalu kecil")
-    if total > max_bytes:
-        raise RuntimeError("Unduhan media melampaui batas ukuran")
+    _download_file(
+        url, Path(dest), timeout=timeout,
+        max_bytes=max_bytes, min_bytes=1024,
+    )
 
 
 

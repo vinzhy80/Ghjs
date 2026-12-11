@@ -33,21 +33,18 @@ class StockWorkerDownloadSecurityTests(unittest.TestCase):
         self.assertEqual(self.dest.read_bytes(), b"last-good-asset")
 
     def test_oversize_failure_preserves_previous_asset(self):
-        def fake_download(_url, target, **_kwargs):
-            Path(target).write_bytes(b"x" * 4097)
-
-        with patch("engine.media_fetcher._download_file", side_effect=fake_download):
+        with patch("engine.media_fetcher._download_file", side_effect=RuntimeError("Unduhan HTTP melampaui batas ukuran")) as download:
             with self.assertRaisesRegex(RuntimeError, "melampaui batas"):
                 stock_worker._download("https://cdn.example.org/asset.mp4", str(self.dest), max_bytes=4096)
+        self.assertEqual(download.call_args.kwargs["max_bytes"], 4096)
+        self.assertEqual(download.call_args.kwargs["min_bytes"], 1024)
         self.assertEqual(self.dest.read_bytes(), b"last-good-asset")
 
-    def test_too_short_download_preserves_previous_asset(self):
-        def fake_download(_url, target, **_kwargs):
-            Path(target).write_bytes(b"short")
-
-        with patch("engine.media_fetcher._download_file", side_effect=fake_download):
+    def test_too_short_download_is_rejected_before_publication(self):
+        with patch("engine.media_fetcher._download_file", side_effect=RuntimeError("Ukuran unduhan terlalu kecil")) as download:
             with self.assertRaisesRegex(RuntimeError, "terlalu kecil"):
                 stock_worker._download("https://cdn.example.org/asset.mp4", str(self.dest))
+        self.assertEqual(download.call_args.kwargs["min_bytes"], 1024)
         self.assertEqual(self.dest.read_bytes(), b"last-good-asset")
 
 

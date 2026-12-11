@@ -37,3 +37,10 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 - Fase 0: IN PROGRESS / NOT ACCEPTED.
 - Fase 1: belum diizinkan.
 - APK rilis: ditunda sampai seluruh alur produk benar-benar layak.
+
+
+## Checkpoint addendum — minimum-size atomicity
+
+- Stock-worker now forwards min_bytes=1024 into the shared curl staging transport. The minimum-size check occurs before os.replace, so short media cannot overwrite a previous valid file.
+- New regressions verify max_bytes/min_bytes propagation and that a too-short staged download is removed while the previous target is preserved.
+- This corrective patch awaits exact-head Engine and emulator verification. See LOG_CHECKPOINT.md for this batch's current gate.

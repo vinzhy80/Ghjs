@@ -1366,3 +1366,10 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Prior auto-router CI: head `1600227b` Engine Tests success (run `48676942557`); emulator `48676942465` remained in instrumentation at last query. Docs-head emulator `48677159475` remained in instrumentation; docs-head Engine run `48677159497` success. Do not infer run results from pending status.
 - Required acceptance after this commit: exact-head Engine Tests; emulator updater + controlled W3C download + stock resolve path; inspect complete JUnit/logcat and confirm no Scudo/corrupted chunk/SIGABRT. Also confirm `curl` is actually available in the installed Termux bootstrap. No Python TLS fallback.
 - Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 unauthorized. No release APK. No numeric readiness claim.
+
+
+## Checkpoint addendum — minimum-size atomicity
+
+- Stock-worker now forwards min_bytes=1024 into the shared curl staging transport. The minimum-size check occurs before os.replace, so short media cannot overwrite a previous valid file.
+- New regressions verify max_bytes/min_bytes propagation and that a too-short staged download is removed while the previous target is preserved.
+- This corrective patch awaits exact-head Engine and emulator verification. See LOG_CHECKPOINT.md for this batch's current gate.

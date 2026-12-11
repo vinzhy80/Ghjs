@@ -78,6 +78,25 @@ class MediaFetcherCurlTransportTests(unittest.TestCase):
             self.assertEqual(target.read_bytes(), b"previous")
             self.assertFalse(list(Path(tmp).glob(".media.mp4.curl-*.part")))
 
+    def test_minimum_size_is_checked_before_atomic_replace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "asset.bin"
+            target.write_bytes(b"previous")
+
+            def fake_run(args, **_kwargs):
+                Path(args[args.index("--output") + 1]).write_bytes(b"short")
+                return subprocess.CompletedProcess(args, 0, stdout=b"", stderr=b"")
+
+            with patch("engine.public_network.resolve_public_http_target", return_value=(urlsplit("https://cdn.example.org/file"), "93.184.216.34")), \
+                 patch.object(media_fetcher.shutil, "which", return_value="/usr/bin/curl"), \
+                 patch.object(media_fetcher, "PublicEgressProxy", return_value=FakeProxy()), \
+                 patch.object(media_fetcher.subprocess, "run", side_effect=fake_run):
+                with self.assertRaisesRegex(RuntimeError, "terlalu kecil"):
+                    media_fetcher._curl_download("https://cdn.example.org/file", target, max_bytes=4096, min_bytes=1024)
+
+            self.assertEqual(target.read_bytes(), b"previous")
+            self.assertFalse(list(Path(tmp).glob(".asset.bin.curl-*.part")))
+
     def test_private_ip_rejected_before_curl_runs(self):
         with patch("engine.public_network.resolve_public_http_target", side_effect=ValueError("URL non-publik")), \
              patch.object(media_fetcher.shutil, "which") as which, \
