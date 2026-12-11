@@ -776,6 +776,8 @@ def cmd_voice_generate(
         if not isinstance(audio, dict):
             raise ValueError("Metadata audio proyek tidak valid")
         audio["vo_file"] = rel_path
+        # A newly generated TTS becomes the canonical source for any later mastering.
+        audio["vo_source_file"] = rel_path
 
         # Sinkronisasi durasi scene terhadap panjang voiceover.
         if scenes:

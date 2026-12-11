@@ -23,7 +23,11 @@ class StudioCliTtsBridgeTests(unittest.TestCase):
                     {"narration": "one two", "duration": 2.5},
                     {"narration": "three four five six", "duration": 4.0},
                 ],
-                "audio": {"vo_file": None, "bgm_volume": 0.18},
+                "audio": {
+                    "vo_file": "audio/vo_master_podcast.mp3",
+                    "vo_source_file": "audio/tts_old.mp3",
+                    "bgm_volume": 0.18,
+                },
             }
             saved = []
             response = {
@@ -67,6 +71,7 @@ class StudioCliTtsBridgeTests(unittest.TestCase):
             )
             subprocess_run.assert_not_called()
             self.assertEqual(saved[-1]["audio"]["vo_file"], "audio/tts_123.mp3")
+            self.assertEqual(saved[-1]["audio"]["vo_source_file"], "audio/tts_123.mp3")
             self.assertEqual(saved[-1]["stage"], "audio")
             self.assertEqual(sum(s["duration"] for s in saved[-1]["scenes"]), 12.5)
             ui_sync.assert_called_once_with("project", "demo")
