@@ -193,6 +193,7 @@ jobs:
           echo "Firebase Test Lab target: model=$DEVICE_MODEL, Android=$OS_VERSION"
           mkdir -p artifacts
           set -o pipefail
+          set +e
           gcloud firebase test android run \
             --type instrumentation \
             --app "$APP_APK" \
@@ -206,6 +207,64 @@ jobs:
             --results-history-name "ContentStudio physical device acceptance" \
             --client-details matrixLabel="ContentStudio-physical-device-acceptance" \
             2>&1 | tee artifacts/firebase-test-lab.log
+          TEST_LAB_EXIT=${PIPESTATUS[0]}
+          set -e
+
+          # Firebase prints a console URL for its raw GCS result directory. Copy
+          # the JUnit XML, logcat, video and per-test diagnostics into this run's
+          # artifact even when the instrumentation command returns exit code 10.
+          RESULTS_BROWSER_URL="$(sed -nE 's/.*Raw results will be stored in your GCS bucket at \[([^]]+)\].*/\1/p' artifacts/firebase-test-lab.log | tail -n 1)"
+          RESULTS_GCS_URI="$(python - "$RESULTS_BROWSER_URL" <<'PY'
+          import re
+          import sys
+          from urllib.parse import unquote, urlparse
+
+          parsed = urlparse(sys.argv[1].strip())
+          prefix = "/storage/browser/"
+          if (
+              parsed.scheme != "https"
+              or parsed.netloc != "console.developers.google.com"
+              or not parsed.path.startswith(prefix)
+          ):
+              raise SystemExit(0)
+          parts = [
+              unquote(part)
+              for part in parsed.path[len(prefix):].strip("/").split("/")
+              if part
+          ]
+          if len(parts) < 2 or not re.fullmatch(r"test-lab-[a-z0-9-]+", parts[0]):
+              raise SystemExit(0)
+          if any(not re.fullmatch(r"[A-Za-z0-9_.:-]+", part) for part in parts[1:]):
+              raise SystemExit(0)
+          print("gs://" + "/".join(parts) + "/")
+          PY
+          )"
+          RESULTS_COPY_EXIT=127
+          if [ -n "$RESULTS_GCS_URI" ]; then
+            printf '%s\n' "$RESULTS_GCS_URI" > artifacts/firebase-results-uri.txt
+            set +e
+            gcloud storage cp --recursive "$RESULTS_GCS_URI" artifacts/firebase-test-lab-results/ \
+              2>&1 | tee artifacts/firebase-results-download.log
+            RESULTS_COPY_EXIT=${PIPESTATUS[0]}
+            set -e
+            if [ "$RESULTS_COPY_EXIT" -eq 0 ]; then
+              echo "Raw Firebase Test Lab results copied into the workflow artifact."
+            else
+              echo "::warning::Could not copy raw Firebase Test Lab results from GCS (exit=$RESULTS_COPY_EXIT)."
+            fi
+          else
+            echo "Firebase did not provide a parseable raw GCS result URL." \
+              | tee artifacts/firebase-results-download.log
+          fi
+
+          printf 'firebase_test_exit=%s\nresults_copy_exit=%s\n' \
+            "$TEST_LAB_EXIT" "$RESULTS_COPY_EXIT" > artifacts/firebase-results-summary.txt
+          if [ "$TEST_LAB_EXIT" -ne 0 ]; then
+            exit "$TEST_LAB_EXIT"
+          fi
+          if [ "$RESULTS_COPY_EXIT" -ne 0 ]; then
+            exit "$RESULTS_COPY_EXIT"
+          fi
 
       - name: Upload device acceptance evidence and debug test artifacts
         if: always()
@@ -214,6 +273,10 @@ jobs:
           name: android-device-acceptance-evidence
           path: |
             artifacts/firebase-test-lab.log
+            artifacts/firebase-results-download.log
+            artifacts/firebase-results-uri.txt
+            artifacts/firebase-results-summary.txt
+            artifacts/firebase-test-lab-results/**
             artifacts/openrouter-free-live.json
             artifacts/openrouter-free-live.stderr
             android/app/build/outputs/apk/debug/app-debug.apk

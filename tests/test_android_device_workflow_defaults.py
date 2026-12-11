@@ -63,6 +63,17 @@ class AndroidDeviceWorkflowDefaultsTests(unittest.TestCase):
         self.assertIn("gcloud firebase test android run", workflow)
         self.assertIn("LIVE_PROVIDER_AVAILABLE", workflow)
 
+    def test_firebase_raw_results_are_archived_even_when_instrumentation_fails(self):
+        workflow = Path(".github/workflows/android-device-acceptance.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("TEST_LAB_EXIT=${PIPESTATUS[0]}", workflow)
+        self.assertIn("gcloud storage cp --recursive", workflow)
+        self.assertIn("artifacts/firebase-test-lab-results/", workflow)
+        self.assertIn("firebase-results-summary.txt", workflow)
+        self.assertIn('exit "$TEST_LAB_EXIT"', workflow)
+        self.assertIn('exit "$RESULTS_COPY_EXIT"', workflow)
+
 
 if __name__ == "__main__":
     unittest.main()
