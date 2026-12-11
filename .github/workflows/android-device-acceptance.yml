@@ -10,6 +10,12 @@ on:
       - test/phase0-live-provider-ui-acceptance-20261210
     paths:
       - ".github/workflows/android-device-acceptance.yml"
+      - "android/app/src/main/java/com/contentstudio/app/runtime/LinuxRuntimeManager.kt"
+      - "android/app/src/androidTest/java/com/contentstudio/app/runtime/MediaAcquisitionAcceptanceTest.kt"
+      - "engine/media_fetcher.py"
+      - "engine/egress_proxy.py"
+      - "engine/public_network.py"
+      - "android/scripts/run-physical-device-acceptance.sh"
   workflow_dispatch:
     inputs:
       device_model:
