@@ -14,6 +14,11 @@ class MediaDownloadUrlGuardTests(unittest.TestCase):
         with patch("engine.public_network.socket.getaddrinfo", side_effect=self.public_dns):
             self.assertEqual(media_fetcher._validate_media_download_url(url), url)
 
+    def test_accepts_youtube_watch_url_with_public_dns(self):
+        url = "https://www.youtube.com/watch?v=abcdefghijk"
+        with patch("engine.public_network.socket.getaddrinfo", side_effect=self.public_dns):
+            self.assertEqual(media_fetcher._validate_media_download_url(url), url)
+
     def test_accepts_public_ip_literal_without_dns_lookup(self):
         url = "https://93.184.216.34/video.mp4"
         with patch("engine.public_network.socket.getaddrinfo") as resolver:

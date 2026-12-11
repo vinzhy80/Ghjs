@@ -99,6 +99,7 @@ class MediaAcquisitionAcceptanceTest {
             val failures = mutableListOf<String>()
             val environmentSkips = mutableListOf<String>()
             var ytDlpReady = false
+            var youtubeVideoId: String? = null
             var downloadedProjectName: String? = null
             var downloadedLibraryPath: String? = null
             var scrapedAssetName: String? = null
@@ -134,9 +135,15 @@ class MediaAcquisitionAcceptanceTest {
                     val results = JSONArray(searchJson.readText(Charsets.UTF_8))
                     assertTrue("yt-dlp YouTube extractor returned no results", results.length() > 0)
                     val first = results.getJSONObject(0)
-                    assertTrue("yt-dlp result has no video ID", first.optString("id").isNotBlank())
+                    val videoId = first.optString("id")
+                    assertTrue("yt-dlp result has no video ID", videoId.isNotBlank())
+                    assertTrue(
+                        "yt-dlp result did not contain a valid 11-character YouTube video ID",
+                        Regex("^[A-Za-z0-9_-]{11}$").matches(videoId),
+                    )
                     assertTrue("yt-dlp result has no title", first.optString("title").isNotBlank())
                     assertTrue("yt-dlp returned the wrong source", first.optString("provider") == "yt-dlp")
+                    youtubeVideoId = videoId
                 } catch (error: Throwable) {
                     val detail = search.output + "\n" + (error.message ?: "")
                     if (isRecoverableYtDlpBotChallenge(search.exitCode, detail)) {
@@ -150,49 +157,55 @@ class MediaAcquisitionAcceptanceTest {
                     searchJson.delete()
                 }
 
-                val downloadJson = File(paths.tmpDir, "media-download-$projectId.json")
-                downloadJson.delete()
-                val download = runInRuntime(
-                    context,
-                    """cd "${'$'}HOME/ContentStudio" &&
-                       python3 engine/media_fetcher.py download --url 'https://media.w3.org/2010/05/sintel/trailer.mp4' --project '$projectId' > "${downloadJson.absolutePath}"""".trimIndent(),
-                )
-                try {
-                    assertTrue("yt-dlp real-media download failed (exit=${download.exitCode}): ${download.output}", download.exitCode == 0)
-                    assertTrue("yt-dlp download returned no result JSON", downloadJson.isFile)
-                    val result = JSONObject(downloadJson.readText(Charsets.UTF_8))
-                    assertTrue("yt-dlp did not return status=ok: $result", result.optString("status") == "ok")
-                    val qa = result.optJSONObject("qa")
-                    assertNotNull("Downloaded media has no FFprobe QA result", qa)
-                    assertTrue("Downloaded media failed FFprobe QA: $qa", qa!!.optBoolean("passed"))
-                    val projectPath = result.optString("projectFile")
-                    assertTrue("yt-dlp result has no projectFile path", projectPath.isNotBlank())
-                    val projectFile = resolveStudioPath(studioRoot, projectPath)
-                    assertTrue(
-                        "Downloaded media was not copied into the expected project assets folder " +
-                            "(reported=$projectPath, resolved=${projectFile.absolutePath}, " +
-                            "exists=${projectFile.isFile}, bytes=${projectFile.length()}, " +
-                            "expected=${assetsDir.canonicalPath})",
-                        projectFile.isFile && projectFile.length() > 0L &&
-                            projectFile.parentFile?.canonicalFile == assetsDir.canonicalFile,
-                    )
-                    downloadedProjectName = projectFile.name
-
-                    val libraryPath = result.optString("file")
-                    if (libraryPath.isNotBlank()) downloadedLibraryPath = libraryPath
-                    val libraryFile = resolveStudioPath(studioRoot, libraryPath)
-                    val expectedLibraryDir = File(studioRoot, "library/media").canonicalFile
-                    assertTrue(
-                        "Downloaded media was not retained in the media library " +
-                            "(reported=$libraryPath, resolved=${libraryFile.absolutePath}, " +
-                            "exists=${libraryFile.isFile}, bytes=${libraryFile.length()})",
-                        libraryFile.isFile && libraryFile.length() > 0L &&
-                            libraryFile.parentFile?.canonicalFile == expectedLibraryDir,
-                    )
-                } catch (error: Throwable) {
-                    failures += "yt-dlp real-media download/QA/project-copy failed: ${error.message ?: error.javaClass.simpleName}"
-                } finally {
+                val videoId = youtubeVideoId
+                if (videoId.isNullOrBlank()) {
+                    failures += "YouTube download was not run because yt-dlp did not produce a verified video ID"
+                } else {
+                    val youtubeUrl = "https://www.youtube.com/watch?v=$videoId"
+                    val downloadJson = File(paths.tmpDir, "media-download-$projectId.json")
                     downloadJson.delete()
+                    val download = runInRuntime(
+                        context,
+                        """cd "${'$'}HOME/ContentStudio" &&
+                           python3 engine/media_fetcher.py download --url '$youtubeUrl' --project '$projectId' > "${downloadJson.absolutePath}""""".trimIndent(),
+                    )
+                    try {
+                        assertTrue("yt-dlp real YouTube download failed (exit=${download.exitCode}): ${download.output}", download.exitCode == 0)
+                        assertTrue("yt-dlp download returned no result JSON", downloadJson.isFile)
+                        val result = JSONObject(downloadJson.readText(Charsets.UTF_8))
+                        assertTrue("yt-dlp did not return status=ok: $result", result.optString("status") == "ok")
+                        val qa = result.optJSONObject("qa")
+                        assertNotNull("Downloaded media has no FFprobe QA result", qa)
+                        assertTrue("Downloaded media failed FFprobe QA: $qa", qa!!.optBoolean("passed"))
+                        val projectPath = result.optString("projectFile")
+                        assertTrue("yt-dlp result has no projectFile path", projectPath.isNotBlank())
+                        val projectFile = resolveStudioPath(studioRoot, projectPath)
+                        assertTrue(
+                            "Downloaded media was not copied into the expected project assets folder " +
+                                "(reported=$projectPath, resolved=${projectFile.absolutePath}, " +
+                                "exists=${projectFile.isFile}, bytes=${projectFile.length()}, " +
+                                "expected=${assetsDir.canonicalPath})",
+                            projectFile.isFile && projectFile.length() > 0L &&
+                                projectFile.parentFile?.canonicalFile == assetsDir.canonicalFile,
+                        )
+                        downloadedProjectName = projectFile.name
+
+                        val libraryPath = result.optString("file")
+                        if (libraryPath.isNotBlank()) downloadedLibraryPath = libraryPath
+                        val libraryFile = resolveStudioPath(studioRoot, libraryPath)
+                        val expectedLibraryDir = File(studioRoot, "library/media").canonicalFile
+                        assertTrue(
+                            "Downloaded media was not retained in the media library " +
+                                "(reported=$libraryPath, resolved=${libraryFile.absolutePath}, " +
+                                "exists=${libraryFile.isFile}, bytes=${libraryFile.length()})",
+                            libraryFile.isFile && libraryFile.length() > 0L &&
+                                libraryFile.parentFile?.canonicalFile == expectedLibraryDir,
+                        )
+                    } catch (error: Throwable) {
+                        failures += "yt-dlp real YouTube download/QA/project-copy failed: ${error.message ?: error.javaClass.simpleName}"
+                    } finally {
+                        downloadJson.delete()
+                    }
                 }
             } else {
                 failures += "YouTube search and yt-dlp download were not run because binary installation failed"
