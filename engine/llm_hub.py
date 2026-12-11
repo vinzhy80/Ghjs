@@ -1000,10 +1000,7 @@ def _execute_tool(name: str, args: Dict[str, Any], workspace: str = "") -> str:
             from engine.media_fetcher import search_media
             query = str(args.get("query") or "").strip()
             media_type = str(args.get("media_type") or "video")
-            if media_type == "video":
-                _emit_step("Memastikan yt-dlp siap melalui Bridge lokal...")
-                _ensure_agent_ytdlp_ready()
-            _emit_step(f"Mencari stok media: {query[:60]}")
+            _emit_step(f"Mencari stok media melalui provider yang tersedia: {query[:60]}")
             items = search_media(query, media_type, int(args.get("limit") or 6))
             if not items:
                 return f"[ERR] Tidak ada media stok yang cocok untuk '{query}'."

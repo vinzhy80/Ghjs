@@ -37,7 +37,7 @@ class MediaSearchFailureTests(unittest.TestCase):
              patch.object(media_fetcher, "_search_ytdlp", side_effect=RuntimeError("connection reset")), \
              patch.object(media_fetcher, "_log_step"):
             with self.assertRaisesRegex(RuntimeError, "ytdlp: connection reset"):
-                media_fetcher.search_media("forest footage", "video", 1)
+                media_fetcher.search_media("forest footage", "video", 1, source="ytdlp")
 
     def test_provider_error_does_not_discard_successful_results(self):
         good_item = {"provider": "wikimedia", "title": "Forest"}

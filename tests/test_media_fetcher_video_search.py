@@ -143,7 +143,22 @@ class VideoSearchProviderTests(unittest.TestCase):
         self.assertEqual(params["q"], ["forest river"])
         self.assertEqual(params["safesearch"], ["true"])
         self.assertEqual(params["per_page"], ["4"])
-        self.assertNotIn("secret-pixabay-key", captured["kwargs"].get("url", ""))
+        self.assertEqual(params["key"], ["secret-pixabay-key"])
+
+    def test_auto_video_search_falls_back_to_keyless_wikimedia_when_ytdlp_is_unavailable(self):
+        wikimedia_result = {
+            "id": "commons-200",
+            "provider": "wikimedia",
+            "type": "video",
+            "downloadUrl": "https://upload.wikimedia.org/video.webm",
+        }
+        with patch.object(media_fetcher, "_load_stock_keys", return_value=(None, None)), \
+             patch.object(media_fetcher, "_search_ytdlp", side_effect=RuntimeError("yt-dlp belum terpasang")), \
+             patch.object(media_fetcher, "_search_wikimedia_videos", return_value=[wikimedia_result]) as wikimedia, \
+             patch.object(media_fetcher, "_log_step"):
+            results = media_fetcher.search_media("nature footage", "video", 5)
+        self.assertEqual(results, [wikimedia_result])
+        wikimedia.assert_called_once_with("nature footage", 5)
 
     def test_auto_video_search_falls_back_to_keyless_wikimedia_when_youtube_is_blocked(self):
         wikimedia_result = {

@@ -610,7 +610,8 @@ def _search_wikimedia_videos(query: str, limit: int):
             "height": int(info.get("height") or 0),
             "durationSec": 0,
             "author": user,
-            "sourcePageUrl": "https://commons.wikimedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_")),
+            "credit": user or "Wikimedia Commons",
+            "source": "https://commons.wikimedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_")),
         })
     return results[:limit]
 
@@ -681,6 +682,8 @@ def _search_pexels_videos(query: str, limit: int, key: str, orientation: str = "
             "height": int(selected.get("height") or 0),
             "durationSec": int(video.get("duration") or 0),
             "author": str((video.get("user") or {}).get("name") or ""),
+            "credit": str((video.get("user") or {}).get("name") or "Pexels"),
+            "source": str(video.get("url") or ""),
             "sourcePageUrl": str(video.get("url") or ""),
         })
     return results[:limit]
@@ -751,6 +754,8 @@ def _search_pixabay_videos(query: str, limit: int, key: str):
             "height": int(selected.get("height") or 0),
             "durationSec": int(hit.get("duration") or 0),
             "author": str(hit.get("user") or ""),
+            "credit": str(hit.get("user") or "Pixabay"),
+            "source": str(hit.get("pageURL") or ""),
             "sourcePageUrl": str(hit.get("pageURL") or ""),
         })
     return results[:limit]

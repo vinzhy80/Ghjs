@@ -4064,6 +4064,10 @@ function saveMediaConfig(data) {
   return getMediaConfig();
 }
 
+function shouldEnsureYtDlpBeforeSearch(type, source) {
+  return String(type || 'video') === 'video' && String(source || 'auto') === 'ytdlp';
+}
+
 async function ensureYtDlpReady(runUpdate = updateYtdlp) {
   let installedPath = findExecutableYtDlpPath();
   if (installedPath) return installedPath;
@@ -4090,7 +4094,7 @@ async function searchMedia(body) {
   const orientation = String(body.orientation || 'all').trim();
   const limit = Math.max(1, Math.min(20, parseInt(body.limit || '8', 10)));
 
-  if (type === 'video' && (source === 'auto' || source === 'ytdlp')) {
+  if (shouldEnsureYtDlpBeforeSearch(type, source)) {
     await ensureYtDlpReady();
   }
 
@@ -5292,6 +5296,7 @@ module.exports = {
   findExecutableYtDlpPath,
   parseYtDlpVersionOutput,
   ensureYtDlpReady,
+  shouldEnsureYtDlpBeforeSearch,
   saveMediaConfig,
   withMediaKeysEnv,
   readJsonBody,

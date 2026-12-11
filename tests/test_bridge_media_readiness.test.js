@@ -16,6 +16,7 @@ const {
   findExecutableYtDlpPath,
   parseYtDlpVersionOutput,
   ensureYtDlpReady,
+  shouldEnsureYtDlpBeforeSearch,
 } = require('../android/app/src/main/assets/studio-bridge');
 
 test.after(() => {
@@ -89,4 +90,12 @@ test('Bridge updater version verification accepts only a single valid yt-dlp ver
   assert.throws(() => parseYtDlpVersionOutput(''), /versi yang valid/);
   assert.throws(() => parseYtDlpVersionOutput('yt-dlp 2026.12.08'), /versi yang valid/);
   assert.throws(() => parseYtDlpVersionOutput('2026.12.08 extra'), /versi yang valid/);
+});
+
+test('auto video search does not require yt-dlp before alternative providers are tried', () => {
+  assert.equal(shouldEnsureYtDlpBeforeSearch('video', 'auto'), false);
+  assert.equal(shouldEnsureYtDlpBeforeSearch('video', 'wikimedia'), false);
+  assert.equal(shouldEnsureYtDlpBeforeSearch('video', 'pexels'), false);
+  assert.equal(shouldEnsureYtDlpBeforeSearch('photo', 'ytdlp'), false);
+  assert.equal(shouldEnsureYtDlpBeforeSearch('video', 'ytdlp'), true);
 });
