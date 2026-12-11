@@ -603,3 +603,10 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 - Perbaikan: pertama jalankan client default yt-dlp tanpa `--extractor-args`. Jika respons spesifik client menunjukkan sign-in/bot challenge, HTTP 403, format tidak tersedia, atau file hasil gagal QA, coba fallback publik `mweb` lalu `ios_producer`. Client terakhir menggunakan format H.264/MP4; jika berhasil dengan format muxed yang lebih terbatas, tetap lebih baik daripada menganggap hasil kosong sebagai sukses. Jangan pakai `all`.
 - Cookie jar pengguna membatasi ke satu attempt default agar yt-dlp memilih client authenticated berdasarkan kebijakan resminya; tidak ada client override yang menimpa cookie. Search dan download berbagi urutan; tiap attempt download punya direktori staging terpisah sehingga file parsial dari client gagal tidak tercampur.
 - Tes deterministik menutup urutan client, cookie no-override, pencarian fallback dari bot challenge default ke mweb, proxy isolation, serta download path dengan cookie. Perangkat harus membuktikan hasil langsung, karena client publik dapat berubah atau diblokir oleh jaringan.
+
+
+## Checkpoint — 11 Desember 2026 — uji fallback client YouTube diperbaiki
+
+- Audit commit ea1da94 menemukan duplikasi test helper dan fake executable yang berisi escape newline literal ganda. Ini membuat tes tidak mewakili proses yt-dlp yang sebenarnya dan dapat menghasilkan false failure.
+- Tes pencarian diperbaiki menjadi deterministik: binary dummy executable hanya untuk validasi path, subprocess.run di-mock mengembalikan bot challenge pada default lalu JSON video valid pada client mweb; memeriksa proxy egress, urutan client dan respons video ID 11 karakter. Helper tests disederhanakan menjadi satu definisi masing-masing.
+- Logika produksi tetap unchanged pada koreksi ini; pengujian harus meluluskan sebelum menyatakan fallback berfungsi.

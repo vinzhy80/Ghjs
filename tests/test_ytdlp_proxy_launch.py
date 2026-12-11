@@ -1,5 +1,6 @@
 import contextlib
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -160,34 +161,58 @@ class YtDlpProxyLaunchTests(unittest.TestCase):
 
     def test_search_retries_mweb_after_default_client_bot_challenge(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            binary_dir = root / "bin"
+            binary_dir = Path(temp) / "bin"
             binary_dir.mkdir()
             fake = binary_dir / "yt-dlp"
-            attempts = root / "attempts.txt"
-            fake.write_text(
-                "#!/usr/bin/env python3\\n"
-                "import json, pathlib, sys\\n"
-                "args=sys.argv[1:]\\n"
-                "client='default'\\n"
-                "if '--extractor-args' in args: client=args[args.index('--extractor-args')+1].split('=')[-1]\\n"
-                "with pathlib.Path(" + repr(str(attempts)) + ").open('a') as stream: stream.write(client+'\\n')\\n"
-                "if client == 'default':\\n"
-                " print(\"ERROR: [youtube] Sign in to confirm you're not a bot\", file=sys.stderr)\\n"
-                " sys.exit(1)\\n"
-                "print(json.dumps({'id':'abcdefghijk','title':'Sintel QA','thumbnail':'https://i.ytimg.com/qa.jpg','duration':12,'uploader':'QA'}))\\n",
-                encoding="utf-8",
-            )
+            fake.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             fake.chmod(0o755)
-            with patch.object(media_fetcher, "_ensure_cache_bin", return_value=binary_dir), \\
-                 patch.object(media_fetcher, "_ytdlp_cookie_args", return_value=[]), \\
-                 patch.object(media_fetcher, "PublicEgressProxy", return_value=FakeProxy()), \\
+
+            calls = []
+            payload = {
+                "id": "abcdefghijk",
+                "title": "Sintel QA",
+                "thumbnail": "https://i.ytimg.com/qa.jpg",
+                "duration": 12,
+                "uploader": "QA",
+            }
+
+            def fake_run(args, **kwargs):
+                calls.append((list(args), dict(kwargs)))
+                if len(calls) == 1:
+                    return subprocess.CompletedProcess(
+                        args,
+                        1,
+                        stdout="",
+                        stderr="ERROR: [youtube] Sign in to confirm you're not a bot",
+                    )
+                return subprocess.CompletedProcess(
+                    args,
+                    0,
+                    stdout=json.dumps(payload) + "\n",
+                    stderr="",
+                )
+
+            with patch.object(media_fetcher, "_ensure_cache_bin", return_value=binary_dir), \
+                 patch.object(media_fetcher, "_ytdlp_cookie_args", return_value=[]), \
+                 patch.object(media_fetcher, "PublicEgressProxy", return_value=FakeProxy()), \
+                 patch.object(media_fetcher, "subprocess") as subprocess_mock, \
                  patch.object(media_fetcher, "_log_step"):
+                subprocess_mock.run.side_effect = fake_run
                 results = media_fetcher._search_ytdlp("Sintel QA", 1)
 
             self.assertEqual([row["id"] for row in results], ["abcdefghijk"])
-            self.assertEqual(attempts.read_text().splitlines(), ["default", "mweb"])
-
+            self.assertEqual(len(calls), 2)
+            first_args, first_kwargs = calls[0]
+            second_args, second_kwargs = calls[1]
+            self.assertNotIn("--extractor-args", first_args)
+            self.assertEqual(
+                second_args[second_args.index("--extractor-args") + 1],
+                "youtube:player_client=mweb",
+            )
+            self.assertTrue(first_args[first_args.index("--proxy") + 1].startswith("http://127.0.0.1:"))
+            self.assertEqual(first_kwargs["env"]["NO_PROXY"], "")
+            self.assertEqual(second_kwargs["env"]["NO_PROXY"], "")
+            self.assertEqual(second_kwargs["env"]["HTTP_PROXY"], "http://127.0.0.1:48123")
 
     def test_ytdlp_uses_current_defaults_then_supported_public_fallbacks(self):
         self.assertEqual(
@@ -206,23 +231,6 @@ class YtDlpProxyLaunchTests(unittest.TestCase):
             ),
             [("default", [])],
         )
-        self.assertEqual(
-            media_fetcher._ytdlp_player_client_attempts([]),
-            [
-                ("default", []),
-                ("mweb", ["--extractor-args", "youtube:player_client=mweb"]),
-                ("ios_producer", ["--extractor-args", "youtube:player_client=ios_producer"]),
-            ],
-        )
-
-    def test_ytdlp_keeps_authenticated_cookie_client_selection_under_yt_dlp_control(self):
-        self.assertEqual(
-            media_fetcher._ytdlp_player_client_attempts(
-                ["--cookies", "/private/home/.config/contentstudio/yt-dlp-cookies.txt"]
-            ),
-            [("default", [])],
-        )
-
 
 if __name__ == "__main__":
     unittest.main()
