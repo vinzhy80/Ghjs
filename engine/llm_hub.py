@@ -1204,6 +1204,20 @@ def _prefetch_url_context(user_prompt: str, cfg: Dict[str, Any]) -> Tuple[str, L
     return context, steps
 
 
+def _model_supports_reasoning_effort(
+    provider: str, model: str, cfg: Optional[Dict[str, Any]] = None
+) -> bool:
+    """Return True only when the selected model's config proves reasoning support."""
+    try:
+        model_info = pc.get_model(provider, model, cfg or {})
+    except Exception:
+        return False
+    if not isinstance(model_info, dict):
+        return False
+    capabilities = model_info.get("capabilities")
+    return bool(isinstance(capabilities, dict) and capabilities.get("reasoning") is True)
+
+
 def direct_chat(provider: str, model: str, handoff: Dict[str, Any], user_prompt: str,
                 attachments: Optional[List[str]] = None, effort: str = "medium",
                 max_tokens: int = 4096, tools: bool = True,
@@ -1246,7 +1260,9 @@ def direct_chat(provider: str, model: str, handoff: Dict[str, Any], user_prompt:
                 payload.setdefault("generationConfig", {})["thinkingConfig"] = {
                     "thinkingBudget": {"low": 1024, "medium": 4096, "high": 8192}[effort]
                 }
-        else:
+        elif _model_supports_reasoning_effort(provider, model, cfg):
+            # Reasoning is an optional model capability, not a universal
+            # OpenAI-compatible parameter. Do not send unsupported fields.
             payload["reasoning_effort"] = effort
 
     steps: List[str] = []

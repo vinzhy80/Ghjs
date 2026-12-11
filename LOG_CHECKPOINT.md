@@ -562,3 +562,10 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 
 - Engine run `48785131107` menjalankan 373 tes dan menemukan satu error pada tes heartbeat SSE. Implementasi membaca komentar dengan benar; fixture test mengodekan newline sebagai dua karakter literal (backslash + n), sehingga sentinel `[DONE]` tidak terpisah sebagai baris SSE.
 - Koreksi semua baris fixture heartbeat, blank separator, dan `[DONE]` menjadi newline aktual melalui escape Python `\\n`. Kode runtime tidak diubah.
+
+
+## Checkpoint — 11 Desember 2026 — reasoning_effort mengikuti kapabilitas model
+
+- Ketidaksesuaian ditemukan pada direct-chat payload: parameter `reasoning_effort` dikirim ke semua provider non-Gemini, walaupun katalog provider menyatakan kemampuan reasoning unknown/false. OpenRouter hanya mencantumkan `reasoning` pada model yang mendukungnya; router `openrouter/free` dan model umum dapat tidak mendukung parameter tersebut.
+- Perbaikan: hanya sertakan `reasoning_effort` bila `pc.get_model(...).capabilities.reasoning == true`. Model OpenRouter memakai bukti `supported_parameters`; endpoint custom default false dan dapat opt-in eksplisit dengan `custom.reasoning=true`. Model Gemini tetap memakai `thinkingConfig` khusus yang telah ada.
+- Tes baru mengunci fail-closed untuk custom/unknown, dan opt-in untuk model custom/OpenRouter yang menyatakan reasoning. Ini mencegah parameter opsional yang tidak didukung mengganggu chat normal.
