@@ -118,6 +118,11 @@ class ChatUiLocalProviderAcceptanceTest {
                                     .put("arguments", JSONObject().put("args", args).toString()))
                         val events = when (requestIndex) {
                             0 -> {
+                        fun eventStream(event: JSONObject): String = buildString {
+                            append("data: ").append(event).append('\n')
+                            append('\n')
+                            append("data: [DONE]").append('\n').append('\n')
+                        }
                                 val calls = JSONArray()
                                     .put(toolCall(0, "call_project_create", JSONArray()
                                         .put("project").put("create").put("--name").put(qaWorkspace).put("--ratio").put("9:16")))
@@ -134,7 +139,7 @@ class ChatUiLocalProviderAcceptanceTest {
                                         .put("index", 0)
                                         .put("delta", JSONObject().put("tool_calls", calls))
                                         .put("finish_reason", "tool_calls")))
-                                "data: ${event}\\n\\ndata: [DONE]\\n\\n"
+                                eventStream(event)
                             }
                             1 -> {
                                 val firstTurnMessages = JSONObject(requestBodies[1]).optJSONArray("messages")
@@ -167,7 +172,7 @@ class ChatUiLocalProviderAcceptanceTest {
                                         .put("index", 0)
                                         .put("delta", JSONObject().put("tool_calls", calls))
                                         .put("finish_reason", "tool_calls")))
-                                "data: ${event}\\n\\ndata: [DONE]\\n\\n"
+                                eventStream(event)
                             }
                             else -> {
                                 val event = JSONObject()
@@ -177,7 +182,7 @@ class ChatUiLocalProviderAcceptanceTest {
                                         .put("index", 0)
                                         .put("delta", JSONObject().put("content", "QA_REPLY_OK"))
                                         .put("finish_reason", null)))
-                                "data: ${event}\n\ndata: [DONE]\n\n"
+                                eventStream(event)
                             }
                         }
                         val bytes = events.toByteArray(StandardCharsets.UTF_8)
