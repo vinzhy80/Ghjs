@@ -1483,3 +1483,14 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - Exact-head PR Emulator run 48686724692 (Android 15 x86_64, source 03c55dc) successfully completed bootstrap archive download/verification and emulator APK assembly; instrumentation step is still running. No final JUnit/logcat outcome is available, and no media/TTS/FFmpeg/Chat UI/Gallery result is claimed yet.
 - Previous exact-head runs remain: 4dd08b7 push/PR Engine 48685951845/48685958360 SUCCESS for stock min_bytes wrapper fix; 2ee1b77 push/PR Engine 48686323518/48686333446 SUCCESS for TTS-to-mastering path fix; 03c55dc adds the source-metadata refresh and is now Engine-green.
 - Live OpenRouter step remains skipped because workflow input include_live_provider was not enabled. No external live-provider Chat UI/Master CLI acceptance is claimed. Physical ARM64 Firebase Test Lab has not been run. Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; release APK packaging deferred.
+
+
+## 11 December 2026 — stock ledger regression follow-up (PR #90)
+
+- Current main baseline is still `ce067d4e411948d68f4706f663eed83d253958a3`; PR #90 remains the single active integration path on `test/phase0-live-provider-ui-acceptance-20261210`, OPEN / UNMERGED. Latest head: `e3c44ad1520a7e212320dcf549f6824a8cd3e7a3`.
+- Exact Engine runs `48687473010` and `48687466212` on `1af637f` exposed two test errors (326 tests): workspace mock scope ended before the final ledger read, and ledger symlink open failure leaked raw `OSError(ELOOP)`. Both are now addressed: source fix `48ca4ccd` converts non-missing open errors into the fail-closed ledger `ValueError`; test fix `e3c44ad` keeps all workspace reads in scope and exercises concurrent writes of distinct assets under file lock.
+- Latest exact-head workflow runs for `e3c44ad`: Engine push `48687809339`, Engine PR `48687816490`, Emulator PR `48687816525`. All were QUEUED at checkpoint creation; no pass/fail is claimed yet.
+- Prior emulator run `48687473120` still used `1af637f` and was in Android instrumentation at the last query. It is not acceptance evidence for the current head. Earlier emulator runs on other SHAs remain historical only.
+- The current ledger contract is fail-closed: missing ledger is an empty list only when workspace exists; malformed/symlinked ledger is rejected without overwriting; exclusive flock protects read-modify-write; write uses a same-directory temp, file fsync, atomic replace and directory fsync; duplicate asset identity is rejected.
+- Still unaccepted: physical ARM64 behavior, live OpenRouter `:free` Chat UI + real tool execution, complete asset acquisition and scene assignment, TTS/mastering, real FFmpeg/FFprobe output, Gallery/MediaStore, playback/delete and app/Bridge restart. Emulator x86_64 is supplemental only.
+- Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; release APK deferred; numeric readiness scores retired.

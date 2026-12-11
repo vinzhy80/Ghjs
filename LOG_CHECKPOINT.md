@@ -172,3 +172,14 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 - Exact-head PR Emulator run 48686724692 (Android 15 x86_64, source 03c55dc) successfully completed bootstrap archive download/verification and emulator APK assembly; instrumentation step is still running. No final JUnit/logcat outcome is available, and no media/TTS/FFmpeg/Chat UI/Gallery result is claimed yet.
 - Previous exact-head runs remain: 4dd08b7 push/PR Engine 48685951845/48685958360 SUCCESS for stock min_bytes wrapper fix; 2ee1b77 push/PR Engine 48686323518/48686333446 SUCCESS for TTS-to-mastering path fix; 03c55dc adds the source-metadata refresh and is now Engine-green.
 - Live OpenRouter step remains skipped because workflow input include_live_provider was not enabled. No external live-provider Chat UI/Master CLI acceptance is claimed. Physical ARM64 Firebase Test Lab has not been run. Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; release APK packaging deferred.
+
+
+## Checkpoint — 11 Desember 2026 (Asia/Jakarta), stock ledger regression
+
+- Branch tunggal PR #90: `test/phase0-live-provider-ui-acceptance-20261210`; main baseline `ce067d4e411948d68f4706f663eed83d253958a3`; PR OPEN / UNMERGED. Latest head: `e3c44ad1520a7e212320dcf549f6824a8cd3e7a3`.
+- Kegagalan terdahulu pada `1af637f`: Engine PR/push `48687473010` / `48687466212`, Python 326 tests, dua error terkonfirmasi: test read di luar mocked workspace dan symlink `O_NOFOLLOW` melempar `ELOOP` mentah.
+- Perbaikan source: `48ca4ccd601b860f3214720315225a04bb459eba`; kegagalan open ledger selain FileNotFound sekarang dinormalisasi menjadi `ValueError` fail-closed. Perbaikan test: `e3c44ad1520a7e212320dcf549f6824a8cd3e7a3`; assertion round-trip tetap dalam scope mock, plus tes penulisan paralel untuk delapan aset berbeda.
+- CI exact head `e3c44ad`: Engine push `48687809339`, Engine PR `48687816490`, Emulator PR `48687816525`; ketiganya QUEUED saat checkpoint dibuat. Belum ada hasil yang dapat dinyatakan lulus.
+- Emulator `48687473120` masih menjalankan instrumentation pada head lama `1af637f`; tidak boleh dipakai untuk klaim acceptance current head.
+- Acceptance yang masih terbuka: physical ARM64, live provider `:free` melalui Chat UI + Master CLI, stok asset hingga scene assignment, TTS/mastering, FFmpeg/FFprobe, Gallery/MediaStore, playback/delete, restart/recovery. Emulator x86_64 bukan pengganti ARM64.
+- Fase 0: IN PROGRESS / NOT ACCEPTED. Fase 1 belum diotorisasi. APK rilis ditunda. Tidak ada progress score numerik.
