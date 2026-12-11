@@ -549,3 +549,10 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 - Bukti ARM64 pada head `ffbae182` menunjukkan OpenRouter API preflight sukses dengan model `:free` dan biaya generation `$0.00`, tetapi instrumentasi Chat UI gagal pada predicate yang menunggu token sukses selama 15 menit.
 - Predicate lama menggabungkan `!isStreaming` dan marker sukses. Bila provider sudah mengirim error dan `ChatController` menghentikan stream, tes tetap menunggu penuh tanpa mengungkap error yang sudah tersedia.
 - Perbaikan instrumentasi: konfirmasi prompt Home terkirim dan assistant placeholder streaming muncul; tunggu terminal state atau `errorMessage`; lalu sertakan error, live status, langkah agent, dan delapan pesan terakhir dalam assertion. Tidak mencetak API key. Kriteria keberhasilan produk (marker hasil agent + alur project/render/Gallery/session) tidak dilonggarkan.
+
+
+## Checkpoint — 11 Desember 2026 — OpenRouter SSE heartbeat dan mid-stream errors
+
+- Bukti resmi OpenRouter menyatakan SSE dapat mengirim komentar `:` seperti `OPENROUTER PROCESSING` sebagai keep-alive; event error setelah HTTP 200 dikirim sebagai data chunk berisi field `error` dan `finish_reason=error`. Parser `_post_sse` sebelumnya mengabaikan komentar dan melewatkan error chunk ke parser normal, yang dapat menghasilkan respons kosong/stream idle.
+- Perbaikan: komentar SSE kini memicu `[STEP]` progress ter-throttle (maks satu per 10 detik), diteruskan ke Bridge dan UI; error event ditransformasikan menjadi `HubError` sebelum diproses sebagai konten. Status HTTP 429 dipertahankan agar fallback otomatis dapat dijalankan; error provider generic memakai 502 yang retryable.
+- Aturan sama dipakai pada non-SSE JSON fallback agar event error tidak dianggap sukses. Tes baru meliputi keep-alive, error 502, rate-limit 429, dan error JSON fallback. Validasi berikutnya harus memastikan Engine Tests lulus dan live OpenRouter UI dapat mencapai terminal state.

@@ -409,10 +409,37 @@ def _post_json(provider: str, url: str, headers: Dict[str, str],
         raise HubError(0, f"Respons bukan JSON valid: {body[:200]}", provider)
 
 
+def _raise_if_stream_error(provider: str, event: Dict[str, Any]) -> None:
+    """Convert provider error chunks into a real failure, never an empty success."""
+    error = event.get("error")
+    choices = event.get("choices") or []
+    finish_reason = ""
+    if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+        finish_reason = str(choices[0].get("finish_reason") or "").strip().lower()
+
+    if isinstance(error, dict):
+        message = str(error.get("message") or error.get("detail") or "Provider melaporkan error saat streaming.")
+        raw_status = error.get("status") or error.get("http_status") or error.get("code")
+        try:
+            status = int(raw_status)
+        except (TypeError, ValueError):
+            code = str(raw_status or "").lower()
+            status = 429 if "rate" in code or "quota" in code else (
+                400 if "invalid" in code or "context" in code else 502
+            )
+        if status < 400 or status > 599:
+            status = 502
+        raise HubError(status, message[:500], provider)
+    if error:
+        raise HubError(502, str(error)[:500], provider)
+    if finish_reason == "error":
+        raise HubError(502, "Provider mengakhiri stream dengan finish_reason=error tanpa detail.", provider)
+
+
 def _post_sse(provider: str, url: str, headers: Dict[str, str],
               payload: Dict[str, Any], timeout: float = 300.0,
               terminal_check: Optional[Callable[[Dict[str, Any]], bool]] = None):
-    """Baca SSE dan tolak EOF tanpa penanda terminal provider."""
+    """Baca SSE, teruskan heartbeat provider, dan tolak EOF tanpa terminal event."""
     data = json.dumps(payload).encode("utf-8")
     send_headers = dict(headers)
     send_headers["Accept"] = "text/event-stream"
@@ -442,13 +469,26 @@ def _post_sse(provider: str, url: str, headers: Dict[str, str],
             except Exception:
                 raise HubError(0, f"Respons streaming tidak valid: {body[:200]}", provider)
             if isinstance(obj, dict):
+                _raise_if_stream_error(provider, obj)
                 yield obj
             return
 
         terminal_received = False
+        last_heartbeat_at = 0.0
         for raw in resp:
             line = raw.decode("utf-8", errors="replace").strip()
-            if not line or not line.startswith("data:"):
+            if not line:
+                continue
+            if line.startswith(":"):
+                # OpenRouter sends SSE comments while a model/provider is still
+                # processing. Relay a throttled progress event so Bridge's idle
+                # watchdog does not terminate a healthy in-flight generation.
+                now = time.monotonic()
+                if now - last_heartbeat_at >= 10.0:
+                    last_heartbeat_at = now
+                    _emit_step(f"{provider} masih memproses respons dari server.")
+                continue
+            if not line.startswith("data:"):
                 continue
             chunk = line[5:].strip()
             if chunk == "[DONE]":
@@ -461,6 +501,7 @@ def _post_sse(provider: str, url: str, headers: Dict[str, str],
             if not isinstance(obj, dict):
                 continue
 
+            _raise_if_stream_error(provider, obj)
             is_terminal = bool(terminal_check(obj)) if terminal_check else False
             if is_terminal:
                 terminal_received = True
