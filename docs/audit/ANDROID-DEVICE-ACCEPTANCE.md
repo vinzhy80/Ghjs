@@ -61,6 +61,8 @@ The script verifies the device ABI and rejects emulators, downloads/verifies the
 
 The live OpenRouter test is intentionally skipped in this local lane when no verified API key/model arguments are supplied. That skip is not a provider PASS: real provider Chat UI acceptance remains a separate open gate. The local lane still executes the physical runtime, yt-dlp/media acquisition, FFmpeg/FFprobe, TTS, Gallery and restart tests.
 
+For a real YouTube acquisition attempt, first open the installed Content Studio app and go to Settings → “Akses YouTube (opsional)” → “IMPOR COOKIES.TXT”. Select a Netscape-format cookies.txt exported from your own browser session. The app validates it and stores it in private app storage with mode 0600; it is not committed, logged, or sent to another service. Keep the same app data when running the USB instrumentation command so the imported cookie jar remains available. Never paste cookie contents into a GitHub issue, commit, test log, or chat. If the test receives a YouTube bot/sign-in challenge, treat acquisition as failed; a pass requires a verified video ID, download of that same video, successful FFprobe QA, and project/library/Gallery verification.
+
 The runner requires a phone to be physically attached to the computer executing it; it cannot run on a hosted GitHub Actions runner without a self-hosted machine and attached device.
 
 ## Honest acceptance gates
