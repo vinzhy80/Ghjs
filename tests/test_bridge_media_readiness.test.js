@@ -38,17 +38,15 @@ test('yt-dlp readiness checks the same canonical cache path used by media_fetche
   assert.equal(getMediaConfig().ytdlpReady, true);
 });
 
-test('Termux bin fallback is accepted only when yt-dlp is an executable regular file', () => {
-  // Start clean so the canonical cache from the preceding test cannot win lookup.
+test('a Termux-prefix yt-dlp binary is not reported ready when the engine does not use it', () => {
   fs.rmSync(path.join(home, '.cache'), { recursive: true, force: true });
-  const fallback = path.join(prefix, 'bin', 'yt-dlp');
-  fs.mkdirSync(path.dirname(fallback), { recursive: true });
-  fs.writeFileSync(fallback, Buffer.alloc(12000));
-  fs.chmodSync(fallback, 0o755);
+  const unusedFallback = path.join(prefix, 'bin', 'yt-dlp');
+  fs.mkdirSync(path.dirname(unusedFallback), { recursive: true });
+  fs.writeFileSync(unusedFallback, Buffer.alloc(12000));
+  fs.chmodSync(unusedFallback, 0o755);
 
-  assert.equal(findExecutableYtDlpPath(), fallback);
-  fs.chmodSync(fallback, 0o644);
   assert.equal(findExecutableYtDlpPath(), null);
+  assert.equal(getMediaConfig().ytdlpReady, false);
 });
 
 test('Bridge updater version verification accepts only a single valid yt-dlp version', () => {

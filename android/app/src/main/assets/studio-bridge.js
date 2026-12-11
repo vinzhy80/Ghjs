@@ -4013,11 +4013,10 @@ function isExecutableFile(filePath, minimumBytes = 1) {
 }
 
 function findExecutableYtDlpPath() {
-  const candidates = [
-    path.join(HOME_DIR, '.cache', 'bin', 'yt-dlp'),
-    path.join(PREFIX_DIR, 'bin', 'yt-dlp'),
-  ];
-  return candidates.find((candidate) => isExecutableFile(candidate, 10000)) || null;
+  // media_fetcher._ensure_cache_bin() and every caller use this canonical path.
+  // A package at PREFIX/bin is not usable by the current media-fetcher flow.
+  const candidate = path.join(HOME_DIR, '.cache', 'bin', 'yt-dlp');
+  return isExecutableFile(candidate, 10000) ? candidate : null;
 }
 
 function parseYtDlpVersionOutput(output) {
