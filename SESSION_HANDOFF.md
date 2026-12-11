@@ -1391,3 +1391,643 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; APK release deferred; numeric progress/readiness scores retired.
 - Next: verify post-merge run `48451567941` reaches terminal SUCCESS; execute the full instrumentation suite on ARM64 when Test Lab quota or a local QA device is available; separately execute live free-provider and stock asset → scene assignment → TTS → render/Gallery acceptance; inspect raw artifacts before acceptance.
 
+
+
+## Checkpoint — 10 December 2026 (PR #90; crash-resilient continuation)
+
+- Product baseline at branch creation: `main@ce067d4e411948d68f4706f663eed83d253958a3`. Active work branch: `test/phase0-live-provider-ui-acceptance-20261210`. Latest verified branch checkpoint before this handoff update: `69bb22092d486a35b496bc4e5316ff6abb30ea14`.
+- PR #90: https://github.com/vinzhy80/Ghjs/pull/90 — open, not merged. Scope: connect the live zero-cost provider preflight to a physical Android instrumentation test that drives Home Chat UI → real OpenRouter free model → Master CLI project creation/script save/three-scene split → streamed response → persisted Bridge session.
+- Added `OpenRouterFreeChatUiAcceptanceTest.kt`. The test selects the exact model returned by the live preflight, disables external fallback, sends the prompt via the Home UI, verifies project metadata/script/scene output and persisted chat history, and restores provider settings plus removes QA workspace/session afterward.
+- Updated `verify_openrouter_free_live.py` to select only models with explicit catalog evidence of both zero prompt/completion prices and `tools` capability. Added regression coverage for missing/unsupported capability, paid model rejection, nonzero actual cost, and provider HTTP 402 behavior.
+- Updated `.github/workflows/android-device-acceptance.yml` so it validates Firebase and OpenRouter credentials, runs live zero-cost verification before Firebase Test Lab, and passes the exact verified free model plus credential to instrumentation. Added a deterministic workflow contract test.
+- Exact-head CI on `69bb22092d486a35b496bc4e5316ff6abb30ea14`: push run [48453131342](https://github.com/vinzhy80/Ghjs/actions/runs/48453131342) **SUCCESS** and pull-request run [48453139381](https://github.com/vinzhy80/Ghjs/actions/runs/48453139381) **SUCCESS**. Both Python/Node regression and Android Kotlin/JVM/instrumentation-source compilation jobs completed successfully. This is source/CI evidence only; no device execution occurred in these runs.
+- Prior independent live OpenRouter proof: [run 48310129918](https://github.com/vinzhy80/Ghjs/actions/runs/48310129918) returned non-empty output at actual cost USD 0, selected a `:free` model, and used an alternative from the supplied free fallback chain. It was a provider API check, not a Chat UI test. The new tool-capability filter must be exercised again by the integrated Android workflow before claiming current provider acceptance.
+- Physical Android test remains NOT RUN / NOT ACCEPTED. Last recorded Firebase failure was `TEST_QUOTA_EXCEEDED` before device allocation. Therefore no current evidence yet for ARM64 bootstrap execution, Android FFmpeg/FFprobe, full video production, MediaStore/Gallery playback, app/Bridge restart, or live provider UI execution.
+- Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Phase 1 remains unauthorized. Release APK packaging remains deferred.
+- Communication/resumption rule requested by the owner: provide a visible update before and after every meaningful batch; record durable checkpoints in this file during the work, not only at session end. On any resumed session, verify this checkpoint against current GitHub state before continuing.
+- Next executable action: inspect whether the exact-head CI remains green on the latest documentation-updated PR head; then resolve/execute the physical ARM64 acceptance lane using Firebase when quota permits. If Firebase is still unavailable, use an actual local ARM64 Android device if one is connected; never treat CI compilation or Test Lab quota refusal as a device test result.
+
+
+## 10 December 2026 — Cloud Android Emulator acceptance lane (PR #90)
+
+- Branch checkpoint before this handoff append: `0895cccd982b02652f097f6e25c57ae73132b0fd`; PR #90 remains open and unmerged.
+- Added `.github/workflows/android-emulator-acceptance.yml`: pull-request and manual workflow for Android API 35 / x86_64 cloud emulator. It downloads the pinned x86_64 Termux bootstrap through the repository checksum-verifying script, builds test-only debug/instrumentation APKs, and runs the shared Android instrumentation suite without Firebase Test Lab.
+- Added an opt-in Gradle property `contentStudioEnableX86_64EmulatorAbi`. Default builds retain `arm64-v8a` only; x86_64 is included only when the emulator workflow explicitly sets the property. No release APK was produced.
+- Updated `DeviceAcceptanceTest` to validate the expected Termux architecture supplied through instrumentation arguments. Emulator run expects `x86_64`; Firebase physical-device workflow now explicitly passes `aarch64`. This keeps the physical lane's ARM64 requirement intact.
+- Added deterministic Python tests for the emulator workflow, optional live-provider gate, ABI isolation, and architecture assertion. Corrected one overly broad string assertion after the first pre-fix run.
+- Exact current-head Engine Tests run `48455560708`: Python syntax/unit + Node/Bridge checks SUCCESS; Kotlin/JVM/instrumentation-source job was still IN PROGRESS at this checkpoint.
+- Exact current-head Android Emulator Acceptance run `48455560743`: Java/Python setup, Android SDK install, and x86_64 bootstrap download/checksum SUCCESS; emulator-only APK build was IN PROGRESS. No Android emulator instrumentation result was available yet. Earlier run `48455520521` was automatically cancelled when the branch advanced; it is not a test failure.
+- The live OpenRouter Chat UI test is an explicit manual opt-in in the emulator workflow to avoid consuming free-provider quota on every PR. Standard PR automation excludes only that external-provider test while running deterministic Chat UI/CLI, Android runtime, FFmpeg/render, Gallery, TTS, and restart instrumentation.
+- Emulator x86_64 results are supplemental. Physical POCO F3 / ARM64 runtime acceptance remains OPEN and cannot be inferred from emulator or compile evidence.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED. Phase 1 remains unauthorized. Release APK packaging remains deferred.
+- Next action: inspect the exact-head Kotlin and emulator build results; execute and repair the emulator instrumentation failures, then use the manual live-provider gate where appropriate. Keep physical ARM64 acceptance separate.
+
+
+### 10 December 2026 — Emulator lane CI correction and compile verification
+
+- Updated the emulator-runner script to invoke the Gradle wrapper at `./android/gradlew` from repository root. Added a static regression assertion that both instrumentation invocations use this path. Commits: workflow fix `a46a11faa2a9f840ca04538caf196332222925e2`; test guard `4520578bee7c1a072afa2d6ee8d0320589a8c57e`.
+- Exact current code head `4520578bee7c1a072afa2d6ee8d0320589a8c57e`; PR #90 remains open/unmerged and mergeable at the last metadata check.
+- Exact-head Engine Tests PR run `48455820507`: **SUCCESS**. Python syntax/unit tests and Node/Bridge checks passed; Android Kotlin production compile, JVM unit tests, and instrumentation-source compile also passed. No release APK packaging.
+- Exact-head Android Emulator Acceptance run `48455820449`: Android SDK setup and x86_64 Termux bootstrap checksum verification **SUCCESS**; emulator-only debug/instrumentation APK assembly remained **IN PROGRESS** at this checkpoint. The emulator itself had not started the instrumentation suite yet, so no emulator runtime result is claimed.
+- Earlier run `48455560743` was cancelled automatically when the branch advanced during APK assembly; it is not a test failure and did not execute instrumentation.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED. Emulator evidence will not substitute for physical POCO F3 ARM64 acceptance. Phase 1 remains unauthorized; release APK packaging remains deferred.
+- Next: inspect completion of run `48455820449`; repair any build/bootstrap/instrumentation failure with a focused regression, and preserve the physical-device ARM64 gate separately.
+
+
+### 10 December 2026 — PR #90 exact-head emulator evidence verified
+
+- Current PR #90 head at verification: `f550aee87085e88977e58f5dc801c4cab9edee37`; base: `main@ce067d4e411948d68f4706f663eed83d253958a3`; PR remains OPEN, UNMERGED, and GitHub reports it mergeable. PR: https://github.com/vinzhy80/Ghjs/pull/90.
+- Exact-head Engine Tests pull-request run `48490273070` and push run `48490266101`: SUCCESS. Python/unit, Node/Bridge, Kotlin production/JVM and instrumentation-source compile jobs completed successfully.
+- Exact-head Android Emulator Acceptance run `48490273106`: SUCCESS on Android API 35 x86_64 emulator. Build, bootstrap checksum verification, and instrumentation completed. JUnit artifact `16375176797` contains 7 test cases, 0 failures, 0 errors, 0 skipped; all seven are individually PASSED: local-provider Chat UI/session persistence; cleartext policy; bootstrap + FFmpeg/FFprobe render + Gallery publish; Gallery/file persistence after app restart; Bridge restart recovery; Edge neural TTS muxed into FFmpeg render and Gallery; yt-dlp + stock scraper asset/Gallery acceptance.
+- Emulator artifact records ABI `x86_64` and SDK 35. The standard PR lane skipped the optional live OpenRouter preflight; `OpenRouterFreeChatUiAcceptanceTest` did not execute. Local-provider Chat UI is deterministic mock-provider evidence, not external AI-provider evidence.
+- Media acquisition test passed on emulator; do not overstate it as a successful YouTube media-file download. Current coverage performs yt-dlp update/version and YouTube metadata/extractor search, downloads a controlled W3C sample media URL, and validates stock-scraper acquisition/Gallery visibility.
+- Physical ARM64 acceptance remains NOT RUN on this exact PR head. Historical Test Lab attempts `48394353849` and `48395932272` were rejected before device allocation with `TEST_QUOTA_EXCEEDED`; these are quota blockers, not product test failures. Physical workflow is manual (`workflow_dispatch`) and requires repository secret `FIREBASE_SERVICE_ACCOUNT_JSON`, repository variable `FIREBASE_PROJECT_ID`, and secret `OPENROUTER_API_KEY`. It verifies a real zero-priced `:free` model with tool support before running physical Android instrumentation.
+- PR #90's own acceptance boundary requires a physical ARM64 Firebase Test Lab run and JUnit/log proof of live Chat UI + tool execution. Do not merge or mark PR #90 accepted while that boundary remains unproven, even though all current exact-head automated checks are green.
+- No release APK built. Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 remains unauthorized.
+- Next action: start the manual **Android Physical Device Acceptance** workflow on PR #90's branch (default device `akita`, Android `35`) once required repository configuration is present and Test Lab quota permits allocation. Inspect JUnit/logcat, repair genuine failures, then rerun exact-head CI after source changes. GitHub connector here does not expose workflow dispatch; start that workflow from the Actions UI. No claim of physical ARM64 or live OpenRouter Chat UI success until its artifact proves it.
+
+
+### 10 December 2026 — PR #90 native-crash guard and egress relay lifecycle hardening
+
+- PR #90 remains OPEN / UNMERGED. Base is current `main@ce067d4e411948d68f4706f663eed83d253958a3`; the branch is `test/phase0-live-provider-ui-acceptance-20261210`. Exact head before this documentation checkpoint: `2c7e2264c165b6cc798d3ac7e09482b091027056`. PR: https://github.com/vinzhy80/Ghjs/pull/90.
+- Investigated the prior x86_64 emulator artifact `16375176797` from run `48490273106`: the media-acquisition path encountered a YouTube bot challenge and also emitted native Scudo allocator corruption / SIGABRT in the Python/yt-dlp process. The old instrumentation test incorrectly treated the bot-challenge text as a recoverable upstream restriction without rejecting the native process abort. The earlier 7/7 test PASS therefore does not prove this crash-free path.
+- Added Kotlin helper `YtDlpSearchOutcome.kt` and JVM tests `YtDlpSearchOutcomeTest.kt`: only a normal upstream bot-challenge diagnostic is considered unverified environment restriction; signal-style exit codes and native allocator/fatal-signal markers are hard failures. The helper handles the media-fetcher's source-error wrapper, which may return an empty JSON array with process exit code 0 while still writing the upstream challenge to captured stderr.
+- Updated `MediaAcquisitionAcceptanceTest.kt` to use the strict classifier and include exit/output details when failing. YouTube search/media-file extraction must not be reported as passed when blocked. The controlled W3C sample download remains separate from YouTube video-file download and must not be described as proof of a YouTube media download.
+- Hardened `engine/egress_proxy.py`: handler threads are non-daemon and joined on close; active client/upstream sockets are tracked and closed; relay loops poll a shutdown event and stop promptly after context exit. Added `tests/test_egress_proxy_lifecycle.py` to test socket closure and idle CONNECT relay termination.
+- Python validation: Engine Tests run `48498960734` (exact predecessor head `331e8d7fdc3f6f51c5b324f6ab54d7c538aa0b25`) SUCCESS; deterministic test suite reported **298 tests OK**, including actual idle CONNECT relay shutdown and registered-socket closure tests. An earlier iteration of the newly added relay integration test failed due to incorrect CRLF escaping in the test harness; corrected in commit `331e8d7fdc3f6f51c5b324f6ab54d7c538aa0b25`, after which the 298-test suite passed.
+- Exact PR-head Engine Tests run `48499277604` for `2c7e2264c165b6cc798d3ac7e09482b091027056`: SUCCESS. Python syntax/unit job and Android Kotlin/JVM/instrumentation-source job both SUCCESS. Kotlin compile lane ran production Kotlin compile, JVM unit tests and Android instrumentation-source compilation; no release APK packaging.
+- Exact PR-head Android Emulator Acceptance run `48499277608`: at checkpoint time still IN PROGRESS in `Run instrumentation suite on Android Emulator`; Android SDK setup, x86_64 runtime bootstrap verification and emulator-only debug/instrumentation APK assembly succeeded. The optional live OpenRouter preflight was SKIPPED by normal PR trigger. No terminal result, JUnit/logcat artifact, or crash-free rerun is claimed at this checkpoint.
+- Physical ARM64 acceptance and live OpenRouter Chat UI/tool invocation remain NOT RUN. The manual workflow `.github/workflows/android-device-acceptance.yml` requires repository secret `FIREBASE_SERVICE_ACCOUNT_JSON`, secret `OPENROUTER_API_KEY`, and repository variable `FIREBASE_PROJECT_ID`; default device `akita`, Android `35`. Earlier Test Lab attempts `48394353849` and `48395932272` were rejected before device allocation with `TEST_QUOTA_EXCEEDED`. The available GitHub connector does not expose `workflow_dispatch`; owner must launch it from GitHub Actions UI after verifying configuration and quota. Never paste secret values into chat.
+- PR #90's declared acceptance boundary still requires a successful physical ARM64 Test Lab run and JUnit/log proof that live free-provider Chat UI invokes tools. Do not merge or mark this PR accepted until that evidence is recorded. The PR itself does not establish the complete stock asset → scene assignment → TTS → FFmpeg render → Gallery user workflow or full Phase 0 completion.
+- No release APK built. Phase 0 remains IN PROGRESS / NOT ACCEPTED. Phase 1 remains unauthorized.
+- Next actions: (1) retrieve terminal result and JUnit/logcat from emulator run `48499277608`; investigate any repeat Scudo/native crash instead of skipping it; (2) run Android Physical Device Acceptance on this branch using the configured secrets/variable and Firebase capacity; (3) verify JUnit evidence for ARM64 live Chat UI + Master CLI tool round-trip; then rerun exact-head checks and close PR only if its explicit acceptance boundary passes.
+
+
+### 10 December 2026 — PR #90 exact-head emulator proof: TLS import isolation verified, native crash absent
+
+- Current source tested: `f560e731398c0c144b621e282ad264c9f5610e67`; PR #90 remains OPEN and UNMERGED on branch `test/phase0-live-provider-ui-acceptance-20261210`, base `main@ce067d4e411948d68f4706f663eed83d253958a3`. PR: https://github.com/vinzhy80/Ghjs/pull/90.
+- Engine Tests PR run `48501849221`: SUCCESS. Python syntax/unit suite: **299 tests OK**; Android production Kotlin compile, JVM tests and instrumentation-source compile: SUCCESS. Push-side Engine Tests run `48501839409`: SUCCESS.
+- Android Emulator Acceptance run `48501849008`: SUCCESS on API 35 x86_64 emulator. Artifact `16380917483` (`android-emulator-acceptance-evidence`) contains JUnit and full logcat. JUnit suite: **7 tests, 0 failures, 0 errors, 0 skipped**, duration 234.867s. Included: local-provider Chat UI/session persistence; cleartext policy; bootstrap + FFmpeg/FFprobe render + Gallery publish; file/Gallery persistence after app restart; Bridge restart recovery; Edge neural TTS mux/render/Gallery; and media-acquisition acceptance.
+- Media-acquisition Android evidence: logcat explicitly records `SSL_MODULE_LOADED=False` and `ENGINE_FETCH_MODULE_LOADED=False` before yt-dlp search. The YouTube extractor search received a bot challenge from public CI egress and is expressly recorded as `[NOT-VERIFIED]`; do not claim YouTube search/extraction passed. The test then exercised yt-dlp download of the controlled W3C Sintel sample URL (not a YouTube media URL), FFprobe QA, copy into isolated project assets + media library, Wikimedia stock search/download, and Gallery indexing. The JUnit test passed this bounded acceptance path.
+- Full logcat was scanned: no `Scudo ERROR`, `corrupted chunk header`, `SIGABRT`, `SIGSEGV`, or fatal-signal marker. This is runtime evidence that the earlier libcrypto finalizer crash was not reproduced after removing `engine.fetch`/Python SSL from the yt-dlp parent import path and making urllib network imports lazy. Do not generalize this x86_64 emulator evidence to physical ARM64 without the physical run.
+- The live OpenRouter free-provider preflight and `OpenRouterFreeChatUiAcceptanceTest` remain SKIPPED on standard PR trigger (manual opt-in only). Deterministic local-provider Chat UI test passed, but this is not external provider proof.
+- Physical ARM64 Firebase Test Lab acceptance remains NOT RUN. Manual workflow `.github/workflows/android-device-acceptance.yml` requires repository secrets `FIREBASE_SERVICE_ACCOUNT_JSON` and `OPENROUTER_API_KEY`, plus repository variable `FIREBASE_PROJECT_ID`; default device `akita`, Android `35`. Earlier attempts `48394353849` and `48395932272` were rejected before device allocation with `TEST_QUOTA_EXCEEDED`. The available GitHub connector exposes no workflow-dispatch action; repo owner must start **Android Physical Device Acceptance** in the Actions UI on this branch after verifying those settings and Firebase quota. Do not share secret values in chat.
+- PR #90's explicit acceptance boundary still requires physical ARM64 JUnit/log proof and live free-provider Chat UI + tool round-trip. Therefore keep PR OPEN; do not merge or mark PR #90/Fase 0 accepted yet. This PR's test scope also does not alone prove the complete real user workflow from AI-generated scenes through asset assignment, TTS, final render and Gallery.
+- No release APK built. Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 remains unauthorized.
+- Next: launch the manual physical ARM64 + live OpenRouter workflow; inspect uploaded JUnit/logcat, repair any genuine device/provider failure, then rerun exact-head checks and only then consider squash-merging PR #90.
+ 
+ 
+## Continuation checkpoint — 10 December 2026 (PR #90 emulator regression repair)
+ 
+- Product baseline: `main@ce067d4e411948d68f4706f663eed83d253958a3`. Branch: `test/phase0-live-provider-ui-acceptance-20261210`. PR #90 remains open and unmerged. Exact code head: `40a36eaf0f4981977626eb5be11ccb615e3f60bc`.
+- Inspected PR #90 Android emulator run `48503590287`, artifact `16382186388`. Five `DeviceAcceptanceTest` methods passed on x86_64/API 35. Chat UI test crashed the app with Compose LazyList `measure is called on a deactivated node`. Media acquisition test failed because the Python 3.14 process running `engine/media_fetcher.py search` hit Scudo `corrupted chunk header` → SIGABRT / exit 134 after the YouTube bot-challenge response. This was not a normal network skip.
+- Code remediation:
+  - Commit `f5b0cc51d6e77c9e551e5096f2491456d278c18c`: Chat `LazyColumn` remains mounted when the conversation is empty; guided empty state moves into a full-parent lazy item; message scroll indices include the leading spacer offset.
+  - Commit `40a36eaf0f4981977626eb5be11ccb615e3f60bc`: proxy shutdown signals active sockets but leaves their final close to owning handler threads; lifecycle unit test asserts no cross-thread close.
+- Test status at checkpoint: exact-head Engine Tests push `48505987387` and PR `48505995180` have Python syntax/unit + Node/Bridge jobs SUCCESS; Android compile job still IN PROGRESS. Exact-head Android Emulator Acceptance run `48505995134` still IN PROGRESS. No terminal pass is claimed yet.
+- Not run/proven: live OpenRouter Chat UI path (standard PR workflow skips manual opt-in); physical ARM64 Test Lab acceptance; complete live prompt → AI script/scenes → stock/generation assets and scene assignment → TTS/audio → FFmpeg/FFprobe → Gallery/MediaStore workflow. No APK release packaging.
+- Phase 0 IN PROGRESS / NOT ACCEPTED. Phase 1 unauthorized. APK packaging deferred. Numeric progress and readiness metrics retired.
+- Next: inspect terminal exact-head run results and artifact for `40a36eaf0f4981977626eb5be11ccb615e3f60bc`; continue from the resulting evidence, not from prior status. Keep this PR as the single active acceptance/remediation stream; do not create overlapping branches.
+
+ 
+## 10 December 2026 — latest session resume checkpoint (PR #90)
+
+- Current product baseline: `main@ce067d4e411948d68f4706f663eed83d253958a3`. Active branch: `test/phase0-live-provider-ui-acceptance-20261210`. PR #90 is OPEN / UNMERGED; verified PR head at this checkpoint: `0f5ed08c2c97f3c6224cf07915aab21fde519b5e`.
+- Latest exact-head Engine Tests PR run `48506169405`: SUCCESS. Latest Android Emulator Acceptance run `48506169394`: still IN PROGRESS at instrumentation when checked. Android SDK setup, x86_64 Termux bootstrap checksum validation, and emulator-only test APK assembly succeeded; optional OpenRouter live preflight was skipped by the standard PR event.
+- Previous exact-head runtime run `48503590287` exposed two real failures: (1) Chat Compose LazyList deactivated-node crash; (2) Python/yt-dlp process Scudo allocator corruption and SIGABRT/134. Not environment-only failures.
+- Same-branch fixes already committed: `f5b0cc51d6e77c9e551e5096f2491456d278c18c` keeps Chat LazyColumn mounted and fixes scroll indexing; `40a36eaf0f4981977626eb5be11ccb615e3f60bc` changes egress-proxy shutdown ownership to avoid cross-thread socket close and adds lifecycle coverage. Do not call either runtime-verified until run `48506169394` JUnit/logcat is inspected.
+- Not proven: physical ARM64 Android acceptance; live OpenRouter Chat UI + Master CLI tool invocation; full AI prompt-to-final-video production route including generated scenes, real asset acquisition/assignment, TTS, FFmpeg/FFprobe, Gallery/MediaStore, playback/delete/retry, and app/Bridge restart. x86_64 emulator and compile-only evidence do not satisfy physical ARM64 acceptance.
+- Physical workflow configuration: secret `FIREBASE_SERVICE_ACCOUNT_JSON`, secret `OPENROUTER_API_KEY`, variable `FIREBASE_PROJECT_ID`, with actual Test Lab device allocation required. This session's GitHub connector does not expose workflow_dispatch; do not claim the physical run was triggered.
+- Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; release APK deferred; numeric progress/readiness metrics retired.
+- Next executable step: retrieve terminal state and JUnit/logcat artifact of `48506169394`, diagnose any genuine failure, and continue on this one branch. Update `PROJECT_MEMORY.md` and this handoff immediately after each durable batch.
+
+
+## 10 December 2026 — verified PR #90 emulator runtime results and CI cancellation fix
+
+- Product baseline: `main@ce067d4e411948d68f4706f663eed83d253958a3`. Active branch: `test/phase0-live-provider-ui-acceptance-20261210`; PR #90 remains OPEN / UNMERGED. Product source/test head verified: `1cf212e504ba2b30f20942cc9101ae0739e49bbc`.
+- Engine Tests PR run `48507168298`: SUCCESS. Python suite **299 tests OK**, Node/Bridge **91 passed / 0 failed**, Android production Kotlin compile, JVM unit tests and instrumentation-source compilation/build passed. Normal Engine Tests did not package a release APK.
+- Android Emulator Acceptance run `48507168209`: SUCCESS. Artifact `16385402489`; JUnit **7/7 passed, 0 failures/errors/skips**, Android API 35 x86_64. Tests cover local-provider Home Chat UI/session persistence, cleartext policy, bootstrap + real FFmpeg/FFprobe render/Gallery, app restart persistence, Bridge restart recovery, Edge neural TTS + FFmpeg render/Gallery, and yt-dlp + stock-scraper acquisition/Gallery assertions.
+- Inspected the actual JUnit XML and full logcat. No Scudo ERROR, corrupted chunk header, SIGABRT, SIGSEGV, fatal signal, Compose deactivated-node measure error, FATAL EXCEPTION, or ANR marker. Prior Compose and egress-proxy/native teardown crash signatures did not reproduce on this emulator. This is not physical ARM64 proof.
+- Important partial result: yt-dlp `2026.12.06` was installed. YouTube extractor search hit a public-CI bot/sign-in challenge and is expressly `[NOT-VERIFIED]`; do not claim YouTube search/media extraction success. Controlled W3C sample-media download, FFprobe QA/project copy, Wikimedia stock search/download and Gallery assertions passed in this test.
+- Live-provider and device boundaries: local-provider Chat UI test passed, but the optional OpenRouter live preflight/test was SKIPPED on normal PR trigger. No physical ARM64 Firebase Test Lab acceptance occurred. Manual Firebase workflow still needs `FIREBASE_SERVICE_ACCOUNT_JSON`, `OPENROUTER_API_KEY`, `FIREBASE_PROJECT_ID`, and real device allocation; current GitHub connector has no workflow_dispatch action.
+- Remaining integrated acceptance gap: real prompt → free external AI → script/scenes → per-scene assets and media acquisition → TTS/audio → FFmpeg/FFprobe → Gallery/MediaStore → playback/delete/retry → app/Bridge restart/recovery is not yet proven as one complete user journey. Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; release APK deferred; numeric progress metrics retired.
+- CI fix committed with this checkpoint: emulator workflow concurrency now has `cancel-in-progress: false`. Earlier run `48506169394` was canceled during instrumentation after a docs-only PR sync, so it has no valid test outcome; replacement `48507168209` is the valid runtime result. Newer PR syncs will queue rather than cancel an active emulator test.
+- Next action: continue on this same PR from the physical ARM64 + live-provider acceptance gate and the remaining complete user-flow defects; change source only against reproducible failures. Do not create overlapping branches or prioritize release APK packaging.
+
+## Verified continuation checkpoint — 10 December 2026 (PR #90 emulator run #51)
+
+- Main baseline: `ce067d4e411948d68f4706f663eed83d253958a3`. Active branch: `test/phase0-live-provider-ui-acceptance-20261210`; PR #90 remains OPEN / UNMERGED. Tested source/test head: `33d5dbe0f87114d0f4b32f8d1c5e62f8e05f45d4`. This handoff update is documentation-only and does not alter tested product code.
+- Engine Tests PR run `48509102673` (#1433): terminal SUCCESS — Python **299/299 OK**, Node/Bridge **91/91 passed / 0 failed**, Android production Kotlin compile, JVM unit tests, and instrumentation-source compile/build passed. No release APK packaging.
+- Android Emulator Acceptance run `48509102499` (#51): terminal SUCCESS. Evidence artifact `16386295364` (`android-emulator-acceptance-evidence.zip`, 1,918,550 bytes). Actual JUnit XML: **7 tests, 0 failures, 0 errors, 0 skipped**, Android API 35, ABI `x86_64`.
+- Passing tests: configured local-provider Home Chat UI/session persistence; local-Bridge-only cleartext policy; Termux bootstrap + FFmpeg/FFprobe render + Gallery publish; rendered output/Gallery after app restart; Bridge-process restart recovery; Edge neural TTS muxed into FFmpeg render + Gallery; yt-dlp + stock scraper acquisition/Gallery assertions.
+- Inspected full run #51 logcat: no `Scudo ERROR`, corrupted chunk header, SIGABRT, SIGSEGV, fatal signal, Compose deactivated-node measure error, FATAL EXCEPTION, or ANR marker. Prior Compose LazyList and egress-proxy teardown crash signatures did not reproduce on this API 35 x86_64 emulator. Physical ARM64 is a separate acceptance class.
+- Media boundary: yt-dlp `2026.12.06` install succeeded. YouTube search returned a public-egress bot/sign-in challenge and was explicitly logged `[NOT-VERIFIED]`; do not claim YouTube extraction/download passed. Controlled W3C Sintel sample download + FFprobe QA + project/library copy passed; Wikimedia stock search/download + Gallery checks passed.
+- Provider boundary: Home→Chat test used a configured local/mock provider. Optional live OpenRouter preflight and `OpenRouterFreeChatUiAcceptanceTest` were SKIPPED on this pull_request run. No live external-provider Chat UI + Master CLI tool round-trip is accepted from this run.
+- Device boundary: this run used x86_64 emulator, not physical ARM64. Firebase physical workflow remains manual and requires `FIREBASE_SERVICE_ACCOUNT_JSON`, `OPENROUTER_API_KEY`, `FIREBASE_PROJECT_ID`, and actual Test Lab device allocation. Current GitHub connector does not expose workflow_dispatch; this run did not launch the physical lane.
+- Full product E2E remains OPEN: one uninterrupted user flow from real free AI prompt/tool execution → script/scenes → per-scene asset discovery/download/assignment → TTS → FFmpeg/FFprobe → Gallery/MediaStore → playback/delete/retry → app and Bridge restart/recovery has not been demonstrated. Current instrumentation validates bounded sections separately.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; APK release deferred; numeric progress/readiness metrics retired.
+- Next action: continue on PR #90 only; arrange an authorized ARM64 device/Test Lab allocation and run the manual physical workflow including live OpenRouter Chat UI + Master CLI. Then close the single-flow production E2E gaps with verifiable artifacts. Do not merge/close the PR or claim Phase 0 acceptance from emulator/compile-only results.
+
+## Verified continuation checkpoint — 10 December 2026 (media assignment + proxy shutdown remediation)
+
+- Main baseline: `ce067d4e411948d68f4706f663eed83d253958a3`. Active branch/PR: `test/phase0-live-provider-ui-acceptance-20261210` / #90. Product source at checkpoint: `8d329bd90f39d3945802569ee443055b64676ec2`. Documentation-only update.
+- Confirmed Master CLI `media assign` contract defect: downloader outputs `projectFile`, while CLI read only obsolete aliases. Commit `29bed47d3b692f65dd1cb76dedbcfcb0fb918c19` fixes field compatibility, validates scene index before download, canonicalizes and confines the result to the target workspace, checks regular file, and revalidates the scene before persisting. Four new Python regressions pass.
+- Commit `6c06d64a9f0bbe593c2fb702988d669a2a36b02a` expands local and live provider Chat UI instrumentation to issue a fourth `media assign` tool call using the controlled W3C sample and assert the file is attached to scene 0. Live-provider test includes the same operation; no live-provider test is yet claimed.
+- Exact-head Engine Tests for `8d329bd90f39d3945802569ee443055b64676ec2`: PR run `48576501945` and push run `48576516343` both SUCCESS. Python **303/303**, Node/Bridge **91/91**, Kotlin production compile, JVM unit tests, instrumentation-source compile/build all pass.
+- Prior emulator run `48574412163` on `f7c9552` failed with an actual Scudo corrupted-chunk-header / SIGABRT in the Python 3.14 parent while yt-dlp search was unwinding from YouTube bot challenge. This is a real runtime failure, not a skip. The test's guard correctly keeps exit 134 fatal.
+- Commit `8d329bd90f39d3945802569ee443055b64676ec2` removes cross-thread socket.shutdown() from the proxy coordinator: it sets a shutdown event only; handlers observe event and own their socket/file wrapper teardown. New lifecycle test verifies no coordinator-side shutdown/close and preserves idle-relay termination test. Python regression suite passes. Scudo repair remains UNVERIFIED until a subsequent emulator run's JUnit and full logcat show no Scudo/SIGABRT.
+- At this checkpoint, Android Emulator Acceptance for head `8d329bd` was pending, and earlier run `48575401607` for `29bed47` remained in progress. No terminal outcome is claimed.
+- New source finding for next batch: Master CLI `cmd_voice_generate()` directly spawns `python -m edge_tts`, bypassing Bridge `/tts`'s pinned `7.4.2` install/version verification. Align this command with the Bridge contract and test it. Do not call TTS via the CLI reliable until that correction is verified.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED; physical ARM64, live OpenRouter Chat UI + Master CLI, and full uninterrupted production flow remain open. Phase 1 unauthorized; release APK deferred; no numeric progress/readiness score.
+- Next action: inspect terminal emulator artifacts for `8d329bd`, then verify the four-operation Chat UI media-assignment acceptance and remediate CLI TTS before extending integrated render/Gallery coverage. Keep all changes on this one PR branch.
+
+
+## 11 December 2026 (Jakarta) — latest PR #90 checkpoint, scene-contract batch
+
+- Active PR #90 remains OPEN / UNMERGED; baseline `main@ce067d4e411948d68f4706f663eed83d253958a3`; one working branch `test/phase0-live-provider-ui-acceptance-20261210`; current head `b1a387d8e1ab7029833c2c3eb4e75291fce7cc7a`.
+- Prior emulator run `48581335371` on head `7a008659` failed because two Chat UI test assertions still searched for pre-expansion prompt text after the local-provider test had changed to an eight-operation Master CLI prompt. Not a product crash. Commit `3667a648` fixes the request-body and persisted-session assertions to match the current prompt; all other assertions remain.
+- Head `7a008659` expanded local-provider Chat into three streamed provider turns/eight Master CLI tool calls on one project, covering project creation, script, scene split, controlled W3C media download/assignment, remaining scene visuals, Edge neural TTS and render start, followed by render job/FFprobe/Gallery/MediaStore checks. Await valid emulator evidence after the assertion repair.
+- Head `b1a387d8` adds complete deterministic scene contracts in `cmd_script_split_scenes`: source type from Reference DNA, visual goal, derived search keywords, style anchor, deterministic seed, and long-form chapter metadata. Empty script fails safely. Default source priority is free stock first then generate, clip, graphic and local; configured priorities are retained. Android local-provider Chat test checks the persisted scene contract.
+- Exact-head push Engine Tests run `48675500663`: SUCCESS; logs show Python **310 tests OK**, Node/Bridge **91 passed / 0 failed**, Android Kotlin production compile, JVM tests and instrumentation source compile/build succeeded. No release APK packaging.
+- Exact-head PR Engine Tests `48675511002`: IN PROGRESS at last query. Exact-head PR emulator run `48675511055`: PENDING. Earlier emulator run `48675273503` at `3667a648`: still in build stage at last query. No new-head Android runtime PASS is claimed.
+- Workflow policy `cancel-in-progress: false` remains active so documentation updates do not cancel a running emulator acceptance.
+- CLI TTS is already Bridge-backed through authenticated `POST /tts`; pinned `edge-tts==7.4.2` check/install/version policy stays in Bridge, and CLI validates returned MP3 metadata/path/size. Existing tests are `tests/test_studio_cli_tts_bridge.py`.
+- Outstanding gates: live external zero-cost provider UI/Master CLI; physical ARM64 Firebase Test Lab; automatic `resolve-assets` across all scene metadata within the same integrated prompt flow; final render/gallery/playback/delete/retry/restart in one continuous acceptance. YouTube extractor still NOT VERIFIED under CI bot challenge.
+- Phase 0 NOT ACCEPTED; Phase 1 unauthorized; release APK deferred; no numeric progress claim.
+- Next: inspect terminal PR Engine and emulator acceptance for `b1a387d8` JUnit/logcat; fix only evidenced failures, then close the automatic stock-router integration gap on the same branch and update this memory/handoff immediately after that batch.
+
+
+## 11 December 2026 (Jakarta) — Python regression batch for generated scene contracts
+
+- Current PR #90 branch head: `7505f8715a81a2a79cfa43682540560102ee6149`; PR remains open/unmerged. Main baseline: `ce067d4e411948d68f4706f663eed83d253958a3`.
+- Commit `7505f871` adds `tests/test_studio_cli_scene_contract.py` with three direct Master CLI regressions using isolated workspaces: complete short-form metadata + deterministic seed; long-form chapters + explicit Reference DNA source priority; empty script rejection with no project mutation. Tests have not yet been run on this new head.
+- Engine run `48675500663` on parent product head `b1a387d8` passed 310 Python and 91 Node/Bridge tests plus Kotlin/JVM and instrumentation source compile. Its count predates the 3 new scene CLI tests.
+- Existing emulator local-provider workflow was expanded to 8 tool calls across 3 streaming rounds and continues to render/Gallery on one project. Two stale prompt-string assertions were repaired at `3667a648`; previous run `48581335371` therefore remains a FAIL, not acceptance. The run `48675273503` at `3667a648` was still in instrumentation; its log endpoint was not yet readable and it has no published JUnit artifact at the last check.
+- Product scene change on `b1a387d8` fills source_type, visual_goal, keywords, style_anchor, stable seed and long-form chapter, with free stock first by default but configurable via Reference DNA. Android test checks those fields, but runtime proof remains pending.
+- Current task: inspect exact-head Engine Tests and Android Emulator Acceptance for `7505f871`; read JUnit/logcat before claiming the integrated path. Keep Phase 0 IN PROGRESS / NOT ACCEPTED; no external-provider/ARM64 proof, no YouTube extraction pass, no APK release.
+- Always append durable checkpoint to both memory and handoff immediately after a test/source batch.
+
+
+## 11 December 2026 (Jakarta) — 313 tests and SHA-isolated emulator queue
+
+- Current parent: PR #90 branch `test/phase0-live-provider-ui-acceptance-20261210`, head `562a0a473f3462b3b86f337ab9a29bac087a61ca`; main baseline `ce067d4e411948d68f4706f663eed83d253958a3`; PR remains open/unmerged.
+- New Python test file `tests/test_studio_cli_scene_contract.py` was committed at `7505f8715a81a2a79cfa43682540560102ee6149`. Direct Master CLI checks cover short-form source/goal/keywords/style/seed consistency, long-form chapters and explicit source-priority, and empty-script fail-closed behavior.
+- Engine PR `48676006329` and push `48675998744` at source head `7505f871`: both Python jobs reported **313 tests OK** and Node/Bridge **91 passed, 0 failed**. Kotlin compile remained in progress at last query; no full workflow terminal status yet.
+- Emulator run `48675273503` at older head `3667a648` was still in instrumentation and had no available JUnit artifact/log. The next emulator run at head `7505f871` was canceled while pending due GitHub's one-pending-run-per-concurrency-group behavior, even though `cancel-in-progress: false`.
+- Workflow fix in this checkpoint adds `github.sha` to emulator concurrency group, preserving each commit's queued acceptance and preventing newer PR syncs from replacing it. Avoid further commits while the next emulator job is queued.
+- Previous UI integrated test at `7a008659` failed two stale prompt-phrase assertions; corrected at `3667a648`. It covers local provider, eight tool operations, controlled W3C sample assignment, neural TTS, render start, and final render/Gallery/MediaStore assertions, but this full route still awaits emulator JUnit/logcat success.
+- Remaining: stock-router `resolve-assets` inside the same Chat journey; actual live external free provider; physical ARM64 device; YouTube extractor in a non-bot-challenged network; playback/delete/retry + app/Bridge restart integrated in one continuous path. Phase 0 NOT ACCEPTED; APK release deferred.
+- Next action: verify Engine terminal status and obtain a queued emulator run at the latest head; inspect JUnit/logcat before acceptance. Keep checkpoint/memory updates synchronized after each durable batch.
+
+
+## 11 December 2026 (Jakarta) — automatic asset-router end-to-end test
+
+- Parent head `25cc798f81700d0f0f9937fa1c4b0dc7bd11b5cb`; PR #90 open/unmerged on one active branch.
+- Parent Engine Tests `48676271312` (PR) and `48676264118` (push) SUCCESS; Python 313, Node/Bridge 91, Kotlin/JVM/instrumentation compile all passed.
+- Emulator parent run `48676271217` and older run `48675273503` still in instrumentation at last query; no JUnit result claimed.
+- Updated local-provider Chat UI test calls `resolve-assets` for all three Chat-created scenes instead of setting the same sample clip on scenes 1 and 2. It verifies 3 resolved, 0 failed, write-back updated, then runs neural TTS and render start, with FFprobe, Gallery, MediaStore and playback checks. Controlled sample-download/manual assignment coverage remains in separate acquisition tests.
+- Scene keyword extraction filters generic story-beat labels from generated stock queries; direct Python regression covers this.
+- This batch awaits CI/runtime proof. Remaining: live external zero-cost provider, physical ARM64, YouTube extraction with non-bot-challenged egress, playback/delete/retry and restart. Phase 0 not accepted; APK release deferred.
+- Keep memory and handoff updated after every durable batch.
+
+
+## 11 December 2026 (Jakarta) — emulator integrated Chat UI PASS and media boundaries
+
+- PR #90 current head `1600227b4af2b63a65cd4674c903b472efa39e35`; baseline `main@ce067d4e411948d68f4706f663eed83d253958a3`; PR open/unmerged.
+- Earlier head `3667a648` emulator run `48675273503` terminal SUCCESS. Artifact `16468583900`; Android API 35 x86_64. JUnit: **7/7 passed, 0 failure/error/skip**. Chat UI local-provider test passed in 154.117s and proved eight Master CLI calls on one project, session persistence, sample media assignment to all scenes, neural TTS, render job, FFprobe, Gallery, MediaStore and playback stream.
+- Other passes: local cleartext policy, bootstrap/FFmpeg/FFprobe/Gallery, app-process restart, Bridge-process restart, free Edge neural TTS, and yt-dlp/stock acquisition Gallery assertions.
+- Full logcat contained no Scudo allocator corruption, corrupted chunk, SIGABRT, SIGSEGV, fatal signal, Compose deactivated-node crash, FATAL EXCEPTION or ANR marker. This validates the earlier crash remediations on this x86_64 emulator only, not physical ARM64.
+- Media acquisition: yt-dlp 2026.12.06 install succeeded; YouTube search was logged `[NOT-VERIFIED]` due CI bot/sign-in challenge and is not a pass. Wikimedia returned 5 stock candidates; a stock download + QA ran and the media-acquisition JUnit passed.
+- Latest head `1600227b` changes the local-provider Chat flow to run automatic `resolve-assets` for all three scenes, then TTS and render. Its exact-head Engine/Emulator workflows `48676942557`, `48676934403`, `48676942465` are still running/pending at this checkpoint. Do not claim this new automatic stock-router journey passes until JUnit/logcat is read.
+- Parent `25cc798f` Engine tests: PR and push both SUCCESS; Python 313, Node 91, Kotlin/JVM/instrumentation source compile pass.
+- Remaining blockers: live external free-provider Chat UI, physical ARM64, YouTube extraction, automatic router run proof, playback/delete/retry and app/Bridge restart in one uninterrupted generated-project flow. Phase 0 not accepted; release APK deferred.
+- Update this handoff and project memory with each durable test/source batch.
+
+
+## LOG checkpoint — 11 December 2026 — Python TLS native crash remediation
+
+- PR #90 current parent: `f2e4e86829e3229e602ea48619052d10d105edb1`; baseline main `ce067d4e411948d68f4706f663eed83d253958a3`; branch `test/phase0-live-provider-ui-acceptance-20261210`; open/unmerged.
+- Failed emulator run `48676065764` (head `562a0a`), artifact `16470635705`: JUnit 5 passed / 2 failed. Chat assertion was stale. Two separate Python 3.14 media acquisition paths aborted with Scudo corrupted chunk/SIGABRT 134 in libcrypto/libssl/_ssl.
+- New source patch removes direct Python urllib/_ssl use from media_fetcher and stock_worker, including the hidden TLS import through URL validation. Network calls now use curl via the public-IP-pinning proxy; initial URL and redirects are checked, API redirects disabled, downloads size-capped and atomically staged, yt-dlp SHA-256 verification preserved.
+- Regression updates/addition: curl transport policy, updater metadata, Wikimedia, stock worker and URL validator tests. Current exact-head execution pending.
+- Next: run Engine Tests and emulator acceptance on new commit, confirm Termux curl exists, read JUnit + full logcat. Scudo is not closed until the updated device test demonstrates no recurrence.
+- Previous emulator pass 7/7 at head `3667a648` is valid for that older test head only. Automatic stock-router change at `1600227b` still awaits its own emulator evidence. Phase 0 NOT ACCEPTED, no APK release.
+
+
+## Checkpoint addendum — minimum-size atomicity
+
+- Stock-worker now forwards min_bytes=1024 into the shared curl staging transport. The minimum-size check occurs before os.replace, so short media cannot overwrite a previous valid file.
+- New regressions verify max_bytes/min_bytes propagation and that a too-short staged download is removed while the previous target is preserved.
+- This corrective patch awaits exact-head Engine and emulator verification. See LOG_CHECKPOINT.md for this batch's current gate.
+
+## CI failure diagnosis and repair — 11 December 2026
+
+- Push Engine run 48679822163 for commit 83a6c3fa: Android Kotlin/JVM/instrumentation-source compile SUCCESS; Python suite ran 317 tests with 11 errors.
+- Traceback established the source replacement range had accidentally removed existing _search_ytdlp, CLI search, _stock_media_keys_path and search_media along with the intended provider function replacement. This caused stock-key loader and yt-dlp proxy-search errors. Those original non-TLS functions are restored from parent f2e4e868; the new curl-backed Wikimedia/Pexels/Pixabay functions remain.
+- Stock worker passed Path(dest) without importing pathlib.Path; delegation now passes the string path to media_fetcher. The min_bytes=1024 check still runs before atomic publication.
+- Exact-head retest pending; 11-error run is a FAIL and is not counted as pass.
+
+
+## 11 December 2026 — runtime network and curl dependency checkpoint
+
+- Emulator run 48679830014 on source head 83a6c3fa failed before product acceptance: logcat proves apt DNS resolution failure for packages-cf.termux.dev, then nodejs-lts/npm/python/python-pip/python-ensurepip-wheels could not be located (apt exit 100). Android emulator had no working public DNS for this apt request; this run did not reach Chat UI or the new curl transport.
+- Official Termux mirror documentation identifies packages.termux.dev as the primary package host and packages-cf.termux.dev as its Cloudflare CDN endpoint. The app-private bootstrap source rewrite now replaces the CDN host with the official primary host over HTTPS. Test coverage locks this mapping.
+- Runtime setup now explicitly downloads/extracts the Termux curl package along with Node.js, npm, Python, pip, CA certificates and libc++. Device acceptance asserts `command -v curl` and `curl --version` before media tests.
+- Exact-head Engine Tests at 716295d0: SUCCESS; Python 318/318, Node/Bridge 91/91, Kotlin production/JVM/instrumentation-source compile SUCCESS. Exact-head emulator run 48680386113 remains in instrumentation at last query; do not claim runtime curl or apt mirror succeeds until its device JUnit/logcat is reviewed.
+- Keep Phase 0 IN PROGRESS / NOT ACCEPTED; no release APK. Current active PR #90 branch remains the only work branch.
+
+
+## 11 December 2026 (Jakarta) — c520e481 exact-head emulator failed at FFmpeg setup
+
+- PR #90 branch head before this batch: c520e481d2e367444459f3689ae32bf2b461ba2b; PR open/unmerged; main baseline ce067d4e411948d68f4706f663eed83d253958a3.
+- Engine PR/push runs 48681485730 and 48681475872: both terminal SUCCESS; Python 318/318, Node/Bridge 91/91, Kotlin/JVM/instrumentation-source compile pass.
+- Android emulator run 48681485632 failed; artifact 16471632773; Android API 35 x86_64. JUnit 7 total, 6 failures, 0 errors, 0 skips. Six failures all stem from bootstrap reporting `Verifikasi executable gagal: .../usr/bin/ffmpeg`; only loopback cleartext-policy test passed. It did not reach the Chat UI/media acquisition workflow.
+- Root diagnostics were hidden by bootstrap's `>/dev/null 2>&1` around `ffmpeg -version`. This source batch adds saved stderr and ldd output and makes existing-but-unusable FFmpeg/FFprobe trigger a repair extraction. New Kotlin unit tests cover diagnostics and safe executable paths. The fix itself must wait for exact-head Android proof.
+- Latest failed emulator logcat: no Scudo corrupted chunk, SIGABRT, SIGSEGV or fatal exception. But the new `SSL_MODULE_LOADED=False` check in MediaAcquisitionAcceptanceTest was not reached because runtime setup failed first; do not claim Python TLS crash resolved on device.
+- Next: inspect exact loader stderr/ldd output, install/fix the missing dependency or bad path, rerun emulator to prove FFmpeg/FFprobe plus actual render/Gallery, then resume integrated stock resolve/TTS/render/delete/retry/restart.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED. APK release deferred.
+
+
+## 11 December 2026 — verifier test assertion correction
+
+- Follow-up to commit 5078bad3: corrected the new Kotlin command-builder test so it asserts the generated command captures and prints executable failure diagnostics, rather than looking for the runtime-only loader word `CANNOT` in the command text itself.
+- This is a test assertion correction only; no product behavior changed. Exact-head CI will validate the corrected test and FFmpeg diagnostics path.
+
+
+## 11 December 2026 — Kotlin shell-command assertion corrected
+
+- Follow-up to commit 35cafe03: the generated verifier stores the diagnostic path in shell variable `verify_log`; its `cat` command therefore references `"$verify_log"`, not the expanded prefix path. The unit assertion now checks the actual generated shell command. Product logic unchanged.
+
+
+## 11 December 2026 — BootstrapInstaller verifier source repair
+
+- Kotlin compile run 48682801554 on head 35cafe03 exposed a malformed replacement boundary: the executable-verifier declaration had been truncated and package-extraction parameters were inserted inside its character literal. This caused Kotlin syntax errors and unresolved packageNames/stageName. This batch is a FAIL and no runtime test from it is accepted.
+- Replaced the full malformed region with complete, separate verifier and package-extraction declarations. The verifier no longer suppresses FFmpeg/FFprobe stderr; on failure it prints the loader error and ldd output. Existing-binary revalidation/repair logic remains in LinuxRuntimeManager.
+- Updated the Kotlin unit assertion to check the emitted executable failure diagnostic. Exact-head Engine/Kotlin and Android emulator validation are pending. Do not claim FFmpeg fixed from source alone.
+
+## 11 December 2026 — restore clean BootstrapInstaller baseline and reapply diagnostic verifier
+
+- The previous attempts left duplicate fragments in BootstrapInstaller.kt: two package-extraction helpers, two apt-source rewrite functions and duplicate BootstrapInstaller object bodies, including literal placeholder text. Commit ff333b8a therefore is not accepted; the first declarations alone looked valid but stale fragments remained in the same source file.
+- Restored the entire BootstrapInstaller.kt from the last known clean source at c520e481 (single object/function set), then added one focused buildTermuxExecutableVerificationCommand helper and replaced only the original inline executable verifier. The helper prints stderr and ldd details when FFmpeg/FFprobe fail. Existing package extraction implementation is otherwise preserved.
+- Kotlin regression tests were simplified to assert the command uses -version with failure diagnostics and ldd for both binaries. The package bootstrap test no longer expects the removed temporary-log-file path.
+- This source restoration is not yet validated. Exact-head Engine Tests must prove Kotlin compile and JVM tests; Android emulator must then reach runtime and reveal FFmpeg loader details. Prior c520 runtime result remains 6/7 JUnit failures due FFmpeg executable setup, with no Scudo/SIGABRT markers in that run's logcat.
+- Keep Phase 0 IN PROGRESS / NOT ACCEPTED. No release APK. Continue checkpointing this file, PROJECT_MEMORY.md and SESSION_HANDOFF.md on every source/test batch.
+## 11 December 2026 — FFmpeg loader ABI repair checkpoint
+
+- Current PR #90 branch: `test/phase0-live-provider-ui-acceptance-20261210`; latest source commit `3a94c1e33bbfcd63c8955c30ff634f798757c428`, parent `f35d7b3dfe4081d7828aba052798f5d02180d961`. Main baseline remains `ce067d4e411948d68f4706f663eed83d253958a3`.
+- Physical runtime proof is still absent. The last x86_64 emulator artifact `16471632773` contains the precise error: `libcurl.so` requires `ngtcp2_crypto_get_path_challenge_data2_cb`; the installed ngtcp2 library does not export it. The previous emulator failure cascaded from this one runtime setup defect; it did not test Chat UI, live model, media, or rendering.
+- `BootstrapInstaller.kt` was restored to a single coherent source structure in `f35d7b3d...`; malformed/duplicate attempts were rejected by CI and must not be reused. Source fix `3a94c1e...` removes global `LD_LIBRARY_PATH` and forces a matched libcurl/HTTP3 dependency refresh with FFmpeg.
+- Regressions now cover the exact package transaction and absence of the global linker override. Exact-head CI for `3a94c1e...` was not yet visible when this checkpoint was recorded.
+- Next: verify Engine/Kotlin/JVM/instrumentation compile and x86_64 emulator JUnit/logcat for the latest head; only then proceed to physical ARM64 Firebase Test Lab and the live OpenRouter Chat UI → Master CLI tool workflow. Do not merge PR #90 or accept Phase 0 on source-only evidence. No release APK packaging.
+
+## 11 December 2026 — path-safety CI follow-up
+
+- Current code head: `31b5d6e9947f46c869ec583ab80320d5270c9083` on the existing PR #90 branch.
+- `3a94c1e` compiles production Kotlin, but one of 109 JVM tests failed: `rejectsUnsafeExecutableVerificationPaths` expected a semicolon-containing absolute prefix to be rejected. `31b5d6e` centralizes prefix validation using a safe absolute-path allowlist and rejects `.` and `..` path segments; it applies to symlink relocation, executable verification, and package extraction.
+- New exact-head CI currently running: PR Engine `48684255382`, PR Emulator `48684255355`, push Engine `48684249507`. Python deterministic tests were complete/pass on PR Engine; Kotlin/JVM and emulator result still pending.
+- Previous x86_64 emulator attempt on `3a94c1e` built successfully and started instrumentation; its outcome must be retrieved before claiming the FFmpeg dependency repair worked. No physical ARM64 Firebase evidence is available from this batch.
+- Continue from latest PR head; do not repeat the already confirmed libcurl/ngtcp2 ABI diagnosis. Keep Phase 0 IN PROGRESS / NOT ACCEPTED and release APK deferred.
+
+## 11 December 2026 — Termux linker environment correction
+
+- Current source head `81dab378fb5fedec0043eb0c832f1b6052e2e6de` on the single active PR #90 branch.
+- Engine run `48684255382` for source `31b5d6e` is **SUCCESS**, including Kotlin compile, Android JVM suite and instrumentation-source compile. The path validation fix (semicolon/metacharacter and parent traversal rejection) is now covered by a green exact-head CI run.
+- Important correction: removing `LD_LIBRARY_PATH=$PREFIX/lib` globally caused the emulator bootstrap to fail earlier than FFmpeg: Termux `apt-get` could not load `libandroid-glob.so` and `rm` could not load `libandroid-support.so`. This confirms the runtime requires the app-private Termux library path. Do not repeat the blanket removal.
+- `81dab378` restores the Termux library search path and keeps the matched FFmpeg/libcurl/HTTP3 dependency refresh. Exact-head workflows are push Engine `48684751255`, PR Engine `48684762494`, PR Emulator `48684762181`. Python tests are complete/pass; Android compile and emulator results are pending.
+- Prior run `48683837608` is a failed bootstrap attempt caused by the missing Termux library search path; it did not test the FFmpeg/ngtcp2 repair. Await the latest emulator's JUnit/logcat before any FFmpeg acceptance statement.
+- Physical ARM64, live provider Chat UI/Master CLI and full production workflow remain outstanding. Phase 0 IN PROGRESS / NOT ACCEPTED; no APK release packaging.
+
+## 11 December 2026 — latest Termux runtime acceptance status
+
+- Source `81dab378fb5fedec0043eb0c832f1b6052e2e6de` is the current code fix: restore required Termux `LD_LIBRARY_PATH=$PREFIX/lib`, retain the matched FFmpeg/libcurl/HTTP3 dependency refresh, and assert the runtime env contract in JVM tests.
+- Push Engine `48684751255` and PR Engine `48684762494` are both **SUCCESS**: Python and Node contracts, Kotlin production compile, JVM suite and instrumentation-source compile all passed.
+- Emulator run `48684255355` for the superseded no-LD-path source `31b5d6e` is **FAIL**, 6/7 tests, all cascading from Node/Python bootstrap install failure before FFmpeg. The missing library evidence is `apt-get`/libandroid-glob and `rm`/libandroid-support; it is not a test of FFmpeg ABI or user flow.
+- Latest emulator run `48684762181` for the corrected source `81dab378` has built the test APKs and reached instrumentation; final JUnit/logcat remains pending. Inspect this result before further FFmpeg claims or edits.
+- Continue from the same PR #90 branch. No physical ARM64 Firebase Test Lab or real OpenRouter provider Chat UI/Master CLI run is claimed. Phase 0 remains IN PROGRESS / NOT ACCEPTED; no release APK packaging.
+
+## 11 December 2026 — stock worker download-contract correction
+
+- Current source head `4dd08b7b0a073ba0ab9254d6982d903a99e380b9` on the existing PR #90 branch.
+- Confirmed production bug: stock worker passed `min_bytes=1024` into `media_fetcher._download_file`, whose signature omitted that argument. Real stock asset downloads failed with `TypeError`; prior mocked tests accepted arbitrary kwargs and missed it.
+- Fix adds `min_bytes=1` to the helper API and forwards the value to atomic curl transport. Added a regression test covering all wrapper argument forwarding.
+- Exact-head CI launched: push Engine `48685951845`, PR Engine `48685958360`, PR Emulator `48685958408`; results pending. Do not repeat or cherry-pick the fix.
+- Previous emulator run `48684762181` tests the source before this stock-worker fix. Continue from latest head and inspect JUnit/logcat of the new run.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED. No physical ARM64 run, live OpenRouter acceptance, or complete production prompt-to-video pass is claimed. No release APK packaging.
+
+## 11 December 2026 — stock-media and TTS mastering follow-up
+
+- Current source head: `2ee1b770644eb2f487512e0e78bef72d21d51d0f` on the existing PR #90 branch.
+- Stock download wrapper defect fixed in `4dd08b7`: `stock_worker._download()` passed `min_bytes=1024` but `media_fetcher._download_file` omitted the parameter; the helper now forwards it to atomic curl transport. Exact-head push Engine `48685951845` and PR Engine `48685958360` both **SUCCESS**.
+- TTS mastering defect fixed in `2ee1b77`: Bridge generates timestamped `audio/tts_*.mp3`, while the old CLI mastered hard-coded `audio/vo.mp3`. New code masters from project metadata, retains the original source path in `vo_source_file`, checks path confinement/no symlinks, allowlists presets, verifies temp output and atomically publishes.
+- Exact-head CI for `2ee1b77`: push Engine `48686323518`, PR Engine `48686333446`, PR Emulator `48686333431` are in progress; no result is claimed yet.
+- Physical ARM64, live OpenRouter provider Chat UI/Master CLI and complete production render/gallery acceptance still outstanding. Phase 0 NOT ACCEPTED; no release APK packaging.
+
+
+## 11 December 2026 — checkpoint exact-head stock worker CI and emulator status
+
+- Baseline `main@ce067d4e411948d68f4706f663eed83d253958a3`; satu branch kerja `test/phase0-live-provider-ui-acceptance-20261210`; PR #90 tetap OPEN / UNMERGED.
+- Source fix `4dd08b7b0a073ba0ab9254d6982d903a99e380b9` memperbaiki kontrak `stock_worker._download()` → `media_fetcher._download_file()`: `min_bytes=1024` sekarang diterima helper dan diterapkan sebelum publish atomik. Regresi menguji forwarding parameter dan mempertahankan last-good asset ketika file terlalu kecil.
+- Engine push `48685951845` dan PR `48685958360` pada source head tersebut **SUCCESS**: 319 Python, 91 Node/Bridge, Kotlin production compile, JVM tests, serta instrumentation-source compile lulus.
+- Checkpoint commit `ea2941ed4b760a194d2aecdd0336597531f3b605` hanya memperbarui dokumentasi setelah source fix. Exact-head Engine PR run `48686071733` **SUCCESS**: 319 Python, 91 Node/Bridge, Kotlin production compile, JVM tests, instrumentation-source compile lulus.
+- Exact source emulator run `48685958408` (`4dd08b7`) dan docs-head emulator run `48686071675` (`ea2941e`) masih **IN_PROGRESS** pada langkah instrumentasi x86_64 saat checkpoint ini dibuat. JUnit/logcat belum dapat diambil ketika job berjalan; tidak ada klaim emulator pass/fail untuk kedua run ini.
+- Live OpenRouter step dilewati karena workflow tidak dijalankan dengan opt-in live provider. Tidak ada provider eksternal yang diuji pada batch ini. Tidak ada physical ARM64 Firebase Test Lab result yang diklaim.
+- Run lama `48684762181` memakai `81dab378`, sebelum stock-worker minimum-size fix; hasilnya bukan verifikasi kontrak terbaru.
+- Fase 0 IN PROGRESS / NOT ACCEPTED; Fase 1 unauthorized; release APK packaging deferred.
+- Next: ambil JUnit/logcat setelah kedua emulator run terminal; perbaiki hanya blocker yang terbukti; lanjutkan ARM64 physical + live-provider Chat UI/Master CLI + full production prompt-to-video acceptance. Jangan merge #90 atau menandai Phase 0 accepted dari Engine CI saja.
+
+## 11 December 2026 — TTS source refresh CI checkpoint
+
+- Current code commit 03c55dc182e0fa5567bfed797f9d257c91888670 is the latest source fix (docs-only commits follow).
+- The TTS regeneration path now refreshes both audio.vo_file and audio.vo_source_file, preventing mastering from using an old generated voiceover after a new TTS generation. The test starts with an old vo_master_podcast.mp3 and stale tts_old.mp3, then asserts the new tts_123.mp3 is canonical.
+- Exact-head Engine push 48686717228 and PR 48686724651 are SUCCESS. Python/Node/shell, Kotlin production compile, JVM tests and instrumentation-source compile all passed.
+- Exact-head Emulator PR run 48686724692 has passed bootstrap download and emulator APK assembly and remains in Android instrumentation. Final JUnit/logcat pending.
+- Earlier Engine-green fixes on same branch: stock downloader min_bytes contract 4dd08b7 and TTS master metadata/source confinement 2ee1b77.
+- Live OpenRouter remains not run (manual opt-in skipped); physical ARM64 Firebase acceptance is outstanding. Phase 0 remains IN PROGRESS / NOT ACCEPTED. No release APK packaging.
+
+
+## 11 December 2026 — stock ledger fail-closed regression and checkpoint (Asia/Jakarta)
+
+- Product baseline remains `main@ce067d4e411948d68f4706f663eed83d253958a3`. All active remediation remains consolidated in PR #90 on branch `test/phase0-live-provider-ui-acceptance-20261210`; PR is OPEN / UNMERGED. Current working head: `e3c44ad1520a7e212320dcf549f6824a8cd3e7a3`.
+- Inspection of exact-head Engine runs `48687473010` (PR) and `48687466212` (push) for previous source `1af637fba1d4a3273178ce1eb7655808be14c921` found two Python test errors (326 tests ran): (1) the successful ledger round-trip assertion called `load_used()` after the mocked workspace path had been restored; (2) `O_NOFOLLOW` rejection of a symlink raised raw `OSError(ELOOP)` rather than the ledger's documented `ValueError`. These were real exact-head CI failures, not product acceptance passes.
+- Source commit `48ca4ccd601b860f3214720315225a04bb459eba` updates `engine/assets/stock_worker.py::_read_used_unlocked()` to preserve the missing-file case and normalize other open failures (including symlink/ELOOP) into the explicit fail-closed ledger error. The existing data and symlink target remain untouched.
+- Test commit `e3c44ad1520a7e212320dcf549f6824a8cd3e7a3` keeps the round-trip assertion inside the workspace mock scope and adds concurrent distinct-asset writes to verify flock serialization does not lose ledger entries. Duplicate selection, corrupt ledger preservation, symlink rejection, symlinked lock rejection, and atomic write failure remain covered.
+- Exact-head Engine push run `48687809339` and PR run `48687816490`, plus Android Emulator Acceptance PR run `48687816525`, were created for `e3c44ad` and were QUEUED at checkpoint time. No result is claimed. Earlier run `48687794523` tested source-only commit `48ca4ccd` before the test-fixture correction; do not use it as validation for `e3c44ad`.
+- Prior Engine run failures on `1af637f` are recorded at `48687473010` and `48687466212`. Emulator run `48687473120` for `1af637f` was still executing instrumentation at the last status query; its result cannot validate the newer head. Other emulator runs are on superseded SHAs and must not be attributed to current source.
+- The emulator workflow is x86_64 supplemental acceptance. Physical ARM64 Firebase Test Lab has not been proven on this head. Live OpenRouter `:free` Chat UI → Master CLI tool execution remains an acceptance gate; manual opt-in/live provider step was skipped on earlier emulator runs. The production path stock asset → TTS → FFmpeg/FFprobe → Gallery/MediaStore → playback/delete → restart/recovery is not accepted until exact-head JUnit/logcat and artifacts prove it.
+- Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Phase 1 remains unauthorized. Release APK packaging remains deferred. No numeric progress score is used.
+- Next: inspect terminal Engine runs `48687809339` and `48687816490` and Emulator run `48687816525` for exact SHA `e3c44ad`; repair only failures proven by logs; then execute the live-provider and physical ARM64 acceptance workflows when the required workflow inputs/credentials and device quota are available. Continue the same PR branch; do not open a parallel branch or merge before all gates pass.
+
+
+## 11 December 2026 — live Chat tool-chain and acceptance hardening
+
+- Single integration path remains PR #90 on `test/phase0-live-provider-ui-acceptance-20261210`; PR is OPEN / UNMERGED and `main` baseline is `ce067d4e411948d68f4706f663eed83d253958a3`. Latest branch head at checkpoint: `dfe7cb0c5a7f628e9965d36223bcc0c6cff7b18c`.
+- Ledger fixes remain in history: source commit `48ca4ccd601b860f3214720315225a04bb459eba` normalizes non-missing ledger open failures (including symlink/ELOOP) into fail-closed ValueError; test commit `e3c44ad1520a7e212320dcf549f6824a8cd3e7a3` fixes workspace mock scope and adds concurrent distinct-asset write coverage. Exact Engine push/PR runs `48687809339` / `48687816490` both passed; Python unit suite reported 329 tests, Kotlin/JVM/instrumentation-source compile passed.
+- Commit `4fa7f50c2dea29130c31a0aa7339f7a1bc80ccab` changes Android media-acquisition acceptance so any `environmentSkips` (e.g. YouTube bot challenge) makes acceptance fail/incomplete rather than silently passing. Engine push/PR `48688157310` / `48688166688` both passed; emulator runtime result for this SHA was still in progress at last check.
+- Commit `8e91ca46688efdf3a8afd775e7caca68f03e84e1` extends live OpenRouter Chat UI scenario to nine ordered CLI operations: create project, save/split script, assign media, set visuals, generate TTS, master voice, then start render. Assertions check original `audio/tts_*.mp3`, mastered `audio/vo_master_*.mp3`, and an FFprobe audio stream. Engine push/PR `48688285021` / `48688291562` both passed; live-provider instrumentation remains manual opt-in and has not been executed by ordinary PR CI.
+- Commit `0775318291f24dde104854fb7ad6b5fb44cd0a75` fixes direct-model tool discoverability: `llm_hub.TOOL_SCHEMAS` now describes voice generate/master, audio/BGM and media assignment. Regression added in `tests/test_llm_hub_routing.py`. Engine push/PR `48688477638` / `48688483916` both passed.
+- Commit `e4fb202b10f0e396ad9a01456021098dd16b2a84` raises the still-bounded direct-chat tool loop from 8 to 12 rounds so a 9-command sequential production flow can complete and receive its final model response. Non-streaming regression test covers nine sequential CLI tool calls. Engine push/PR `48688702307` / `48688708194` both passed; the Python log confirms 331 tests and Android Kotlin/JVM/instrumentation-source compile succeeded.
+- Commit `ebef75eca8b08b7cc4953ca4807e84bd94723ebc` makes that tool-loop regression fully self-contained by supplying an explicit non-empty test config. Commit `99644d04699dce34d5e3c1356b6a2ce94377d239` adds equivalent nine-round coverage for the streaming path used by Chat UI. These latest tests have not completed CI yet.
+- Commit `dfe7cb0c5a7f628e9965d36223bcc0c6cff7b18c` updates emulator workflow concurrency to one run per PR with `cancel-in-progress: true`, preventing obsolete emulator runs on earlier commits from accumulating. This is a workflow/queue correction; current-head tests are still pending.
+- Latest-head workflow runs queued at checkpoint: Engine push `48689066040`, Engine PR `48689073392`, Android Emulator PR `48689073448`. Previous Android emulator runs were still in progress/queued on older SHAs at last status query; do not attribute any of their results to `dfe7cb0`. The new concurrency policy should cancel stale runs when the current PR job starts.
+- The free-provider preflight requires explicit catalog proof of a `:free` model, input/output pricing exactly zero, advertised `tools`, a real completion, a generation ID and actual generation cost zero. Real Chat UI tool execution is a separate test; PR emulator runs skip it unless manually opted in. It uses the free-tier quota and must never silently fall back to a paid model.
+- Remaining unaccepted gates: exact-head emulator instrumentation with JUnit/logcat evidence; live OpenRouter `:free` Chat UI tool-call test; physical ARM64 Firebase Test Lab acceptance; public YouTube/yt-dlp search must be genuinely verified (environment skip is a failure); end-to-end real media acquisition through scene assignment, TTS/mastering, FFmpeg/FFprobe render, Gallery/MediaStore, playback, delete and app/Bridge restart/recovery. Physical workflow requires working Firebase project/service-account access and device quota plus OpenRouter API key.
+- Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Phase 1 is not authorized. Release APK packaging stays deferred. No numeric readiness score is used.
+
+## Next continuation
+
+1. Inspect exact-head Engine runs `48689066040` and `48689073392`; ensure the streaming nine-round test passes and Kotlin/JVM compile passes.
+2. Inspect only the emulator run for `dfe7cb0` after the latest concurrency group starts; capture JUnit/logcat and diagnose any real failures. Do not rely on older SHAs.
+3. Run live OpenRouter Chat UI and physical ARM64 workflows only when their explicit credentials/permissions/quota are available; report blockers rather than waiving them.
+4. Keep all work in PR #90. Do not merge or create a release APK until every Phase 0 gate is proven.
+
+
+## 11 December 2026 — remove redundant CI and validate real YouTube download
+
+- User explicitly flagged PR #90 as stalled and asked that checkpoint/log updates be maintained instead of repeating audits. Work in this continuation is limited to concrete blockers, test evidence, and same-branch checkpointing.
+- Single integration path: PR #90, branch `test/phase0-live-provider-ui-acceptance-20261210`, OPEN / UNMERGED / mergeable. Main baseline `ce067d4e411948d68f4706f663eed83d253958a3`. Head at checkpoint: `fe1c9640986bbf27095444831f06133bacaaaa0f`.
+- Commit `7b8621fd33d831d6d25617a449c80c974d9ab078` closes a test-quality gap in media acceptance: the test now captures the validated YouTube ID from yt-dlp search, enforces the 11-character YouTube ID format, then downloads `https://www.youtube.com/watch?v=<id>` and checks FFprobe QA, project-assets copy and media-library copy. It no longer downloads an unrelated media.w3.org MP4 while claiming YouTube extraction success. A deterministic URL-guard test for YouTube watch URLs was added.
+- Exact 7b Engine Python run output: 333 tests passed, including `test_accepts_youtube_watch_url_with_public_dns`; push run `48690200707` and PR run `48690207333` both have Python/unit SUCCESS. Kotlin compile was still running when this checkpoint was prepared; do not claim Android compile success for 7b from this status.
+- Commit `176ee0cab2174ca7ccea53f4fde86f548d9ed5f2` fixes the Kotlin triple-quoted shell command delimiter in the new YouTube download test. It follows the 7b source change; its compile evidence is covered by the newer head, not the 7b run.
+- Commit `fe1c9640986bbf27095444831f06133bacaaaa0f` limits `engine-tests.yml` push-triggered runs to `main`. PR branches remain covered by the unchanged `pull_request` trigger. This removes the duplicate push + pull_request Engine suite that was consuming runner capacity for every PR commit. Regression test: `tests/test_engine_workflow_scope.py`.
+- Current-head CI on fe1c: Engine PR run `48690369685` and Emulator PR run `48690369711`; both IN_PROGRESS at checkpoint. Engine Python test step and Kotlin compile were running; emulator was in environment setup. No current-head pass is claimed yet. The old 7b emulator run `48690207236` was cancelled when a newer PR revision superseded it.
+- Prior confirmed results retained: stock-ledger Engine tests passed on e3c44ad (runs `48687809339`, `48687816490`); non-stream + streaming 9-round tool-loop tests passed on 99644d0 (Engine runs `48688887861`, `48688891386`); local-provider and OpenRouter test changes compile only when exact-head Kotlin/Android CI proves them. Do not mix results across SHAs.
+- Remaining acceptance gates: exact-head Kotlin/JVM/instrumentation-source compile and x86_64 runtime JUnit/logcat; real YouTube search + same-video download without bot-challenge/unverified state; real live OpenRouter `:free` Chat UI tool execution (manual opt-in, quota-protected); physical ARM64 Firebase Test Lab; complete real media → scene assignment → TTS/mastering → FFmpeg/FFprobe render → Gallery/MediaStore → playback/delete → process restart/recovery.
+- The emulator workflow is supplemental x86_64 only. Physical ARM64 is not proven. Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Phase 1 is not authorized. Release APK remains deferred. No numeric progress score is used.
+
+## Next action
+
+1. Read the exact-head results for Engine run `48690369685` and emulator run `48690369711`; repair only a concrete failing step.
+2. Require the emulator test to show both a verified YouTube search result and a download using that same video ID; a bot challenge remains a failure, never a skip/pass.
+3. Run live provider and physical ARM64 only through their explicit opt-in/credentialed workflows; report unavailable credentials/quota as blockers.
+4. Continue only in PR #90. Do not merge, build a release APK, or claim Phase 0 complete before all gates pass.
+
+
+## 11 December 2026 — keep emulator runtime jobs alive across checkpoint commits
+
+- Root cause of a fresh wasted emulator run: every checkpoint commit changes the PR head and re-triggers PR workflows because the PR already contains Android/engine/test changes. Emulator concurrency was configured with `cancel-in-progress: true`, so a documentation checkpoint commit cancelled the active emulator job while it was still building QA APKs. Run `48690369711` at code head `fe1c964` ended CANCELLED before instrumentation; it is not runtime evidence.
+- Corrective commit prepared from `c20c3b87af5a3cbabe09a325388521b86fb08e8c`: set the emulator workflow concurrency to one group per PR with `cancel-in-progress: false`. This preserves an active emulator run while the latest revision is queued. Regression assertion updated in `tests/test_android_emulator_workflow.py`.
+- This change is bundled with this checkpoint commit to avoid creating a separate log-only push immediately afterward. The next emulator run must complete against the new PR head; do not claim pass from the cancelled run.
+- Engine workflow already limits push-triggered runs to `main`; feature PR checks remain on `pull_request`, avoiding duplicate Engine runs.
+- Current code changes remain: YouTube acceptance downloads the exact video ID returned from yt-dlp search; 333 Python tests passed on `7b8621f`; Kotlin source compile fix is in `176ee0c`. Current-head code is `fe1c964`; Engine PR Python job passed, Kotlin compile was still in progress at last check.
+- Next: inspect exact-head Engine and Emulator runs after this combined commit; confirm emulator runtime progresses beyond APK build through instrumentation and uploads JUnit/logcat. Continue on PR #90 only.
+
+
+## 11 December 2026 — exact-head Engine pass and Android runtime in progress
+
+- User requested direct progress on PR #90 and checkpoint maintenance, not repeated status-only audits. Keep one integration path: PR #90, branch `test/phase0-live-provider-ui-acceptance-20261210`; OPEN / UNMERGED / mergeable. Main baseline remains `ce067d4e411948d68f4706f663eed83d253958a3`. Latest branch head: `f6474f086c903786734f867f85a7402e6c299cbb`.
+- Current-head Engine PR run `48690707816` on `f6474f0` is **SUCCESS**. Python/unit job `149665058561`: **334 tests passed**; compileall, shell checks and Node bridge tests passed. Kotlin/JVM/instrumentation-source compile job `149665059672`: **SUCCESS**. The exact-head commit only changes emulator workflow concurrency plus documentation relative to the preceding functional code; product source under test is the same as `c20c3b8`.
+- Emulator run `48690477872` on `c20c3b87af5a3cbabe09a325388521b86fb08e8c` is **IN PROGRESS** at `Run instrumentation suite on Android Emulator`. It has completed: Java/Python setup, Android SDK, KVM/TCG setup, x86_64 Termux runtime download+verification, and QA debug/instrumentation APK build. Live-provider preflight is skipped by normal PR workflow because it is manual opt-in. JUnit/logcat upload has not happened yet; no instrumentation result is claimed.
+- Current head's emulator check `48690707917` is pending behind the active per-PR emulator concurrency group. This is expected with `cancel-in-progress: false`; do not advance workflow YAML or make code commits while the active runtime test is in progress unless fixing a real blocker. Root cause of earlier wasted runs was `cancel-in-progress: true`; latest commit `f6474f0` correctly keeps the current test alive and queues the successor.
+- YouTube media test now uses the exact 11-character ID returned by yt-dlp search and downloads `https://www.youtube.com/watch?v=<id>`; then checks FFprobe QA and copies into project assets and library. Bot challenge remains an acceptance failure/unverified outcome, never a pass. Python tests cover URL safety and the source change is in the CI-validated history.
+- Live OpenRouter `:free` Chat UI + real Master CLI workflow is still not run: the workflow is manual opt-in to protect the free quota and requires repository secret `OPENROUTER_API_KEY`. Physical ARM64 Firebase Test Lab remains manual and needs `FIREBASE_SERVICE_ACCOUNT_JSON`, `FIREBASE_PROJECT_ID`, OpenRouter secret, device quota. No evidence these have been exercised in this run.
+- Still open after emulator completion: inspect JUnit/logcat; if instrumentation passes, run explicit live-provider Chat UI and physical ARM64 acceptance; verify real YouTube search/download has no environment challenge; verify end-to-end TTS/master/render/Gallery/MediaStore/playback/delete/restart/recovery. Emulator x86_64 is supplemental, not physical ARM64 evidence.
+- Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Phase 1 unauthorized. Release APK remains deferred. No numeric percentage.
+
+### Next actions
+
+1. Read terminal JUnit/logcat from emulator run `48690477872`; repair only the failing test/product behavior proven by its evidence.
+2. Allow queued latest-head emulator check `48690707917` to run only if needed for exact head; avoid new workflow edits until the active run is done.
+3. Run live OpenRouter and physical ARM64 only with explicit workflow dispatch and configured secrets/quota; never infer PASS from skipped jobs.
+4. Keep all functional integration on PR #90; no merge or release APK before Phase 0 gates are evidenced.
+
+
+## 11 Desember 2026 — perbaikan SSE fixture Chat UI lokal (PR #90)
+
+- Repository: `vinzhy80/Ghjs`; baseline `main@ce067d4e411948d68f4706f663eed83d253958a3`; satu branch integrasi `test/phase0-live-provider-ui-acceptance-20261210`; PR #90 tetap OPEN / UNMERGED.
+- Branch head sebelum patch ini: `2de750521fb5c0df9a4509094000d87c44129e62`.
+- Temuan terverifikasi pada `ChatUiLocalProviderAcceptanceTest.kt`: dua frame SSE yang mengirim tool-call memakai escape ganda `\\n`, sehingga payload mengandung karakter backslash+n literal, bukan pemisah baris SSE. Frame respons akhir menggunakan newline sebenarnya. Ketidakkonsistenan ini dapat membuat parser streaming tidak menerima tool-call dan tes tertahan sebelum rangkaian Master CLI.
+- Perbaikan pada commit `df0efc3f074eca5c6cdea14d06bd3f502b4efdd0`: satu helper `eventStream` membangun ketiga respons menggunakan karakter newline aktual; helper ditempatkan di luar `when` agar berlaku pada seluruh giliran provider. Hanya fixture tes Android yang berubah; tidak ada klaim perubahan perilaku produksi dari patch ini.
+- Verifikasi source setelah push: tiga jalur respons memakai helper yang sama; source file SHA `83b7f9e00424cf8b3e2db00e5a5a4ddc03daf632`.
+- Hasil tes saat checkpoint: belum ada hasil kompilasi/instrumentasi exact-head `df0efc3`. Engine run `48691653698` berjalan pada head sebelumnya `2de7505`; job Python SUCCESS, job Kotlin compile sudah menyelesaikan step kompilasi tetapi run belum terminal pada query terakhir. Emulator run `48690477872` pada `c20c3b8` masih di instrumentation; emulator run `48691653704` pada `2de7505` masih pending. Hasil-hasil tersebut tidak membuktikan patch `df0efc3`.
+- Gate tetap terbuka: exact-head Engine/Kotlin/JVM, hasil JUnit/logcat emulator x86_64, live OpenRouter `:free` melalui Chat UI, dan Firebase Test Lab ARM64 fisik. Emulator x86_64 tidak menggantikan ARM64. Fase 0 tetap IN PROGRESS / NOT ACCEPTED; Fase 1 belum diotorisasi; APK rilis tetap ditunda.
+- Langkah berikut: verifikasi workflow exact-head setelah checkpoint commit, baca JUnit/logcat lengkap, lalu perbaiki hanya kegagalan yang punya bukti. Jalankan workflow fisik hanya melalui dispatch manual yang memiliki kredensial dan kuota Firebase/OpenRouter yang sesuai.
+
+
+## 11 Desember 2026 — exact-head CI membuktikan perbaikan SSE fixture (PR #90)
+
+- Perbaikan source tes pada `df0efc3f074eca5c6cdea14d06bd3f502b4efdd0` telah mencapai hasil terminal **Engine Tests SUCCESS** melalui run `48692083512`.
+- Job Python `149669781846`: **334 Python tests PASS**, compileall/shell contract checks dan Node/Bridge **91/91 PASS**.
+- Job Android `149669781437`: **SUCCESS**; log Gradle menunjukkan `BUILD SUCCESSFUL` untuk Android production Kotlin, JVM tests dan Android instrumentation-source compilation. Build ini bukan APK rilis dan tidak mengklaim pengujian perangkat.
+- Patch fixture yang diuji mengubah ketiga balasan provider lokal agar memakai `eventStream(event)`, dengan newline aktual pada tiap frame SSE. Root cause dan source SHA tetap dijelaskan pada checkpoint sebelumnya.
+- Head branch berikutnya `50d95fae38eeba49939a0621c40e8a6b204b28dd` hanya menambahkan checkpoint dokumentasi di atas source code `df0efc3`. Pada head dokumentasi itu, Python job `149670095750` juga **SUCCESS** dengan 334 tests; Kotlin job `149670096174` masih IN_PROGRESS pada query terakhir. Tidak ada kegagalan source Kotlin yang dilaporkan.
+- Android Emulator run `48690477872` pada source lama `c20c3b87af5a3cbabe09a325388521b86fb08e8c` masih IN_PROGRESS di instrumentation; JUnit/logcat belum tersedia. Run tersebut tidak memuat perbaikan SSE dan tidak boleh dipakai untuk memvalidasi commit baru.
+- Emulator run pada head `50d95fa` (workflow `48692173965`) masih PENDING di belakang run lama. Run emulator pada intermediate heads `5a0f9d9` dan `df0efc3` dibatalkan karena antrean PR digeser oleh head yang lebih baru; status CANCELLED bukan hasil tes.
+- Sisa acceptance tidak berubah: emulator x86_64 JUnit/logcat exact head, live OpenRouter `:free` melalui Home → Chat UI → Master CLI, real YouTube search/download tanpa bot challenge, physical ARM64 Firebase Test Lab, dan end-to-end stok aset → scene → TTS/master → FFmpeg/FFprobe → Gallery/MediaStore → playback/delete → restart/recovery.
+- Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi; APK rilis tetap ditunda. Satu branch integrasi PR #90 dipertahankan.
+
+
+## 11 Desember 2026 — hasil emulator YouTube dan jalur cookies privat
+
+- PR #90 tetap satu-satunya jalur integrasi: branch `test/phase0-live-provider-ui-acceptance-20261210`, OPEN / UNMERGED. Baseline `main@ce067d4e411948d68f4706f663eed83d253958a3`.
+- Artefak emulator run `48694384561`, source `552b5fd1682487a28a52f7cb9bc7a04c42549442`, diperiksa langsung dari JUnit/logcat: 7 test keseluruhan, 1 gagal (media acquisition YouTube), 0 error, 0 skipped. Home Chat UI lokal PASS. Lima DeviceAcceptance PASS: cleartext policy, FFmpeg/FFprobe render, Gallery persist setelah app restart, Bridge restart recovery, dan Free neural TTS dimux ke render/Gallery.
+- Logcat menunjukkan yt-dlp versi `2026.12.06` terpasang dan dapat dieksekusi. YouTube search ditolak dengan pesan autentikasi bot challenge; exit code 0 tidak dihitung sebagai hasil. YouTube download tidak dijalankan karena tidak ada video ID terverifikasi. Wikimedia stock scrape mengunduh file gambar nyata. Gate YouTube tetap FAIL/NOT VERIFIED.
+- Commit `5b32002` tanpa sengaja mengembalikan eksekusi zipapp bersarang di proses updater dan menghilangkan patch anti-Scudo `552b5fd`. Patch dipulihkan pada `2e1e433754ee23042bdcf41236e7433decd04a2a`: update memvalidasi URL release, size, SHA-256 dan shebang, lalu Bridge mengeksekusi `yt-dlp --version` setelah proses updater selesai.
+- Jalur cookies opsional ditambahkan: pengguna memilih file Netscape dari document picker; Android menyalinnya atomik ke `$HOME/.config/contentstudio/yt-dlp-cookies.txt` dengan mode 0600. Ukuran dibatasi 2 MiB; format dan record domain YouTube divalidasi. File hanya dipakai pada proses lokal yt-dlp search/download, tidak masuk Git/Bridge payload/log dan dapat dihapus dari Settings.
+- Tes Python/Kotlin memeriksa format Netscape, domain YouTube, permission 0600, symlink rejection, anonymous mode tanpa file, serta injeksi argumen `--cookies` untuk search dan download. Exact-head Engine/Kotlin dan emulator wajib selesai sebelum perubahan ini dianggap lulus.
+- Fase 0 **IN PROGRESS / NOT ACCEPTED**. Physical ARM64 Firebase Test Lab dan live OpenRouter `:free` Chat UI/tool run belum terbukti. Fase 1 belum diotorisasi; release APK tetap ditunda.
+
+
+## 11 Desember 2026 — cegah update yt-dlp bersarang dari pencarian/unduhan
+
+- Review lanjutan setelah pemulihan updater menemukan jalur lain: `_search_ytdlp()` dan `download()` masih memanggil `update_ytdlp()` dari proses Python yang sama ketika binary belum ada. Itu berpotensi mengulang masalah nested interpreter pada pemakaian pertama.
+- Perbaikan: Bridge kini memanggil `ensureYtDlpReady()` sebelum endpoint pencarian YouTube atau download; proses installer dijalankan terpisah, Bridge memverifikasi `--version`, lalu Python search/download hanya dapat berjalan dengan binary executable yang sudah tersedia. Python engine menolak binary hilang secara eksplisit dan tidak menjalankan updater sendiri.
+- Tes baru memastikan updater tidak dipanggil dari proses Python search/download, serta Bridge meng-update sekali ketika binary belum ada dan melewati update saat binary sudah tersedia. Tes existing memeriksa argumen cookies tetap dikirim ke search dan download tanpa mengekspos nilai cookie.
+- Status fase tetap IN PROGRESS / NOT ACCEPTED sampai exact-head CI + emulator membuktikan implementasi, dan YouTube search/download tetap wajib menghasilkan video ID serta file nyata tanpa status challenge.
+
+
+## 11 Desember 2026 — agent-tool yt-dlp bootstrap terhubung ke Bridge
+
+- Audit pemanggilan menemukan tool `search_stock_media` di `engine/llm_hub.py` menjalankan `search_media()` langsung dalam proses Agent Hub, tidak melalui endpoint media Bridge UI. Tanpa jembatan tambahan, pencarian video pertama dapat gagal jika yt-dlp belum terpasang.
+- Commit `8c0c968` menambahkan `_ensure_agent_ytdlp_ready()`: memeriksa binary lokal; bila belum ada, mengambil token satu-kali melalui reader yang sama di modul `__main__` operator, lalu POST ke `127.0.0.1:<BRIDGE_PORT>/media/update-ytdlp` memakai header Bearer. Bridge menjalankan updater di proses terpisah, memverifikasi versi, dan menyimpan executable. Token tetap di pipe/cache modul, bukan environment, argv, log atau yt-dlp.
+- Commit `e3a4431` memperbaiki regex validasi versi setelah uji mengungkap escape berlebih. Tes selanjutnya mengungkap fixture sukses Bridge harus mensimulasikan pemasangan file executable; pemeriksaan runtime yang menolak sukses tanpa binary tetap dipertahankan.
+- Fase 0 masih **IN PROGRESS / NOT ACCEPTED**. YouTube search/download tetap belum lulus karena CI egress menerima bot challenge; opsi cookie pengguna masih harus diuji pada exact-head emulator.
+
+
+## Checkpoint — 11 Desember 2026 — perbaikan fixture Bridge yt-dlp
+
+- Baseline integrasi: `main@ce067d4e411948d68f4706f663eed83d253958a3`.
+- Branch kerja tetap satu: `test/phase0-live-provider-ui-acceptance-20261210`; PR #90 tetap OPEN. Tidak membuat branch paralel.
+- Commit perbaikan: `1d7ad9ba7c03c079405f5c6cc5a1fd73c68e058f` (`test(agent): capture Bridge bootstrap connection timeout in fixture`).
+- Diagnosis terverifikasi dari Engine Tests run `48702395539`, commit sebelumnya `a83fe1b8`: dari 351 unit tests, satu gagal pada `tests/test_llm_hub_bridge_media_bootstrap.py:82`. Implementasi memanggil factory dengan `timeout=100`, tetapi fixture mengembalikan `FakeConnection` yang dibuat terpisah dengan nilai default `timeout=0`; mock mengabaikan parameter yang sedang diuji.
+- Perbaikan hanya pada fixture test: factory sekarang membuat `FakeConnection(host, port, timeout=timeout)`, koneksi yang benar-benar diterima diperiksa, dan executable stub ditulis sebagai skrip shell dengan newline sungguhan. Tidak ada perubahan perilaku produksi pada batch koreksi ini.
+- Validasi exact-head commit `1d7ad9ba7c03c079405f5c6cc5a1fd73c68e058f`: Engine Tests run `48702573397` sudah checkout dan compile engine modules SUCCESS; job Python unit tests dan Android Kotlin/JVM/instrumentation-source compile masih IN PROGRESS saat checkpoint dicatat. Android Emulator Acceptance run `48702573405` masih PENDING. Jangan klaim keduanya lulus sebelum status terminal dan log diperiksa.
+- Uji langsung perangkat ARM64/Firebase Test Lab masih merupakan gate terpisah; run emulator x86_64 tidak menggantikannya. Tidak ada APK rilis yang dibangun.
+- Status Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**.
+- Tindakan berikutnya: periksa hasil run `48702573397` dan `48702573405` pada exact head; perbaiki hanya kegagalan yang ditunjukkan log; setelah itu lanjutkan validasi YouTube/yt-dlp, media nyata, serta flow produksi prompt → script/scenes → asset → TTS → render → Gallery.
+
+
+
+## Follow-up checkpoint — 11 Desember 2026 — isolasi environment fixture
+
+- Run Engine Tests `48702573397` pada commit `1d7ad9ba7c03c079405f5c6cc5a1fd73c68e058f` mengonfirmasi timeout fixture sudah benar, tetapi membuka assertion berikutnya: `patch.dict` memulihkan environment ke keadaan awal sesudah blok `with`, sehingga pemeriksaan token kosong di luar blok membaca `None`.
+- Assertion bahwa `CONTENT_STUDIO_BRIDGE_TOKEN` tetap kosong dipindahkan ke dalam blok `patch.dict`, tepat setelah panggilan helper. Dengan demikian pemeriksaan benar-benar terjadi ketika environment sementara aktif dan membuktikan token tidak diekspor. Tidak ada perubahan pada kode runtime produksi.
+- Commit koreksi: `73d361d85d3f1753fa21b004159bc975b56cd096` (`test(agent): assert Bridge token isolation inside patched environment`).
+- Validasi exact-head sedang berjalan: Engine Tests run `48702741718`; Android Emulator Acceptance run `48702741654` berstatus PENDING. Hasil terminal belum tersedia dan tidak boleh diklaim lulus.
+- Tindakan berikutnya: baca traceback exact-head `48702741718`; jika Python lulus, lanjutkan pemeriksaan Android compile dan emulator acceptance; setelah itu inspeksi hasil YouTube/media nyata. Tetap jangan membangun APK rilis.
+
+
+
+## Checkpoint — 11 Desember 2026 — stabilisasi transisi Chat UI
+
+- Branch tunggal: `test/phase0-live-provider-ui-acceptance-20261210`, PR #90 tetap OPEN / belum merge. Baseline `main` tetap `ce067d4e411948d68f4706f663eed83d253958a3`.
+- Perbaikan fixture bootstrap yt-dlp sebelumnya tervalidasi di Engine Tests run `48702741718`: Python syntax/unit tests SUCCESS, 351 tes. Run `48702808729` juga SUCCESS untuk Engine Tests lengkap, termasuk kompilasi Kotlin, JVM, dan sumber instrumentation pada kode sebelum perbaikan UI terakhir.
+- Bukti crash UI: artifact emulator run `48701066113`, JUnit `TEST-emulator-5554 - 15-_app-.xml`, test `ChatUiLocalProviderAcceptanceTest#homePromptStreamsFromConfiguredLocalProviderAndPersistsSession` crash pada 11 Desember 2026 sekitar 02:57:30 UTC / 09:57:30 WIB. Logcat: `IllegalArgumentException: measure is called on a deactivated node` saat Compose mengukur `LazyColumn`. Kode sebelumnya mengganti item `guided_empty_state` dengan kumpulan item chat tepat saat pesan pertama masuk.
+- Perbaikan kode pada commit `aa24001fe9d139ccf09e35ef1030bb2af6d84c44`: empty-state dipindah ke overlay Box yang terpisah dari LazyColumn; LazyColumn tetap terpasang sepanjang transisi. Spacer atas/bawah diberi key stabil. Ini hipotesis perbaikan berdasarkan stack trace dan diff sumber; belum dianggap lulus sebelum emulator mengulang dan lolos.
+- Validasi exact-head commit `aa24001fe9d139ccf09e35ef1030bb2af6d84c44`: Engine Tests run `48703137419` — Python unit tests SUCCESS; Kotlin/JVM/instrumentation-source compile IN PROGRESS ketika checkpoint dibuat. Android Emulator Acceptance run `48703137525` masih PENDING/queued saat checkpoint dibuat.
+- Media acquisition pada artifact `48701066113`: yt-dlp terpasang dan versi terdeteksi, tetapi YouTube search ditantang bot-protection dari public CI egress; tidak ada video ID terverifikasi, sehingga download YouTube memang tidak dijalankan. Stock scraper dan Gallery tidak mencatat failure terpisah pada test yang sama; keberhasilan itu hanya bukti emulator x86_64, bukan pengganti validasi YouTube.
+- Tidak ada bukti ARM64 fisik baru. Firebase Test Lab/physical acceptance tetap gate terbuka. Fase 0 masih **IN PROGRESS / NOT ACCEPTED**; APK rilis tidak dibangun.
+- Tindakan berikutnya: baca hasil terminal run `48703137419` dan `48703137525`; bila crash UI hilang, tetap periksa semua tes dan artefak. Untuk YouTube, butuh jalur pengujian sah dengan akses/cookie pengguna, tanpa menyamarkan bot challenge sebagai sukses. Lanjutkan validasi full prompt → script/scenes → asset → TTS → render → FFprobe → Gallery.
+
+
+
+## Checkpoint — 11 Desember 2026 — hasil Chat UI dan konfigurasi DNS emulator
+
+- Baseline `main`: `ce067d4e411948d68f4706f663eed83d253958a3`. Tetap satu branch kerja `test/phase0-live-provider-ui-acceptance-20261210`; PR #90 masih OPEN. Tidak ada merge atau APK rilis.
+- Engine Tests run `48703288092` pada head `95c2693f3228b295859a333168957a71e8750255` selesai **SUCCESS**: Python syntax/unit suite (351 tests) dan Android Kotlin/JVM/instrumentation-source compile semuanya lulus.
+- Android Emulator Acceptance run `48703288079` pada head yang sama selesai **FAILURE** pada satu test dari tujuh. `ChatUiLocalProviderAcceptanceTest#homePromptStreamsFromConfiguredLocalProviderAndPersistsSession` kini **PASS** (164.018 detik), membuktikan perbaikan LazyColumn/empty-state di commit `aa24001fe9d139ccf09e35ef1030bb2af6d84c44` menutup crash sebelumnya. Tes cleartext policy, bootstrap→render→FFprobe→Gallery, persistensi Gallery setelah app process restart, pemulihan Bridge setelah restart, dan neural TTS→render→Gallery juga **PASS**.
+- Kegagalan tersisa di run `48703288079` adalah `MediaAcquisitionAcceptanceTest#liveYtDlpAndStockScraperAssetsAreVisibleInGallery`. Traceback berhenti sebelum binary yt-dlp terpasang: `_get_ytdlp_release_asset → _curl_request → resolve_public_http_target` menolak jawaban DNS untuk `api.github.com` dengan pesan IP non-publik. Karena installer berhenti di sini, run ini belum menguji YouTube search/download dan tidak boleh dilabeli sebagai bot-challenge YouTube. Run emulator sebelumnya `48701066113` berhasil memasang yt-dlp tetapi pencarian YouTube mendapat bot challenge; tidak ada video ID sehingga unduhan tidak dijalankan.
+- Pemeriksaan membuktikan `engine/public_network.py` memakai kebijakan fail-closed bila *salah satu* jawaban DNS non-global, dan `engine/egress_proxy.py` menggunakan IP publik hasil resolusi yang dipin untuk koneksi. Kebijakan itu dipertahankan; tidak dilonggarkan untuk membuat tes hijau.
+- Perubahan konfigurasi tes pada commit `f3566f0dc6f3f91db5ff47af0cf4b50b62f47e36`: Android emulator runner sekarang dijalankan dengan `-dns-server 8.8.8.8,8.8.4.4`. Tujuannya menghindari resolver bawaan emulator yang menghasilkan jawaban non-publik untuk metadata GitHub, tanpa mengubah kebijakan SSRF aplikasi.
+- Validasi exact-head `f3566f0dc6f3f91db5ff47af0cf4b50b62f47e36` saat checkpoint:
+  - Engine Tests run `48704836034`: Python syntax/unit suite **SUCCESS**; Kotlin/JVM/instrumentation-source compile masih **IN PROGRESS**.
+  - Android Emulator Acceptance run `48704836029`: setup emulator dan unduhan runtime x86_64 sukses; build APK khusus emulator/instrumentation masih **IN PROGRESS**. Belum ada hasil terminal atau bukti bahwa DNS override mengatasi kegagalan.
+- Physical ARM64/Firebase Test Lab masih gate terpisah dan belum dijalankan pada head ini. Emulator x86_64 bukan pengganti perangkat fisik.
+- Status Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**. Next: periksa hasil terminal kedua run `48704836034` dan `48704836029`; bila emulator berlanjut, pastikan yt-dlp metadata/install lulus, lalu bedakan lagi bot-challenge search dari bootstrap. Setelah itu validasi media nyata, tool-use, pipeline penuh, dan uji perangkat ARM64. Jangan merge PR atau bangun APK rilis sebelum semua gate lulus.
+
+
+
+## Handoff — 11 Desember 2026 — lanjutkan ARM64/yt-dlp pada PR #90
+
+- Current branch: test/phase0-live-provider-ui-acceptance-20261210; current head at handoff: 9f1185f83ead4f9c1491dac1c78a2d8958006bac; PR #90 OPEN / UNMERGED. Do not start another branch or merge.
+- New patch dd7d276 makes OpenRouter live preflight non-blocking for physical runtime/media suite; 9f1185f fixes local USB ADB runner contract/portability. Read latest LOG_CHECKPOINT.md before editing.
+- Exact head Engine run 48712852915: Python 355 tests and shell/Bridge checks SUCCESS; Kotlin/JVM/instrumentation compile in progress at last read. Exact-head emulator run 48712852989 pending. Query run/job status and read final logs; do not infer pass from compile.
+- Physical Test Lab run 48712733775 checks Firebase secrets, OpenRouter preflight, Android SDK, and Termux ARM64 bootstrap successfully; debug/test APK build in progress. Continue until Firebase allocation/matrix produces terminal status. If it reports quota/allocation failure, use local no-cost script bash android/scripts/run-physical-device-acceptance.sh on a workstation with one real USB-debug-enabled ARM64 device (API 29+). This session has not executed a real attached phone.
+- Re-test live provider only when the preflight selected a verified zero-priced :free tool-capable model; if 429, record live Chat UI test as SKIPPED/NOT VERIFIED, not pass.
+- YouTube gap: do not treat yt-dlp version/install or stock image scrape as YouTube pass. Need actual search result ID, download same video, ffprobe QA, media library/workspace copy and Gallery visibility. User-selected app-private Netscape cookie file is read by Python for both search/download. Historical CI bot challenge remains not verified.
+- Never create release APK. Debug APK is allowed only as QA input. Phase 0 still IN PROGRESS / NOT ACCEPTED; full production prompt-to-video/restart acceptance also remains open.
+
+## Handoff — 11 Desember 2026 — YouTube cookie probe + physical ARM64 status
+
+- Current single branch / PR: test/phase0-live-provider-ui-acceptance-20261210 / PR #90 OPEN, UNMERGED. Head at handoff c03329c89f910b5c924aca30c982df0b5fc7d28e; main baseline ce067d4e411948d68f4706f663eed83d253958a3.
+- Emulator artifact for run 48712737663, artifact ID 16486783370, confirms 6/7 tests passed. FFmpeg/FFprobe/render, TTS, Gallery persistence, Bridge restart and Chat UI pass. Media acquisition test fails only because YouTube returns a sign-in/bot challenge before it can return a validated ID; no YouTube download occurred. Stock scrape/gallery succeeded.
+- c03329c adds a safe boolean probe for whether the private YouTube cookie jar is configured, and more accurate diagnostics. It prints no cookie values/path. Exact-head Engine run 48714009411 had Python job SUCCESS; Kotlin compile was still in progress. Emulator run 48714009444 was pending when last checked.
+- Firebase run 48712733775 (workflow on dd7d276) passed Firebase credential validation, OpenRouter preflight, SDK, ARM64 bootstrap, debug/test APK build, Google auth and gcloud. Its physical Test Lab command is still IN PROGRESS; no terminal result/quota failure or artifacts. Poll before deciding fallback.
+- Local no-cost alternative exists: bash android/scripts/run-physical-device-acceptance.sh. Needs one authorized physical arm64-v8a phone, API >=29, exactly one ADB device, workstation with Java 17/Android SDK. It rejects emulator and collects logcat/JUnit. Current session has no adb/attached handset, so it hasn't been run here.
+- To verify YouTube on real hardware, import a Netscape cookies.txt in installed app Settings → Akses YouTube (opsional) → IMPOR COOKIES.TXT. Keep app data when applying debug test update. Never put cookies in repo/log/chat. Then run USB acceptance. Pass requires actual video ID, download of same ID, FFprobe QA and project/library/Gallery verification. If challenge persists even with cookie probe true, treat as upstream rejection, not pass.
+- Release APK remains deferred. Fase 0 IN PROGRESS / NOT ACCEPTED; don't merge until all acceptance gates have evidence.
+
+## 11 Desember 2026 — perbaikan fragmen duplikat pada tes akuisisi YouTube (PR #90)
+
+- Exact-head Engine run `48714009411` pada commit `c03329c89f910b5c924aca30c982df0b5fc7d28e` berakhir FAILURE pada `:app:compileDebugAndroidTestKotlin`; tes Python/Bridge/shell di run yang sama SUCCESS.
+- Diagnostik compiler menunjuk `MediaAcquisitionAcceptanceTest.kt:442-465` dengan `Expecting a top level declaration`. Pemeriksaan sumber membuktikan class sudah tertutup secara valid pada baris 300, tetapi fragmen kedua dari tes yang sama tertempel mulai baris 301 (` }HOME/ContentStudio...`) sampai akhir file. Ini kesalahan struktur sumber, bukan kegagalan YouTube runtime.
+- Commit perbaikan `797e6d4019b7207215a3ca689dbf82563c36bc01` (`fix(test): remove duplicated yt-dlp acceptance fragment`) memangkas file ke satu implementasi lengkap, memverifikasi ulang isi file berakhir pada penutupan class tanpa fragmen yatim; blob baru `84711347986145ac85fd7e3a9440a0ebd6fa6f52`.
+- Exact-head validasi commit `797e6d4`: Engine run `48714381259` IN PROGRESS; Emulator Acceptance run `48714381241` PENDING saat checkpoint dibuat. Jangan klaim lulus sebelum hasil terminal dan log diperiksa.
+- Physical Firebase run `48712733775` masih pada langkah `Run acceptance suite on a physical Android device`; seluruh prasyarat, bootstrap ARM64, build debug/instrumentation APK, autentikasi Google Cloud, dan setup gcloud sudah SUCCESS. Belum tersedia hasil matrix/JUnit/artifact; tidak ada error Firebase quota yang terkonfirmasi. Run ini memakai source workflow `dd7d276`, bukan head PR terbaru.
+- Bukti YouTube aktual masih NOT VERIFIED: emulator lama berhasil memasang yt-dlp, tetapi YouTube menampilkan bot/sign-in challenge dan tidak menghasilkan video ID; karena itu unduhan ID yang sama belum berjalan. Stock scraper, FFmpeg/FFprobe, TTS, Gallery, render, dan restart sudah lulus pada run emulator sebelumnya, namun bukan bukti YouTube PASS atau ARM64 fisik.
+- Firebase fallback tanpa biaya tetap `android/scripts/run-physical-device-acceptance.sh`: satu handset fisik ADB-otorisasi, ABI `arm64-v8a`, bukan emulator, API >=29. Script dan shell contract telah lolos CI; eksekusi handset lokal belum tersedia dari runner sesi ini. Bila Firebase gagal alokasi/kuota, gunakan jalur USB ini pada workstation dengan handset nyata.
+- Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; PR #90 OPEN / UNMERGED; branch kerja tunggal dipertahankan; tidak membuat APK rilis, tidak merge.
+
+### Next actions
+1. Periksa terminal Engine run `48714381259` dan Emulator run `48714381241` untuk exact head `797e6d4`; perbaiki hanya error yang muncul.
+2. Pantau Firebase run `48712733775` hingga terminal; simpan JUnit/logcat/artifact. Jika gagal quota/alokasi, aktifkan runner USB fisik.
+3. Lanjutkan YouTube pada jaringan sah yang tidak terkena challenge: impor cookie Netscape hanya lewat Settings (jangan upload ke repo/chat/log), verifikasi search menghasilkan ID 11 karakter, unduh URL ID yang sama, FFprobe QA, project assets, Library, dan Gallery. Jangan mengubah challenge/skip menjadi PASS.
+4. Setelah ada bukti ARM64, ulangi pengujian akuisisi YouTube di ARM64 fisik; emulator x86_64 tidak menggantikannya.
+
+
+## 11 December 2026 — exact-head CI and physical ARM64 continuation (PR #90)
+
+- Repository: `vinzhy80/Ghjs`; product baseline remains `main@ce067d4e411948d68f4706f663eed83d253958a3`. The only active integration branch is `test/phase0-live-provider-ui-acceptance-20261210`; PR #90 remains OPEN / UNMERGED. Current head for this checkpoint: `d9dbf3822839187102148da09b3e54de1a64f360`.
+- Exact-head Engine Tests run `48715024146` completed SUCCESS. Python syntax/unit tests: **356 passed**; Node/Bridge contract tests: **97/97 passed**; Android production Kotlin compile, JVM unit tests, and instrumentation-source compilation: **SUCCESS**. This is source/compile evidence, not execution on a handset and not a release build.
+- Physical workflow `48715016647` on the same head: Firebase credentials/target validation, zero-cost provider availability preflight, Android SDK setup, and Termux ARM64 bootstrap download completed SUCCESS. At checkpoint time, only the QA debug + instrumentation APK build was IN PROGRESS; Google Cloud authentication, gcloud setup, and physical Test Lab execution had not started. No ARM64 device has yet been allocated and there is no physical JUnit/logcat result from this run.
+- Emulator run `48714542346` is still executing its x86_64 instrumentation suite on an earlier source head; its live-provider test was a manual-opt-in skip. The exact-head emulator run `48715024240` is queued/PENDING behind the active run. Neither status is an exact-head runtime pass.
+- YouTube acceptance remains strict: yt-dlp must return a valid 11-character video ID; the test must download that same ID, pass FFprobe QA, retain the output in the project assets and media library, and show it in Gallery. The previously inspected emulator evidence `48712737663` passed 6 of 7 tests but failed YouTube search because YouTube returned a bot/sign-in challenge; no video ID was returned, so no video download was attempted. This remains NOT VERIFIED/FAILED, not a pass.
+- The Settings cookie import path is present and connected: Settings → Akses YouTube (opsional) → IMPOR COOKIES.TXT. It accepts a user-selected Netscape file, validates a bounded format, stores it under the private Termux HOME with owner-only permissions, and does not log or upload cookie values. No user cookie has been provisioned into the CI/Firebase run. Never request or transmit cookie contents through chat, GitHub, or logs.
+- The previous Termux Python Scudo abort is treated as a runtime defect, not a YouTube challenge. The current proxy teardown change lets handler threads own their sockets and adds lifecycle regressions; exact-head Engine Tests pass, but the new runtime mitigation is still awaiting emulator/device instrumentation evidence.
+- No-cost local alternative remains `bash android/scripts/run-physical-device-acceptance.sh`. It requires a workstation with Android SDK/Platform Tools, Java 17, one authorized physical `arm64-v8a` handset (API 29+), and preserves app data when run as documented. This ChatGPT-hosted session has no attached handset/ADB device, so it cannot truthfully claim to have executed that USB lane.
+- Phase 0 remains **IN PROGRESS / NOT ACCEPTED**. Phase 1 is not authorized. PR #90 is not merged. No release APK has been built or signed.
+
+### Next actions
+
+1. Continue run `48715016647` to terminal; capture the Firebase matrix outcome and inspect archived raw JUnit/logcat/video artifacts. If Firebase reports quota/allocation failure, stop retrying that service and use the documented USB ARM64 lane on a workstation with a real handset.
+2. Allow the queued exact-head emulator run `48715024240` to execute after the prior instrumentation run; inspect the complete JUnit/logcat rather than relying on workflow status alone.
+3. On a retained-data physical test app, import the user's own Netscape cookie file through Settings (never send it to CI or GitHub), then rerun YouTube search → same-ID download → FFprobe → project/library/Gallery. A challenge or missing video ID remains failure.
+4. Continue the end-to-end user flow acceptance across Chat UI, sequential Master CLI calls, scene/assets assignment, TTS mastering, FFmpeg/FFprobe, Gallery, playback/delete, and restart recovery. Do not merge or package a release APK until each remaining gate has evidence.
+
+
+## Handoff — 11 Desember 2026 — Firebase collector c774317
+
+- Current PR #90 branch test/phase0-live-provider-ui-acceptance-20261210, head c774317e3543ff9d7fe1251932e78fcc0ea59e4b; OPEN / UNMERGED. Main unchanged at ce067d4e411948d68f4706f663eed83d253958a3.
+- Commit c774317 fixes the raw Firebase GCS collector: mkdir -p artifacts/firebase-test-lab-results before gcloud storage cp. Python contract asserts ordering.
+- Previous Firebase run 48715016647 allocated a real akita Android 35 and ended 6 pass, 1 fail, 1 skipped (not quota limit). Collector failed due missing destination directory; artifact 16487907162 contains the exact copy error plus Firebase matrix ID matrix-34ozloclftg9j and raw GCS URI.
+- New physical run 48716464778 is running on c774317 and will collect JUnit/raw GCS evidence. At checkpoint, Engine Tests 48716472364 passed; Emulator 48716472375 still running.
+- Emulator run 48714542346 shows 6/7 pass, one media failure. Diagnostic: YTDLP_COOKIES_AVAILABLE=no. YouTube search bot/sign-in challenge, no video ID/download. Wikimedia stock and Gallery pass.
+- Physical acceptance test test01 explicitly checks Android arm64-v8a and Termux uname/dpkg aarch64. Confirm its JUnit result in the new Firebase artifact.
+- For YouTube with user session, use own Netscape cookies through Settings → Akses YouTube (opsional) → IMPOR COOKIES.TXT. Never send cookies through chat/GitHub/logs. Same signing debug install and clearPackageData=false preserve the cookie store.
+- Local free ARM64 path: bash android/scripts/run-physical-device-acceptance.sh. Needs one authorized physical arm64-v8a phone, API >=29, exactly one ADB device, workstation with Java 17/Android SDK. Current session has no adb/attached handset.
+- Firebase Spark allows up to 5 physical executions/day; avoid rerunning Test Lab after c774 unless raw result collection or an actual code fix warrants it. Developer Device Platform is paid and preview, Firebase Test Lab shutdown scheduled 2027-09-30.
+- No release APK, no merge, Fase 0 NOT ACCEPTED. After c774 JUnit, use local USB for cookie-backed YouTube test and verify search → same ID download → FFprobe → workspace/library/Gallery.
+
+## Handoff update — 11 December 2026 — after Firebase evidence archive repair
+
+- PR #90 remains the only active integration branch: `test/phase0-live-provider-ui-acceptance-20261210`, OPEN / UNMERGED. Current source head at handoff: `135ef014bc01017fb192f2c097c4d73078fac7a8`; main baseline remains `ce067d4e411948d68f4706f663eed83d253958a3`.
+- Emulator run `48717199102` on c4802965: 6/7 passed; sole failure was YouTube bot challenge with no app-private cookie, no valid video ID, and no download. Wikimedia stock/Gallery, TTS, FFmpeg/FFprobe, Chat local-provider and restart acceptance passed in that emulator run only.
+- Physical Firebase run `48716464778` allocated real akita-35 and reported Application crashed (matrix `matrix-2biyicrbnm1x1`, exit 10). Raw GCS copy succeeded; GitHub artifact upload failed because the timestamp directory contains a colon. The JUnit/logcat exist in GCS/runner evidence but were not uploaded as an artifact, so the physical crash root cause is not known yet.
+- Fix commit `884807a79235bb0eec1b30a636a45ee38e609819`: archive raw Firebase evidence into one safe-named `artifacts/firebase-test-lab-results.tar.gz` and record archive exit. Test commit `135ef014bc01017fb192f2c097c4d73078fac7a8`: contract test ensures the safe archive is uploaded and raw colon-containing directory is excluded.
+- Post-fix workflows to inspect: physical Firebase push run `48722531633`; Engine PR run `48722554216`; emulator run `48722536816`. Python/unit/shell/Bridge checks in Engine PR run passed; Android Kotlin/JVM source compile still running at last query. Physical Firebase run passed credentials/provider preflight/SDK/ARM64 bootstrap and was building QA APKs; actual device invocation not yet reached. Emulator was building. Do not assume terminal success.
+- User's YouTube cookies remain private and user-owned. Import only through Settings → Akses YouTube (opsional) → IMPOR COOKIES.TXT on the retained-data handset; never transmit to chat, repository, GitHub secrets or logs. YouTube gate must prove search ID → download same ID → FFprobe QA → project/workspace → library → Gallery on ARM64.
+- No ADB-connected phone is available in this session. For no-cost ARM64: run `bash android/scripts/run-physical-device-acceptance.sh` from a workstation with exactly one authorized real ARM64 phone, Android API >=29, Java17 and Android SDK.
+- Current status: Phase 0 IN PROGRESS / NOT ACCEPTED; Phase 1 blocked; no release APK; no merge. Continue with physical run artifact/JUnit diagnosis, exact-head CI, cookie-backed YouTube test, then complete consumer workflow including Chat/tool loop, project/scripts/scenes, stock assets, TTS, render, Gallery/playback/delete and restart recovery.
+
+## Handoff — 11 December 2026 — ARM64 crash is now evidenced
+
+- Current PR #90 remains OPEN / UNMERGED. Single branch `test/phase0-live-provider-ui-acceptance-20261210`; current head before this handoff append: `2f23dcb5f333505cc53c0c21dde7a48b603729c0`; main baseline `ce067d4e411948d68f4706f663eed83d253958a3`. No merge, no release APK.
+- Physical Firebase run `48722531633` on Pixel 9 / akita Android 15 / ARM64. Artifact `16491940855` uploaded successfully after safe archive fix; Firebase raw result copy and tar archive exit 0. JUnit 8 tests, 1 failure, 1 skipped, 0 errors (six pass).
+- Physical passes: local Chat UI + Master CLI workflow/persisted session; loopback cleartext security policy; ARM64 bootstrap + real render/FFmpeg/FFprobe + Gallery and MediaStore publish; app restart persistence; Bridge restart recovery; neural TTS muxed into real render and Gallery.
+- Physical failing test: YouTube/media acquisition. Exact device logcat confirms Termux `python3` process PID 4386 running `python3 engine/media_fetcher.py search ... --source ytdlp` emitted Scudo corrupted chunk header followed by SIGABRT 6 at 21:52:20.945; exit 134. Backtrace native frames #06–#11 point into app-private `libpython3.14.so`, with bionic Scudo reporting the allocator corruption. Immediately beforehand yt-dlp's output logged YouTube's bot/sign-in challenge. Do not assume upstream challenge caused the heap corruption; root cause remains to be isolated.
+- Because search did not produce a verified YouTube ID, no YouTube same-ID download, FFprobe QA, project copy or library/Gallery validation occurred.
+- OpenRouter live test is skipped: physical preflight JSON status `RATE_LIMITED`, reason `OpenRouter HTTP 429: Provider returned error`. Local mock-provider Chat UI pass does not prove remote OpenRouter works or that a free tool-capable model remains usable.
+- Emulator run `48723294770`: 6/7 tests pass; sole failure is YouTube bot challenge due to no private cookie file in CI. No Scudo/SIGABRT marker in emulator logcat. Engine run `48723294749`: Python/unit/shell/Bridge and Kotlin/JVM/instrumentation-source compile SUCCESS. 357 Python tests passed on the earlier exact test head.
+- Cookie support was code-audited: Settings stores a validated Netscape jar in private Termux HOME with 0600 permissions; engine process uses the same HOME. Never upload cookies to CI, repository, issue, logs, or chat. Actual cookie-backed acquisition requires retained-data ARM64 handset and user-owned private import.
+- No locally attached ADB handset exists in this work session. Free local ARM64 runner: `android/scripts/run-physical-device-acceptance.sh`.
+- Remaining gates in order: (1) reproduce/fix Python3.14 Scudo corruption in yt-dlp search/proxy/teardown; (2) rerun exact Engine/Kotlin + one Firebase ARM64 and inspect new tombstone/JUnit; (3) cookie-backed YouTube valid-ID → same-ID download → FFprobe → project/library/Gallery on retained-data device; (4) recover OpenRouter free provider after 429 and pass real Home/Chat/tool UI test; (5) broaden production UI regression for settings/provider errors, uploads, asset replacement/deletion, render retry/cancel/recovery, Gallery playback/export/delete, restart, multiple OEM/API levels and long renders.
+- Phase 0 **IN PROGRESS / NOT ACCEPTED**; Phase 1 unauthorized; PR merge/release APK deferred.

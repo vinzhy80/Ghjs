@@ -34,6 +34,7 @@ DNA_FILENAME = "reference_dna.json"
 FORMAT_SCALES: Tuple[str, ...] = ("short", "long")
 ASPECT_RATIOS: Tuple[str, ...] = ("16:9", "9:16", "1:1", "4:5")
 SOURCE_TYPES: Tuple[str, ...] = ("clip", "generate", "stock", "graphic", "local")
+DEFAULT_SOURCE_PRIORITY: Tuple[str, ...] = ("stock", "generate", "clip", "graphic", "local")
 VISUAL_CONTINUITY: Tuple[str, ...] = ("strict_consistent", "editorial_varied")
 LAYOUT_PATTERNS: Tuple[str, ...] = (
     "fullscreen",
@@ -213,7 +214,7 @@ def default_dna(aspect_ratio: Any = None, format_scale: Any = "short") -> Dict[s
         "format_scale": scale,
         "aspect_ratio": ratio,
         "resolution": resolution_for(ratio, "1080p"),
-        "sources_priority": list(SOURCE_TYPES),
+        "sources_priority": list(DEFAULT_SOURCE_PRIORITY),
         "visual_continuity": "editorial_varied",
         "layout_pattern": "fullscreen",
         "audio_modality": "vo_plus_bgm",

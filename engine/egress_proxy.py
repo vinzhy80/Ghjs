@@ -11,7 +11,10 @@ import select
 import socket
 import socketserver
 import threading
+import time
 import urllib.parse
+
+from engine.public_network import resolve_public_http_target
 
 
 _MAX_REQUEST_LINE = 16 * 1024
@@ -20,6 +23,7 @@ _MAX_HEADER_COUNT = 100
 _RELAY_BUFFER = 64 * 1024
 _CONNECT_TIMEOUT = 20
 _IDLE_TIMEOUT = 120
+_RELAY_POLL_INTERVAL = 1.0
 _ALLOWED_TARGET_PORTS = {"http": 80, "https": 443}
 
 
@@ -28,10 +32,8 @@ class _ProxyBlocked(Exception):
 
 
 def _resolve_public_target(url: str):
-    from engine.fetch import _resolve_public_http_target
-
     try:
-        return _resolve_public_http_target(url)
+        return resolve_public_http_target(url)
     except (OSError, ValueError) as exc:
         raise _ProxyBlocked("Destination tidak diizinkan") from exc
 
@@ -153,6 +155,7 @@ class _ProxyHandler(socketserver.StreamRequestHandler):
             raise _ProxyBlocked("HTTPS CONNECT port is not allowed")
         url = "https://" + _authority(parsed_authority) + "/"
         _parsed, _ip, _port, upstream = self._open_pinned(url, "https")
+        self.server.register_socket(upstream)
         try:
             self.request.sendall(
                 b"HTTP/1.1 200 Connection Established\r\n"
@@ -160,6 +163,7 @@ class _ProxyHandler(socketserver.StreamRequestHandler):
             )
             self._relay(self.request, upstream)
         finally:
+            self.server.unregister_socket(upstream)
             upstream.close()
 
     def _handle_http(self, method: str, target: str, headers):
@@ -171,6 +175,7 @@ class _ProxyHandler(socketserver.StreamRequestHandler):
         if parsed.username or parsed.password:
             raise _ProxyBlocked("Embedded credentials are not allowed")
         parsed, _ip, _port, upstream = self._open_pinned(target, "http")
+        self.server.register_socket(upstream)
         try:
             path = parsed.path or "/"
             if parsed.query:
@@ -197,17 +202,34 @@ class _ProxyHandler(socketserver.StreamRequestHandler):
             upstream.sendall(b"".join(outgoing))
             self._relay(self.request, upstream)
         finally:
+            self.server.unregister_socket(upstream)
             upstream.close()
 
-    @staticmethod
-    def _relay(client, upstream):
+    def _relay(self, client, upstream):
         client.settimeout(None)
         upstream.settimeout(None)
         readers = {client, upstream}
+        last_activity = time.monotonic()
         while readers:
-            readable, _, exceptional = select.select(list(readers), [], list(readers), _IDLE_TIMEOUT)
-            if exceptional or not readable:
+            if self.server._shutdown_event.is_set():
                 return
+            remaining = _IDLE_TIMEOUT - (time.monotonic() - last_activity)
+            if remaining <= 0:
+                return
+            try:
+                readable, _, exceptional = select.select(
+                    list(readers),
+                    [],
+                    list(readers),
+                    min(_RELAY_POLL_INTERVAL, remaining),
+                )
+            except (OSError, ValueError):
+                # The peer may disappear while this handler is tearing down.
+                return
+            if self.server._shutdown_event.is_set() or exceptional:
+                return
+            if not readable:
+                continue
             for source in readable:
                 destination = upstream if source is client else client
                 try:
@@ -225,13 +247,46 @@ class _ProxyHandler(socketserver.StreamRequestHandler):
                     destination.sendall(data)
                 except OSError:
                     return
+                last_activity = time.monotonic()
 
 
 class _ThreadingProxyServer(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
-    daemon_threads = True
-    block_on_close = False
+    # The proxy owns the lifetime of both client and upstream sockets. Handler
+    # threads must not outlive the context manager and race Python/OpenSSL
+    # teardown after yt-dlp exits (including extractor-error paths).
+    daemon_threads = False
+    block_on_close = True
     request_queue_size = 32
+
+    def __init__(self, *args, **kwargs):
+        self._active_socket_lock = threading.Lock()
+        self._active_sockets = set()
+        self._shutdown_event = threading.Event()
+        super().__init__(*args, **kwargs)
+
+    def register_socket(self, connection):
+        with self._active_socket_lock:
+            self._active_sockets.add(connection)
+
+    def unregister_socket(self, connection):
+        with self._active_socket_lock:
+            self._active_sockets.discard(connection)
+
+    def process_request_thread(self, request, client_address):
+        self.register_socket(request)
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.unregister_socket(request)
+
+    def close_active_connections(self):
+        # Only signal handler threads here. Do not call shutdown() or close()
+        # on sockets owned by another thread: socketserver's rfile/wfile
+        # wrappers share the same descriptor and must be finalized by their
+        # handler thread. Relay handlers poll this event at a bounded interval;
+        # request reads and upstream connects also have finite timeouts.
+        self._shutdown_event.set()
 
 
 class PublicEgressProxy:
@@ -266,6 +321,10 @@ class PublicEgressProxy:
         self._thread = None
         if server is not None:
             server.shutdown()
+            # Close active clients and CONNECT upstreams before joining handler
+            # threads. This guarantees no daemon relay is left running when the
+            # Python runtime starts process-wide native-library finalization.
+            server.close_active_connections()
             server.server_close()
         if thread is not None:
             thread.join(timeout=5)

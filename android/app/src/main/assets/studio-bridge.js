@@ -3645,6 +3645,21 @@ function readRawBody(req, limitBytes) {
 
 // ── Unified Agent Hub Chat (V3.7): operator.py → llm_hub.py ────────────────
 
+function bindChatClientDisconnect(req, res, onDisconnect) {
+  let handled = false;
+  const handleDisconnect = () => {
+    if (handled || res.writableEnded) return;
+    handled = true;
+    onDisconnect();
+  };
+  req.once('aborted', handleDisconnect);
+  res.once('close', handleDisconnect);
+  return () => {
+    req.removeListener('aborted', handleDisconnect);
+    res.removeListener('close', handleDisconnect);
+  };
+}
+
 async function handleHubChat(req, res, body, userMsg) {
   const chatMode = String(body.mode || 'director').toLowerCase();
   let provider = String(body.provider || 'auto').toLowerCase();
@@ -3892,20 +3907,19 @@ async function handleHubChat(req, res, body, userMsg) {
     for (const line of lines) handleStderrLine(line);
   });
 
-  function cleanup() {
-    stopTimers();
-    if (activeChatProcs.get(session.id) === proc) activeChatProcs.delete(session.id);
-  }
-  const onClose = () => {
+  const unbindClientDisconnect = bindChatClientDisconnect(req, res, () => {
     stopTimers();
     if (activeChatProcs.get(session.id) === proc) {
       // Keep the process registered until its exit event. Session/workspace
       // deletion must still be able to await this writer after client disconnect.
       killChatProc(proc).catch(() => {});
     }
-  };
-  req.once('close', onClose);
-  res.once('close', onClose);
+  });
+  function cleanup() {
+    stopTimers();
+    unbindClientDisconnect();
+    if (activeChatProcs.get(session.id) === proc) activeChatProcs.delete(session.id);
+  }
 
   proc.on('exit', (code) => {
     finished = true;
@@ -3987,6 +4001,32 @@ async function handleChat(req, res) {
 
 // ── Media Engine & Stock Operations ─────────────────────────────────────────
 
+function isExecutableFile(filePath, minimumBytes = 1) {
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile() || stat.size < minimumBytes) return false;
+    fs.accessSync(filePath, fs.constants.X_OK);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function findExecutableYtDlpPath() {
+  // media_fetcher._ensure_cache_bin() and every caller use this canonical path.
+  // A package at PREFIX/bin is not usable by the current media-fetcher flow.
+  const candidate = path.join(HOME_DIR, '.cache', 'bin', 'yt-dlp');
+  return isExecutableFile(candidate, 10000) ? candidate : null;
+}
+
+function parseYtDlpVersionOutput(output) {
+  const version = String(output || '').trim();
+  if (!/^\d{4}\.\d{2}\.\d{2}(?:\.\d+)?$/.test(version)) {
+    throw new Error('Executable yt-dlp tidak mengembalikan versi yang valid');
+  }
+  return version;
+}
+
 function getMediaConfig() {
   let keys = { pexelsKey: '', pixabayKey: '' };
   try {
@@ -3995,10 +4035,7 @@ function getMediaConfig() {
     }
   } catch (_) {}
 
-  const binDir = path.join(CONTENT_STUDIO_DIR, '.cache', 'bin');
-  const ytdlpFile = path.join(binDir, 'yt-dlp');
-  const ytdlpReady = (fs.existsSync(ytdlpFile) && fs.statSync(ytdlpFile).size > 10000) ||
-    fs.existsSync(path.join(PREFIX_DIR, 'bin', 'yt-dlp'));
+  const ytdlpReady = Boolean(findExecutableYtDlpPath());
 
   return {
     pexelsConfigured: !!(keys && keys.pexelsKey && keys.pexelsKey.trim()),
@@ -4027,6 +4064,21 @@ function saveMediaConfig(data) {
   return getMediaConfig();
 }
 
+function shouldEnsureYtDlpBeforeSearch(type, source) {
+  return String(type || 'video') === 'video' && String(source || 'auto') === 'ytdlp';
+}
+
+async function ensureYtDlpReady(runUpdate = updateYtdlp) {
+  let installedPath = findExecutableYtDlpPath();
+  if (installedPath) return installedPath;
+  await runUpdate();
+  installedPath = findExecutableYtDlpPath();
+  if (!installedPath) {
+    throw new Error('yt-dlp belum tersedia setelah proses pembaruan');
+  }
+  return installedPath;
+}
+
 async function searchMedia(body) {
   const pythonBin = resolvePythonBin();
   const fetcherScript = path.join(CONTENT_STUDIO_DIR, 'engine', 'media_fetcher.py');
@@ -4042,6 +4094,10 @@ async function searchMedia(body) {
   const orientation = String(body.orientation || 'all').trim();
   const limit = Math.max(1, Math.min(20, parseInt(body.limit || '8', 10)));
 
+  if (shouldEnsureYtDlpBeforeSearch(type, source)) {
+    await ensureYtDlpReady();
+  }
+
   const args = [
     fetcherScript, 'search',
     '--query', query,
@@ -4055,12 +4111,29 @@ async function searchMedia(body) {
   env.CONTENTSTUDIO_ROOT = CONTENT_STUDIO_DIR;
   env.BRIDGE_PORT = String(PORT);
 
-  const { stdout } = await execFileAsync(pythonBin, args, { env, cwd: CONTENT_STUDIO_DIR, timeout: 45000 });
-  const cleanOut = stripAnsi(stdout).trim();
+  let child;
   try {
-    return JSON.parse(cleanOut);
-  } catch (e) {
-    return [];
+    child = await execFileAsync(pythonBin, args, { env, cwd: CONTENT_STUDIO_DIR, timeout: 45000 });
+  } catch (error) {
+    const diagnostic = stripAnsi(String(error && error.stderr || '')).split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .reverse()
+      .find((line) => line.startsWith('[ERROR]'));
+    throw new Error(
+      diagnostic
+        ? diagnostic.replace(/^\[ERROR\]\s*/, '')
+        : String(error && error.message || 'Pencarian media gagal'),
+    );
+  }
+
+  const cleanOut = stripAnsi(child.stdout || '').trim();
+  try {
+    const parsed = JSON.parse(cleanOut);
+    if (!Array.isArray(parsed)) throw new Error('hasil pencarian bukan array');
+    return parsed;
+  } catch (error) {
+    throw new Error('Respons pencarian media tidak valid: ' + String(error.message || error));
   }
 }
 
@@ -4074,6 +4147,7 @@ async function downloadMedia(body) {
   const url = String(body.url || '').trim();
   if (!url) throw new Error('URL unduhan tidak boleh kosong');
 
+  await ensureYtDlpReady();
   const args = [fetcherScript, 'download', '--url', url];
   if (body.filename) args.push('--filename', String(body.filename).trim());
   if (body.project) args.push('--project', path.basename(String(body.project).trim()));
@@ -4105,13 +4179,38 @@ async function updateYtdlp() {
   const env = getAntigravityEnv(false);
   env.BRIDGE_PORT = String(PORT);
 
-  const { stdout } = await execFileAsync(pythonBin, [fetcherScript, 'update-ytdlp'], { env, cwd: CONTENT_STUDIO_DIR, timeout: 90000 });
-  const cleanOut = stripAnsi(stdout).trim();
-  try {
-    return JSON.parse(cleanOut);
-  } catch (e) {
-    return { status: 'ok', raw: cleanOut };
+  const updater = await execFileAsync(
+    pythonBin,
+    [fetcherScript, 'update-ytdlp'],
+    { env, cwd: CONTENT_STUDIO_DIR, timeout: 90000 },
+  );
+  const updaterOutput = stripAnsi([updater.stdout, updater.stderr].filter(Boolean).join('\\n')).trim();
+  const installed = updaterOutput.match(/yt-dlp (\d{4}\.\d{2}\.\d{2}(?:\.\d+)?) atomically installed/);
+  if (!installed) {
+    throw new Error('Updater tidak mengonfirmasi instalasi yt-dlp yang terverifikasi');
   }
+
+  // Execute the candidate only after the updater's Python process has exited.
+  // This keeps nested Python interpreters out of the multi-threaded updater.
+  const ytdlpPath = path.join(HOME_DIR, '.cache', 'bin', 'yt-dlp');
+  if (!isExecutableFile(ytdlpPath, 10000)) {
+    throw new Error('Binary yt-dlp hasil update tidak ada atau tidak executable');
+  }
+  const verified = await execFileAsync(
+    ytdlpPath,
+    ['--version'],
+    { env, cwd: CONTENT_STUDIO_DIR, timeout: 20000 },
+  );
+  const version = parseYtDlpVersionOutput(verified.stdout);
+  if (version !== installed[1]) {
+    throw new Error('Versi yt-dlp yang dijalankan tidak cocok dengan release yang diverifikasi');
+  }
+  return {
+    status: 'ok',
+    version,
+    path: path.relative(HOME_DIR, ytdlpPath),
+    raw: updaterOutput,
+  };
 }
 
 function listStudioSkills() {
@@ -5194,6 +5293,10 @@ module.exports = {
   listStudioSkills,
   listMcpServers,
   getMediaConfig,
+  findExecutableYtDlpPath,
+  parseYtDlpVersionOutput,
+  ensureYtDlpReady,
+  shouldEnsureYtDlpBeforeSearch,
   saveMediaConfig,
   withMediaKeysEnv,
   readJsonBody,
@@ -5210,6 +5313,7 @@ module.exports = {
   killChatProc,
   saveSession,
   appendSessionMessage,
+  bindChatClientDisconnect,
   handleHubChat,
   assertWorkspaceNotRendering,
   requestRenderCancellation,

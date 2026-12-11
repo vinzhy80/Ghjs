@@ -4,8 +4,11 @@ import android.content.Context
 import android.os.Build
 import android.system.Os
 import android.util.Log
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.util.zip.ZipInputStream
 
 /**
@@ -82,6 +85,54 @@ internal fun rewriteBootstrapShebang(content: String, prefix: String): String {
     return patchedLine + rest
 }
 
+/**
+ * Identifies a shebang using at most two bytes. Large ELF executables must never
+ * be loaded into a byte array just to decide whether their first line is a script.
+ */
+internal fun hasBootstrapShebang(input: InputStream): Boolean {
+    val first = input.read()
+    if (first != '#'.code) return false
+    return input.read() == '!'.code
+}
+
+/**
+ * Rewrites only a bounded first line, then streams the rest of the file through
+ * unchanged. Returns false without writing output when no safe rewrite is needed.
+ */
+internal fun rewriteBootstrapShebangStream(
+    input: InputStream,
+    output: OutputStream,
+    prefix: String,
+): Boolean {
+    val firstLine = ByteArrayOutputStream(128)
+    var foundNewline = false
+    while (true) {
+        val next = input.read()
+        if (next < 0) break
+        if (next == '\n'.code) {
+            foundNewline = true
+            break
+        }
+        if (firstLine.size() >= 8192) return false
+        firstLine.write(next)
+    }
+
+    val originalLine = firstLine.toString(Charsets.UTF_8.name())
+    if (!originalLine.startsWith("#!")) return false
+    val rewrittenLine = rewriteBootstrapShebang(originalLine, prefix)
+    if (rewrittenLine == originalLine) return false
+
+    output.write(rewrittenLine.toByteArray(Charsets.UTF_8))
+    if (foundNewline) output.write('\n'.code)
+    input.copyTo(output)
+    return true
+}
+
+internal fun isSafeTermuxAbsolutePath(path: String): Boolean {
+    if (!path.startsWith("/") || !path.matches(Regex("/[A-Za-z0-9_./-]+"))) return false
+    return path.split('/').none { it == "." || it == ".." }
+}
+
 internal fun rewriteTermuxPrefixSymlinkTarget(
     target: String,
     termuxPrefix: String,
@@ -89,8 +140,8 @@ internal fun rewriteTermuxPrefixSymlinkTarget(
 ): String? {
     val oldPrefix = termuxPrefix.trimEnd('/')
     val newPrefix = appPrefix.trimEnd('/')
-    require(oldPrefix.startsWith("/") && newPrefix.startsWith("/")) {
-        "Prefix symlink harus berupa path absolut"
+    require(isSafeTermuxAbsolutePath(oldPrefix) && isSafeTermuxAbsolutePath(newPrefix)) {
+        "Prefix symlink harus berupa path absolut yang aman"
     }
     val suffix = when {
         target == oldPrefix -> ""
@@ -107,14 +158,8 @@ internal fun buildTermuxPrefixSymlinkRelocationCommand(
     prefix: String,
     termuxPrefix: String = "/data/data/com.termux/files/usr",
 ): String {
-    require(prefix.startsWith("/") && prefix.none {
-        it == '"' || it.code == 0 || it.code == 10 || it.code == 13 ||
-            it.code == 36 || it.code == 39 || it.code == 92 || it.code == 96
-    }) { "App prefix symlink tidak valid" }
-    require(termuxPrefix.startsWith("/") && termuxPrefix.none {
-        it == '"' || it.code == 0 || it.code == 10 || it.code == 13 ||
-            it.code == 36 || it.code == 39 || it.code == 92 || it.code == 96
-    }) { "Termux prefix symlink tidak valid" }
+    require(isSafeTermuxAbsolutePath(prefix)) { "App prefix symlink tidak valid" }
+    require(isSafeTermuxAbsolutePath(termuxPrefix)) { "Termux prefix symlink tidak valid" }
 
     return """
         find "$prefix" -type l -exec sh -c '
@@ -139,13 +184,42 @@ internal fun buildTermuxPrefixSymlinkRelocationCommand(
         ' sh "$termuxPrefix" "$prefix" {} +
     """.trimIndent()
 }
+internal fun buildTermuxExecutableVerificationCommand(
+    prefix: String,
+    executables: List<String>,
+): String {
+    require(isSafeTermuxAbsolutePath(prefix)) {
+        "Prefix executable Termux tidak valid"
+    }
+    require(executables.isNotEmpty() && executables.all { it.matches(Regex("[A-Za-z0-9_.+-]+")) }) {
+        "Nama executable Termux tidak valid"
+    }
+    return executables.joinToString("\n") { executable ->
+        """
+        chmod 755 "$prefix/bin/$executable"
+        if [ ! -x "$prefix/bin/$executable" ]; then
+            echo "Executable paket tidak ditemukan: $prefix/bin/$executable"
+            ls -l "$prefix/bin/$executable" 2>&1 || true
+            exit 1
+        fi
+        "$prefix/bin/$executable" -version || {
+            echo "Verifikasi executable gagal: $prefix/bin/$executable"
+            if command -v ldd >/dev/null 2>&1; then
+                echo "Diagnostik dependency ldd untuk $prefix/bin/$executable:"
+                LD_LIBRARY_PATH="$prefix/lib" ldd "$prefix/bin/$executable" 2>&1 || true
+            fi
+            exit 1
+        }
+        """.trimIndent()
+    }
+}
 internal fun buildTermuxPackageExtractionCommand(
     prefix: String,
     packageNames: String,
     stageName: String,
     executables: List<String>,
 ): String {
-    require(prefix.startsWith("/") && prefix.none { it == '"' || it == '\n' || it == '\r' || it.code == 96 || it == '$' }) {
+    require(isSafeTermuxAbsolutePath(prefix)) {
         "Prefix paket Termux tidak valid"
     }
     val packages = packageNames.trim().split(Regex("\\s+"))
@@ -161,19 +235,7 @@ internal fun buildTermuxPackageExtractionCommand(
 
     val termuxPrefix = "/data/data/com.termux/files/usr"
     val relocatePackageSymlinks = buildTermuxPrefixSymlinkRelocationCommand(prefix, termuxPrefix)
-    val verifyExecutables = executables.joinToString("\n") { executable ->
-        """
-        chmod 755 "$prefix/bin/$executable"
-        test -x "$prefix/bin/$executable" || {
-            echo "Executable paket tidak ditemukan: $prefix/bin/$executable"
-            exit 1
-        }
-        "$prefix/bin/$executable" -version >/dev/null 2>&1 || {
-            echo "Verifikasi executable gagal: $prefix/bin/$executable"
-            exit 1
-        }
-        """.trimIndent()
-    }
+    val verifyExecutables = buildTermuxExecutableVerificationCommand(prefix, executables)
 
     return """
         set -eu
@@ -211,7 +273,9 @@ internal fun buildTermuxPackageExtractionCommand(
 }
 
 internal fun rewriteBootstrapAptSources(content: String): String {
-    val rewritten = content.replace("com.termux", "com.contentstudio.app")
+    val rewritten = content
+        .replace("https://packages-cf.termux.dev", "https://packages.termux.dev")
+        .replace("com.termux", "com.contentstudio.app")
     val insecureDeb = Regex("(?im)^\\s*deb(?:-src)?\\s+(?:\\[[^\\r\\n]*\\]\\s+)?http://").containsMatchIn(rewritten)
     val insecureDeb822 = Regex("(?im)^\\s*URIs:\\s*http://").containsMatchIn(rewritten)
     val trustedOverride = Regex("(?i)\\btrusted\\s*=\\s*yes\\b").containsMatchIn(rewritten) ||

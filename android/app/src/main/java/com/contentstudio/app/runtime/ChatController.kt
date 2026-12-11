@@ -47,6 +47,7 @@ object ChatController {
     private var creationDeferred: CompletableDeferred<String>? = null
     private var forceNewSessionOnNextSend = false
     private var isInitialized = false
+    private val initialHubSnapshotGate = InitialHubSnapshotGate()
 
     /**
      * Sanitasi defensif terakhir sebelum teks agent disimpan/ditampilkan:
@@ -237,22 +238,27 @@ object ChatController {
         _hubQuotaStatus.value = status.ifBlank { "ok" }
     }
 
-    fun setHubSelection(provider: String, model: String = "smart-auto", effort: String = "medium") {
-        val requestedProvider = provider.ifBlank { "auto" }.lowercase()
-        _hubProvider.value = if (requestedProvider == "antigravity") "auto" else requestedProvider
-        _hubModel.value = model.ifBlank { "smart-auto" }
-        _hubEffort.value = effort.ifBlank { "medium" }.lowercase()
-    }
-
-    fun setHubEffort(effort: String) {
-        _hubEffort.value = effort.ifBlank { "medium" }.lowercase()
-    }
-
-    fun applyHubSnapshot(provider: String, model: String, effort: String) {
+    private fun applyHubSnapshotValues(provider: String, model: String, effort: String) {
         val requestedProvider = provider.ifBlank { "auto" }.lowercase()
         _hubProvider.value = if (requestedProvider == "antigravity") "auto" else requestedProvider
         _hubModel.value = model.ifBlank { "smart-auto" }
         _hubEffort.value = effort.ifBlank { "medium" }
+    }
+
+    fun setHubSelection(provider: String, model: String = "smart-auto", effort: String = "medium") {
+        initialHubSnapshotGate.recordSelection()
+        applyHubSnapshotValues(provider, model, effort)
+        _hubEffort.value = effort.ifBlank { "medium" }.lowercase()
+    }
+
+    fun setHubEffort(effort: String) {
+        initialHubSnapshotGate.recordSelection()
+        _hubEffort.value = effort.ifBlank { "medium" }.lowercase()
+    }
+
+    fun applyHubSnapshot(provider: String, model: String, effort: String) {
+        initialHubSnapshotGate.recordSelection()
+        applyHubSnapshotValues(provider, model, effort)
     }
 
     fun setChatMode(mode: String) {
@@ -374,18 +380,23 @@ object ChatController {
         if (isInitialized) return
         isInitialized = true
         refreshSessions()
+        // A slow initial settings request must not overwrite a newer provider/model
+        // selected by the user (or by a settings refresh) while it was in flight.
+        val initialHubRevision = initialHubSnapshotGate.capture()
         scope.launch {
-            LinuxRuntimeManager.getHubSettings()?.let { snap ->
-                applyHubSnapshot(snap.activeProvider, snap.activeModel, snap.effort)
-                val quota = if (snap.activeProvider == "auto") {
-                    snap.quota.values.firstOrNull { it.status == "exhausted" }
-                        ?: snap.quota.values.firstOrNull { it.status == "warning" }
-                        ?: snap.quota.values.firstOrNull()
-                } else {
-                    snap.quota[snap.activeProvider]
-                }
-                setHubQuotaStatus(quota?.status ?: "ok")
+            val snap = LinuxRuntimeManager.getHubSettings() ?: return@launch
+            val applied = initialHubSnapshotGate.applyIfUnchanged(initialHubRevision) {
+                applyHubSnapshotValues(snap.activeProvider, snap.activeModel, snap.effort)
             }
+            if (!applied) return@launch
+            val quota = if (snap.activeProvider == "auto") {
+                snap.quota.values.firstOrNull { it.status == "exhausted" }
+                    ?: snap.quota.values.firstOrNull { it.status == "warning" }
+                    ?: snap.quota.values.firstOrNull()
+            } else {
+                snap.quota[snap.activeProvider]
+            }
+            setHubQuotaStatus(quota?.status ?: "ok")
         }
     }
 

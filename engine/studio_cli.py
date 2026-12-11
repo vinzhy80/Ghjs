@@ -28,6 +28,7 @@ import shutil
 import tempfile
 import stat
 import argparse
+import hashlib
 import subprocess
 import urllib.request
 import urllib.parse
@@ -478,7 +479,43 @@ def cmd_script_set(project: str, text: Optional[str] = None, file_path: Optional
     emit_ui_sync("project", clean_p)
     return {"status": "ok", "project": clean_p, "chars": len(content.strip())}
 
+_SCENE_KEYWORD_STOPWORDS = frozenset({
+    "yang", "dan", "atau", "untuk", "dengan", "dari", "pada", "dalam", "agar",
+    "adalah", "ini", "itu", "akan", "bisa", "dapat", "saat", "ketika", "sebagai",
+    "setiap", "tetap", "sebuah", "oleh", "karena", "tidak", "lebih", "juga",
+    "tentang", "mereka", "kita", "anda", "kami", "para", "secara", "hingga",
+    "the", "and", "for", "with", "from", "into", "that", "this", "these", "those",
+    "are", "was", "were", "been", "being", "is", "its", "their", "they", "them",
+    "you", "your", "our", "ours", "can", "could", "would", "should", "will",
+    "not", "but", "than", "then", "when", "where", "what", "which", "who",
+    "hook", "problem", "solution", "insight", "climax", "call", "action", "beat", "cta",
+})
+
+
+def _scene_search_keywords(narration: str, limit: int = 6) -> List[str]:
+    """Ekstrak kata pencarian deterministik dari naskah, tanpa klasifikasi niche."""
+    tokens = re.findall(r"[^\W_]{3,}", str(narration or "").casefold(), flags=re.UNICODE)
+    keywords: List[str] = []
+    seen = set()
+    for token in tokens:
+        if token in _SCENE_KEYWORD_STOPWORDS or not any(char.isalpha() for char in token):
+            continue
+        if token in seen:
+            continue
+        seen.add(token)
+        keywords.append(token)
+        if len(keywords) >= limit:
+            break
+    if not keywords:
+        fallback = " ".join(str(narration or "").split())[:100].strip()
+        if fallback:
+            keywords.append(fallback)
+    return keywords
+
+
 def cmd_script_split_scenes(project: str) -> Dict[str, Any]:
+    from engine.reference_dna import SOURCE_TYPES, load_reference_dna
+
     clean_p = validate_workspace_name(project)
     emit_step(f"Memecah naskah proyek '{clean_p}' menjadi rangkaian adegan dinamis...")
     ws_dir = get_workspace_dir(clean_p)
@@ -488,28 +525,53 @@ def cmd_script_split_scenes(project: str) -> Dict[str, Any]:
 
     with open(sc_file, "r", encoding="utf-8") as f:
         raw = f.read().strip()
+    if not raw:
+        return {"status": "error", "message": "Naskah kosong; adegan tidak dibuat"}
 
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n|\r\n\s*\r\n", raw) if p.strip()]
     if len(paragraphs) <= 1:
-        # Jika satu paragraf utuh, pecah berdasarkan batas kalimat
+        # Jika satu paragraf utuh, pecah berdasarkan batas kalimat.
         sentences = re.split(r"(?<=[.!?])\s+", raw)
         paragraphs = [s.strip() for s in sentences if s.strip()]
 
     pj = read_project_json(clean_p)
+    dna = load_reference_dna(clean_p)
+    priorities = dna.get("sources_priority")
+    if not isinstance(priorities, list):
+        priorities = ["stock", "generate", "clip", "graphic", "local"]
+    source_type = next(
+        (str(item).strip().lower() for item in priorities
+         if str(item).strip().lower() in SOURCE_TYPES),
+        "stock",
+    )
+    style_anchor = str(dna.get("visual_style_anchor") or "").strip()
+    format_scale = str(dna.get("format_scale") or "short").strip().lower()
+    pacing = dna.get("pacing_profile") if isinstance(dna.get("pacing_profile"), dict) else {}
+    chapter_structure = bool(pacing.get("chapter_structure"))
+
     scenes = []
     roles = ["Hook", "Problem", "Insight", "Climax", "Call To Action"]
-
     for idx, p in enumerate(paragraphs):
         role = roles[idx] if idx < len(roles) else f"Beat {idx + 1}"
         word_count = len(p.split())
         dur = max(2.5, round(word_count * 0.35, 1))
+        visual_goal = f"Cinematic shot illustrating {p[:160]}"
+        chapter = f"Bab {idx // 5 + 1}" if format_scale == "long" and chapter_structure else None
+        seed_input = f"{clean_p}\0{idx}\0{p}".encode("utf-8")
+        seed = int(hashlib.sha256(seed_input).hexdigest()[:8], 16) % 2_000_000_000
         scenes.append({
             "id": f"scene_{idx + 1}",
             "title": f"Scene {idx + 1} - {role}",
             "beat_role": role,
             "duration": dur,
             "narration": p,
-            "prompt": f"Cinematic shot illustrating {p[:60]}",
+            "source_type": source_type,
+            "visual_goal": visual_goal,
+            "keywords": _scene_search_keywords(p),
+            "style_anchor": style_anchor,
+            "seed": seed,
+            "chapter": chapter,
+            "prompt": visual_goal,
             "visual": None,
             "transition": "none"
         })
@@ -597,104 +659,269 @@ def probe_audio_duration(audio_path: str) -> float:
     return duration
 
 
-def cmd_voice_generate(project: str, voice: str = "id-ID-ArdiNeural", text: Optional[str] = None) -> Dict[str, Any]:
-    clean_p = validate_workspace_name(project)
-    emit_step(f"Menghasilkan audio Voiceover AI ({voice}) untuk proyek '{clean_p}'...")
-    ws_dir = get_workspace_dir(clean_p)
+BRIDGE_TTS_DEFAULT_VOICE = "en-US-BrianMultilingualNeural"
+BRIDGE_TTS_VOICES = {
+    "brian": "en-US-BrianMultilingualNeural",
+    "en-us-brianmultilingualneural": "en-US-BrianMultilingualNeural",
+    "andrew": "en-US-AndrewMultilingualNeural",
+    "en-us-andrewmultilingualneural": "en-US-AndrewMultilingualNeural",
+    "remy": "fr-FR-RemyMultilingualNeural",
+    "fr-fr-remymultilingualneural": "fr-FR-RemyMultilingualNeural",
+    "emma": "en-US-EmmaMultilingualNeural",
+    "en-us-emmamultilingualneural": "en-US-EmmaMultilingualNeural",
+    "ava": "en-US-AvaMultilingualNeural",
+    "en-us-avamultilingualneural": "en-US-AvaMultilingualNeural",
+}
 
-    narration_text = text
+
+def normalize_bridge_tts_voice(voice: Optional[str]) -> str:
+    """Use the same multilingual voice aliases and fallback as the Bridge /tts route."""
+    key = str(voice or "").strip().lower()
+    return BRIDGE_TTS_VOICES.get(key, BRIDGE_TTS_DEFAULT_VOICE)
+
+
+def cmd_voice_generate(
+    project: str,
+    voice: str = BRIDGE_TTS_DEFAULT_VOICE,
+    text: Optional[str] = None,
+) -> Dict[str, Any]:
+    clean_p = validate_workspace_name(project)
+    selected_voice = normalize_bridge_tts_voice(voice)
+    emit_step(f"Menghasilkan audio Voiceover AI ({selected_voice}) untuk proyek '{clean_p}'...")
+    ws_dir = os.path.realpath(get_workspace_dir(clean_p))
+
+    narration_text = str(text or "").strip()
     if not narration_text:
         sc_file = os.path.join(ws_dir, "scripts", "main.txt")
-        if os.path.exists(sc_file):
+        if os.path.isfile(sc_file):
             with open(sc_file, "r", encoding="utf-8") as f:
                 narration_text = f.read().strip()
 
     if not narration_text:
         pj = read_project_json(clean_p)
         scenes = pj.get("scenes", [])
-        narration_text = " ".join([s.get("narration", "") for s in scenes if s.get("narration")])
+        if isinstance(scenes, list):
+            narration_text = " ".join(
+                str(scene.get("narration") or "").strip()
+                for scene in scenes
+                if isinstance(scene, dict) and scene.get("narration")
+            ).strip()
 
     if not narration_text:
         return {"status": "error", "message": "Tidak ada teks narasi untuk voiceover"}
 
-    audio_dir = os.path.join(ws_dir, "audio")
-    os.makedirs(audio_dir, exist_ok=True)
-    out_vo = os.path.join(audio_dir, "vo.mp3")
-    fd, tmp_vo = tempfile.mkstemp(prefix=".vo_", suffix=".tmp.mp3", dir=audio_dir)
-    os.close(fd)
+    # The Bridge owns the pinned edge-tts==7.4.2 installation/verification
+    # contract. Never spawn an unpinned edge_tts module directly from the CLI.
+    response = call_bridge(
+        "POST",
+        "/tts",
+        {
+            "workspace": clean_p,
+            "text": narration_text,
+            "voice": selected_voice,
+            "rate": "+0%",
+            "pitch": "+0Hz",
+        },
+        timeout=300.0,
+    )
+    if not isinstance(response, dict):
+        return {
+            "status": "error",
+            "message": "Bridge TTS tidak tersedia; audio tidak dibuat",
+        }
+    if response.get("status") != "ok":
+        detail = response.get("error") or response.get("message") or "Bridge menolak pembuatan TTS"
+        return {"status": "error", "message": str(detail)}
 
-    # Generate ke file sementara; jangan sentuh VO lama sebelum FFprobe memvalidasi MP3.
+    file_info = response.get("file")
+    if not isinstance(file_info, dict):
+        return {"status": "error", "message": "Bridge TTS tidak mengembalikan metadata file"}
+    file_name = file_info.get("name")
+    rel_path = file_info.get("rel_path")
+    if (
+        not isinstance(file_name, str)
+        or not file_name
+        or os.path.basename(file_name) != file_name
+        or file_name in {".", ".."}
+        or not file_name.lower().endswith(".mp3")
+        or rel_path != "audio/" + file_name
+    ):
+        return {"status": "error", "message": "Path audio dari Bridge TTS tidak valid"}
+
+    audio_dir = os.path.join(ws_dir, "audio")
+    if os.path.islink(audio_dir) or not os.path.isdir(audio_dir):
+        return {"status": "error", "message": "Direktori audio proyek tidak valid"}
+    audio_dir_real = os.path.realpath(audio_dir)
     try:
-        cmd = [
-            sys.executable, "-m", "edge_tts",
-            "--voice", voice,
-            "--text", narration_text,
-            "--write-media", tmp_vo
-        ]
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
-        if res.returncode != 0:
-            raise RuntimeError(f"Gagal generate edge-tts: {res.stderr}")
-        total_sec = probe_audio_duration(tmp_vo)
-        os.replace(tmp_vo, out_vo)
-    except Exception as e:
+        if os.path.commonpath((ws_dir, audio_dir_real)) != ws_dir or os.path.dirname(audio_dir_real) != ws_dir:
+            return {"status": "error", "message": "Direktori audio berada di luar workspace proyek"}
+    except ValueError:
+        return {"status": "error", "message": "Direktori audio berada di luar workspace proyek"}
+
+    out_vo = os.path.join(audio_dir_real, file_name)
+    try:
+        file_stat = os.lstat(out_vo)
+        if not stat.S_ISREG(file_stat.st_mode) or file_stat.st_size <= 0:
+            raise ValueError("File TTS kosong atau bukan file reguler")
+        expected_size = file_info.get("size")
+        if isinstance(expected_size, int) and expected_size > 0 and file_stat.st_size != expected_size:
+            raise ValueError("Ukuran file TTS tidak cocok dengan metadata Bridge")
+        total_sec = probe_audio_duration(out_vo)
+
+        pj = read_project_json(clean_p)
+        scenes = pj.get("scenes", [])
+        if not isinstance(scenes, list) or any(not isinstance(scene, dict) for scene in scenes):
+            raise ValueError("Metadata adegan proyek tidak valid")
+        audio = pj.setdefault("audio", {})
+        if not isinstance(audio, dict):
+            raise ValueError("Metadata audio proyek tidak valid")
+        audio["vo_file"] = rel_path
+        # A newly generated TTS becomes the canonical source for any later mastering.
+        audio["vo_source_file"] = rel_path
+
+        # Sinkronisasi durasi scene terhadap panjang voiceover.
+        if scenes:
+            word_counts = [len(str(scene.get("narration") or "").split()) for scene in scenes]
+            total_words = sum(word_counts)
+            if total_words > 0:
+                accumulated = 0.0
+                for index, scene in enumerate(scenes):
+                    if index == len(scenes) - 1:
+                        scene["duration"] = max(1.0, round(total_sec - accumulated, 1))
+                    else:
+                        duration = round(total_sec * word_counts[index] / total_words, 1)
+                        scene["duration"] = max(1.0, duration)
+                        accumulated += duration
+
+        pj["stage"] = "audio"
+        write_project_json(clean_p, pj)
+    except Exception as exc:
+        # Delete only the unique filename returned by this authenticated Bridge
+        # response; do not leave an invalid/unreferenced TTS artifact behind.
         try:
-            os.unlink(tmp_vo)
+            if os.path.isfile(out_vo) and not os.path.islink(out_vo):
+                os.unlink(out_vo)
         except OSError:
             pass
-        emit_step(f"Peringatan edge-tts: {e}")
-        return {"status": "error", "message": str(e)}
+        emit_step(f"Peringatan Edge TTS: {exc}")
+        return {"status": "error", "message": str(exc)}
 
-    pj = read_project_json(clean_p)
-    pj.setdefault("audio", {})["vo_file"] = os.path.relpath(out_vo, ws_dir)
-
-    # Sinkronisasi durasi scene terhadap panjang voiceover
-    scenes = pj.get("scenes", [])
-    if scenes:
-        word_counts = [len(s.get("narration", "").split()) for s in scenes]
-        total_w = sum(word_counts)
-        if total_w > 0:
-            accum = 0.0
-            for i, s in enumerate(scenes):
-                if i == len(scenes) - 1:
-                    s["duration"] = max(1.0, round(total_sec - accum, 1))
-                else:
-                    ratio = word_counts[i] / total_w
-                    d = round(total_sec * ratio, 1)
-                    s["duration"] = max(1.0, d)
-                    accum += d
-
-    pj["stage"] = "audio"
-    write_project_json(clean_p, pj)
     emit_ui_sync("project", clean_p)
-    return {"status": "ok", "project": clean_p, "vo_file": pj["audio"]["vo_file"], "duration": total_sec}
+    return {
+        "status": "ok",
+        "project": clean_p,
+        "vo_file": rel_path,
+        "duration": total_sec,
+        "voice": selected_voice,
+    }
 
 def cmd_voice_master(project: str, preset: str = "podcast") -> Dict[str, Any]:
     clean_p = validate_workspace_name(project)
-    emit_step(f"Melakukan Audio Mastering (preset: {preset}) untuk proyek '{clean_p}'...")
-    ws_dir = get_workspace_dir(clean_p)
-    in_vo = os.path.join(ws_dir, "audio", "vo.mp3")
-    out_master = os.path.join(ws_dir, "audio", f"vo_master_{preset}.mp3")
-
-    if not os.path.exists(in_vo):
-        return {"status": "error", "message": f"File VO belum tersedia di {in_vo}"}
-
+    selected_preset = str(preset or "podcast").strip().lower()
     filters = {
         "podcast": "loudnorm=I=-16:TP=-1.5:LRA=11,afftdn=nf=-25",
         "cinematic": "loudnorm=I=-14:TP=-1.0:LRA=7,bass=g=3:f=110",
-        "clean": "afftdn=nf=-30,highpass=f=80,lowpass=f=12000"
+        "clean": "afftdn=nf=-30,highpass=f=80,lowpass=f=12000",
     }
-    af = filters.get(preset, filters["podcast"])
+    if selected_preset not in filters:
+        return {"status": "error", "message": "Preset mastering tidak dikenal"}
 
-    ffmpeg_bin = get_ffmpeg_bin()
-    cmd = [ffmpeg_bin, "-y", "-i", in_vo, "-af", af, out_master]
-    res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
-    if res.returncode == 0 and os.path.exists(out_master):
-        pj = read_project_json(clean_p)
-        pj.setdefault("audio", {})["vo_file"] = os.path.relpath(out_master, ws_dir)
+    emit_step(f"Melakukan Audio Mastering (preset: {selected_preset}) untuk proyek '{clean_p}'...")
+    ws_dir = os.path.realpath(get_workspace_dir(clean_p))
+    audio_dir = os.path.join(ws_dir, "audio")
+    if os.path.islink(audio_dir) or not os.path.isdir(audio_dir):
+        return {"status": "error", "message": "Direktori audio proyek tidak valid"}
+    audio_dir_real = os.path.realpath(audio_dir)
+    try:
+        if os.path.commonpath((ws_dir, audio_dir_real)) != ws_dir or os.path.dirname(audio_dir_real) != ws_dir:
+            return {"status": "error", "message": "Direktori audio berada di luar workspace proyek"}
+    except ValueError:
+        return {"status": "error", "message": "Direktori audio berada di luar workspace proyek"}
+
+    pj = read_project_json(clean_p)
+    if not isinstance(pj, dict):
+        return {"status": "error", "message": "Metadata proyek tidak valid"}
+    audio = pj.get("audio")
+    if not isinstance(audio, dict):
+        return {"status": "error", "message": "Metadata audio proyek tidak valid"}
+
+    # TTS now writes unique audio/tts_<timestamp>.mp3 files. Prefer the
+    # persisted original source. Older projects may point vo_file at a master
+    # while retaining the original audio/vo.mp3 without source metadata.
+    source_rel = audio.get("vo_source_file")
+    if not isinstance(source_rel, str) or not source_rel.strip():
+        source_rel = audio.get("vo_file")
+        if (
+            isinstance(source_rel, str)
+            and os.path.dirname(source_rel) == "audio"
+            and os.path.basename(source_rel).startswith("vo_master_")
+        ):
+            legacy_source = os.path.join(audio_dir_real, "vo.mp3")
+            try:
+                legacy_stat = os.lstat(legacy_source)
+                if stat.S_ISREG(legacy_stat.st_mode) and legacy_stat.st_size > 0:
+                    source_rel = "audio/vo.mp3"
+            except OSError:
+                pass
+        source_rel = source_rel or "audio/vo.mp3"
+    if (
+        not isinstance(source_rel, str)
+        or not source_rel.startswith("audio/")
+        or os.path.dirname(source_rel) != "audio"
+        or os.path.basename(source_rel) in ("", ".", "..")
+        or any(ord(ch) < 32 or ord(ch) == 127 for ch in source_rel)
+    ):
+        return {"status": "error", "message": "Path voiceover pada metadata proyek tidak valid"}
+
+    source_name = os.path.basename(source_rel)
+    in_vo = os.path.join(audio_dir_real, source_name)
+    try:
+        source_stat = os.lstat(in_vo)
+    except OSError:
+        return {"status": "error", "message": f"File VO belum tersedia: {source_rel}"}
+    if not stat.S_ISREG(source_stat.st_mode) or source_stat.st_size <= 0:
+        return {"status": "error", "message": f"File VO bukan file reguler atau kosong: {source_rel}"}
+
+    out_name = f"vo_master_{selected_preset}.mp3"
+    out_master = os.path.join(audio_dir_real, out_name)
+    fd, temp_name = tempfile.mkstemp(
+        prefix=f".vo_master_{selected_preset}_",
+        suffix=".tmp.mp3",
+        dir=audio_dir_real,
+    )
+    os.close(fd)
+    try:
+        ffmpeg_bin = get_ffmpeg_bin()
+        cmd = [ffmpeg_bin, "-y", "-i", in_vo, "-af", filters[selected_preset], temp_name]
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            return {"status": "error", "message": "Mastering audio melewati batas waktu 60 detik"}
+        if res.returncode != 0 or not os.path.isfile(temp_name) or os.path.getsize(temp_name) <= 0:
+            detail = (res.stderr or "").strip()[:300]
+            return {"status": "error", "message": f"Mastering gagal: {detail or 'output audio tidak valid'}"}
+
+        probe_audio_duration(temp_name)
+        os.replace(temp_name, out_master)
+        audio["vo_source_file"] = source_rel
+        audio["vo_file"] = f"audio/{out_name}"
+        pj["audio"] = audio
         write_project_json(clean_p, pj)
         emit_ui_sync("project", clean_p)
-        return {"status": "ok", "project": clean_p, "mastered_file": pj["audio"]["vo_file"]}
-    return {"status": "error", "message": f"Mastering gagal: {res.stderr}"}
+        return {
+            "status": "ok",
+            "project": clean_p,
+            "mastered_file": audio["vo_file"],
+            "source_file": audio["vo_source_file"],
+        }
+    except Exception as exc:
+        return {"status": "error", "message": f"Mastering gagal: {exc}"}
+    finally:
+        try:
+            if os.path.exists(temp_name):
+                os.unlink(temp_name)
+        except OSError:
+            pass
 
 def cmd_audio_set_bgm(project: str, file_path: str, volume: float = 0.18) -> Dict[str, Any]:
     clean_p = validate_workspace_name(project)
@@ -710,6 +937,18 @@ def cmd_audio_set_bgm(project: str, file_path: str, volume: float = 0.18) -> Dic
 
 def cmd_media_assign(project: str, scene_idx: int, url: str, start: Optional[str] = None, end: Optional[str] = None) -> Dict[str, Any]:
     clean_p = validate_workspace_name(project)
+
+    # Validate the destination before performing a network download. An invalid
+    # scene index must never leave an orphaned file in the project/library.
+    pj = read_project_json(clean_p)
+    scenes = pj.get("scenes", [])
+    if not isinstance(scenes, list):
+        return {"status": "error", "message": "Metadata adegan proyek tidak valid"}
+    if scene_idx < 0 or scene_idx >= len(scenes):
+        return {"status": "error", "message": f"Index {scene_idx} di luar jumlah adegan ({len(scenes)})"}
+    if not isinstance(scenes[scene_idx], dict):
+        return {"status": "error", "message": f"Metadata adegan {scene_idx} tidak valid"}
+
     emit_step(f"Mengunduh & menetapkan media untuk adegan {scene_idx+1} proyek '{clean_p}'...")
 
     # Panggil media_fetcher.py
@@ -728,22 +967,42 @@ def cmd_media_assign(project: str, scene_idx: int, url: str, start: Optional[str
 
     try:
         dl_res = json.loads(proc.stdout)
-        dest_path = dl_res.get("project_path") or dl_res.get("file_path")
-        if not dest_path:
-            return {"status": "error", "message": "Gagal memperoleh path hasil unduhan"}
+        if not isinstance(dl_res, dict) or dl_res.get("status") != "ok":
+            detail = dl_res.get("message") if isinstance(dl_res, dict) else None
+            return {"status": "error", "message": detail or "Downloader tidak mengonfirmasi keberhasilan"}
+        # media_fetcher.download currently returns projectFile (not project_path
+        # or file_path). Keep the older names as compatibility aliases.
+        dest_path = dl_res.get("projectFile") or dl_res.get("project_path") or dl_res.get("file_path")
+        if not isinstance(dest_path, str) or not dest_path.strip():
+            return {"status": "error", "message": "Gagal memperoleh path hasil unduhan di project"}
 
-        ws_dir = get_workspace_dir(clean_p)
-        rel_visual = os.path.relpath(dest_path, ws_dir) if dest_path.startswith(ws_dir) else dest_path
+        ws_dir = os.path.realpath(get_workspace_dir(clean_p))
+        candidate = dest_path if os.path.isabs(dest_path) else os.path.join(ws_dir, dest_path)
+        resolved_path = os.path.realpath(candidate)
+        try:
+            common_root = os.path.commonpath((ws_dir, resolved_path))
+        except ValueError:
+            common_root = ""
+        if common_root != ws_dir or resolved_path == ws_dir:
+            return {"status": "error", "message": "Path hasil unduhan berada di luar workspace proyek"}
+        if not os.path.isfile(resolved_path):
+            return {"status": "error", "message": "File hasil unduhan tidak ditemukan atau bukan file reguler di workspace"}
+        rel_visual = os.path.relpath(resolved_path, ws_dir)
+        if rel_visual == os.pardir or rel_visual.startswith(os.pardir + os.sep):
+            return {"status": "error", "message": "Path visual hasil unduhan tidak valid"}
 
-        pj = read_project_json(clean_p)
-        scenes = pj.get("scenes", [])
-        if 0 <= scene_idx < len(scenes):
-            scenes[scene_idx]["visual"] = rel_visual
-            write_project_json(clean_p, pj)
-            emit_ui_sync("project", clean_p)
-            return {"status": "ok", "scene_index": scene_idx, "visual": rel_visual}
-        else:
-            return {"status": "error", "message": f"Index {scene_idx} di luar jumlah adegan ({len(scenes)})"}
+        # Re-read metadata after the download so a concurrent scene edit/delete
+        # cannot cause the downloaded file to be attached to a stale scene slot.
+        current = read_project_json(clean_p)
+        current_scenes = current.get("scenes", [])
+        if not isinstance(current_scenes, list) or scene_idx < 0 or scene_idx >= len(current_scenes):
+            return {"status": "error", "message": f"Index {scene_idx} tidak lagi tersedia setelah unduhan selesai"}
+        if not isinstance(current_scenes[scene_idx], dict):
+            return {"status": "error", "message": f"Metadata adegan {scene_idx} tidak valid"}
+        current_scenes[scene_idx]["visual"] = rel_visual
+        write_project_json(clean_p, current)
+        emit_ui_sync("project", clean_p)
+        return {"status": "ok", "scene_index": scene_idx, "visual": rel_visual}
     except Exception as e:
         return {"status": "error", "message": str(e)}
 
@@ -1122,7 +1381,7 @@ def main():
     p_voice_sub = p_voice.add_subparsers(dest="action")
     p_vgen = p_voice_sub.add_parser("generate")
     p_vgen.add_argument("--project", required=True)
-    p_vgen.add_argument("--voice", default="id-ID-ArdiNeural")
+    p_vgen.add_argument("--voice", default=BRIDGE_TTS_DEFAULT_VOICE)
     p_vgen.add_argument("--text", default=None)
     p_vmast = p_voice_sub.add_parser("master")
     p_vmast.add_argument("--project", required=True)

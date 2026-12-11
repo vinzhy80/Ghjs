@@ -11,12 +11,17 @@ class MediaDownloadUrlGuardTests(unittest.TestCase):
 
     def test_accepts_https_url_with_public_dns_and_preserves_input(self):
         url = "https://media.example.org/video.mp4?token=opaque"
-        with patch("engine.fetch.socket.getaddrinfo", side_effect=self.public_dns):
+        with patch("engine.public_network.socket.getaddrinfo", side_effect=self.public_dns):
+            self.assertEqual(media_fetcher._validate_media_download_url(url), url)
+
+    def test_accepts_youtube_watch_url_with_public_dns(self):
+        url = "https://www.youtube.com/watch?v=abcdefghijk"
+        with patch("engine.public_network.socket.getaddrinfo", side_effect=self.public_dns):
             self.assertEqual(media_fetcher._validate_media_download_url(url), url)
 
     def test_accepts_public_ip_literal_without_dns_lookup(self):
         url = "https://93.184.216.34/video.mp4"
-        with patch("engine.fetch.socket.getaddrinfo") as resolver:
+        with patch("engine.public_network.socket.getaddrinfo") as resolver:
             self.assertEqual(media_fetcher._validate_media_download_url(url), url)
             resolver.assert_not_called()
 
@@ -35,17 +40,30 @@ class MediaDownloadUrlGuardTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     media_fetcher._validate_media_download_url(url)
 
-    def test_rejects_dns_answer_containing_any_non_public_address(self):
+    def test_mixed_dns_answers_pin_only_a_public_address(self):
+        from engine.public_network import resolve_public_http_target
+
         mixed = [
-            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443)),
             (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.7", 443)),
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443)),
+            (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("fd00::7", 443, 0, 0)),
         ]
-        with patch("engine.fetch.socket.getaddrinfo", return_value=mixed):
+        with patch("engine.public_network.socket.getaddrinfo", return_value=mixed):
+            parsed, pinned_ip = resolve_public_http_target("https://mixed.example.org/media")
+        self.assertEqual(parsed.hostname, "mixed.example.org")
+        self.assertEqual(pinned_ip, "93.184.216.34")
+
+    def test_dns_answer_with_only_non_public_addresses_still_fails_closed(self):
+        private = [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.7", 443)),
+            (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("fd00::7", 443, 0, 0)),
+        ]
+        with patch("engine.public_network.socket.getaddrinfo", return_value=private):
             with self.assertRaisesRegex(ValueError, "non-publik"):
-                media_fetcher._validate_media_download_url("https://mixed.example.org/media")
+                media_fetcher._validate_media_download_url("https://private-only.example.org/media")
 
     def test_dns_failure_fails_closed(self):
-        with patch("engine.fetch.socket.getaddrinfo", side_effect=OSError("DNS unavailable")):
+        with patch("engine.public_network.socket.getaddrinfo", side_effect=OSError("DNS unavailable")):
             with self.assertRaisesRegex(ValueError, "tidak dapat di-resolve"):
                 media_fetcher._validate_media_download_url("https://missing.example.org/media")
 

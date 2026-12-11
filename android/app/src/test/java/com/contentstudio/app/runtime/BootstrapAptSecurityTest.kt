@@ -7,6 +7,23 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class BootstrapAptSecurityTest {
+
+    @Test
+    fun androidRuntimeResolvesRelocatedTermuxLibrariesFromAppPrivatePrefix() {
+        val filesDir = "/data/user/0/com.contentstudio.app/files"
+        val prefix = "$filesDir/usr"
+        val paths = BootstrapInstaller.Paths(
+            filesDir = filesDir,
+            prefixDir = prefix,
+            homeDir = "$filesDir/home",
+            tmpDir = "$prefix/tmp",
+        )
+
+        val environment = LinuxRuntimeManager.buildEnvironment(paths, context = null)
+
+        assertEquals("$prefix/lib", environment["LD_LIBRARY_PATH"])
+        assertEquals("$prefix/lib/libtermux-exec.so", environment["LD_PRELOAD"])
+    }
     @Test
     fun generatedAptConfigIsScopedToAppPrefixAndDoesNotEnableInsecureRepositories() {
         val prefix = "/data/user/0/com.contentstudio.app/files/usr"
@@ -55,17 +72,48 @@ class BootstrapAptSecurityTest {
         val prefix = "/data/user/0/com.contentstudio.app/files/usr"
         val command = buildTermuxPackageExtractionCommand(
             prefix = prefix,
-            packageNames = "ffmpeg",
+            packageNames = "ffmpeg libcurl libnghttp2 libnghttp3 libngtcp2 libssh2 openssl zlib",
             stageName = "_ffmpeg_stage",
             executables = listOf("ffmpeg", "ffprobe"),
         )
 
-        assertTrue(command.contains("--download-only --reinstall ffmpeg"))
+        assertTrue(command.contains("--download-only --reinstall ffmpeg libcurl libnghttp2 libnghttp3 libngtcp2 libssh2 openssl zlib"))
         assertTrue(command.contains("dpkg-deb -x"))
         assertTrue(command.contains("cp -af"))
         assertTrue(command.contains("$prefix/bin/ffmpeg"))
         assertTrue(command.contains("$prefix/bin/ffprobe"))
+        assertTrue(command.contains("ldd \"$prefix/bin/ffmpeg\""))
         assertFalse(command.contains("apt-get install -y --no-install-recommends ffmpeg 2>&1"))
+    }
+
+    @Test
+    fun executableVerificationPreservesLoaderErrorsAndDependencyDiagnostics() {
+        val prefix = "/data/user/0/com.contentstudio.app/files/usr"
+        val command = buildTermuxExecutableVerificationCommand(prefix, listOf("ffmpeg", "ffprobe"))
+
+        assertTrue(command.contains("-version ||"))
+        assertTrue(command.contains("Verifikasi executable gagal"))
+        assertTrue(command.contains("ldd \"$prefix/bin/ffmpeg\""))
+        assertTrue(command.contains("ldd \"$prefix/bin/ffprobe\""))
+    }
+    @Test
+    fun rejectsUnsafeExecutableVerificationPaths() {
+        val prefix = "/data/user/0/com.contentstudio.app/files/usr"
+        assertThrows(IllegalArgumentException::class.java) {
+            buildTermuxExecutableVerificationCommand(prefix, listOf("../ffmpeg"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            buildTermuxExecutableVerificationCommand("/tmp/unsafe;prefix", listOf("ffmpeg"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            buildTermuxPackageExtractionCommand("/tmp/unsafe;prefix", "ffmpeg", "_stage", listOf("ffmpeg"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            buildTermuxPrefixSymlinkRelocationCommand("/tmp/unsafe;prefix")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            buildTermuxExecutableVerificationCommand("/tmp/../unsafe", listOf("ffmpeg"))
+        }
     }
 
     @Test
@@ -118,6 +166,7 @@ class BootstrapAptSecurityTest {
             executables = listOf("ffmpeg", "ffprobe"),
         )
         assertTrue(command.indexOf("find \"$prefix\" -type l") < command.indexOf("Verifikasi executable gagal"))
+        assertTrue(command.contains("Diagnostik dependency ldd"))
     }
 
     @Test
@@ -138,6 +187,16 @@ class BootstrapAptSecurityTest {
 
         assertEquals("deb https://packages.example/com.contentstudio.app/apt stable main\n", result)
         assertFalse(result.contains("http://"))
+    }
+
+    @Test
+    fun rewritesCloudflareTermuxMirrorToOfficialPrimaryHost() {
+        val source = "deb https://packages-cf.termux.dev/apt/termux-main stable main\\n"
+
+        assertEquals(
+            "deb https://packages.termux.dev/apt/termux-main stable main\\n",
+            rewriteBootstrapAptSources(source),
+        )
     }
 
     @Test

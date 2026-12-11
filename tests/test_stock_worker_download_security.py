@@ -1,30 +1,9 @@
-import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from engine.assets import stock_worker
-
-
-class FakeResponse:
-    def __init__(self, data: bytes, headers=None):
-        self.data = data
-        self.offset = 0
-        self.headers = headers or {}
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *args):
-        return False
-
-    def read(self, size=-1):
-        if size is None or size < 0:
-            size = len(self.data) - self.offset
-        chunk = self.data[self.offset:self.offset + size]
-        self.offset += len(chunk)
-        return chunk
 
 
 class StockWorkerDownloadSecurityTests(unittest.TestCase):
@@ -34,42 +13,38 @@ class StockWorkerDownloadSecurityTests(unittest.TestCase):
         self.dest = Path(self.temp.name) / "asset.mp4"
         self.dest.write_bytes(b"last-good-asset")
 
-    def test_download_uses_pinned_public_transport_and_publishes_atomically(self):
-        data = b"x" * 4096
-        response = FakeResponse(data, {"Content-Length": str(len(data))})
-        with patch("engine.fetch._safe_urlopen", return_value=response) as safe_open:
+    def test_download_uses_shared_curl_transport(self):
+        payload = b"x" * 4096
+
+        def fake_download(_url, target, **_kwargs):
+            Path(target).write_bytes(payload)
+            return len(payload)
+
+        with patch("engine.media_fetcher._download_file", side_effect=fake_download) as download:
             stock_worker._download("https://cdn.example.org/asset.mp4", str(self.dest))
-        request = safe_open.call_args.args[0]
-        self.assertEqual(request.full_url, "https://cdn.example.org/asset.mp4")
-        self.assertEqual(self.dest.read_bytes(), data)
-        self.assertEqual(list(Path(self.temp.name).glob(".stock-download-*.part")), [])
+        download.assert_called_once()
+        self.assertEqual(download.call_args.args[0], "https://cdn.example.org/asset.mp4")
+        self.assertEqual(self.dest.read_bytes(), payload)
 
-    def test_download_rejects_private_targets_without_overwriting_existing_asset(self):
-        with self.assertRaises(ValueError):
-            stock_worker._download("http://127.0.0.1/private.mp4", str(self.dest))
+    def test_private_target_failure_preserves_previous_asset(self):
+        with patch("engine.media_fetcher._download_file", side_effect=ValueError("URL menuju alamat IP non-publik")):
+            with self.assertRaises(ValueError):
+                stock_worker._download("http://127.0.0.1/private.mp4", str(self.dest))
         self.assertEqual(self.dest.read_bytes(), b"last-good-asset")
 
-    def test_download_rejects_declared_size_above_limit(self):
-        response = FakeResponse(b"x" * 1024, {"Content-Length": "4097"})
-        with patch("engine.fetch._safe_urlopen", return_value=response):
+    def test_oversize_failure_preserves_previous_asset(self):
+        with patch("engine.media_fetcher._download_file", side_effect=RuntimeError("Unduhan HTTP melampaui batas ukuran")) as download:
             with self.assertRaisesRegex(RuntimeError, "melampaui batas"):
                 stock_worker._download("https://cdn.example.org/asset.mp4", str(self.dest), max_bytes=4096)
+        self.assertEqual(download.call_args.kwargs["max_bytes"], 4096)
+        self.assertEqual(download.call_args.kwargs["min_bytes"], 1024)
         self.assertEqual(self.dest.read_bytes(), b"last-good-asset")
-        self.assertEqual(list(Path(self.temp.name).glob(".stock-download-*.part")), [])
 
-    def test_download_enforces_streamed_size_even_without_content_length(self):
-        response = FakeResponse(b"x" * 4097)
-        with patch("engine.fetch._safe_urlopen", return_value=response):
-            with self.assertRaisesRegex(RuntimeError, "melampaui batas"):
-                stock_worker._download("https://cdn.example.org/asset.mp4", str(self.dest), max_bytes=4096)
-        self.assertEqual(self.dest.read_bytes(), b"last-good-asset")
-        self.assertEqual(list(Path(self.temp.name).glob(".stock-download-*.part")), [])
-
-    def test_short_download_is_rejected_and_previous_asset_is_preserved(self):
-        response = FakeResponse(b"too short")
-        with patch("engine.fetch._safe_urlopen", return_value=response):
+    def test_too_short_download_is_rejected_before_publication(self):
+        with patch("engine.media_fetcher._download_file", side_effect=RuntimeError("Ukuran unduhan terlalu kecil")) as download:
             with self.assertRaisesRegex(RuntimeError, "terlalu kecil"):
                 stock_worker._download("https://cdn.example.org/asset.mp4", str(self.dest))
+        self.assertEqual(download.call_args.kwargs["min_bytes"], 1024)
         self.assertEqual(self.dest.read_bytes(), b"last-good-asset")
 
 

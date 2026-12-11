@@ -319,7 +319,7 @@ fun ChatScreen(
 
     LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length, isStreaming) {
         if (messages.isNotEmpty() && isNearBottom) {
-            listState.animateScrollToItem(messages.lastIndex)
+            listState.animateScrollToItem(messages.lastIndex + 1)
         }
     }
 
@@ -536,7 +536,7 @@ fun ChatScreen(
                     .clickable {
                         scope.launch {
                             val idx = messages.indexOfFirst { it.id == firstPinned.id }
-                            if (idx != -1) listState.animateScrollToItem(idx)
+                            if (idx != -1) listState.animateScrollToItem(idx + 1)
                         }
                     }
                     .padding(horizontal = 16.dp, vertical = 7.dp),
@@ -590,23 +590,18 @@ fun ChatScreen(
                 .weight(1f)
                 .fillMaxWidth()
         ) {
-            if (messages.isEmpty() && !isStreaming) {
-                GuidedEmptyState(
-                    onSelectAction = { prompt ->
-                        ChatController.sendMessage(prompt, activeWorkspace)
-                    }
-                )
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    item { Spacer(modifier = Modifier.height(8.dp)) }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                item(key = "chat_top_spacer") {
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
 
-                    itemsIndexed(
+                itemsIndexed(
                         items = messages,
                         key = { index, item -> "${item.id}_$index" }
                     ) { index, msg ->
@@ -700,7 +695,18 @@ fun ChatScreen(
                         }
                     }
 
-                    item { Spacer(modifier = Modifier.height(16.dp)) }
+                item(key = "chat_bottom_spacer") {
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+            }
+
+            if (messages.isEmpty() && !isStreaming) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    GuidedEmptyState(
+                        onSelectAction = { prompt ->
+                            ChatController.sendMessage(prompt, activeWorkspace)
+                        }
+                    )
                 }
             }
 
@@ -721,7 +727,7 @@ fun ChatScreen(
                         .clickable {
                             scope.launch {
                                 if (messages.isNotEmpty()) {
-                                    listState.animateScrollToItem(messages.lastIndex)
+                                    listState.animateScrollToItem(messages.lastIndex + 1)
                                 }
                             }
                         },

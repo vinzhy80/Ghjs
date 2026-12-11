@@ -726,7 +726,16 @@ def provider_models(provider: str, config: Optional[Dict[str, Any]] = None) -> L
         if mid and resolve_base_url(provider, cfg):
             # Multimodal is an explicit user-configured override; tool calling is
             # unknown for arbitrary OpenAI-compatible endpoints and stays disabled.
-            return [_model(mid, mid, _caps(bool(custom.get("multimodal")), False, False, "fast"), free=False)]
+            return [_model(
+                mid, mid,
+                _caps(
+                    bool(custom.get("multimodal")),
+                    False,
+                    custom.get("reasoning") is True,
+                    "fast",
+                ),
+                free=False,
+            )]
         return []
     verified = (cfg.get("verified_models") or {}).get(provider)
     if not isinstance(verified, list):

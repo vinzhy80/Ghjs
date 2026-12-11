@@ -1,5 +1,6 @@
 package com.contentstudio.app.runtime
 
+import android.Manifest
 import android.app.ActivityManager
 import android.net.Uri
 import android.os.Build
@@ -8,6 +9,7 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.rule.GrantPermissionRule
 import com.contentstudio.app.MainActivity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -20,13 +22,14 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.FixMethodOrder
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.MethodSorters
 import java.io.File
 
 /**
- * Physical-device acceptance tests.
+ * Android runtime acceptance tests for physical devices and compatible cloud emulators.
  *
  * Run with Android Test Orchestrator so each method gets a fresh app process
  * while application files remain intact. The suite validates the actual Bridge
@@ -36,8 +39,20 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class DeviceAcceptanceTest {
+    @get:Rule
+    val notificationPermission = GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+
     private val projectId = "__device_qa_smoke__"
 
+    private fun countStreamBytes(input: java.io.InputStream): Long {
+        val buffer = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) return total
+            total += count.toLong()
+        }
+    }
     private fun targetAppPid(context: android.content.Context): Int {
         val manager = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as ActivityManager
         return manager.runningAppProcesses
@@ -112,9 +127,9 @@ class DeviceAcceptanceTest {
             assertEquals(0, cursor.getInt(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_PENDING)))
         } ?: throw AssertionError("MediaStore returned a null query cursor")
 
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        val streamedSize = context.contentResolver.openInputStream(uri)?.use { countStreamBytes(it) }
             ?: throw AssertionError("MediaStore video cannot be opened by a consumer")
-        assertEquals("MediaStore video content is truncated", expectedSize, bytes.size.toLong())
+        assertEquals("MediaStore video content is truncated", expectedSize, streamedSize)
     }
 
     private fun awaitRenderJob(jobId: String, workspace: String = projectId): JSONObject = runBlocking {
@@ -168,18 +183,50 @@ class DeviceAcceptanceTest {
                 0,
                 pipTlsCheck,
             )
+            val curlCheck = LinuxRuntimeManager.runInPrefix(
+                context,
+                "set -eu; command -v curl; curl --version | head -n 1",
+            )
+            assertEquals(
+                "Media acquisition requires the curl transport in the installed Termux runtime",
+                0,
+                curlCheck,
+            )
+            val requestedTermuxArch = androidx.test.platform.app.InstrumentationRegistry
+                .getArguments()
+                .getString("EXPECTED_TERMUX_ARCH")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: when {
+                    Build.SUPPORTED_ABIS.contains("arm64-v8a") -> "aarch64"
+                    Build.SUPPORTED_ABIS.contains("x86_64") -> "x86_64"
+                    else -> throw AssertionError(
+                        "Android runtime acceptance does not support ABIs: ${Build.SUPPORTED_ABIS.joinToString()}"
+                    )
+                }
+            val requiredAbi = when (requestedTermuxArch) {
+                "aarch64" -> "arm64-v8a"
+                "x86_64" -> "x86_64"
+                else -> throw AssertionError("Unsupported expected Termux architecture: $requestedTermuxArch")
+            }
             assertTrue(
-                "Physical-device acceptance target must be ARM64",
-                Build.SUPPORTED_ABIS.contains("arm64-v8a"),
+                "Android acceptance target does not provide required ABI $requiredAbi: ${Build.SUPPORTED_ABIS.joinToString()}",
+                Build.SUPPORTED_ABIS.contains(requiredAbi),
             )
             val runtimeEvidence = mutableListOf<String>()
             val runtimeExit = LinuxRuntimeManager.runInPrefix(
                 context,
                 "set -eu; printf 'uname='; uname -m; printf 'dpkg='; dpkg --print-architecture; printf 'apt='; apt --version | head -n 1",
             ) { runtimeEvidence.add(it.trim()) }
-            assertEquals("Termux core package tools failed on device", 0, runtimeExit)
-            assertTrue("Termux runtime is not aarch64: $runtimeEvidence", runtimeEvidence.contains("uname=aarch64"))
-            assertTrue("dpkg architecture is not aarch64: $runtimeEvidence", runtimeEvidence.contains("dpkg=aarch64"))
+            assertEquals("Termux core package tools failed on Android target", 0, runtimeExit)
+            assertTrue(
+                "Termux runtime architecture mismatch; expected uname=$requestedTermuxArch: $runtimeEvidence",
+                runtimeEvidence.contains("uname=$requestedTermuxArch"),
+            )
+            assertTrue(
+                "dpkg architecture mismatch; expected $requestedTermuxArch: $runtimeEvidence",
+                runtimeEvidence.contains("dpkg=$requestedTermuxArch"),
+            )
             assertTrue("apt did not execute from the installed bootstrap: $runtimeEvidence", runtimeEvidence.any { it.startsWith("apt=apt ") })
             val projectDir = File(paths.homeDir, "ContentStudio/workspaces/$projectId")
             if (projectDir.exists()) {
@@ -247,7 +294,7 @@ class DeviceAcceptanceTest {
                 output,
             )
             val playbackBytes = context.contentResolver.openInputStream(playbackUri)?.use {
-                it.readBytes().size.toLong()
+                countStreamBytes(it)
             } ?: throw AssertionError("Gallery playback URI cannot open the rendered video")
             assertEquals("Gallery playback stream is truncated", output.length(), playbackBytes)
 

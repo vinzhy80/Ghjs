@@ -45,22 +45,37 @@ The tests are executed with Android Test Orchestrator. Each test method runs in 
 
 A passing run therefore provides evidence from the selected physical Android device, not just Kotlin compilation or a desktop unit test. It is still a bounded smoke/acceptance suite; it does not replace testing the complete user-driven production UI flow, provider/network failures, multiple device vendors, or long renders.
 
-## Local fallback (no cloud credentials)
+## No-cost physical-device fallback (without Firebase)
 
-With a physical ARM64 Android device connected and USB debugging enabled:
+When Firebase Test Lab reports `TEST_QUOTA_EXCEEDED`, cannot allocate the selected model, or its credentials are unavailable, use the real phone attached to a workstation instead of retrying Test Lab repeatedly.
+
+Requirements: Android SDK Platform Tools (`adb`), Java 17, Android SDK/build tools, Bash, and exactly one authorized physical ARM64 device connected over USB. The device must be Android 10 / API 29 or newer because the suite verifies MediaStore. USB debugging must already be authorized on the device.
+
+From the repository root:
 
 ```bash
-cd android
-./gradlew --no-daemon :app:connectedDebugAndroidTest
+bash android/scripts/run-physical-device-acceptance.sh
 ```
 
-The Termux ARM64 bootstrap asset must exist first:
+First-time preparation for a cookie-backed YouTube test (same workstation and same debug signing identity):
 
 ```bash
 bash android/scripts/download-bootstrap.sh aarch64
+cd android
+./gradlew --no-daemon :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-This route uses the attached device directly and does not require Firebase or a paid device farm.
+Open Content Studio on that phone, complete first-run bootstrap, then import your own Netscape cookies file at Settings → “Akses YouTube (opsional)” → “IMPOR COOKIES.TXT”. Return to the repository root and run the USB acceptance command above. The Android test configuration sets `clearPackageData=false`, so AndroidX Test Orchestrator does not intentionally wipe the app's private cookie store during this run. `adb install -r` must use the same debug signing identity as the test build; do not uninstall an existing app merely to force installation, because uninstalling deletes the private cookie jar and app data. If the installed app is a differently signed release variant, use a separate test device or explicitly back up what matters, reinstall the debug QA variant, and re-import the cookie file.
+
+
+The script verifies the device ABI and rejects emulators, downloads/verifies the Termux `aarch64` bootstrap, then runs Gradle's `:app:connectedDebugAndroidTest` on that attached device with `EXPECTED_TERMUX_ARCH=aarch64`. JUnit reports and device logcat are saved under `artifacts/android-physical-usb/`. It does not need Firebase credentials, a paid device farm, or OpenRouter credentials. It builds only debug/instrumentation targets required for the test; it does not build or sign a release APK.
+
+The live OpenRouter test is intentionally skipped in this local lane when no verified API key/model arguments are supplied. That skip is not a provider PASS: real provider Chat UI acceptance remains a separate open gate. The local lane still executes the physical runtime, yt-dlp/media acquisition, FFmpeg/FFprobe, TTS, Gallery and restart tests.
+
+For a real YouTube acquisition attempt, first open the installed Content Studio app and go to Settings → “Akses YouTube (opsional)” → “IMPOR COOKIES.TXT”. Select a Netscape-format cookies.txt exported from your own browser session. The app validates it and stores it in private app storage with mode 0600; it is not committed, logged, or sent to another service. Keep the same app data when running the USB instrumentation command so the imported cookie jar remains available. Never paste cookie contents into a GitHub issue, commit, test log, or chat. If the test receives a YouTube bot/sign-in challenge, treat acquisition as failed; a pass requires a verified video ID, download of that same video, successful FFprobe QA, and project/library/Gallery verification.
+
+The runner requires a phone to be physically attached to the computer executing it; it cannot run on a hosted GitHub Actions runner without a self-hosted machine and attached device.
 
 ## Honest acceptance gates
 

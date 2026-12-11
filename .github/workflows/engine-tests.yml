@@ -2,6 +2,9 @@ name: Engine Tests
 
 on:
   push:
+    # PR branches are validated by pull_request; avoid running the same suite twice.
+    branches:
+      - main
     paths:
       - "engine/**"
       - "android/**"
@@ -37,8 +40,10 @@ jobs:
       - name: Run deterministic unit tests
         run: python -m unittest discover -s tests -v
 
-      - name: Check bootstrap downloader shell syntax
-        run: bash -n android/scripts/download-bootstrap.sh
+      - name: Check Android shell scripts syntax
+        run: |
+          bash -n android/scripts/download-bootstrap.sh
+          bash -n android/scripts/run-emulator-acceptance.sh
 
       - name: Check bridge JavaScript syntax and authentication contract
         run: |

@@ -24,6 +24,7 @@ if _ROOT_DIR not in sys.path:
 
 
 import base64
+import http.client
 import json
 import mimetypes
 import os
@@ -47,7 +48,7 @@ from engine import usage_tracker as ut
 
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic")
 VIDEO_EXTENSIONS = (".mp4", ".mov", ".mkv", ".webm", ".avi")
-MAX_LOOP = 8
+MAX_LOOP = 12
 MAX_IMAGE_BYTES = 6 * 1024 * 1024
 RESIZE_TARGET_BYTES = 1_500_000
 
@@ -90,6 +91,77 @@ def _emit_step(message: str) -> None:
         print(f"[STEP] {message}", file=sys.stderr, flush=True)
     except Exception:
         pass
+
+
+def _ensure_agent_ytdlp_ready(
+    token_reader: Optional[Callable[[], Optional[str]]] = None,
+    connection_factory: Optional[Callable[..., Any]] = None,
+) -> str:
+    """Install yt-dlp through the authenticated local Bridge before an agent search.
+
+    The Bridge owns updater execution and verifies the downloaded executable after
+    its installer process exits. The one-shot fd-3 credential remains in the shared
+    operator module cache and is never copied into environment variables or child argv.
+    """
+    home = os.path.expanduser(os.environ.get("HOME") or "~")
+    ytdlp_path = os.path.join(home, ".cache", "bin", "yt-dlp")
+    if os.path.isfile(ytdlp_path) and os.access(ytdlp_path, os.X_OK):
+        return ytdlp_path
+
+    if token_reader is None:
+        main_module = sys.modules.get("__main__")
+        candidate = getattr(main_module, "_read_bridge_cli_token", None)
+        token_reader = candidate if callable(candidate) else None
+    if token_reader is None:
+        raise RuntimeError("Kanal autentikasi Bridge tidak tersedia untuk menyiapkan yt-dlp.")
+    token = token_reader()
+    if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
+        raise RuntimeError("Kanal autentikasi Bridge tidak tersedia untuk menyiapkan yt-dlp.")
+
+    raw_port = os.environ.get("BRIDGE_PORT") or os.environ.get("PORT") or "18950"
+    try:
+        port = int(raw_port)
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("Port Bridge lokal tidak valid.") from exc
+    if not 1 <= port <= 65535:
+        raise RuntimeError("Port Bridge lokal tidak valid.")
+
+    factory = connection_factory or http.client.HTTPConnection
+    connection = factory("127.0.0.1", port, timeout=100)
+    try:
+        connection.request(
+            "POST",
+            "/media/update-ytdlp",
+            body=b"",
+            headers={
+                "Authorization": "Bearer " + token,
+                "Content-Length": "0",
+            },
+        )
+        response = connection.getresponse()
+        payload = response.read(64 * 1024 + 1)
+        if len(payload) > 64 * 1024 or response.status != 200:
+            raise RuntimeError("Bridge gagal menyiapkan yt-dlp; pembaruan dibatalkan.")
+    except (OSError, http.client.HTTPException) as exc:
+        raise RuntimeError("Bridge lokal tidak dapat menyiapkan yt-dlp.") from exc
+    finally:
+        try:
+            connection.close()
+        except Exception:
+            pass
+
+    try:
+        result = json.loads(payload.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("Respons pembaruan yt-dlp dari Bridge tidak valid.") from exc
+    if not isinstance(result, dict) or result.get("status") != "ok":
+        raise RuntimeError("Bridge tidak mengonfirmasi pembaruan yt-dlp.")
+    version = str(result.get("version") or "")
+    if not re.fullmatch(r"\d{4}\.\d{2}\.\d{2}(?:\.\d+)?", version):
+        raise RuntimeError("Bridge tidak mengonfirmasi versi yt-dlp yang valid.")
+    if not os.path.isfile(ytdlp_path) or not os.access(ytdlp_path, os.X_OK):
+        raise RuntimeError("Binary yt-dlp tidak tersedia setelah pembaruan Bridge.")
+    return ytdlp_path
 
 
 def _emit_meta(meta: Dict[str, Any]) -> None:
@@ -337,10 +409,37 @@ def _post_json(provider: str, url: str, headers: Dict[str, str],
         raise HubError(0, f"Respons bukan JSON valid: {body[:200]}", provider)
 
 
+def _raise_if_stream_error(provider: str, event: Dict[str, Any]) -> None:
+    """Convert provider error chunks into a real failure, never an empty success."""
+    error = event.get("error")
+    choices = event.get("choices") or []
+    finish_reason = ""
+    if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+        finish_reason = str(choices[0].get("finish_reason") or "").strip().lower()
+
+    if isinstance(error, dict):
+        message = str(error.get("message") or error.get("detail") or "Provider melaporkan error saat streaming.")
+        raw_status = error.get("status") or error.get("http_status") or error.get("code")
+        try:
+            status = int(raw_status)
+        except (TypeError, ValueError):
+            code = str(raw_status or "").lower()
+            status = 429 if "rate" in code or "quota" in code else (
+                400 if "invalid" in code or "context" in code else 502
+            )
+        if status < 400 or status > 599:
+            status = 502
+        raise HubError(status, message[:500], provider)
+    if error:
+        raise HubError(502, str(error)[:500], provider)
+    if finish_reason == "error":
+        raise HubError(502, "Provider mengakhiri stream dengan finish_reason=error tanpa detail.", provider)
+
+
 def _post_sse(provider: str, url: str, headers: Dict[str, str],
               payload: Dict[str, Any], timeout: float = 300.0,
               terminal_check: Optional[Callable[[Dict[str, Any]], bool]] = None):
-    """Baca SSE dan tolak EOF tanpa penanda terminal provider."""
+    """Baca SSE, teruskan heartbeat provider, dan tolak EOF tanpa terminal event."""
     data = json.dumps(payload).encode("utf-8")
     send_headers = dict(headers)
     send_headers["Accept"] = "text/event-stream"
@@ -370,13 +469,26 @@ def _post_sse(provider: str, url: str, headers: Dict[str, str],
             except Exception:
                 raise HubError(0, f"Respons streaming tidak valid: {body[:200]}", provider)
             if isinstance(obj, dict):
+                _raise_if_stream_error(provider, obj)
                 yield obj
             return
 
         terminal_received = False
+        last_heartbeat_at = 0.0
         for raw in resp:
             line = raw.decode("utf-8", errors="replace").strip()
-            if not line or not line.startswith("data:"):
+            if not line:
+                continue
+            if line.startswith(":"):
+                # OpenRouter sends SSE comments while a model/provider is still
+                # processing. Relay a throttled progress event so Bridge's idle
+                # watchdog does not terminate a healthy in-flight generation.
+                now = time.monotonic()
+                if now - last_heartbeat_at >= 10.0:
+                    last_heartbeat_at = now
+                    _emit_step(f"{provider} masih memproses respons dari server.")
+                continue
+            if not line.startswith("data:"):
                 continue
             chunk = line[5:].strip()
             if chunk == "[DONE]":
@@ -389,6 +501,7 @@ def _post_sse(provider: str, url: str, headers: Dict[str, str],
             if not isinstance(obj, dict):
                 continue
 
+            _raise_if_stream_error(provider, obj)
             is_terminal = bool(terminal_check(obj)) if terminal_check else False
             if is_terminal:
                 terminal_received = True
@@ -701,7 +814,7 @@ TOOL_SCHEMAS: List[Dict[str, Any]] = [
             "required": ["path"]}}},
     {"type": "function", "function": {
         "name": "run_studio_cli",
-        "description": "Menjalankan Master CLI ContentStudio (project, script, scene, media, render, dna).",
+        "description": "Menjalankan Master CLI ContentStudio untuk project, channel, template, script, scene, voice generate/master, audio/BGM, media assign, render, publish, DNA, dan memory.",
         "parameters": {"type": "object", "properties": {
             "args": {"type": "array", "items": {"type": "string"},
                      "description": "Argumen CLI, contoh: ['project','create','--name','demo']"}},
@@ -886,16 +999,16 @@ def _execute_tool(name: str, args: Dict[str, Any], workspace: str = "") -> str:
         if name == "search_stock_media":
             from engine.media_fetcher import search_media
             query = str(args.get("query") or "").strip()
-            _emit_step(f"Mencari stok media: {query[:60]}")
-            items = search_media(query, str(args.get("media_type") or "video"),
-                                 int(args.get("limit") or 6))
+            media_type = str(args.get("media_type") or "video")
+            _emit_step(f"Mencari stok media melalui provider yang tersedia: {query[:60]}")
+            items = search_media(query, media_type, int(args.get("limit") or 6))
             if not items:
                 return f"[ERR] Tidak ada media stok yang cocok untuk '{query}'."
             lines = [f"Ditemukan {len(items)} media stok untuk '{query}':"]
             for idx, item in enumerate(items, 1):
                 lines.append(f"{idx}. {item.get('title') or item.get('name') or '-'} | "
-                             f"{item.get('credit') or item.get('source') or '-'} | "
-                             f"{item.get('url') or item.get('path') or '-'}")
+                             f"{item.get('credit') or item.get('author') or '-'} | "
+                             f"{item.get('sourcePageUrl') or item.get('source') or item.get('url') or item.get('path') or '-'}")
             _emit_step(f"Stok media ditemukan: {len(items)} hasil")
             return "\n".join(lines)
 
@@ -1088,6 +1201,20 @@ def _prefetch_url_context(user_prompt: str, cfg: Dict[str, Any]) -> Tuple[str, L
     return context, steps
 
 
+def _model_supports_reasoning_effort(
+    provider: str, model: str, cfg: Optional[Dict[str, Any]] = None
+) -> bool:
+    """Return True only when the selected model's config proves reasoning support."""
+    try:
+        model_info = pc.get_model(provider, model, cfg or {})
+    except Exception:
+        return False
+    if not isinstance(model_info, dict):
+        return False
+    capabilities = model_info.get("capabilities")
+    return bool(isinstance(capabilities, dict) and capabilities.get("reasoning") is True)
+
+
 def direct_chat(provider: str, model: str, handoff: Dict[str, Any], user_prompt: str,
                 attachments: Optional[List[str]] = None, effort: str = "medium",
                 max_tokens: int = 4096, tools: bool = True,
@@ -1095,7 +1222,7 @@ def direct_chat(provider: str, model: str, handoff: Dict[str, Any], user_prompt:
                 cfg: Optional[Dict[str, Any]] = None,
                 workspace: str = "",
                 request_timeout: float = 180.0) -> Dict[str, Any]:
-    """Satu panggilan Direct API lengkap dengan loop tool-calling (maks 8)."""
+    """Satu panggilan Direct API lengkap dengan loop tool-calling (maks 12)."""
     cfg = cfg or pc.load_config()
     provider = (provider or "").lower()
     base_messages = list(handoff.get("messages") or [])
@@ -1130,7 +1257,9 @@ def direct_chat(provider: str, model: str, handoff: Dict[str, Any], user_prompt:
                 payload.setdefault("generationConfig", {})["thinkingConfig"] = {
                     "thinkingBudget": {"low": 1024, "medium": 4096, "high": 8192}[effort]
                 }
-        else:
+        elif _model_supports_reasoning_effort(provider, model, cfg):
+            # Reasoning is an optional model capability, not a universal
+            # OpenAI-compatible parameter. Do not send unsupported fields.
             payload["reasoning_effort"] = effort
 
     steps: List[str] = []

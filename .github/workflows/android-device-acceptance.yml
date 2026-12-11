@@ -1,8 +1,29 @@
 name: Android Physical Device Acceptance
 
-# Manual by design: Firebase Spark includes a limited daily physical-device quota.
-# This is a QA workflow, not a release/APK distribution workflow.
+# Firebase is the preferred remote physical-device lane, but the independent
+# runtime/media suite must not be blocked by an OpenRouter rate limit. If Test
+# Lab quota is exhausted, use android/scripts/run-physical-device-acceptance.sh
+# with a real ARM64 phone attached to a developer workstation.
 on:
+  push:
+    branches:
+      - test/phase0-live-provider-ui-acceptance-20261210
+    paths:
+      - ".github/workflows/android-device-acceptance.yml"
+      - "android/app/src/main/java/com/contentstudio/app/runtime/LinuxRuntimeManager.kt"
+      - "android/app/src/androidTest/java/com/contentstudio/app/runtime/MediaAcquisitionAcceptanceTest.kt"
+      - "engine/media_fetcher.py"
+      - "engine/egress_proxy.py"
+      - "engine/public_network.py"
+      - "engine/llm_hub.py"
+      - "engine/provider_config.py"
+      - "engine/task_router.py"
+      - "android/app/src/androidTest/java/com/contentstudio/app/runtime/OpenRouterFreeChatUiAcceptanceTest.kt"
+      - "tests/test_llm_hub_stream_contract.py"
+      - "tests/test_llm_hub_reasoning_capabilities.py"
+      - "tests/test_media_fetcher_curl_transport.py"
+      - "tests/test_media_fetcher_ytdlp_atomic_update.py"
+      - "android/scripts/run-physical-device-acceptance.sh"
   workflow_dispatch:
     inputs:
       device_model:
@@ -21,19 +42,25 @@ permissions:
 
 jobs:
   physical-device-acceptance:
-    name: Runtime, FFmpeg, Gallery and process-restart acceptance
+    name: ARM64 runtime, YouTube/media acquisition, FFmpeg, Gallery and restart
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
       - name: Checkout source
         uses: actions/checkout@v6
 
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
       - name: Validate Firebase credentials and target
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
           FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
-          DEVICE_MODEL: ${{ inputs.device_model }}
-          OS_VERSION: ${{ inputs.os_version }}
+          DEVICE_MODEL: ${{ inputs.device_model || 'akita' }}
+          OS_VERSION: ${{ inputs.os_version || '35' }}
         run: |
           test -n "$FIREBASE_SERVICE_ACCOUNT_JSON" || {
             echo "::error::Add repository secret FIREBASE_SERVICE_ACCOUNT_JSON."
@@ -45,11 +72,75 @@ jobs:
           }
           test -n "$DEVICE_MODEL" && test -n "$OS_VERSION"
 
-      - name: Set up Java 17
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "17"
+      - name: Verify live zero-cost provider (non-blocking for physical runtime)
+        id: live-provider
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          mkdir -p artifacts
+          echo "available=false" >> "$GITHUB_OUTPUT"
+
+          if [ -z "${OPENROUTER_API_KEY:-}" ]; then
+            cat > artifacts/openrouter-free-live.json <<'JSON'
+          {
+            "status": "NOT_CONFIGURED",
+            "reason": "OPENROUTER_API_KEY is not configured; physical runtime/media acceptance continues.",
+            "live_chat_ui": "SKIPPED"
+          }
+          JSON
+            echo "::warning::OpenRouter key is not configured. Physical ARM64 tests continue; live Chat UI acceptance remains unverified."
+            exit 0
+          fi
+
+          if python scripts/verify_openrouter_free_live.py \
+            > artifacts/openrouter-free-live.json \
+            2> artifacts/openrouter-free-live.stderr; then
+            MODEL="$(python -c 'import json; print(json.load(open("artifacts/openrouter-free-live.json", encoding="utf-8")).get("selected_model", ""))')"
+            case "$MODEL" in
+              *:free)
+                echo "model=$MODEL" >> "$GITHUB_OUTPUT"
+                echo "available=true" >> "$GITHUB_OUTPUT"
+                echo "Verified zero-priced provider model for the live Chat UI test: $MODEL"
+                ;;
+              *)
+                cat > artifacts/openrouter-free-live.json <<'JSON'
+          {
+            "status": "BLOCKED_INVALID_RESULT",
+            "reason": "Live verifier returned no valid :free model.",
+            "live_chat_ui": "SKIPPED"
+          }
+          JSON
+                echo "::warning::Live provider verifier did not return a valid :free model. Physical ARM64 tests continue."
+                ;;
+            esac
+          else
+            if grep -q "OpenRouter HTTP 429" artifacts/openrouter-free-live.stderr; then
+              PROVIDER_STATUS="RATE_LIMITED"
+            else
+              PROVIDER_STATUS="UNAVAILABLE"
+            fi
+            python - "$PROVIDER_STATUS" <<'PY' > artifacts/openrouter-free-live.json
+          import json
+          import pathlib
+          import sys
+
+          status = sys.argv[1]
+          error_file = pathlib.Path("artifacts/openrouter-free-live.stderr")
+          detail = error_file.read_text(encoding="utf-8", errors="replace").strip()
+          try:
+              parsed = json.loads(detail)
+              detail = str(parsed.get("error") or detail)
+          except Exception:
+              pass
+          print(json.dumps({
+              "status": status,
+              "reason": detail[:400],
+              "physical_runtime_media_tests": "CONTINUE",
+              "live_chat_ui": "SKIPPED"
+          }, indent=2))
+          PY
+            echo "::warning::OpenRouter preflight $PROVIDER_STATUS. This does not block ARM64 yt-dlp, stock media, FFmpeg, Gallery or restart tests; live Chat UI acceptance remains unverified."
+          fi
 
       - name: Set up Android SDK
         run: |
@@ -84,23 +175,45 @@ jobs:
           # workflow_dispatch inputs are absent on push-triggered QA runs.
           DEVICE_MODEL: ${{ inputs.device_model || 'akita' }}
           OS_VERSION: ${{ inputs.os_version || '35' }}
+          LIVE_PROVIDER_AVAILABLE: ${{ steps.live-provider.outputs.available || 'false' }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_FREE_MODEL: ${{ steps.live-provider.outputs.model }}
         run: |
           test -n "$DEVICE_MODEL" && test -n "$OS_VERSION" || {
             echo "::error::A Firebase Test Lab device model and OS version are required."
             exit 1
           }
-          echo "Firebase Test Lab target: model=$DEVICE_MODEL, Android=$OS_VERSION"
           APP_APK="android/app/build/outputs/apk/debug/app-debug.apk"
           TEST_APK="android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
           test -s "$APP_APK"
           test -s "$TEST_APK"
+
+          TEST_ENVIRONMENT_VARIABLES="EXPECTED_TERMUX_ARCH=aarch64"
+          if [ "$LIVE_PROVIDER_AVAILABLE" = "true" ]; then
+            test -n "$OPENROUTER_API_KEY"
+            case "$OPENROUTER_FREE_MODEL" in
+              *:free) ;;
+              *)
+                echo "::error::The preflight did not select a verified :free model."
+                exit 1
+                ;;
+            esac
+            TEST_ENVIRONMENT_VARIABLES="$TEST_ENVIRONMENT_VARIABLES,OPENROUTER_API_KEY=$OPENROUTER_API_KEY,OPENROUTER_FREE_MODEL=$OPENROUTER_FREE_MODEL"
+            echo "Live provider test enabled for the verified :free model."
+          else
+            echo "::warning::Live OpenRouter test will be skipped; physical runtime/media tests remain enabled."
+          fi
+
+          echo "Firebase Test Lab target: model=$DEVICE_MODEL, Android=$OS_VERSION"
           mkdir -p artifacts
           set -o pipefail
+          set +e
           gcloud firebase test android run \
             --type instrumentation \
             --app "$APP_APK" \
             --test "$TEST_APK" \
             --device "model=$DEVICE_MODEL,version=$OS_VERSION,locale=en,orientation=portrait" \
+            --environment-variables "$TEST_ENVIRONMENT_VARIABLES" \
             --timeout 40m \
             --use-orchestrator \
             --record-video \
@@ -108,14 +221,101 @@ jobs:
             --results-history-name "ContentStudio physical device acceptance" \
             --client-details matrixLabel="ContentStudio-physical-device-acceptance" \
             2>&1 | tee artifacts/firebase-test-lab.log
+          TEST_LAB_EXIT=${PIPESTATUS[0]}
+          set -e
 
-      - name: Upload device acceptance evidence and build artifacts
+          # Firebase prints a console URL for its raw GCS result directory. Copy
+          # the JUnit XML, logcat, video and per-test diagnostics into this run's
+          # artifact even when the instrumentation command returns exit code 10.
+          RESULTS_BROWSER_URL="$(sed -nE 's/.*Raw results will be stored in your GCS bucket at \[([^]]+)\].*/\1/p' artifacts/firebase-test-lab.log | tail -n 1)"
+          RESULTS_GCS_URI="$(python - "$RESULTS_BROWSER_URL" <<'PY'
+          import re
+          import sys
+          from urllib.parse import unquote, urlparse
+
+          parsed = urlparse(sys.argv[1].strip())
+          prefix = "/storage/browser/"
+          if (
+              parsed.scheme != "https"
+              or parsed.netloc != "console.developers.google.com"
+              or not parsed.path.startswith(prefix)
+          ):
+              raise SystemExit(0)
+          parts = [
+              unquote(part)
+              for part in parsed.path[len(prefix):].strip("/").split("/")
+              if part
+          ]
+          if len(parts) < 2 or not re.fullmatch(r"test-lab-[a-z0-9-]+", parts[0]):
+              raise SystemExit(0)
+          if any(not re.fullmatch(r"[A-Za-z0-9_.:-]+", part) for part in parts[1:]):
+              raise SystemExit(0)
+          print("gs://" + "/".join(parts) + "/")
+          PY
+          )"
+          RESULTS_COPY_EXIT=127
+          if [ -n "$RESULTS_GCS_URI" ]; then
+            mkdir -p artifacts/firebase-test-lab-results
+            printf '%s\n' "$RESULTS_GCS_URI" > artifacts/firebase-results-uri.txt
+            set +e
+            gcloud storage cp --recursive "$RESULTS_GCS_URI" artifacts/firebase-test-lab-results/ \
+              2>&1 | tee artifacts/firebase-results-download.log
+            RESULTS_COPY_EXIT=${PIPESTATUS[0]}
+            set -e
+            if [ "$RESULTS_COPY_EXIT" -eq 0 ]; then
+              echo "Raw Firebase Test Lab results copied into the workflow artifact."
+            else
+              echo "::warning::Could not copy raw Firebase Test Lab results from GCS (exit=$RESULTS_COPY_EXIT)."
+            fi
+          else
+            echo "Firebase did not provide a parseable raw GCS result URL." \
+              | tee artifacts/firebase-results-download.log
+          fi
+
+          # GitHub artifact paths reject colon characters, while Firebase's
+          # generated timestamp directory includes them (HH:MM:SS). Package the
+          # complete raw tree into one safe-named archive before upload-artifact.
+          RESULTS_ARCHIVE_EXIT=0
+          if [ -d artifacts/firebase-test-lab-results ]; then
+            set +e
+            tar -czf artifacts/firebase-test-lab-results.tar.gz \
+              -C artifacts firebase-test-lab-results \
+              2>&1 | tee artifacts/firebase-results-archive.log
+            RESULTS_ARCHIVE_EXIT=${PIPESTATUS[0]}
+            set -e
+            if [ "$RESULTS_ARCHIVE_EXIT" -eq 0 ]; then
+              echo "Raw Firebase Test Lab evidence packaged for GitHub artifact upload."
+            else
+              echo "::error::Could not package raw Firebase Test Lab evidence (exit=$RESULTS_ARCHIVE_EXIT)."
+            fi
+          fi
+
+          printf 'firebase_test_exit=%s\nresults_copy_exit=%s\nresults_archive_exit=%s\n' \
+            "$TEST_LAB_EXIT" "$RESULTS_COPY_EXIT" "$RESULTS_ARCHIVE_EXIT" > artifacts/firebase-results-summary.txt
+          if [ "$TEST_LAB_EXIT" -ne 0 ]; then
+            exit "$TEST_LAB_EXIT"
+          fi
+          if [ "$RESULTS_COPY_EXIT" -ne 0 ]; then
+            exit "$RESULTS_COPY_EXIT"
+          fi
+          if [ "$RESULTS_ARCHIVE_EXIT" -ne 0 ]; then
+            exit "$RESULTS_ARCHIVE_EXIT"
+          fi
+
+      - name: Upload device acceptance evidence and debug test artifacts
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: android-device-acceptance-evidence
           path: |
             artifacts/firebase-test-lab.log
+            artifacts/firebase-results-download.log
+            artifacts/firebase-results-uri.txt
+            artifacts/firebase-results-summary.txt
+            artifacts/firebase-results-archive.log
+            artifacts/firebase-test-lab-results.tar.gz
+            artifacts/openrouter-free-live.json
+            artifacts/openrouter-free-live.stderr
             android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           if-no-files-found: ignore

@@ -63,6 +63,25 @@ class ReferenceDnaTests(unittest.TestCase):
         self.assertEqual(dna["resolution"], "2560x1440")
         self.assertFalse(any("tidak sesuai rasio" in warning for warning in warnings))
 
+    def test_default_asset_priority_prefers_free_stock_before_generation(self):
+        dna = default_dna("9:16", "short")
+        self.assertEqual(dna["sources_priority"][:2], ["stock", "generate"])
+
+    def test_scene_contract_preserves_explicit_style_and_source_metadata(self):
+        dna = default_dna("16:9", "short")
+        dna["visual_style_anchor"] = "natural documentary lighting"
+        scene = scene_contract({
+            "title": "Scene 1",
+            "source_type": "stock",
+            "visual_goal": "Aerial view of a coastal forest",
+            "keywords": ["coastal", "forest"],
+            "seed": 12345,
+        }, dna)
+        self.assertEqual(scene["source_type"], "stock")
+        self.assertEqual(scene["visual_goal"], "Aerial view of a coastal forest")
+        self.assertEqual(scene["keywords"], ["coastal", "forest"])
+        self.assertEqual(scene["style_anchor"], "natural documentary lighting")
+
     def test_scene_contract_uses_dna_defaults(self):
         dna = default_dna("4:5", "long")
         scene = scene_contract({"title": "Scene 1", "keywords": "forest, wildlife"}, dna)

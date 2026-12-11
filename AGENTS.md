@@ -45,7 +45,7 @@ Gunakan selalu perintah Python Master CLI untuk memanipulasi dapur produksi:
 - `python3 engine/studio_cli.py scene set-prompt --project <nama> --index <0_based> --prompt "<prompt_gambar>"`
 
 ### D. Voiceover AI & Audio Mastering
-- `python3 engine/studio_cli.py voice generate --project <nama> [--voice id-ID-ArdiNeural|id-ID-GadisNeural]`
+- `python3 engine/studio_cli.py voice generate --project <nama> [--voice en-US-BrianMultilingualNeural|en-US-AndrewMultilingualNeural|fr-FR-RemyMultilingualNeural|en-US-EmmaMultilingualNeural|en-US-AvaMultilingualNeural]` (menggunakan Bridge `/tts`, edge-tts 7.4.2 terverifikasi)
 - `python3 engine/studio_cli.py voice master --project <nama> --preset podcast|cinematic|clean`
 - `python3 engine/studio_cli.py audio set-bgm --project <nama> --file <path_bgm> [--volume 0.18]`
 
@@ -154,3 +154,14 @@ Then inspect the current GitHub refs, PRs, and workflow/test evidence. Treat SHA
 **Precedence and scope clarification:** for repository maintenance, auditing, stabilization, and product-readiness work, the owner-approved phase authorization and the canonical memory/roadmap take precedence over generic content-production CLI instructions elsewhere in this file. Do not initiate content production, render, APK packaging, Phase 1, or production-code modifications unless the current user request and phase authorization permit it. The owner explicitly updated this authorization on 2026-12-09: Phase 0 source-code remediation, regression tests, CI validation, and integration of verified fixes are authorized. This supersedes the previous audit-only default. Phase 1 remains unauthorized, and APK packaging remains deferred until core readiness gates pass. The owner also discontinued all numeric progress percentages and audit/readiness scorecards on 2026-12-09; agents must never calculate, repeat, or substitute another numeric score. Report phase state, verified commits/tests, and outstanding acceptance gates only.
 
 At the end of each meaningful work session, append a dated entry to `SESSION_HANDOFF.md` with exact branch/commit, verified work, findings, tests actually run, limitations, and next action. Push the update to GitHub. Never record planned or unverified work as complete.
+
+
+## 13. USER-FACING PROGRESS & FORCE-CLOSE RESILIENCE
+
+1. For multi-step work, send a concise visible update before execution and after every meaningful batch. Do not wait until the entire task is finished to report useful completed work.
+2. Avoid long silent work intervals. When work is actively continuing, provide a meaningful status update within approximately 20 seconds whenever possible.
+3. Every update must carry useful state: what actually changed, exact branch/commit or workflow run, verified result, remaining blocker, and the next concrete action. Do not send generic "still working" filler.
+4. After every meaningful durable batch, append a checkpoint to `SESSION_HANDOFF.md` and push it to the active GitHub work branch. Do not wait until the end of the whole session.
+5. Each checkpoint records the date/time, exact baseline and working branch/SHA, PR link, files or behaviors changed, exact tests/workflow IDs and outcomes, tests not run, unresolved blockers, and the next executable action.
+6. On session continuation after interruption or force close, read the latest handoff and verify its commit/CI/PR state before resuming. Do not repeat completed work or trust stale status without checking GitHub.
+7. Never imply background work continues after a session ends. Record unfinished work explicitly so the next active session can resume from the last durable checkpoint.

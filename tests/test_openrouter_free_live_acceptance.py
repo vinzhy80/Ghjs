@@ -4,7 +4,13 @@ import unittest
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
-from scripts.verify_openrouter_free_live import extract_answer_text, extract_generation_id, main, zero_price
+from scripts.verify_openrouter_free_live import (
+    extract_answer_text,
+    extract_generation_id,
+    is_zero_cost_tool_model,
+    main,
+    zero_price,
+)
 
 
 class OpenRouterLiveAcceptanceHelpersTests(unittest.TestCase):
@@ -40,6 +46,28 @@ class OpenRouterLiveAcceptanceHelpersTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertFalse(zero_price(value))
 
+    def test_free_model_must_explicitly_advertise_tool_support(self):
+        pricing = {"prompt": "0", "completion": "0"}
+        self.assertTrue(is_zero_cost_tool_model({
+            "id": "vendor/tool-capable:free",
+            "pricing": pricing,
+            "supported_parameters": ["tools", "temperature"],
+        }))
+        self.assertFalse(is_zero_cost_tool_model({
+            "id": "vendor/text-only:free",
+            "pricing": pricing,
+            "supported_parameters": ["temperature", "max_tokens"],
+        }))
+        self.assertFalse(is_zero_cost_tool_model({
+            "id": "vendor/paid-tool-model",
+            "pricing": pricing,
+            "supported_parameters": ["tools"],
+        }))
+        self.assertFalse(is_zero_cost_tool_model({
+            "id": "vendor/unknown-capability:free",
+            "pricing": pricing,
+        }))
+
     def test_zero_paid_spend_budget_still_attempts_zero_priced_free_model(self):
         key_data = {
             "data": {
@@ -54,6 +82,7 @@ class OpenRouterLiveAcceptanceHelpersTests(unittest.TestCase):
                 "id": "vendor/acceptance-model:free",
                 "name": "Acceptance Free Model",
                 "pricing": {"prompt": "0", "completion": "0"},
+                "supported_parameters": ["tools"],
             }]
         }
         completion = {
@@ -83,6 +112,7 @@ class OpenRouterLiveAcceptanceHelpersTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertEqual(report["status"], "PASS")
         self.assertEqual(report["generation_cost_usd"], "0")
+        self.assertIn("tools", report["catalog_candidates"][0]["supported_parameters"])
         self.assertEqual(request.call_args_list[2].args[:2], ("POST", "/chat/completions"))
         self.assertTrue(request.call_args_list[2].args[3]["model"].endswith(":free"))
 
@@ -92,6 +122,7 @@ class OpenRouterLiveAcceptanceHelpersTests(unittest.TestCase):
             "data": [{
                 "id": "vendor/acceptance-model:free",
                 "pricing": {"prompt": "0", "completion": "0"},
+                "supported_parameters": ["tools"],
             }]
         }
         completion = {
@@ -133,6 +164,7 @@ class OpenRouterLiveAcceptanceHelpersTests(unittest.TestCase):
             "data": [{
                 "id": "vendor/acceptance-model:free",
                 "pricing": {"prompt": "0", "completion": "0"},
+                "supported_parameters": ["tools"],
             }]
         }
         completion = {
@@ -166,6 +198,7 @@ class OpenRouterLiveAcceptanceHelpersTests(unittest.TestCase):
             "data": [{
                 "id": "vendor/acceptance-model:free",
                 "pricing": {"prompt": "0", "completion": "0"},
+                "supported_parameters": ["tools"],
             }]
         }
         completion = {
@@ -199,6 +232,7 @@ class OpenRouterLiveAcceptanceHelpersTests(unittest.TestCase):
             "data": [{
                 "id": "vendor/acceptance-model:free",
                 "pricing": {"prompt": "0", "completion": "0"},
+                "supported_parameters": ["tools"],
             }]
         }
         with patch.dict("os.environ", {"OPENROUTER_API_KEY": "test-key"}):

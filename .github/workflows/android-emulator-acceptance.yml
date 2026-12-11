@@ -1,0 +1,133 @@
+name: Android Emulator Acceptance
+
+on:
+  pull_request:
+    paths:
+      - "android/**"
+      - "engine/**"
+      - "tests/**"
+      - ".github/workflows/**"
+  workflow_dispatch:
+    inputs:
+      include_live_provider:
+        description: Also run the real zero-priced OpenRouter Chat UI test (uses its free-tier quota)
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  # Keep a running emulator session alive when a checkpoint/docs-only commit advances the PR.
+  # One run per PR is queued; workflow_dispatch uses github.ref as its own group.
+  group: android-emulator-acceptance-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  android-emulator-acceptance:
+    name: x86_64 runtime, media acquisition, Chat UI, FFmpeg, Gallery and restart
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Android compile SDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Enable KVM or allow Android Emulator TCG fallback
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm || true
+          fi
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "::notice::Android Emulator will use KVM hardware acceleration."
+          else
+            echo 'ANDROID_I_WANT_MY_TCG=yes' >> "$GITHUB_ENV"
+            echo "::warning::KVM is unavailable; enabling the supported TCG software-emulation fallback."
+          fi
+
+      - name: Download and verify x86_64 Termux runtime for the emulator
+        run: bash android/scripts/download-bootstrap.sh x86_64
+
+      - name: Build emulator-only debug and instrumentation APKs
+        working-directory: android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace \
+            -PcontentStudioEnableX86_64EmulatorAbi=true \
+            :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Verify live zero-cost provider (manual opt-in only)
+        id: live-provider
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.include_live_provider }}
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          test -n "$OPENROUTER_API_KEY" || {
+            echo "::error::OPENROUTER_API_KEY is required when live-provider testing is enabled."
+            exit 1
+          }
+          mkdir -p artifacts
+          python scripts/verify_openrouter_free_live.py > artifacts/openrouter-free-live.json
+          MODEL="$(python -c 'import json; print(json.load(open("artifacts/openrouter-free-live.json", encoding="utf-8"))["selected_model"])')"
+          case "$MODEL" in
+            *:free) ;;
+            *)
+              echo "::error::The live verifier did not select a :free model."
+              exit 1
+              ;;
+          esac
+          echo "model=$MODEL" >> "$GITHUB_OUTPUT"
+          echo "available=true" >> "$GITHUB_OUTPUT"
+          echo "Live zero-cost provider preflight passed; selected model: $MODEL"
+
+      - name: Run instrumentation suite on Android Emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          RUN_LIVE_PROVIDER: ${{ steps.live-provider.outputs.available || 'false' }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_FREE_MODEL: ${{ steps.live-provider.outputs.model }}
+        with:
+          api-level: 35
+          target: google_apis
+          emulator-boot-timeout: 1200
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          working-directory: ./android
+          script: bash scripts/run-emulator-acceptance.sh
+
+      - name: Upload emulator JUnit, reports, provider evidence and logcat
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-emulator-acceptance-evidence
+          path: |
+            android/app/build/outputs/androidTest-results/**
+            android/app/build/reports/androidTests/**
+            artifacts/**
+          if-no-files-found: warn
+          retention-days: 14

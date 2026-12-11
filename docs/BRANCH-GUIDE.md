@@ -368,3 +368,71 @@ Tidak ada branch refs yang dihapus. Koneksi GitHub yang tersedia tidak memiliki 
 - Post-merge Engine Tests run `48248616653` pada exact merge SHA `503e40fd308f4730082e83ff92713624356de010`: **SUCCESS 2/2**; Python 265, Node 78, Android Kotlin compile, JVM unit tests, instrumentation-source compile PASS.
 - Inventory setelah PR #72: **82 branch refs**, **72 PR historis** (41 merged, 31 closed-unmerged), **0 open**. Branch hasil PR #69–#72 disimpan sebagai arsip; tidak ada branch ref yang dihapus.
 - Tidak ada crash injection pada Android nyata, physical-device acceptance, live-provider, UI end-to-end, atau APK packaging dari PR ini. Perbaikan launch diagnostics bukan bukti akar crash telah teratasi.
+
+## Addendum status branch — 10 Desember 2026 (PR #90, run #51)
+
+- Satu-satunya PR terbuka yang diverifikasi: #90, branch `test/phase0-live-provider-ui-acceptance-20261210`, head `33d5dbe0f87114d0f4b32f8d1c5e62f8e05f45d4`, base `main@ce067d4e411948d68f4706f663eed83d253958a3`. Jangan buat branch remediation paralel.
+- Engine Tests run `48509102673`: SUCCESS; Python 299/299, Node/Bridge 91/91, Kotlin/JVM/instrumentation-source build lulus.
+- Android Emulator Acceptance run `48509102499`: SUCCESS; JUnit 7/7, 0 failure/error/skip, Android 35 x86_64. Lulus local-provider Chat UI, bootstrap + FFmpeg/FFprobe, Gallery, app/Bridge restart, Edge TTS mux, serta sample media/Wikimedia stock acquisition.
+- YouTube extractor search tetap NOT-VERIFIED karena public CI egress mendapat bot challenge. OpenRouter live test dilewati. Tidak ada uji ARM64 fisik pada run ini.
+- PR #90 belum memenuhi acceptance boundary-nya: physical ARM64 Firebase + real OpenRouter Chat UI/Master CLI dan full production content-to-video journey masih wajib dibuktikan. Fase 0 IN PROGRESS / NOT ACCEPTED; APK deferred.
+
+## Addendum PR #90 — media assignment, proxy cleanup, dan TTS CLI
+
+- `29bed47d3b692f65dd1cb76dedbcfcb0fb918c19`: Master CLI media assign diperbaiki untuk membaca `projectFile`, memeriksa index sebelum download, dan membatasi path output di workspace. Empat regresi baru lulus.
+- `6c06d64a9f0bbe593c2fb702988d669a2a36b02a`: local/live Chat UI acceptance diperluas dengan tool media assign dan pemeriksaan scene visual.
+- `8d329bd90f39d3945802569ee443055b64676ec2`: proxy coordinator hanya mengirim shutdown event; handler memiliki socket teardown sendiri. Python 303/303 dan Node 91/91, Kotlin/JVM/instrumentation-source compile lulus. Scudo fix belum dianggap runtime-accepted sebelum emulator run terminal dan logcat diperiksa.
+- Emulator run `48574412163` gagal dengan Scudo corruption/SIGABRT setelah yt-dlp YouTube bot challenge. Jangan menurunkan fatal signal menjadi environment skip.
+- CLI `voice generate` masih bypass Bridge TTS pinned version contract; remediasi berikutnya wajib sebelum TTS CLI dianggap konsisten.
+- Phase 0 IN PROGRESS / NOT ACCEPTED; physical ARM64 + live provider + full production flow tetap wajib. No APK release packaging.
+
+## Addendum — FFmpeg/libcurl Android runtime blocker (11 December 2026)
+
+- PR #90 remains the single active PR; do not create parallel remediation branches.
+- Emulator logcat proves the FFmpeg loader failure is a libcurl/ngtcp2 ABI mismatch: required symbol `ngtcp2_crypto_get_path_challenge_data2_cb` is absent from the installed ngtcp2 library.
+- `f35d7b3d` restores the source structure of `BootstrapInstaller.kt` after the prior malformed duplicated edits. `3a94c1e` removes global `LD_LIBRARY_PATH` and updates the FFmpeg extraction transaction to include libcurl and its linked HTTP/3/SSH/TLS/zlib dependencies in the same APT download.
+- Exact-head CI/device proof for `3a94c1e` remains PENDING at this checkpoint. Prior failed compile and emulator runs stay classified as FAIL; never relabel them PASS.
+- Phase 0 IN PROGRESS / NOT ACCEPTED; physical ARM64, live-provider Chat UI/tool execution, full stock asset → TTS → FFmpeg → Gallery/restart acceptance remain mandatory. No release APK packaging.
+
+## Addendum — path-validation regression follow-up (11 December 2026)
+
+- `3a94c1e`: production Kotlin compile succeeded; JVM suite failed one assertion because `/tmp/unsafe;prefix` was not rejected by the prefix validator.
+- `31b5d6e`: shared safe absolute-path validator added and wired into symlink relocation, executable verification, and package extraction. It rejects shell metacharacters, non-allowlisted path characters, and `.`/`..` path segments.
+- Exact-head PR Engine `48684255382`, PR Emulator `48684255355`, and push Engine `48684249507` were active at checkpoint time. Python deterministic tests had completed; no latest-head Kotlin/JVM or emulator result is claimed yet.
+- Do not close PR #90 or accept Phase 0 from source/compile evidence alone. Physical ARM64 + live-provider Chat UI/tool execution + complete video workflow remain outstanding. No release APK packaging.
+
+## Addendum — Termux linker environment correction (11 December 2026)
+
+- PR #90 exact-head Engine run `48684255382` on source `31b5d6e`: **SUCCESS** (Python, Kotlin compile, JVM tests, instrumentation-source compile).
+- Removing global `LD_LIBRARY_PATH=$PREFIX/lib` was an incorrect broad change: emulator logcat showed Termux `apt-get` missing `libandroid-glob.so` and `rm` missing `libandroid-support.so`. Those failures happen before the FFmpeg runtime check and invalidate that emulator attempt for FFmpeg acceptance.
+- Commit `81dab378` restores the required Termux library search path and preserves the synchronized FFmpeg/libcurl/nghttp2/nghttp3/ngtcp2/libssh2/OpenSSL/zlib package refresh. Latest push Engine `48684751255`, PR Engine `48684762494`, and PR Emulator `48684762181` are the exact-head checks; final results pending at this checkpoint.
+- Do not claim emulator or physical ARM64 acceptance until the latest run passes and JUnit/log evidence is reviewed. Physical ARM64/live-provider Chat UI/Master CLI and complete stock → TTS → FFmpeg → Gallery workflow remain open. Phase 0 NOT ACCEPTED; no release APK packaging.
+
+## Addendum — latest Termux runtime acceptance status (11 December 2026)
+
+- `81dab378` restores the Termux prefix library path and keeps the matched FFmpeg/libcurl dependency refresh.
+- Exact-head push Engine `48684751255` and PR Engine `48684762494` are **SUCCESS**, including Kotlin, JVM and instrumentation-source compilation.
+- Emulator run `48684255355` on superseded source `31b5d6e` without the Termux library path is **FAIL (6/7)**; all affected tests stopped at Node/Python package installation before FFmpeg or product-flow acceptance.
+- Corrected emulator run `48684762181` on `81dab378` reached instrumentation after successful test APK assembly; final result pending.
+- Do not close PR #90 or accept Phase 0 until corrected emulator evidence, physical ARM64 Firebase evidence, live-provider Chat UI/tool execution, and full production prompt-to-video acceptance are complete. No release APK packaging.
+
+## Addendum — stock-worker min_bytes contract bug (11 December 2026)
+
+- PR #90 source review found `stock_worker._download()` passed `min_bytes=1024` to `media_fetcher._download_file()`, but the helper signature omitted the parameter. The mocked stock test used `**kwargs` and failed to exercise the real signature.
+- Commit `4dd08b7` adds `min_bytes` to the wrapper and forwards it to `_curl_download`; adds a regression test for the wrapper's timeout/max/min forwarding.
+- Exact-head push Engine `48685951845`, PR Engine `48685958360`, PR Emulator `48685958408` are running; no validation result claimed yet.
+- Keep PR #90 open. Phase 0 remains NOT ACCEPTED until corrected emulator, physical ARM64, live provider and full production workflow acceptance pass. No release APK packaging.
+
+## Addendum — stock media and TTS mastering fixes (11 December 2026)
+
+- `4dd08b7` fixes a real stock download TypeError by adding `min_bytes` to `media_fetcher._download_file` and forwarding it to the bounded curl transport. Exact-head push and PR Engine runs `48685951845` / `48685958360` are **SUCCESS**.
+- `2ee1b77` fixes TTS → mastering handoff: the Bridge's timestamped `audio/tts_*.mp3` is now read from `project.audio.vo_file`, source path preserved in `audio.vo_source_file`, input constrained to a regular file under audio/, preset paths allowlisted, temp render verified and atomically published.
+- Exact-head runs `48686323518` (push Engine), `48686333446` (PR Engine) and `48686333431` (PR Emulator) are pending.
+- Keep PR #90 open pending exact-head runtime, physical ARM64, live-provider Chat UI/tool execution and full prompt-to-video acceptance. Phase 0 remains NOT ACCEPTED; no release APK packaging.
+
+## Addendum — TTS source-metadata refresh (11 December 2026)
+
+- 03c55dc updates TTS generation to reset both vo_file and vo_source_file to the new timestamped MP3, avoiding stale source reuse after re-generation.
+- Exact-head push Engine 48686717228 and PR Engine 48686724651 SUCCESS (Python/Node, Kotlin, JVM and instrumentation-source compile).
+- Emulator PR 48686724692 passed bootstrap preparation and APK assembly and is still running instrumentation; final JUnit/logcat is pending.
+- Live-provider opt-in not enabled. Physical ARM64 Firebase evidence absent. Keep Phase 0 IN PROGRESS / NOT ACCEPTED, PR #90 open, and APK release deferred.

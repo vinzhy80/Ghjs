@@ -24,11 +24,13 @@ for _p in (_engine_dir, _root_dir):
     if _p not in sys.path:
         sys.path.append(_p)
 
+import fcntl
 import json
+import os
 import shutil
+import stat
 import subprocess
 import tempfile
-import urllib.request
 from typing import Any, Dict, List, Optional
 
 from engine.runtime import get_ffmpeg_bin
@@ -53,29 +55,116 @@ def used_assets_path(project: str) -> str:
     return os.path.join(get_workspace_path(project), USED_FILENAME)
 
 
+def _open_used_lock(project: str, exclusive: bool) -> int:
+    path = used_assets_path(project)
+    directory = os.path.dirname(path)
+    if not os.path.isdir(directory):
+        raise ValueError("Workspace proyek tidak tersedia untuk ledger stok")
+    no_follow = getattr(os, "O_NOFOLLOW", None)
+    if no_follow is None:
+        raise OSError("Platform tidak mendukung lock file tanpa mengikuti symlink")
+    flags = os.O_CREAT | os.O_RDWR | no_follow
+    fd = os.open(path + ".lock", flags, 0o600)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("Lock ledger stok bukan file reguler")
+        fcntl.flock(fd, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+        return fd
+    except Exception:
+        os.close(fd)
+        raise
+
+
+def _read_used_unlocked(path: str) -> List[Dict[str, Any]]:
+    no_follow = getattr(os, "O_NOFOLLOW", None)
+    if no_follow is None:
+        raise OSError("Platform tidak mendukung pembacaan ledger tanpa mengikuti symlink")
+    try:
+        fd = os.open(path, os.O_RDONLY | no_follow)
+    except FileNotFoundError:
+        return []
+    except OSError as exc:
+        raise ValueError("Ledger stok rusak/tidak dapat dibaca; data lama dipertahankan") from exc
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("Ledger stok harus berupa file reguler")
+        with os.fdopen(fd, "r", encoding="utf-8") as stream:
+            fd = -1
+            raw = json.load(stream)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("Ledger stok rusak/tidak dapat dibaca; data lama dipertahankan") from exc
+    finally:
+        if fd >= 0:
+            os.close(fd)
+
+    items = raw.get("used") if isinstance(raw, dict) else raw
+    if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
+        raise ValueError("Format ledger stok tidak valid; data lama dipertahankan")
+    return items
+
+
 def load_used(project: str) -> List[Dict[str, Any]]:
     path = used_assets_path(project)
-    if not os.path.exists(path):
-        return []
+    lock_fd = _open_used_lock(project, exclusive=False)
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            raw = json.load(f)
-    except Exception:
-        return []
-    items = raw.get("used") if isinstance(raw, dict) else raw
-    return items if isinstance(items, list) else []
+        return _read_used_unlocked(path)
+    finally:
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+        finally:
+            os.close(lock_fd)
 
 
 def mark_used(project: str, item: Dict[str, Any]) -> None:
-    items = load_used(project)
-    items.append(item)
+    if not isinstance(item, dict):
+        raise ValueError("Record aset stok harus berupa object")
     path = used_assets_path(project)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    directory = os.path.dirname(path)
+    lock_fd = _open_used_lock(project, exclusive=True)
+    temporary_path = None
     try:
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump({"version": 1, "used": items}, f, indent=2, ensure_ascii=False)
-    except Exception:
-        pass
+        items = _read_used_unlocked(path)
+        dedup_fields = ("id", "url", "downloadUrl", "file")
+        new_keys = {
+            str(item.get(field) or "").strip()
+            for field in dedup_fields
+            if str(item.get(field) or "").strip()
+        }
+        for existing in items:
+            existing_keys = {
+                str(existing.get(field) or "").strip()
+                for field in dedup_fields
+                if str(existing.get(field) or "").strip()
+            }
+            if new_keys & existing_keys:
+                raise ValueError("Aset stok sudah dipakai oleh proses lain")
+        items.append(dict(item))
+        fd, temporary_path = tempfile.mkstemp(
+            prefix=".used_assets.", suffix=".tmp", dir=directory
+        )
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump({"version": 1, "used": items}, stream, indent=2, ensure_ascii=False)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary_path, path)
+        temporary_path = None
+
+        directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+        directory_fd = os.open(directory, directory_flags)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    finally:
+        if temporary_path is not None:
+            try:
+                os.unlink(temporary_path)
+            except OSError:
+                pass
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+        finally:
+            os.close(lock_fd)
 
 
 def _used_keys(project: str) -> set:
@@ -111,7 +200,11 @@ def _search(query: str, orientation: str, limit: int = 8) -> List[Dict[str, Any]
                 filtered = _filter_orientation(results, orientation)
                 return (filtered or results)[:limit]
         except Exception as exc:
-            _emit_think("Sumber %s belum bisa dipakai untuk kata kunci ini." % provider)
+            detail = " ".join(str(exc).split())[:180]
+            _emit_think(
+                "Sumber %s gagal (%s): %s" %
+                (provider, type(exc).__name__, detail or "tanpa detail")
+            )
             continue
     return []
 
@@ -140,56 +233,16 @@ MAX_STOCK_ASSET_BYTES = 512 * 1024 * 1024
 
 def _download(url: str, dest: str, timeout: int = 90,
               max_bytes: int = MAX_STOCK_ASSET_BYTES) -> None:
-    """Stream public stock media into a same-directory temp file before publish.
-
-    Python-owned requests use the pinned-IP transport, validating every
-    redirect and refusing proxy-environment overrides.
-    """
-    from engine.fetch import _safe_urlopen
-
+    """Download public stock media with minimum-size check before atomic publish."""
     if not isinstance(max_bytes, int) or max_bytes < 1024:
         raise ValueError("Batas ukuran unduhan media tidak valid")
-    req = urllib.request.Request(url, headers={"User-Agent": "ContentStudio/3.6"})
-    target = os.path.abspath(dest)
-    parent = os.path.dirname(target) or "."
-    os.makedirs(parent, exist_ok=True)
-    fd, staged = tempfile.mkstemp(prefix=".stock-download-", suffix=".part", dir=parent)
-    try:
-        total = 0
-        with _safe_urlopen(req, timeout=timeout) as resp:
-            headers = getattr(resp, "headers", None)
-            raw_length = headers.get("Content-Length") if headers is not None else None
-            if raw_length not in (None, ""):
-                try:
-                    declared_length = int(raw_length)
-                except (TypeError, ValueError) as exc:
-                    raise RuntimeError("Content-Length unduhan media tidak valid") from exc
-                if declared_length < 0 or declared_length > max_bytes:
-                    raise RuntimeError("Unduhan media melampaui batas ukuran")
-            output = os.fdopen(fd, "wb")
-            fd = -1
-            with output as stream:
-                while True:
-                    chunk = resp.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    total += len(chunk)
-                    if total > max_bytes:
-                        raise RuntimeError("Unduhan media melampaui batas ukuran")
-                    stream.write(chunk)
-                stream.flush()
-                os.fsync(stream.fileno())
-        if total < 1024:
-            raise RuntimeError("Ukuran unduhan terlalu kecil")
-        os.replace(staged, target)
-    finally:
-        if fd >= 0:
-            os.close(fd)
-        try:
-            if os.path.exists(staged):
-                os.unlink(staged)
-        except OSError:
-            pass
+    from engine.media_fetcher import _download_file
+    _download_file(
+        url, dest, timeout=timeout,
+        max_bytes=max_bytes, min_bytes=1024,
+    )
+
+
 
 
 def _normalize_image(file_path: str, aspect_ratio: str) -> None:
@@ -260,7 +313,13 @@ def fetch_stock(
     if not clean_queries:
         return {"status": "error", "message": "Tidak ada kata kunci stok"}
 
-    used = _used_keys(project)
+    try:
+        used = _used_keys(project)
+    except Exception as exc:
+        return {
+            "status": "error",
+            "message": "Ledger anti-duplikasi stok tidak dapat dibaca: " + str(exc)[:150],
+        }
     candidates: List[Dict[str, Any]] = []
     for query in clean_queries[:3]:
         _emit_step("Mencari stok: %s (%s)" % (query, orientation))
@@ -302,14 +361,20 @@ def fetch_stock(
     if not is_video:
         _normalize_image(out_path, ratio)
 
-    mark_used(project, {
-        "id": pick.get("id"),
-        "url": pick.get("url") or download_url,
-        "downloadUrl": download_url,
-        "file": os.path.basename(out_path),
-        "scene": scene_index,
-        "provider": pick.get("provider"),
-    })
+    try:
+        mark_used(project, {
+            "id": pick.get("id"),
+            "url": pick.get("url") or download_url,
+            "downloadUrl": download_url,
+            "file": os.path.basename(out_path),
+            "scene": scene_index,
+            "provider": pick.get("provider"),
+        })
+    except Exception as exc:
+        return {
+            "status": "error",
+            "message": "Unduhan stok selesai tetapi ledger anti-duplikasi gagal disimpan: " + str(exc)[:150],
+        }
     return {
         "status": "ok",
         "file": out_path,

@@ -463,6 +463,9 @@ object LinuxRuntimeManager {
             "PREFIX" to paths.prefixDir,
             "HOME" to paths.homeDir,
             "PATH" to "${paths.prefixDir}/bin:${paths.prefixDir}/bin/applets:/system/bin",
+            // Bootstrap ELF files retain the official absolute RUNPATH
+            // (/data/data/com.termux/files/usr/lib), but this app relocates the prefix
+            // under filesDir. Resolve private shared libraries from the app prefix.
             "LD_LIBRARY_PATH" to "${paths.prefixDir}/lib",
             "LD_PRELOAD" to "${paths.prefixDir}/lib/libtermux-exec.so",
             "TERMUX_PREFIX" to paths.prefixDir,
@@ -593,21 +596,36 @@ object LinuxRuntimeManager {
                     return@forEach
                 }
 
-                val bytes = file.readBytes()
-                if (bytes.size >= 4 &&
-                    bytes[0] == 0x7f.toByte() &&
-                    bytes[1] == 'E'.code.toByte() &&
-                    bytes[2] == 'L'.code.toByte() &&
-                    bytes[3] == 'F'.code.toByte()
-                ) {
-                    return@forEach
+                // Check only the two-byte script marker first. Termux bin also
+                // contains very large ELF payloads (notably FFmpeg); readBytes()
+                // on every entry can request hundreds of MiB and crash Android.
+                val isShebang = file.inputStream().use { input ->
+                    hasBootstrapShebang(input)
                 }
+                if (!isShebang) return@forEach
 
-                val content = String(bytes, Charsets.UTF_8)
-                val patched = rewriteBootstrapShebang(content, prefixDir)
-                if (patched != content) {
-                    file.writeText(patched, Charsets.UTF_8)
-                    Os.chmod(file.absolutePath, 0b111_000_000)
+                val temp = File.createTempFile(".${file.name}.shebang-", ".tmp", binDir)
+                var published = false
+                try {
+                    val changed = file.inputStream().buffered().use { input ->
+                        FileOutputStream(temp).use { output ->
+                            rewriteBootstrapShebangStream(input, output, prefixDir).also { didChange ->
+                                if (didChange) {
+                                    output.flush()
+                                    output.fd.sync()
+                                }
+                            }
+                        }
+                    }
+                    if (changed) {
+                        // Keep the original executable permissions before the
+                        // same-directory atomic replacement.
+                        Os.chmod(temp.absolutePath, st.st_mode and 0b111_111_111)
+                        Os.rename(temp.absolutePath, file.absolutePath)
+                        published = true
+                    }
+                } finally {
+                    if (!published && temp.exists()) temp.delete()
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Gagal patch shebang ${file.name}: ${e.message}")
@@ -633,20 +651,28 @@ object LinuxRuntimeManager {
                 if (!RuntimeSetupGate.runAfterConfirmedShutdown(::shutdownServerCleanly) {
                     // Bootstrap, scripts, and the production core are mutable runtime state.
                     // Never replace them while an older Bridge process may still read them.
+                    appendLog("[setup-trace] Bootstrap install/check starting.")
                     BootstrapInstaller.install(context) { msg ->
                         _setupMessage.value = msg
                         appendLog("[1/4] $msg")
                     }
+                    appendLog("[setup-trace] Bootstrap install/check completed.")
                     // APT calls apt-key immediately; fix the bootstrap shebang before the first apt-get.
+                    appendLog("[setup-trace] Bootstrap shebang scan starting.")
                     patchShebangs(File(paths.prefixDir, "bin"), paths.prefixDir)
+                    appendLog("[setup-trace] Bootstrap shebang scan completed.")
+                    appendLog("[setup-trace] Bridge asset copy starting.")
                     copyAssetToHome(context, "bionic-compat.js", "${paths.homeDir}/bionic-compat.js")
                     copyAssetToHome(context, "studio-bridge.js", "${paths.homeDir}/studio-bridge.js")
                     copyAssetToHome(context, "pty-bridge.py", "${paths.homeDir}/pty-bridge.py")
+                    appendLog("[setup-trace] Bridge asset copy completed.")
                     val ptyBridge = File("${paths.homeDir}/pty-bridge.py")
                     if (!ptyBridge.setExecutable(true, true) && !ptyBridge.canExecute()) {
                         throw IllegalStateException("Tidak dapat mengaktifkan executable PTY bridge.")
                     }
+                    appendLog("[setup-trace] Studio core extraction starting.")
                     extractStudioCore(context, "${paths.homeDir}/ContentStudio")
+                    appendLog("[setup-trace] Studio core extraction completed.")
                     File("${paths.homeDir}/ContentStudio/workspaces").mkdirs()
                 }) {
                     throw RuntimeException("Bridge lama belum dipastikan berhenti; setup ulang dibatalkan.")
@@ -678,7 +704,7 @@ object LinuxRuntimeManager {
                         rm -rf _stage *.deb "$prefix/var/cache/apt/archives/"*.deb 2>/dev/null || true &&
                         rm -f "$prefix/bin/npm" "$prefix/bin/npx" 2>/dev/null || true &&
                         apt-get update 2>&1 || exit $?;
-                        apt-get install -y --no-install-recommends --download-only --reinstall libc++ nodejs-lts npm python python-pip python-ensurepip-wheels ca-certificates 2>&1 || exit $?;
+                        apt-get install -y --no-install-recommends --download-only --reinstall libc++ nodejs-lts npm python python-pip python-ensurepip-wheels ca-certificates curl 2>&1 || exit $?;
                         mkdir -p _stage &&
                         found_deb=0 &&
                         for deb in "$prefix/var/cache/apt/archives/"*.deb "$prefix/tmp/"*.deb; do
@@ -735,30 +761,31 @@ object LinuxRuntimeManager {
                 patchShebangs(File(prefix, "bin"), prefix)
 
                 // FFmpeg/FFprobe payloads are extracted from verified APT downloads.
-                // Avoid dpkg's normal unpack path until its Termux helper lookup is repaired.
+                // Validate existing files before reuse: an old partial ELF must trigger repair.
                 val ffmpegBin = File(prefix, "bin/ffmpeg")
                 val ffprobeBin = File(prefix, "bin/ffprobe")
-                if (!ffmpegBin.isFile || !ffprobeBin.isFile) {
-                    appendLog("[2/4] Memasang FFmpeg/FFprobe beserta seluruh dependensi terverifikasi...")
+                val ffmpegVerifyCommand = buildTermuxExecutableVerificationCommand(
+                    prefix,
+                    listOf("ffmpeg", "ffprobe"),
+                )
+                val existingFfmpegIsHealthy = ffmpegBin.isFile && ffprobeBin.isFile &&
+                    runInPrefix(context, ffmpegVerifyCommand) == 0
+                if (!existingFfmpegIsHealthy) {
+                    appendLog("[2/4] Memasang atau memperbaiki FFmpeg/FFprobe beserta seluruh dependensi terverifikasi...")
                     val installFfmpegCmd = buildTermuxPackageExtractionCommand(
                         prefix = prefix,
-                        packageNames = "ffmpeg",
+                        packageNames = "ffmpeg libcurl libnghttp2 libnghttp3 libngtcp2 libssh2 openssl zlib",
                         stageName = "_ffmpeg_stage",
                         executables = listOf("ffmpeg", "ffprobe"),
                     )
                     val ffmpegInstallCode = runInPrefix(context, installFfmpegCmd)
                     if (ffmpegInstallCode != 0) {
-                        throw RuntimeException("Instalasi payload FFmpeg/FFprobe gagal (exit=$ffmpegInstallCode)")
+                        throw RuntimeException("Instalasi/perbaikan payload FFmpeg/FFprobe gagal (exit=$ffmpegInstallCode)")
                     }
                 }
-                val ffmpegVerifyCode = runInPrefix(
-                    context,
-                    "test -x \"$prefix/bin/ffmpeg\" && test -x \"$prefix/bin/ffprobe\" && " +
-                        "\"$prefix/bin/ffmpeg\" -version >/dev/null 2>&1 && " +
-                        "\"$prefix/bin/ffprobe\" -version >/dev/null 2>&1",
-                )
+                val ffmpegVerifyCode = runInPrefix(context, ffmpegVerifyCommand)
                 if (ffmpegVerifyCode != 0) {
-                    throw RuntimeException("FFmpeg/FFprobe tidak dapat dijalankan dari prefix privat (exit=$ffmpegVerifyCode)")
+                    throw RuntimeException("FFmpeg/FFprobe tidak dapat dijalankan dari prefix privat (exit=$ffmpegVerifyCode; lihat stderr dan diagnostik ldd di log)")
                 }
                 appendLog("[2/4] FFmpeg dan FFprobe terverifikasi: $prefix/bin/ffmpeg, $prefix/bin/ffprobe")
 
@@ -789,64 +816,76 @@ object LinuxRuntimeManager {
                     appendLog("[2/4] edge-tts belum tersedia: ${e.message}")
                 }
 
-                // TAHAP 3: Unduh Antigravity CLI (ARM64)
+                // TAHAP 3: Antigravity is optional; API-based Chat/runtime must not depend on it.
+                // SUPPORTED_ABIS is preference-ordered. A secondary ARM64 translation ABI
+                // must not cause an x86_64 process to execute an ARM64 helper.
                 _setupStage.value = 3
-                val agyBin = File(prefix, "bin/antigravity")
-                var agyOk = false
-                if (agyBin.exists()) {
-                    val code = runBinary(context, agyBin.absolutePath, listOf("--help"))
-                    if (code == 0) {
-                        agyOk = true
-                    }
-                }
-
-                if (!agyOk) {
-                    _setupMessage.value = "Mengunduh Antigravity CLI (ARM64)..."
-                    appendLog("[3/4] Mengunduh Antigravity CLI (ARM64)...")
-
-                    val manifestUrl = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/android_arm64.json"
-                    val fallbackUrl = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.17-4823843970351104/android-arm/cli_android_arm64.tar.gz"
-
-                    var downloadUrl = fallbackUrl
+                val supportedAbis = Build.SUPPORTED_ABIS
+                if (isNativeArm64Runtime(supportedAbis)) {
+                    val agyBin = File(prefix, "bin/antigravity")
+                    val installDir = File(prefix, "tmp/agy_install")
+                    val archive = File(installDir, "cli_android_arm64.tar.gz")
                     try {
-                        val conn = URL(manifestUrl).openConnection() as HttpURLConnection
-                        conn.connectTimeout = 8000
-                        conn.readTimeout = 8000
-                        if (conn.responseCode == 200) {
-                            val jsonText = conn.inputStream.bufferedReader().use { it.readText() }
-                            val manifest = JSONObject(jsonText)
-                            val parsedUrl = manifest.optString("url", "")
-                            if (parsedUrl.isNotBlank()) {
-                                downloadUrl = parsedUrl
+                        var agyOk = false
+                        if (agyBin.isFile) {
+                            agyOk = runBinary(context, agyBin.absolutePath, listOf("--help")) == 0
+                            if (!agyOk) agyBin.delete()
+                        }
+                        if (!agyOk) {
+                            _setupMessage.value = "Memeriksa Antigravity CLI opsional..."
+                            appendLog("[3/4] Memeriksa Antigravity CLI opsional (ARM64)...")
+                            val manifestUrl = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/android_arm64.json"
+                            val fallbackUrl = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.17-4823843970351104/android-arm/cli_android_arm64.tar.gz"
+                            var downloadUrl = fallbackUrl
+                            try {
+                                val conn = URL(manifestUrl).openConnection() as HttpURLConnection
+                                conn.connectTimeout = 8000
+                                conn.readTimeout = 8000
+                                try {
+                                    if (conn.responseCode == 200) {
+                                        val jsonText = conn.inputStream.bufferedReader().use { it.readText() }
+                                        val manifest = JSONObject(jsonText)
+                                        val parsedUrl = manifest.optString("url", "")
+                                        if (parsedUrl.isNotBlank()) downloadUrl = parsedUrl
+                                    }
+                                } finally {
+                                    conn.disconnect()
+                                }
+                            } catch (e: Exception) {
+                                appendLog("[3/4] Manifest Antigravity tidak tersedia: ${e.message}; mencoba paket cadangan.")
                             }
+                            val binDir = File(prefix, "bin")
+                            val dlScript = listOf(
+                                "mkdir -p ${shellQuotePosixArgument(installDir.absolutePath)}",
+                                "rm -f ${shellQuotePosixArgument(archive.absolutePath)}",
+                                "curl -fsSL --retry 3 ${shellQuotePosixArgument(downloadUrl)} -o ${shellQuotePosixArgument(archive.absolutePath)}",
+                                "tar -xzf ${shellQuotePosixArgument(archive.absolutePath)} -C ${shellQuotePosixArgument(binDir.absolutePath)}",
+                                "chmod 755 ${shellQuotePosixArgument(agyBin.absolutePath)}",
+                                "rm -rf ${shellQuotePosixArgument(installDir.absolutePath)}",
+                            ).joinToString(" && ")
+                            appendLog("[3/4] Memasang helper Antigravity opsional...")
+                            val dlCode = runInPrefix(context, dlScript)
+                            if (dlCode != 0 || !agyBin.isFile) {
+                                throw RuntimeException("Unduh/ekstrak helper Antigravity gagal (exit=$dlCode)")
+                            }
+                            val verifyCode = runBinary(context, agyBin.absolutePath, listOf("--help"))
+                            if (verifyCode != 0) {
+                                throw RuntimeException("Verifikasi helper Antigravity gagal (exit=$verifyCode)")
+                            }
+                            appendLog("[3/4] Helper Antigravity opsional berhasil diverifikasi.")
+                        } else {
+                            appendLog("[3/4] Helper Antigravity ARM64 sudah siap.")
                         }
                     } catch (e: Exception) {
-                        appendLog("[3/4] Gagal membaca manifest: ${e.message}, menggunakan fallback URL.")
+                        // Local Bridge fallbacks keep channel extraction/publish metadata usable.
+                        agyBin.delete()
+                        installDir.deleteRecursively()
+                        appendLog("[3/4] Helper Antigravity opsional tidak tersedia: ${e.message}. Melanjutkan dengan Bridge/provider API.")
                     }
-
-                    appendLog("[3/4] Mengunduh paket dari $downloadUrl...")
-                    val dlScript = """
-                        TMP_DIR="$prefix/tmp/agy_install" &&
-                        mkdir -p "${'$'}TMP_DIR" &&
-                        rm -f "${'$'}TMP_DIR/cli_android_arm64.tar.gz" &&
-                        curl -fsSL --retry 3 "$downloadUrl" -o "${'$'}TMP_DIR/cli_android_arm64.tar.gz" 2>&1 &&
-                        tar -xzf "${'$'}TMP_DIR/cli_android_arm64.tar.gz" -C "$prefix/bin" 2>&1 &&
-                        chmod 755 "$prefix/bin/antigravity" 2>&1 &&
-                        rm -rf "${'$'}TMP_DIR"
-                    """.trimIndent()
-                    val dlCode = runInPrefix(context, dlScript)
-                    if (dlCode != 0 || !agyBin.exists()) {
-                        throw RuntimeException("Gagal mengunduh atau mengekstrak Antigravity CLI (exit=$dlCode)")
-                    }
-                    val verifyCode = runBinary(context, agyBin.absolutePath, listOf("--help"))
-                    if (verifyCode != 0) {
-                        throw RuntimeException("Verifikasi binary Antigravity CLI gagal (exit=$verifyCode)")
-                    }
-                    appendLog("[3/4] Antigravity CLI berhasil dipasang dan diverifikasi.")
                 } else {
-                    appendLog("[3/4] Antigravity CLI ($prefix/bin/antigravity) sudah terpasang dan siap.")
+                    val abi = supportedAbis.joinToString()
+                    appendLog("[3/4] Helper Antigravity ARM64 dilewati pada ABI utama ${supportedAbis.firstOrNull() ?: "unknown"} (didukung: $abi). Bridge/provider API tetap aktif.")
                 }
-
                 patchShebangs(File(prefix, "bin"), prefix)
 
                 // TAHAP 4: Jalankan studio-bridge.js pada loopback lokal.
@@ -872,7 +911,7 @@ object LinuxRuntimeManager {
                 }
 
                 _isReady.value = true
-                _setupMessage.value = "Lingkungan Linux & Antigravity CLI siap."
+                _setupMessage.value = "Lingkungan Linux & Bridge siap."
                 appendLog("[OK] Setup selesai. Bridge aktif di 127.0.0.1:$BRIDGE_PORT")
             } catch (e: Exception) {
                 val msg = e.message ?: "Terjadi kesalahan saat menyiapkan runtime."
@@ -915,51 +954,68 @@ object LinuxRuntimeManager {
 
     private fun extractStudioCore(context: Context, targetDir: String) {
         val dest = File(targetDir)
-        dest.mkdirs()
-        File(dest, "workspaces").mkdirs()
-
-        try {
-            val assetList = context.assets.list("") ?: emptyArray()
-            if (assetList.contains("studio-core.zip")) {
-                context.assets.open("studio-core.zip").use { input ->
-                    ZipInputStream(input).use { zis ->
-                        var entry = zis.nextEntry
-                        while (entry != null) {
-                            if (entry.name.startsWith("workspaces/") || entry.name.startsWith("library/") || entry.name.startsWith("config/")) {
-                                zis.closeEntry()
-                                entry = zis.nextEntry
-                                continue
-                            }
-                            val outFile = safeZipEntryTarget(dest, entry.name)
-                            if (entry.isDirectory) {
-                                if (!outFile.mkdirs() && !outFile.isDirectory) {
-                                    throw java.io.IOException("Tidak dapat membuat direktori ZIP: ${entry.name}")
-                                }
-                                // Re-resolve after directory creation to reject an existing
-                                // symlink component that redirects extraction outside root.
-                                safeZipEntryTarget(dest, entry.name)
-                            } else {
-                                outFile.parentFile?.mkdirs()
-                                val verifiedOutFile = safeZipEntryTarget(dest, entry.name)
-                                FileOutputStream(verifiedOutFile).use { output ->
-                                    zis.copyTo(output)
-                                }
-                                if (entry.name.endsWith(".py") || entry.name.endsWith(".sh")) {
-                                    verifiedOutFile.setExecutable(true)
-                                }
-                            }
-                            zis.closeEntry()
-                            entry = zis.nextEntry
-                        }
-                    }
-                }
-                appendLog("[1/4] Dapur produksi studio-core berhasil disiapkan di $targetDir")
-            }
-        } catch (e: Exception) {
-            appendLog("[1/4] Peringatan ekstrak studio-core.zip: ${e.message}")
+        if (!dest.isDirectory && !dest.mkdirs()) {
+            throw IllegalStateException("Tidak dapat membuat direktori ContentStudio: $targetDir")
         }
-    }
+        val workspaceDir = File(dest, "workspaces")
+        if (!workspaceDir.isDirectory && !workspaceDir.mkdirs()) {
+            throw IllegalStateException("Tidak dapat membuat direktori workspace: ${workspaceDir.absolutePath}")
+        }
 
+        val assetList = context.assets.list("")
+            ?: throw IllegalStateException("Tidak dapat membaca daftar Android assets.")
+        check(assetList.contains("studio-core.zip")) {
+            "studio-core.zip tidak ditemukan di APK assets; paket aplikasi tidak lengkap."
+        }
+
+        val extractedFiles = mutableSetOf<String>()
+        context.assets.open("studio-core.zip").use { input ->
+            ZipInputStream(input).use { zis ->
+                var entry = zis.nextEntry
+                while (entry != null) {
+                    if (entry.name.startsWith("workspaces/") ||
+                        entry.name.startsWith("library/") ||
+                        entry.name.startsWith("config/")
+                    ) {
+                        zis.closeEntry()
+                        entry = zis.nextEntry
+                        continue
+                    }
+
+                    val outFile = safeZipEntryTarget(dest, entry.name)
+                    if (entry.isDirectory) {
+                        if (!outFile.mkdirs() && !outFile.isDirectory) {
+                            throw java.io.IOException("Tidak dapat membuat direktori ZIP: ${entry.name}")
+                        }
+                        safeZipEntryTarget(dest, entry.name)
+                    } else {
+                        val parent = outFile.parentFile
+                        if (parent != null && !parent.isDirectory && !parent.mkdirs()) {
+                            throw java.io.IOException("Tidak dapat membuat direktori induk ZIP: ${entry.name}")
+                        }
+                        val verifiedOutFile = safeZipEntryTarget(dest, entry.name)
+                        FileOutputStream(verifiedOutFile).use { output ->
+                            zis.copyTo(output)
+                        }
+                        if (entry.name.endsWith(".py") || entry.name.endsWith(".sh")) {
+                            verifiedOutFile.setExecutable(true)
+                        }
+                        extractedFiles += entry.name
+                    }
+                    zis.closeEntry()
+                    entry = zis.nextEntry
+                }
+            }
+        }
+
+        val missingFromArchive = REQUIRED_STUDIO_CORE_FILES.filterNot { it in extractedFiles }
+        val missingOnDisk = missingStudioCoreFiles(dest)
+        check(missingFromArchive.isEmpty() && missingOnDisk.isEmpty()) {
+            "studio-core.zip tidak lengkap. Tidak diekstrak: ${missingFromArchive.joinToString()}; " +
+                "hilang/kosong di disk: ${missingOnDisk.joinToString()}"
+        }
+        appendLog("[1/4] Studio core diverifikasi dan berhasil disiapkan di $targetDir (${extractedFiles.size} file).")
+    }
     private fun ensureNodeAndNpmWrappers(paths: BootstrapInstaller.Paths) {
         val prefix = paths.prefixDir
         val nodeBin = File(prefix, "bin/node")
