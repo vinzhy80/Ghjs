@@ -1,5 +1,6 @@
 import contextlib
 import os
+import json
 import subprocess
 import tempfile
 import unittest
@@ -205,9 +206,8 @@ class YtDlpProxyLaunchTests(unittest.TestCase):
             with patch.object(media_fetcher, "_ensure_cache_bin", return_value=binary_dir), \
                  patch.object(media_fetcher, "_ytdlp_cookie_args", return_value=[]), \
                  patch.object(media_fetcher, "PublicEgressProxy", return_value=FakeProxy()), \
-                 patch.object(media_fetcher, "subprocess") as subprocess_mock, \
+                 patch.object(media_fetcher.subprocess, "run", side_effect=fake_run), \
                  patch.object(media_fetcher, "_log_step"):
-                subprocess_mock.run.side_effect = fake_run
                 results = media_fetcher._search_ytdlp("Sintel QA", 1)
 
             self.assertEqual([row["id"] for row in results], ["abcdefghijk"])
@@ -262,7 +262,8 @@ class YtDlpProxyLaunchTests(unittest.TestCase):
                      patch.object(media_fetcher.subprocess, "run", side_effect=fake_run), \
                      patch.object(media_fetcher, "run_qa", return_value={"passed": True, "issues": []}), \
                      patch.object(media_fetcher, "_log_step"), \
-                     contextlib.redirect_stdout(open(os.devnull, "w")):
+                     open(os.devnull, "w") as sink, \
+                     contextlib.redirect_stdout(sink):
                     media_fetcher.download(["--url", "https://www.youtube.com/watch?v=abcdefghijk"])
             finally:
                 os.chdir(previous)

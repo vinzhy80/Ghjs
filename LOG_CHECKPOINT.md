@@ -629,3 +629,9 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 
 - Run Engine Tests pada commit d16d4ff: Python compileall lulus; 384 unit tests dijalankan dan menemukan tiga error pada test_ytdlp_proxy_launch. Dua test baru merujuk FakeProxy yang belum didefinisikan; tes search sebelumnya masih memakai ID fixture `qa-video`, kini secara benar ditolak karena ID YouTube harus tepat 11 karakter.
 - Perbaikan: tambahkan FakeProxy deterministik (loopback 127.0.0.1:48123) dan ganti ID fixture/URL menjadi `abcdefghijk`. Validator ID produksi tidak dilonggarkan.
+
+
+## Checkpoint — 11 Desember 2026 — koreksi mock subprocess pada tes fallback search
+
+- Run Engine Tests di commit d16d4ff telah melewati compileall dan menjalankan 384 unit tests. Satu tes fallback search error karena fixture lupa impor json; mock juga mengganti seluruh modul subprocess sehingga tipe TimeoutExpired tidak lagi berupa exception class.
+- Perbaikan: import json dan mock hanya fungsi subprocess.run. Exception/result types tetap berasal dari modul subprocess asli. Sink stdout pada tes download juga ditutup dengan context manager agar tidak meninggalkan ResourceWarning.
