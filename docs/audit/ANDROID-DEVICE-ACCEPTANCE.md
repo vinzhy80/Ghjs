@@ -57,6 +57,18 @@ From the repository root:
 bash android/scripts/run-physical-device-acceptance.sh
 ```
 
+First-time preparation for a cookie-backed YouTube test (same workstation and same debug signing identity):
+
+```bash
+bash android/scripts/download-bootstrap.sh aarch64
+cd android
+./gradlew --no-daemon :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Open Content Studio on that phone, complete first-run bootstrap, then import your own Netscape cookies file at Settings → “Akses YouTube (opsional)” → “IMPOR COOKIES.TXT”. Return to the repository root and run the USB acceptance command above. The Android test configuration sets `clearPackageData=false`, so AndroidX Test Orchestrator does not intentionally wipe the app's private cookie store during this run. `adb install -r` must use the same debug signing identity as the test build; do not uninstall an existing app merely to force installation, because uninstalling deletes the private cookie jar and app data. If the installed app is a differently signed release variant, use a separate test device or explicitly back up what matters, reinstall the debug QA variant, and re-import the cookie file.
+
+
 The script verifies the device ABI and rejects emulators, downloads/verifies the Termux `aarch64` bootstrap, then runs Gradle's `:app:connectedDebugAndroidTest` on that attached device with `EXPECTED_TERMUX_ARCH=aarch64`. JUnit reports and device logcat are saved under `artifacts/android-physical-usb/`. It does not need Firebase credentials, a paid device farm, or OpenRouter credentials. It builds only debug/instrumentation targets required for the test; it does not build or sign a release APK.
 
 The live OpenRouter test is intentionally skipped in this local lane when no verified API key/model arguments are supplied. That skip is not a provider PASS: real provider Chat UI acceptance remains a separate open gate. The local lane still executes the physical runtime, yt-dlp/media acquisition, FFmpeg/FFprobe, TTS, Gallery and restart tests.
