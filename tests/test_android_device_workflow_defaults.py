@@ -37,7 +37,7 @@ class AndroidDeviceWorkflowDefaultsTests(unittest.TestCase):
     def test_local_physical_runner_is_a_real_arm64_device_lane(self):
         script = Path("android/scripts/run-physical-device-acceptance.sh")
         source = script.read_text(encoding="utf-8")
-        self.assertIn('adb devices', source)
+        self.assertIn('"$ADB_BIN" devices', source)
         self.assertIn('ro.product.cpu.abilist', source)
         self.assertIn('ro.kernel.qemu', source)
         self.assertIn('arm64-v8a', source)

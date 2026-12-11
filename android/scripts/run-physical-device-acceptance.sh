@@ -13,7 +13,10 @@ fail() {
 
 command -v "$ADB_BIN" >/dev/null 2>&1 || fail "adb tidak ditemukan. Pasang Android SDK Platform Tools dan pastikan adb ada di PATH."
 
-mapfile -t CONNECTED_DEVICES < <("$ADB_BIN" devices | awk 'NR > 1 && $2 == "device" { print $1 }')
+CONNECTED_DEVICES=()
+while IFS= read -r connected_serial; do
+  [ -n "$connected_serial" ] && CONNECTED_DEVICES+=("$connected_serial")
+done < <("$ADB_BIN" devices | awk 'NR > 1 && $2 == "device" { print $1 }')
 if [ "${#CONNECTED_DEVICES[@]}" -ne 1 ]; then
   printf 'Perangkat ADB aktif yang terdeteksi: %s\n' "${#CONNECTED_DEVICES[@]}" >&2
   "$ADB_BIN" devices -l >&2 || true
