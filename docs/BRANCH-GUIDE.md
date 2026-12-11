@@ -400,3 +400,10 @@ Tidak ada branch refs yang dihapus. Koneksi GitHub yang tersedia tidak memiliki 
 - `31b5d6e`: shared safe absolute-path validator added and wired into symlink relocation, executable verification, and package extraction. It rejects shell metacharacters, non-allowlisted path characters, and `.`/`..` path segments.
 - Exact-head PR Engine `48684255382`, PR Emulator `48684255355`, and push Engine `48684249507` were active at checkpoint time. Python deterministic tests had completed; no latest-head Kotlin/JVM or emulator result is claimed yet.
 - Do not close PR #90 or accept Phase 0 from source/compile evidence alone. Physical ARM64 + live-provider Chat UI/tool execution + complete video workflow remain outstanding. No release APK packaging.
+
+## Addendum — Termux linker environment correction (11 December 2026)
+
+- PR #90 exact-head Engine run `48684255382` on source `31b5d6e`: **SUCCESS** (Python, Kotlin compile, JVM tests, instrumentation-source compile).
+- Removing global `LD_LIBRARY_PATH=$PREFIX/lib` was an incorrect broad change: emulator logcat showed Termux `apt-get` missing `libandroid-glob.so` and `rm` missing `libandroid-support.so`. Those failures happen before the FFmpeg runtime check and invalidate that emulator attempt for FFmpeg acceptance.
+- Commit `81dab378` restores the required Termux library search path and preserves the synchronized FFmpeg/libcurl/nghttp2/nghttp3/ngtcp2/libssh2/OpenSSL/zlib package refresh. Latest push Engine `48684751255`, PR Engine `48684762494`, and PR Emulator `48684762181` are the exact-head checks; final results pending at this checkpoint.
+- Do not claim emulator or physical ARM64 acceptance until the latest run passes and JUnit/log evidence is reviewed. Physical ARM64/live-provider Chat UI/Master CLI and complete stock → TTS → FFmpeg → Gallery workflow remain open. Phase 0 NOT ACCEPTED; no release APK packaging.

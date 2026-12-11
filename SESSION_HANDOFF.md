@@ -1687,3 +1687,12 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - New exact-head CI currently running: PR Engine `48684255382`, PR Emulator `48684255355`, push Engine `48684249507`. Python deterministic tests were complete/pass on PR Engine; Kotlin/JVM and emulator result still pending.
 - Previous x86_64 emulator attempt on `3a94c1e` built successfully and started instrumentation; its outcome must be retrieved before claiming the FFmpeg dependency repair worked. No physical ARM64 Firebase evidence is available from this batch.
 - Continue from latest PR head; do not repeat the already confirmed libcurl/ngtcp2 ABI diagnosis. Keep Phase 0 IN PROGRESS / NOT ACCEPTED and release APK deferred.
+
+## 11 December 2026 — Termux linker environment correction
+
+- Current source head `81dab378fb5fedec0043eb0c832f1b6052e2e6de` on the single active PR #90 branch.
+- Engine run `48684255382` for source `31b5d6e` is **SUCCESS**, including Kotlin compile, Android JVM suite and instrumentation-source compile. The path validation fix (semicolon/metacharacter and parent traversal rejection) is now covered by a green exact-head CI run.
+- Important correction: removing `LD_LIBRARY_PATH=$PREFIX/lib` globally caused the emulator bootstrap to fail earlier than FFmpeg: Termux `apt-get` could not load `libandroid-glob.so` and `rm` could not load `libandroid-support.so`. This confirms the runtime requires the app-private Termux library path. Do not repeat the blanket removal.
+- `81dab378` restores the Termux library search path and keeps the matched FFmpeg/libcurl/HTTP3 dependency refresh. Exact-head workflows are push Engine `48684751255`, PR Engine `48684762494`, PR Emulator `48684762181`. Python tests are complete/pass; Android compile and emulator results are pending.
+- Prior run `48683837608` is a failed bootstrap attempt caused by the missing Termux library search path; it did not test the FFmpeg/ngtcp2 repair. Await the latest emulator's JUnit/logcat before any FFmpeg acceptance statement.
+- Physical ARM64, live provider Chat UI/Master CLI and full production workflow remain outstanding. Phase 0 IN PROGRESS / NOT ACCEPTED; no APK release packaging.
