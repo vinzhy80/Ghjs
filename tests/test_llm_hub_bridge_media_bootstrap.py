@@ -78,6 +78,7 @@ class AgentYtDlpBridgeBootstrapTests(unittest.TestCase):
                 token_reader=lambda: TOKEN,
                 connection_factory=bridge_update,
             )
+            self.assertEqual(os.environ.get("CONTENT_STUDIO_BRIDGE_TOKEN"), "")
         self.assertEqual(resolved, str(self.path))
         self.assertEqual(len(connections), 1)
         connection = connections[0]
@@ -87,7 +88,6 @@ class AgentYtDlpBridgeBootstrapTests(unittest.TestCase):
         self.assertEqual(connection.request_args[0:3], ("POST", "/media/update-ytdlp", b""))
         self.assertEqual(connection.request_args[3]["Authorization"], "Bearer " + TOKEN)
         self.assertTrue(connection.closed)
-        self.assertEqual(os.environ.get("CONTENT_STUDIO_BRIDGE_TOKEN"), "")
 
     def test_missing_bridge_token_fails_closed_without_network_request(self):
         called = []
