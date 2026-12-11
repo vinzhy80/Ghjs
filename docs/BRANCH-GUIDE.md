@@ -429,3 +429,10 @@ Tidak ada branch refs yang dihapus. Koneksi GitHub yang tersedia tidak memiliki 
 - `2ee1b77` fixes TTS → mastering handoff: the Bridge's timestamped `audio/tts_*.mp3` is now read from `project.audio.vo_file`, source path preserved in `audio.vo_source_file`, input constrained to a regular file under audio/, preset paths allowlisted, temp render verified and atomically published.
 - Exact-head runs `48686323518` (push Engine), `48686333446` (PR Engine) and `48686333431` (PR Emulator) are pending.
 - Keep PR #90 open pending exact-head runtime, physical ARM64, live-provider Chat UI/tool execution and full prompt-to-video acceptance. Phase 0 remains NOT ACCEPTED; no release APK packaging.
+
+## Addendum — TTS source-metadata refresh (11 December 2026)
+
+- 03c55dc updates TTS generation to reset both vo_file and vo_source_file to the new timestamped MP3, avoiding stale source reuse after re-generation.
+- Exact-head push Engine 48686717228 and PR Engine 48686724651 SUCCESS (Python/Node, Kotlin, JVM and instrumentation-source compile).
+- Emulator PR 48686724692 passed bootstrap preparation and APK assembly and is still running instrumentation; final JUnit/logcat is pending.
+- Live-provider opt-in not enabled. Physical ARM64 Firebase evidence absent. Keep Phase 0 IN PROGRESS / NOT ACCEPTED, PR #90 open, and APK release deferred.

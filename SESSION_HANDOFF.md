@@ -1734,3 +1734,12 @@ No release APK was built. The normal CI Android job compiles Kotlin, JVM tests a
 - Run lama `48684762181` memakai `81dab378`, sebelum stock-worker minimum-size fix; hasilnya bukan verifikasi kontrak terbaru.
 - Fase 0 IN PROGRESS / NOT ACCEPTED; Fase 1 unauthorized; release APK packaging deferred.
 - Next: ambil JUnit/logcat setelah kedua emulator run terminal; perbaiki hanya blocker yang terbukti; lanjutkan ARM64 physical + live-provider Chat UI/Master CLI + full production prompt-to-video acceptance. Jangan merge #90 atau menandai Phase 0 accepted dari Engine CI saja.
+
+## 11 December 2026 — TTS source refresh CI checkpoint
+
+- Current code commit 03c55dc182e0fa5567bfed797f9d257c91888670 is the latest source fix (docs-only commits follow).
+- The TTS regeneration path now refreshes both audio.vo_file and audio.vo_source_file, preventing mastering from using an old generated voiceover after a new TTS generation. The test starts with an old vo_master_podcast.mp3 and stale tts_old.mp3, then asserts the new tts_123.mp3 is canonical.
+- Exact-head Engine push 48686717228 and PR 48686724651 are SUCCESS. Python/Node/shell, Kotlin production compile, JVM tests and instrumentation-source compile all passed.
+- Exact-head Emulator PR run 48686724692 has passed bootstrap download and emulator APK assembly and remains in Android instrumentation. Final JUnit/logcat pending.
+- Earlier Engine-green fixes on same branch: stock downloader min_bytes contract 4dd08b7 and TTS master metadata/source confinement 2ee1b77.
+- Live OpenRouter remains not run (manual opt-in skipped); physical ARM64 Firebase acceptance is outstanding. Phase 0 remains IN PROGRESS / NOT ACCEPTED. No release APK packaging.

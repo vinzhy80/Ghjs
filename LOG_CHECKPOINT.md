@@ -164,3 +164,11 @@ Tanggal checkpoint: 11 Desember 2026 (Asia/Jakarta)
 - Live OpenRouter provider step dilewati (manual opt-in tidak diaktifkan). Belum ada bukti provider eksternal live Chat UI/Master CLI pada run ini. Emulator x86_64 hanya bukti tambahan, bukan pengganti perangkat fisik ARM64.
 - Fase 0 tetap **IN PROGRESS / NOT ACCEPTED**; Fase 1 belum diotorisasi; release APK ditunda.
 - Langkah berikut: tunggu status terminal dari `48685958408` dan `48686071675`, ambil artifact JUnit/logcat, tentukan apakah kegagalan menyentuh runtime bootstrap, media acquisition, full local-provider flow atau restart. Setelah itu jalankan acceptance ARM64 fisik dan live-provider yang sah; jangan merge PR #90 sebelum semua gate terpenuhi.
+
+## 11 December 2026 — TTS source metadata regression exact-head CI
+
+- Follow-up fix 03c55dc182e0fa5567bfed797f9d257c91888670 prevents stale mastering source metadata after a voiceover is regenerated: cmd_voice_generate() now writes both audio.vo_file and audio.vo_source_file to the newly generated audio/tts_*.mp3. The regression test begins from a previously mastered project with an older source and confirms both fields point to the new TTS file.
+- Exact-head Engine runs for 03c55dc: push 48686717228 and PR 48686724651 both SUCCESS. Python/Node/shell contracts, Android production Kotlin compile, JVM suite and instrumentation-source compile all completed successfully.
+- Exact-head PR Emulator run 48686724692 (Android 15 x86_64, source 03c55dc) successfully completed bootstrap archive download/verification and emulator APK assembly; instrumentation step is still running. No final JUnit/logcat outcome is available, and no media/TTS/FFmpeg/Chat UI/Gallery result is claimed yet.
+- Previous exact-head runs remain: 4dd08b7 push/PR Engine 48685951845/48685958360 SUCCESS for stock min_bytes wrapper fix; 2ee1b77 push/PR Engine 48686323518/48686333446 SUCCESS for TTS-to-mastering path fix; 03c55dc adds the source-metadata refresh and is now Engine-green.
+- Live OpenRouter step remains skipped because workflow input include_live_provider was not enabled. No external live-provider Chat UI/Master CLI acceptance is claimed. Physical ARM64 Firebase Test Lab has not been run. Phase 0 remains IN PROGRESS / NOT ACCEPTED; Phase 1 unauthorized; release APK packaging deferred.
