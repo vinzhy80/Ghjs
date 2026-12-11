@@ -111,6 +111,37 @@ class StudioCliTtsBridgeTests(unittest.TestCase):
             self.assertTrue((workspace / "audio" / "vo_master_podcast.mp3").is_file())
             ui_sync.assert_called_once_with("project", "demo")
 
+    def test_legacy_mastered_project_uses_original_vo_file_when_source_metadata_is_absent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = self._workspace(tmp)
+            original = workspace / "audio" / "vo.mp3"
+            original.write_bytes(b"original-voice")
+            (workspace / "audio" / "vo_master_podcast.mp3").write_bytes(b"old-master")
+            project = {"audio": {"vo_file": "audio/vo_master_podcast.mp3", "vo_source_file": ""}}
+            saved = []
+
+            def save_project(name, payload):
+                saved.append(json.loads(json.dumps(payload)))
+                return True
+
+            def fake_ffmpeg(command, **_kwargs):
+                Path(command[-1]).write_bytes(b"new-master")
+                return studio_cli.subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+
+            with patch.object(studio_cli, "get_workspace_dir", return_value=str(workspace)), \
+                 patch.object(studio_cli, "read_project_json", return_value=project), \
+                 patch.object(studio_cli, "write_project_json", side_effect=save_project), \
+                 patch.object(studio_cli, "get_ffmpeg_bin", return_value="/usr/bin/ffmpeg"), \
+                 patch.object(studio_cli.subprocess, "run", side_effect=fake_ffmpeg) as run, \
+                 patch.object(studio_cli, "probe_audio_duration", return_value=9.5), \
+                 patch.object(studio_cli, "emit_step"):
+                result = studio_cli.cmd_voice_master("demo", "podcast")
+
+            self.assertEqual(result["status"], "ok")
+            command = run.call_args.args[0]
+            self.assertEqual(command[command.index("-i") + 1], str(original))
+            self.assertEqual(saved[-1]["audio"]["vo_source_file"], "audio/vo.mp3")
+
     def test_voice_master_rejects_unconfined_input_and_unknown_preset(self):
         with tempfile.TemporaryDirectory() as tmp:
             workspace = self._workspace(tmp)

@@ -846,8 +846,24 @@ def cmd_voice_master(project: str, preset: str = "podcast") -> Dict[str, Any]:
         return {"status": "error", "message": "Metadata audio proyek tidak valid"}
 
     # TTS now writes unique audio/tts_<timestamp>.mp3 files. Prefer the
-    # persisted source path; keep audio/vo.mp3 as a legacy-project fallback.
-    source_rel = audio.get("vo_source_file") or audio.get("vo_file") or "audio/vo.mp3"
+    # persisted original source. Older projects may point vo_file at a master
+    # while retaining the original audio/vo.mp3 without source metadata.
+    source_rel = audio.get("vo_source_file")
+    if not isinstance(source_rel, str) or not source_rel.strip():
+        source_rel = audio.get("vo_file")
+        if (
+            isinstance(source_rel, str)
+            and os.path.dirname(source_rel) == "audio"
+            and os.path.basename(source_rel).startswith("vo_master_")
+        ):
+            legacy_source = os.path.join(audio_dir_real, "vo.mp3")
+            try:
+                legacy_stat = os.lstat(legacy_source)
+                if stat.S_ISREG(legacy_stat.st_mode) and legacy_stat.st_size > 0:
+                    source_rel = "audio/vo.mp3"
+            except OSError:
+                pass
+        source_rel = source_rel or "audio/vo.mp3"
     if (
         not isinstance(source_rel, str)
         or not source_rel.startswith("audio/")
@@ -887,7 +903,7 @@ def cmd_voice_master(project: str, preset: str = "podcast") -> Dict[str, Any]:
 
         probe_audio_duration(temp_name)
         os.replace(temp_name, out_master)
-        audio.setdefault("vo_source_file", source_rel)
+        audio["vo_source_file"] = source_rel
         audio["vo_file"] = f"audio/{out_name}"
         pj["audio"] = audio
         write_project_json(clean_p, pj)
