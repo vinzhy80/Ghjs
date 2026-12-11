@@ -1648,3 +1648,13 @@ PR #47 merged to main as `cbde20c5d0dcf389fc934a84e31662f0bb309cd7`.
 - No-cost alternative: android/scripts/run-physical-device-acceptance.sh validates a real connected ARM64 device (rejects emulators), installs the aarch64 bootstrap, runs connected instrumentation, captures JUnit/logcat. CI shell syntax/contract checks passed; physical USB execution still requires an attached handset and is not yet evidenced.
 - YouTube still NOT VERIFIED: historical emulator got a bot challenge and did not obtain a video ID, so no real YouTube download was run. App-private Netscape cookie support exists; ARM64 search/download proof remains mandatory.
 - Phase 0 remains IN PROGRESS / NOT ACCEPTED; no release APK.
+
+## 11 Desember 2026 — hasil acceptance emulator dan ARM64 / yt-dlp
+
+- Branch tunggal PR #90 current head c03329c89f910b5c924aca30c982df0b5fc7d28e; PR tetap OPEN / UNMERGED, main ce067d4e411948d68f4706f663eed83d253958a3.
+- Emulator run 48712737663 (app code through dd7d276) completed 7 tests: 6 passed, one failure in MediaAcquisitionAcceptanceTest. All Chat UI, runtime, real render+FFprobe, Gallery/restart, Bridge restart, and neural TTS tests passed. The stock Wikimedia scrape/download and Gallery indexing also worked.
+- The single media failure is a real unmet YouTube condition: yt-dlp 2026.12.06 installed, but YouTube returned Sign in to confirm you're not a bot. No valid search result/video ID, so no YouTube download was run. Keep this FAILED / NOT VERIFIED, not pass. Artifact evidence: 16486783370 (android-emulator-acceptance-evidence).
+- App-private Netscape cookie workflow is implemented in Settings and Python yt-dlp uses the same Termux HOME. Cookie contents remain private. Commit c03329c adds a boolean cookie readiness probe to diagnostics only; never logs cookie values/path.
+- Firebase physical Test Lab run 48712733775: setup credentials, OpenRouter preflight, SDK, ARM64 bootstrap, debug/test QA APK, Google auth and gcloud all passed. Actual Firebase physical acceptance command remains in progress; no terminal outcome/quota error/artifact at checkpoint time.
+- No-cost USB runner android/scripts/run-physical-device-acceptance.sh verifies one real ARM64 handset (not emulator), installs bootstrap aarch64, runs connectedDebugAndroidTest and captures evidence. This session has no adb/attached device, so local physical runner has not been executed.
+- Phase 0 NOT ACCEPTED. Need exact-head CI, terminal Firebase result or USB test, then import own Netscape cookies into the physical app and prove YouTube search/download/FFprobe/project/library/Gallery. No release APK.

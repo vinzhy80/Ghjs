@@ -12,7 +12,7 @@ Content Studio adalah platform AI untuk pembuatan konten lintas format. Sasaran 
 
 ## Status terkini — 11 Desember 2026 (PR #90 sedang divalidasi)
 
-- Baseline produk: `main@ce067d4e411948d68f4706f663eed83d253958a3`. PR #82–#89 merged. PR #90 OPEN / UNMERGED pada `test/phase0-live-provider-ui-acceptance-20261210`, head `9f1185f83ead4f9c1491dac1c78a2d8958006bac`.
+- Baseline produk: `main@ce067d4e411948d68f4706f663eed83d253958a3`. PR #82–#89 merged. PR #90 OPEN / UNMERGED pada `test/phase0-live-provider-ui-acceptance-20261210`, head `c03329c89f910b5c924aca30c982df0b5fc7d28e`.
 - PR #82 (`60deb6f9ede7f873eec10eb5934cebe5a483548e`): hardening bootstrap Termux/CA, relokasi symlink paket ke prefix privat, instalasi paket fail-closed, dan kompatibilitas respons Gallery. Post-merge Engine Tests `48438322817` SUCCESS.
 - PR #83 (`cf49ce60088f1a51779977d253939fca0102af23`): persistensi transisi render job dan pemulihan status interrupted saat manifest gagal ditulis. Exact-head runs `48439033387` / `48439390932` dan post-merge run `48439674485` SUCCESS.
 - PR #84 (`3eb51fc600014ccd663871d01c16d4b82d943f29`, AUD-149): strict no-follow JSON reads dan atomic persistence untuk Channel DNA, Living Patterns, serta global/project Memory. Exact-head runs `48441781072` / `48441790946` dan post-merge run `48442216146` SUCCESS.
@@ -73,3 +73,11 @@ Status proyek ditetapkan berdasarkan acceptance gate dan bukti eksekusi, bukan s
 - Runner lokal tanpa Firebase: android/scripts/run-physical-device-acceptance.sh. Memvalidasi satu perangkat fisik ARM64 dan menolak emulator; merekam JUnit/logcat. Source shell lolos pemeriksaan sintaks CI, tetapi belum dieksekusi pada handset.
 - YouTube tetap NOT VERIFIED: run lama memperoleh bot challenge, bukan video ID; unduhan YouTube nyata belum berjalan. Cookie Netscape app-private sudah ada, tetapi bukti search/download pada ARM64 tetap wajib.
 - Phase 0 IN PROGRESS / NOT ACCEPTED. Release APK tetap ditunda.
+
+## Checkpoint acceptance — 11 Desember 2026 (PR #90 head c03329c)
+
+- Emulator ARM-independent app suite, run 48712737663: 6/7 passed. Real render/FFprobe, TTS, Chat UI, Gallery and restart gates passed. One media test failed because yt-dlp 2026.12.06 reached YouTube but received a bot/sign-in challenge; no valid video ID and no YouTube download were produced. Wikimedia stock scrape and Gallery indexing worked.
+- Physical Firebase run 48712733775 has passed credential validation, OpenRouter preflight, Android SDK, Termux aarch64 bootstrap, QA debug/instrumentation build, Google auth and gcloud setup. Firebase physical test invocation is still in progress; there is no terminal matrix/quota outcome yet.
+- Local no-cost real-device fallback: bash android/scripts/run-physical-device-acceptance.sh. Requires an actual USB-connected ARM64 handset and preserves the private app data; import a Netscape cookies.txt in Settings → Akses YouTube (opsional) before the run. The runner has not been executed in this environment because adb/handset are unavailable.
+- Commit c03329c adds a cookie-availability boolean probe to the media acceptance report without exposing cookie values or paths. Exact-head CI is still validating this patch.
+- Phase 0 remains IN PROGRESS / NOT ACCEPTED. No release APK.
