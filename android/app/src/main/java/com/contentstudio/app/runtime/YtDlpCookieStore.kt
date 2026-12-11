@@ -97,7 +97,7 @@ internal object YtDlpCookieStore {
             if (!file.isFile || file.canonicalFile != file.absoluteFile) return false
             val metadata = Os.lstat(file.absolutePath)
             if ((metadata.st_mode and OsConstants.S_IFMT) != OsConstants.S_IFREG) return false
-            if (metadata.st_mode and 0b111111 != OWNER_READ_WRITE) return false
+            if ((metadata.st_mode and 0b111111111) != OWNER_READ_WRITE) return false
             if (metadata.st_size <= 0L || metadata.st_size > MAX_COOKIE_BYTES) return false
             validateNetscapeCookieFileText(file.readText(Charsets.UTF_8)) > 0
         } catch (_: Exception) {
