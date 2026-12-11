@@ -24,8 +24,11 @@ for _p in (_engine_dir, _root_dir):
     if _p not in sys.path:
         sys.path.append(_p)
 
+import fcntl
 import json
+import os
 import shutil
+import stat
 import subprocess
 import tempfile
 from typing import Any, Dict, List, Optional
@@ -52,29 +55,100 @@ def used_assets_path(project: str) -> str:
     return os.path.join(get_workspace_path(project), USED_FILENAME)
 
 
-def load_used(project: str) -> List[Dict[str, Any]]:
+def _open_used_lock(project: str, exclusive: bool) -> int:
     path = used_assets_path(project)
-    if not os.path.exists(path):
+    directory = os.path.dirname(path)
+    if not os.path.isdir(directory):
+        raise ValueError("Workspace proyek tidak tersedia untuk ledger stok")
+    no_follow = getattr(os, "O_NOFOLLOW", None)
+    if no_follow is None:
+        raise OSError("Platform tidak mendukung lock file tanpa mengikuti symlink")
+    flags = os.O_CREAT | os.O_RDWR | no_follow
+    fd = os.open(path + ".lock", flags, 0o600)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("Lock ledger stok bukan file reguler")
+        fcntl.flock(fd, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+        return fd
+    except Exception:
+        os.close(fd)
+        raise
+
+
+def _read_used_unlocked(path: str) -> List[Dict[str, Any]]:
+    no_follow = getattr(os, "O_NOFOLLOW", None)
+    if no_follow is None:
+        raise OSError("Platform tidak mendukung pembacaan ledger tanpa mengikuti symlink")
+    try:
+        fd = os.open(path, os.O_RDONLY | no_follow)
+    except FileNotFoundError:
         return []
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            raw = json.load(f)
-    except Exception:
-        return []
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("Ledger stok harus berupa file reguler")
+        with os.fdopen(fd, "r", encoding="utf-8") as stream:
+            fd = -1
+            raw = json.load(stream)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("Ledger stok rusak/tidak dapat dibaca; data lama dipertahankan") from exc
+    finally:
+        if fd >= 0:
+            os.close(fd)
+
     items = raw.get("used") if isinstance(raw, dict) else raw
-    return items if isinstance(items, list) else []
+    if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
+        raise ValueError("Format ledger stok tidak valid; data lama dipertahankan")
+    return items
+
+
+def load_used(project: str) -> List[Dict[str, Any]]:
+    path = used_assets_path(project)
+    lock_fd = _open_used_lock(project, exclusive=False)
+    try:
+        return _read_used_unlocked(path)
+    finally:
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+        finally:
+            os.close(lock_fd)
 
 
 def mark_used(project: str, item: Dict[str, Any]) -> None:
-    items = load_used(project)
-    items.append(item)
+    if not isinstance(item, dict):
+        raise ValueError("Record aset stok harus berupa object")
     path = used_assets_path(project)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    directory = os.path.dirname(path)
+    lock_fd = _open_used_lock(project, exclusive=True)
+    temporary_path = None
     try:
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump({"version": 1, "used": items}, f, indent=2, ensure_ascii=False)
-    except Exception:
-        pass
+        items = _read_used_unlocked(path)
+        items.append(dict(item))
+        fd, temporary_path = tempfile.mkstemp(
+            prefix=".used_assets.", suffix=".tmp", dir=directory
+        )
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump({"version": 1, "used": items}, stream, indent=2, ensure_ascii=False)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary_path, path)
+        temporary_path = None
+
+        directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+        directory_fd = os.open(directory, directory_flags)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    finally:
+        if temporary_path is not None:
+            try:
+                os.unlink(temporary_path)
+            except OSError:
+                pass
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+        finally:
+            os.close(lock_fd)
 
 
 def _used_keys(project: str) -> set:
@@ -223,7 +297,13 @@ def fetch_stock(
     if not clean_queries:
         return {"status": "error", "message": "Tidak ada kata kunci stok"}
 
-    used = _used_keys(project)
+    try:
+        used = _used_keys(project)
+    except Exception as exc:
+        return {
+            "status": "error",
+            "message": "Ledger anti-duplikasi stok tidak dapat dibaca: " + str(exc)[:150],
+        }
     candidates: List[Dict[str, Any]] = []
     for query in clean_queries[:3]:
         _emit_step("Mencari stok: %s (%s)" % (query, orientation))
@@ -265,14 +345,20 @@ def fetch_stock(
     if not is_video:
         _normalize_image(out_path, ratio)
 
-    mark_used(project, {
-        "id": pick.get("id"),
-        "url": pick.get("url") or download_url,
-        "downloadUrl": download_url,
-        "file": os.path.basename(out_path),
-        "scene": scene_index,
-        "provider": pick.get("provider"),
-    })
+    try:
+        mark_used(project, {
+            "id": pick.get("id"),
+            "url": pick.get("url") or download_url,
+            "downloadUrl": download_url,
+            "file": os.path.basename(out_path),
+            "scene": scene_index,
+            "provider": pick.get("provider"),
+        })
+    except Exception as exc:
+        return {
+            "status": "error",
+            "message": "Unduhan stok selesai tetapi ledger anti-duplikasi gagal disimpan: " + str(exc)[:150],
+        }
     return {
         "status": "ok",
         "file": out_path,
